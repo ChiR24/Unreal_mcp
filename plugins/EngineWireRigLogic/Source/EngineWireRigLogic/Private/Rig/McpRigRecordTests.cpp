@@ -2,6 +2,7 @@
 #include "Rig/McpRig.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_RIGLOGIC
+#include "Async/ParallelFor.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
@@ -9,13 +10,14 @@
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
 #include "Rig/McpRigCompileRecord.h"
+#include <atomic>
 #if !PLATFORM_WINDOWS
 #include <sys/stat.h>
 #endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpRigCompileRecordTest, "EngineWire.Character.RigCompileRecord", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-namespace
+namespace McpRigRecordTest
 {
 const FString& RecordsFolder()
 {
@@ -30,113 +32,194 @@ TSet<FString> RecordFolders()
 	return TSet<FString>(Names);
 }
 
-// The editor stopping now: the record as it stands copied to a folder of its own, which the record's own removal on
-// the way out leaves.
-FString StopNow(const FString& Name)
+const TCHAR* const RecordName = TEXT("record.json");
+const TArray<uint8> KeptBytes = {1, 2, 3, 4}, Ours = {5, 6, 7}, Again = {8, 9}, Theirs = {10, 11, 12, 13, 14};
+
+bool Holds(const FString& Path, const TArray<uint8>& Bytes)
+{
+	TArray<uint8> Read;
+	return FFileHelper::LoadFileToArray(Read, *Path, FILEREAD_Silent) && Read == Bytes;
+}
+
+// The editor stopping now: the record as it stands copied to a folder of this user's own, which the record's own removal
+// on the way out leaves.
+FString StopNow(const FString& Running)
 {
 	const FString Copy = RecordsFolder() / FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	TArray<FString> Files;
-	IFileManager::Get().FindFiles(Files, *(RecordsFolder() / Name / TEXT("*")), true, false);
-	for (const FString& File : Files) IFileManager::Get().Copy(*(Copy / File), *(RecordsFolder() / Name / File));
+	FString Why;
+	McpMakeOwnProjectFolder(Copy, Why);
+	IFileManager::Get().FindFiles(Files, *(Running / TEXT("*")), true, false);
+	for (const FString& File : Files) IFileManager::Get().Copy(*(Copy / File), *(Running / File));
 	return Copy;
 }
-} // namespace
 
-// A compile the editor stopped between its writes is put back at the next start as a failed one is: a file it wrote
-// over goes back to its kept bytes, a file it made is removed, a write under way whose file reached the name is put
-// back (on Windows, where that file is not known beforehand, it is left and named), one that changed nothing needs
-// nothing, a file written twice goes back to as kept, and a file another writer put there or changed since stays (even
-// one of the very bytes this compile was to write), named, its kept bytes beside the record with a note of whose they
-// are; the record stays while that note cannot be written. The kept bytes are this user's alone. While the compile
-// still runs, another editor's start leaves it alone.
+// One compile's outputs under Dir and its record: the first it makes, the others are there before it with the kept bytes
+// (a name given twice is one file written twice, as a package the mesh's save writes again is).
+struct FCompile
+{
+	FString Dir, Running, Why;
+	TArray<TUniquePtr<McpRig::FKeptFile>> Files;
+	McpRig::FCompileRecord Record;
+	FMcpProjectFileStamp Stamp;
+
+	bool Begin(FAutomationTestBase& Test, const FString& InDir, const TArray<FString>& Names)
+	{
+		Dir = InDir;
+		IFileManager::Get().DeleteDirectory(*Dir, false, true);
+		TArray<const McpRig::FKeptFile*> All;
+		bool bBegun = true;
+		for (int32 Index = 0; Index < Names.Num(); ++Index)
+		{
+			const FString Path = Dir / Names[Index];
+			if (Index > 0 && !FPaths::FileExists(Path)) bBegun = McpWriteProjectFile(Path, KeptBytes, Why) && bBegun;
+			bBegun = McpRig::KeepFile(Path, *Files.Add_GetRef(MakeUnique<McpRig::FKeptFile>()), Why) && bBegun;
+			All.Add(Files.Last().Get());
+		}
+		const TSet<FString> Before = RecordFolders();
+		bBegun = bBegun && Record.Begin(All, Why);
+		const TArray<FString> Made = RecordFolders().Difference(Before).Array();
+		bBegun = bBegun && Made.Num() == 1;
+		Running = bBegun ? RecordsFolder() / Made[0] : FString();
+		return Test.TestTrue(TEXT("a compile begun and recorded: ") + Why, bBegun);
+	}
+	// Written over the file kept (or the one given) and noted.
+	bool Write(int32 Index, const TArray<uint8>& Bytes, const FMcpProjectFileStamp* Over = nullptr)
+	{
+		McpRig::FKeptFile& File = *Files[Index];
+		const bool bWritten = McpReplaceProjectFile(File.Path, Bytes, Over ? *Over : File.Kept.Stamp, Stamp, Why);
+		File.Written = McpRig::FileStateWritten(Stamp);
+		return bWritten && Record.Note(File, false, Why);
+	}
+	bool UnderWay(int32 Index)
+	{
+		Files[Index]->BeforeSave = Files[Index]->Kept;
+		return Record.Note(*Files[Index], true, Why);
+	}
+};
+} // namespace McpRigRecordTest
+
+// A compile the editor stopped between its writes is put back at the next start whole or not at all. Whole: a file it
+// wrote over goes back to its kept bytes, a file it made is removed, a write under way whose file reached the name is put
+// back, one that changed nothing needs nothing, and a file written twice goes back to as kept. Not at all, where another
+// writer changed one of its files, put one of the very bytes it was to write there while that write was under way, or the
+// file it saved could not be shown to be its own: every output stays as it is, named, with the kept bytes beside the
+// record and a note of whose they are; the record stays while that note cannot be written. The kept bytes are this user's
+// alone, and a record where others may write is not acted on. While the compile still runs, another editor's start leaves
+// it alone: a record is held by one editor at a time, and one whose hold cannot be made is refused.
 bool FMcpRigCompileRecordTest::RunTest(const FString&)
 {
-	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigRecord"));
-	IFileManager::Get().DeleteDirectory(*Dir, false, true);
-	McpRig::PutBackUnfinishedCompiles(); // what an earlier editor left, so only this test's record is found below
-	const TArray<uint8> Kept = {1, 2, 3, 4}, Ours = {5, 6, 7}, Again = {8, 9}, Theirs = {10, 11, 12, 13, 14};
-	const TCHAR* const Names[] = {TEXT("Over.dna"), TEXT("Made.dna"), TEXT("Pending.dna"), TEXT("Untouched.dna"), TEXT("Theirs.dna"), TEXT("Twice.uasset"), TEXT("Alike.dna")};
-	FString Why;
-	for (const TCHAR* Name : Names)
-		if (FCString::Strcmp(Name, TEXT("Made.dna")) != 0) TestTrue(FString::Printf(TEXT("%s there"), Name), McpWriteProjectFile(Dir / Name, Kept, Why));
-	McpRig::FKeptFile Over, Made, Pending, Untouched, Changed, First, Second, Alike;
-	McpRig::FKeptFile* const Files[] = {&Over, &Made, &Pending, &Untouched, &Changed, &First, &Second, &Alike};
-	const TCHAR* const PathOf[] = {Names[0], Names[1], Names[2], Names[3], Names[4], Names[5], Names[5], Names[6]};
-	for (int32 Index = 0; Index < 8; ++Index) TestTrue(TEXT("kept"), McpRig::KeepFile(Dir / PathOf[Index], *Files[Index], Why));
-	const TSet<FString> Before = RecordFolders();
-	FString Copy, Running;
+	using namespace McpRigRecordTest;
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigRecord"));
+	McpRig::PutBackUnfinishedCompiles(); // what an earlier editor left, so only this test's records are found below
+	FString Why, Note;
 	{
-		McpRig::FCompileRecord Record;
-		TestTrue(TEXT("recorded"), Record.Begin({&Over, &Made, &Pending, &Untouched, &Changed, &First, &Second, &Alike}, Why));
-		const TSet<FString> After = RecordFolders();
-		const TArray<FString> NewFolders = After.Difference(Before).Array();
-		if (!TestEqual(TEXT("one record folder"), NewFolders.Num(), 1)) return false;
-		FMcpProjectFileStamp Stamp;
-		// Written and noted: over a file, a first file, and the same file twice (a package the mesh's save wrote again).
-		const auto WriteNoted = [&](McpRig::FKeptFile& File, const TArray<uint8>& Bytes, const FMcpProjectFileStamp& Expected)
+		const FString Dir = Root / TEXT("Whole"), Made = Dir / TEXT("Made.dna"), Over = Dir / TEXT("Over.dna"), Twice = Dir / TEXT("Twice.uasset");
+		const FString Untouched = Dir / TEXT("Untouched.dna"), Pending = Dir / TEXT("Pending.dna");
+		FString Copy, Running;
 		{
-			const bool bWritten = McpReplaceProjectFile(File.Path, Bytes, Expected, Stamp, Why);
-			File.Written = McpRig::FileStateWritten(Stamp);
-			return bWritten && Record.Note(File, false, Why);
-		};
-		TestTrue(TEXT("over"), WriteNoted(Over, Ours, Over.Kept.Stamp));
-		TestTrue(TEXT("made"), WriteNoted(Made, Ours, FMcpProjectFileStamp()));
-		TestTrue(TEXT("written once"), WriteNoted(First, Ours, First.Kept.Stamp));
-		TestTrue(TEXT("written again"), WriteNoted(Second, Again, First.Written.Stamp));
-		TestTrue(TEXT("written, then changed by another writer"), WriteNoted(Changed, Ours, Changed.Kept.Stamp) && McpWriteProjectFile(Changed.Path, Theirs, Why));
-		// Under way: the file reached the name before the editor stopped; a write that changed nothing; and one before
-		// which another program put a file of the same bytes there.
-		for (McpRig::FKeptFile* File : {&Pending, &Untouched, &Alike})
-		{
-			File->BeforeSave = File->Kept;
-			TestTrue(TEXT("under way"), Record.Note(*File, true, Why));
+			FCompile Compile;
+			if (!Compile.Begin(*this, Dir, {TEXT("Made.dna"), TEXT("Over.dna"), TEXT("Twice.uasset"), TEXT("Twice.uasset"), TEXT("Untouched.dna"), TEXT("Pending.dna")})) return false;
+			TestTrue(TEXT("a file made, one written over"), Compile.Write(0, Ours) && Compile.Write(1, Ours));
+			TestTrue(TEXT("one written twice"), Compile.Write(2, Ours) && Compile.Write(3, Again, &Compile.Files[2]->Written.Stamp));
+			TestTrue(TEXT("a write under way that changed nothing"), Compile.UnderWay(4));
+#if !PLATFORM_WINDOWS
+			// Which file a write is about to put at the name is told beforehand, but on Windows.
+			McpRig::FKeptFile& File = *Compile.Files[5];
+			TestTrue(TEXT("one under way"), Compile.UnderWay(5));
+			TestFalse(TEXT("refused by its caller once told of its file"), McpReplaceProjectFile(Pending, Ours, File.Kept.Stamp, Compile.Stamp, Why, nullptr,
+				[&](const FMcpProjectFileStamp& New) { return Compile.Record.Note(File, true, Why, New) && false; }));
+			TestTrue(TEXT("changes nothing"), Why.Contains(TEXT("could not record")) && McpRig::FileStateAt(Pending).Stamp.Same(File.Kept.Stamp));
+			TestTrue(TEXT("and one whose file reached the name"), McpReplaceProjectFile(Pending, Ours, File.Kept.Stamp, Compile.Stamp, Why, nullptr,
+				[&](const FMcpProjectFileStamp& New) { return Compile.Record.Note(File, true, Why, New); }));
+			struct stat Private;
+			TestTrue(TEXT("only this user may enter the record's folder"), stat(TCHAR_TO_UTF8(*Compile.Running), &Private) == 0 && (Private.st_mode & 07777) == 0700);
+#endif
+			// Another editor (or a commandlet) starting on the project now: the compile still runs, so nothing is put back.
+			TestEqual(TEXT("a compile under way is not put back"), McpRig::PutBackUnfinishedCompiles(), 0);
+			TestTrue(TEXT("what it wrote and its record stay"), Holds(Made, Ours) && Holds(Over, Ours) && Holds(Twice, Again) && FPaths::FileExists(Compile.Running / RecordName));
+			Running = Compile.Running;
+			Copy = StopNow(Running);
 		}
-		TestTrue(TEXT("its file reached the name"), McpReplaceProjectFile(Pending.Path, Ours, Pending.Kept.Stamp, Stamp, Why, nullptr,
-			[&](const FMcpProjectFileStamp& New) { return Record.Note(Pending, true, Why, New); }));
+		TestFalse(TEXT("a compile that finished leaves nothing of its record"), IFileManager::Get().DirectoryExists(*Running));
 #if !PLATFORM_WINDOWS
-		TestFalse(TEXT("a write its caller refuses once told of its file"), McpReplaceProjectFile(Alike.Path, Ours, Alike.Kept.Stamp, Stamp, Why, nullptr,
-			[&](const FMcpProjectFileStamp& New) { return Record.Note(Alike, true, Why, New) && false; }));
-		TestTrue(TEXT("changes nothing"), Why.Contains(TEXT("could not record")) && McpRig::FileStateAt(Alike.Path).Stamp.Same(Alike.Kept.Stamp));
-		FPlatformProcess::Sleep(0.05f); // the next file's write time is its own, whatever the file system's step
+		TestTrue(TEXT("a record where others may write"), chmod(TCHAR_TO_UTF8(*Copy), 0770) == 0);
+		TestEqual(TEXT("is not acted on"), McpRig::PutBackUnfinishedCompiles(), 0);
+		TestTrue(TEXT("nothing changed"), Holds(Made, Ours) && Holds(Over, Ours) && FPaths::FileExists(Copy / RecordName) && chmod(TCHAR_TO_UTF8(*Copy), 0700) == 0);
 #endif
-		TestTrue(TEXT("another program's file of the same bytes"), McpWriteProjectFile(Alike.Path, Ours, Why));
-		Running = RecordsFolder() / NewFolders[0];
-#if !PLATFORM_WINDOWS
-		struct stat Private;
-		TestTrue(TEXT("only this user may enter the record's folder"), stat(TCHAR_TO_UTF8(*Running), &Private) == 0 && (Private.st_mode & 07777) == 0700);
-#endif
-		// Another editor (or a commandlet) starting on the project now: the compile still runs, so nothing is put back.
-		TestEqual(TEXT("a compile under way is not put back"), McpRig::PutBackUnfinishedCompiles(), 0);
-		TArray<uint8> There;
-		for (const McpRig::FKeptFile* File : {&Over, &Made, &Pending})
-			TestTrue(TEXT("what it wrote stays"), FFileHelper::LoadFileToArray(There, *File->Path) && There == Ours);
-		TestTrue(TEXT("and so does its record"), FPaths::FileExists(Running / TEXT("record.json")));
-		Copy = StopNow(NewFolders[0]);
+		TestEqual(TEXT("the editor's next start puts it back"), McpRig::PutBackUnfinishedCompiles(), 1);
+		TestFalse(TEXT("a file made is removed"), FPaths::FileExists(Made));
+		TestTrue(TEXT("a file written over is back as kept"), Holds(Over, KeptBytes));
+		TestTrue(TEXT("and one written twice"), Holds(Twice, KeptBytes));
+		TestTrue(TEXT("a write under way is back or needs nothing"), Holds(Untouched, KeptBytes) && Holds(Pending, KeptBytes));
+		TestFalse(TEXT("nothing of its record is left"), IFileManager::Get().DirectoryExists(*Copy));
 	}
-	TestFalse(TEXT("a compile that finished leaves nothing of its record"), IFileManager::Get().DirectoryExists(*Running));
-	TestTrue(TEXT("a folder where the note goes"), IFileManager::Get().MakeDirectory(*(Copy / TEXT("left.txt")), false));
-	TestEqual(TEXT("the editor's next start finds one compile to put back"), McpRig::PutBackUnfinishedCompiles(), 1);
-	TestTrue(TEXT("whose record stays while the note cannot be written"), FPaths::FileExists(Copy / TEXT("record.json")));
-	TestTrue(TEXT("the note's name free again"), IFileManager::Get().DeleteDirectory(*(Copy / TEXT("left.txt")), true, false));
-	TestEqual(TEXT("the start after that finds it again"), McpRig::PutBackUnfinishedCompiles(), 1);
-	TArray<uint8> Read;
-	const auto Holds = [&](const TCHAR* Name, const TArray<uint8>& Bytes) { return FFileHelper::LoadFileToArray(Read, *(Dir / Name)) && Read == Bytes; };
-	TestTrue(TEXT("a file written over is back as kept"), Holds(Names[0], Kept));
-	TestFalse(TEXT("a file made is removed"), FPaths::FileExists(Dir / Names[1]));
-	TestTrue(TEXT("a write under way whose file reached the name is put back"), Holds(Names[2], PLATFORM_WINDOWS ? Ours : Kept));
-	TestTrue(TEXT("another program's file of the same bytes stays"), Holds(Names[6], Ours));
-	TestTrue(TEXT("one that changed nothing needs nothing"), Holds(Names[3], Kept));
-	TestTrue(TEXT("another writer's file stays"), Holds(Names[4], Theirs));
-	TestTrue(TEXT("a file written twice is back as kept"), Holds(Names[5], Kept));
-	FString Note;
-	TestFalse(TEXT("the record is not acted on again"), FPaths::FileExists(Copy / TEXT("record.json")));
-	TestTrue(TEXT("the file left is named, with whose each kept copy is"), FFileHelper::LoadFileToString(Note, *(Copy / TEXT("left.txt"))) &&
-		Note.Contains(Dir / Names[4]) && Note.Contains(TEXT("not the one expected")) && Note.Contains(TEXT("kept-4 -> ")) &&
-		Note.Contains(Dir / Names[6]) && Note.Contains(TEXT("not known to be this compile's")));
-	TestTrue(TEXT("its kept bytes stay"), FFileHelper::LoadFileToArray(Read, *(Copy / TEXT("kept-4"))) && Read == Kept);
-	TestEqual(TEXT("nothing else is left to put back"), McpRig::PutBackUnfinishedCompiles(), 0);
-	IFileManager::Get().DeleteDirectory(*Copy, false, true);
-	IFileManager::Get().DeleteDirectory(*Dir, false, true);
+	// Left whole, by why: the file is not the one the compile left, or it cannot be told.
+	const TCHAR* const Reasons[] = {TEXT("not the one this compile left"), TEXT("not known to be this compile's"), TEXT("not known to be this compile's")};
+	for (int32 Case = 0; Case < 3; ++Case)
+	{
+		const FString Dir = Root / TEXT("Left"), Made = Dir / TEXT("Made.dna"), Over = Dir / TEXT("Over.dna"), Other = Dir / TEXT("Other.uasset");
+		const TArray<uint8>& There = Case == 0 ? Theirs : Ours;
+		FString Copy;
+		{
+			FCompile Compile;
+			if (!Compile.Begin(*this, Dir, {TEXT("Made.dna"), TEXT("Over.dna"), TEXT("Other.uasset")})) return false;
+			TestTrue(TEXT("a file made, one written over"), Compile.Write(0, Ours) && Compile.Write(1, Ours));
+			McpRig::FKeptFile& File = *Compile.Files[2];
+			if (Case == 0) TestTrue(TEXT("one another writer changed since"), Compile.Write(2, Ours));
+			if (Case == 1) TestTrue(TEXT("one under way when another program put the same bytes there"), Compile.UnderWay(2));
+			TestTrue(TEXT("the other file"), McpWriteProjectFile(Other, There, Why));
+			if (Case == 2)
+			{
+				File.BeforeSave = File.Kept, File.bUnproved = true;
+				TestTrue(TEXT("one saved that could not be shown to be its own"), Compile.Record.Note(File, false, Why));
+			}
+			Copy = StopNow(Compile.Running);
+		}
+		TestTrue(TEXT("a folder where the note goes"), IFileManager::Get().MakeDirectory(*(Copy / TEXT("left.txt")), false));
+		TestEqual(TEXT("the next start puts nothing back"), McpRig::PutBackUnfinishedCompiles(), 0);
+		TestTrue(TEXT("whose record stays while the note cannot be written"), FPaths::FileExists(Copy / RecordName));
+		TestTrue(TEXT("the note's name free again"), IFileManager::Get().DeleteDirectory(*(Copy / TEXT("left.txt")), true, false));
+		TestEqual(TEXT("nor does the start after that"), McpRig::PutBackUnfinishedCompiles(), 0);
+		TestTrue(TEXT("every output stays as it was"), Holds(Made, Ours) && Holds(Over, Ours) && Holds(Other, There));
+		TestTrue(TEXT("each is named, with why and whose each kept copy is"), FFileHelper::LoadFileToString(Note, *(Copy / TEXT("left.txt"))) &&
+			Note.Contains(Other) && Note.Contains(Reasons[Case]) && Note.Contains(Made) && Note.Contains(TEXT("to stay with the others")) &&
+			Note.Contains(TEXT("kept-1 -> ")) && Note.Contains(TEXT("kept-2 -> ")));
+		TestTrue(TEXT("the kept bytes stay"), Holds(Copy / TEXT("kept-1"), KeptBytes) && Holds(Copy / TEXT("kept-2"), KeptBytes));
+		TestFalse(TEXT("the record is not acted on again"), FPaths::FileExists(Copy / RecordName));
+		IFileManager::Get().DeleteDirectory(*Copy, false, true);
+	}
+	{
+		const FString Folder = Root / TEXT("Hold");
+		McpRig::FRecordHold First, Second;
+		TestTrue(TEXT("a record held"), McpMakeOwnProjectFolder(Folder, Why) && First.Take(Folder, Why) == McpRig::ERecordHold::Held);
+		TestTrue(TEXT("is refused to another"), Second.Take(Folder, Why) == McpRig::ERecordHold::Refused);
+		First.LetGo();
+		TestTrue(TEXT("until it is let go"), Second.Take(Folder, Why) == McpRig::ERecordHold::Held);
+		Second.LetGo();
+		TestTrue(TEXT("a folder at its file's name"), IFileManager::Get().MakeDirectory(*(Folder / TEXT("held")), false));
+		TestTrue(TEXT("refuses it, saying so"), First.Take(Folder, Why) == McpRig::ERecordHold::Refused && Why.Contains(TEXT("could not be made and locked")));
+		IFileManager::Get().DeleteDirectory(*(Folder / TEXT("held")), true, false);
+		// Four that take it and let go as fast as they can: the file one holds is never another's removed one.
+		std::atomic<int32> Holders{0}, Taken{0}, Shared{0};
+		ParallelFor(4, [&](int32)
+		{
+			FString Unheld;
+			for (int32 Try = 0; Try < 2000; ++Try)
+			{
+				McpRig::FRecordHold Hold;
+				if (Hold.Take(Folder, Unheld) != McpRig::ERecordHold::Held) continue;
+				++Taken;
+				if (++Holders > 1) ++Shared;
+				FPlatformProcess::Sleep(0.f);
+				--Holders;
+				Hold.LetGo();
+			}
+		});
+		TestTrue(TEXT("taken many times over"), Taken.load() > 100);
+		TestEqual(TEXT("never by two at once"), Shared.load(), 0);
+	}
+	IFileManager::Get().DeleteDirectory(*Root, false, true);
 	return true;
 }
 #endif

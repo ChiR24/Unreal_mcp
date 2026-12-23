@@ -1,12 +1,13 @@
 #pragma once
 
-// The protocol of the project-file writer (McpProjectFileWrite.h) on POSIX: the new bytes go to a folder of their own
+// The protocol of the project-file writer (McpProjectFileWrite.h) on POSIX: a file at the name that this user may not
+// write, or that is plainly not the one expected, is refused where it is. Then the new bytes go to a folder of their own
 // (.mcp-op-<n>, only this user enters it, with a journal naming the name and the file expected there), the file at the
 // name is moved in beside them and compared there, the new file gets its access, and is then put at the name where none
 // is. The folder is locked (flock) for the whole of it, so an op folder found while it is held was left by a writer that
 // stopped, and is put right by what it holds:
 //   new and old : never put in place  -> old goes back where none is, else kept under a name the report gives
-//   old, no new : put in place        -> old goes when it is still the expected file, else kept
+//   old, no new : put in place        -> old goes when it is still the expected file and this user may write it, else kept
 //   no old      : nothing at the name was touched -> what is left goes
 // Engine-free (system calls only) so a harness can stop it at every step and check what each stop leaves.
 
@@ -67,10 +68,14 @@ struct FReport
 
 using FHashFn = void (*)(const uint8_t* Data, size_t Size, uint8_t Out[20]);
 using FStepFn = void (*)(const char* Step);
-// Told which file (New) is about to be put at the name, before anything there changes: false refuses the write.
-struct FStaged
+// What a call asks its caller on the way, each where given.
+struct FCaller
 {
-	bool (*Tell)(void* Context, const FIdentity& New) = nullptr;
+	// An op folder is about to be made here: null once the caller has named the folder for recovery, or why it could not
+	// (the call is then refused with it). Not asked by a write in place, which leaves nothing to recover.
+	const char* (*UnderWay)(void* Context) = nullptr;
+	// Which file (New) is about to be put at the name, before anything there changes: false refuses the write.
+	bool (*Staged)(void* Context, const FIdentity& New) = nullptr;
 	void* Context = nullptr;
 };
 
@@ -83,9 +88,9 @@ extern thread_local int LockWaitMs;
 
 // Writes Bytes at Leaf in the folder open as Folder (O_DIRECTORY | O_NOFOLLOW), as Want says. CreateMode: the mode an
 // ordinary create there asks for (the folder's default access list or the umask then apply, as for an ordinary create).
-FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode, const FStaged& Staged = FStaged());
+FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode, const FCaller& Caller = FCaller());
 // Removes Leaf only while it is Made.
-FReport Remove(int Folder, const char* Leaf, const FIdentity& Made);
+FReport Remove(int Folder, const char* Leaf, const FIdentity& Made, const FCaller& Caller = FCaller());
 // Puts right what writers that stopped left in the folder (the editor's start). Written only when all of it was looked at.
 FReport Recover(int Folder);
 // A new folder at Name in Folder that only this user may enter (0700, no access list), open: -1 with errno otherwise.

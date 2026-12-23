@@ -47,9 +47,14 @@ ENGINEWIRE_API bool McpReplaceProjectFile(const FString& AbsolutePath, TArrayVie
 /** Removes the file at AbsolutePath only while it is Made. True where no file is. */
 ENGINEWIRE_API bool McpRemoveProjectFile(const FString& AbsolutePath, const FMcpProjectFileStamp& Made, FString& OutError);
 
-/** Makes a new folder at AbsolutePath (inside the project) that only this user may enter, for copies of files others may
- * not read (Windows: with the access of the folder it is in). False with OutError when it is there or cannot be made. */
+/** Makes a new folder at AbsolutePath (inside the project) that only this user may enter (Windows: the system and the
+ * administrators too), for copies of files others may not read. False with OutError when it is there or cannot be made. */
 ENGINEWIRE_API bool McpMakeOwnProjectFolder(const FString& AbsolutePath, FString& OutError);
+
+/** Whether the folder at AbsolutePath is this user's and only this user may write in it (Windows: the system and the
+ * administrators too), as one McpMakeOwnProjectFolder made is, so what is in it was put there by this user: asked before
+ * a file found there is acted on. False with OutError when it is not, or where the file system gives everyone access. */
+ENGINEWIRE_API bool McpIsOwnProjectFolder(const FString& AbsolutePath, FString& OutError);
 
 /** Puts right what writes the editor did not finish left (each folder one was under way in). Run at module start. */
 void McpRecoverProjectWrites();

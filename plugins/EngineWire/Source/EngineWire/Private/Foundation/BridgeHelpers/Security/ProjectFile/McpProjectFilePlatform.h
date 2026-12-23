@@ -11,6 +11,7 @@ namespace McpProjectFilePlatform
 {
 inline const TCHAR* const LinkOnTheWay = TEXT("a link on the way leads somewhere else");
 inline const TCHAR* const NotOpened = TEXT("it could not be opened for writing");
+inline const TCHAR* const NotOwnFolder = TEXT("it is not a folder that only this user may write in");
 inline const TCHAR* const NotRead = TEXT("it could not be opened for reading");
 
 // SHA-1 for the protocol's stamps (FSHA1).
@@ -22,6 +23,7 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 	FMcpProjectFileStamp& OutWritten, bool& bOutChanged, const FMcpProjectFileStaged& Staged);
 FString Remove(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made);
 FString MakeOwnFolder(const FString& Root, const FString& Relative);
+FString IsOwnFolder(const FString& Root, const FString& Relative);
 // What writes the editor did not finish left, put right; returns how many folders were.
 int32 Recover(const FString& Root);
 } // namespace McpProjectFilePlatform

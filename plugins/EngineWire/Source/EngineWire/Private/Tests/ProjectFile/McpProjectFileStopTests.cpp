@@ -10,9 +10,10 @@
 // file by a second name, so it stays the same file, the writer's own folder with its journal included), the write goes
 // on, and the copy is then put right as the editor's next start puts it right. The name must then hold the file that was
 // there or the new one, whole (for a removal: the file or nothing), with no folder of the writer's own and nothing kept
-// beside it. The last copies go through the registry the editor reads at start (Saved/EngineWire/FileOps): one is put
-// right, but not while its write still runs in another editor, nor while its folder cannot be opened (its entry stays);
-// one named by a path that climbs out of a folder is not touched.
+// beside it, but for a replaced file made read-only since, which is kept. The last copies go through the registry the
+// editor reads at start (Saved/EngineWire/FileOps): one is put right, but not while its write still runs in another
+// editor, nor while its folder cannot be opened or is not there (its entry stays); one named by a path that climbs out of
+// a folder is not touched.
 
 namespace
 {
@@ -92,14 +93,24 @@ bool FMcpProjectFileStopTest::RunTest(const FString&)
 	AddInfo(FString::Printf(TEXT("%d stops, %d of them with a write under way"), Stops, LeftWork));
 	TestTrue(TEXT("many stops came in the middle of a write"), LeftWork > Stops / 3);
 
+	const auto StopAt = [&](EScenario Scenario, const char* Step)
+	{
+		const FMcpProjectFileStamp Stamp = Start(Folder, Scenario);
+		FString Error;
+		FStepHook Hook(-1, [&](const char*) { CopyByLinks(Folder, Copy); }, Step);
+		Run(Folder, Scenario, Stamp, Error);
+	};
+	// A write whatever is there, stopped with its file in place, and the file it replaced made read-only by then: that one
+	// is not thrown away.
+	StopAt(EScenario::Write, "verify");
+	const TArray<FString> Beside = NamesIn(Copy);
+	TestTrue(TEXT("the file replaced made read-only"), Beside.Num() == 2 && chmod(TCHAR_TO_UTF8(*(Copy / Beside[0] / TEXT("old"))), 0440) == 0);
+	TestEqual(TEXT("it is kept"), RecoverAt(Copy).NumKept, 1);
+	TestTrue(TEXT("beside the new one"), Holds(Copy / Leaf, Ours()) && OpFoldersIn(Copy) == 0 && AnyHolds(FilesIn(Copy), Initial()));
+
 	// At the editor's start: a write stopped after the file at the name was moved in beside the new bytes, its folder
 	// named in the registry. Put back, and the registry's entry goes.
-	{
-		const FMcpProjectFileStamp Stamp = Start(Folder, EScenario::Replace);
-		FString Error;
-		FStepHook Hook(-1, [&](const char*) { CopyByLinks(Folder, Copy); }, "aside");
-		Run(Folder, EScenario::Replace, Stamp, Error);
-	}
+	StopAt(EScenario::Replace, "aside");
 	TestTrue(TEXT("a stop with the name empty"), !FPaths::FileExists(Copy / Leaf) && OpFoldersIn(Copy) == 1);
 	const FString Registry = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/FileOps"));
 	const FString Entry = Registry / FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -116,17 +127,18 @@ bool FMcpProjectFileStopTest::RunTest(const FString&)
 	McpRecoverProjectWrites();
 	TestTrue(TEXT("open again"), chmod(TCHAR_TO_UTF8(*Copy), 0755) == 0);
 	TestTrue(TEXT("it is left as it is, and still named"), Untouched());
+	const FString Away = Copy + TEXT("Away");
+	IFileManager::Get().DeleteDirectory(*Away, false, true);
+	TestTrue(TEXT("the folder away for a while"), rename(TCHAR_TO_UTF8(*Copy), TCHAR_TO_UTF8(*Away)) == 0);
+	McpRecoverProjectWrites();
+	TestTrue(TEXT("and back"), rename(TCHAR_TO_UTF8(*Away), TCHAR_TO_UTF8(*Copy)) == 0);
+	TestTrue(TEXT("is still named too"), Untouched());
 	McpRecoverProjectWrites();
 	TestTrue(TEXT("the file is back at its name"), Holds(Copy / Leaf, Initial()) && OpFoldersIn(Copy) == 0);
 	TestFalse(TEXT("and the registry's entry is gone"), FPaths::FileExists(Entry));
 
 	// An entry that climbs out of a folder by ".." is no folder this writer named: nothing there is touched.
-	{
-		const FMcpProjectFileStamp Stamp = Start(Folder, EScenario::Replace);
-		FString Error;
-		FStepHook Hook(-1, [&](const char*) { CopyByLinks(Folder, Copy); }, "aside");
-		Run(Folder, EScenario::Replace, Stamp, Error);
-	}
+	StopAt(EScenario::Replace, "aside");
 	TestTrue(TEXT("the same stop again"), !FPaths::FileExists(Copy / Leaf) && OpFoldersIn(Copy) == 1);
 	TestTrue(TEXT("named by a path that climbs"), FFileHelper::SaveStringToFile(FPaths::GetPath(Relative) / TEXT("Stops/..") / FPaths::GetCleanFilename(Relative), *Entry));
 	McpRecoverProjectWrites();

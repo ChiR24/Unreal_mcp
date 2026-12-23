@@ -6,18 +6,11 @@
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "HAL/FileManager.h"
 #include "Misc/Guid.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
-#if PLATFORM_WINDOWS
-#include "Windows/WindowsHWrapper.h"
-#else
-#include <errno.h>
-#include <fcntl.h>
-#include <sys/file.h>
-#include <unistd.h>
-#endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogMcpRigCompileRecord, Log, All);
 
@@ -60,39 +53,47 @@ FMcpProjectFileStamp StampOf(const TSharedPtr<FJsonObject>& Json)
 	return Stamp;
 }
 
-// One recorded output put back as a failed compile's is, unless it is already as kept: true when it is (or nothing of
-// this call's is there), else Why says what is left and why.
-bool PutBackRecorded(const FString& Folder, const TSharedPtr<FJsonObject>& Entry, FString& Why)
+enum class EOutput : uint8
 {
-	FKeptFile Kept;
-	Kept.Path = Entry->GetStringField(TEXT("path"));
-	Kept.bHad = Entry->GetBoolField(TEXT("had"));
-	const FMcpProjectFileStamp KeptStamp = StampOf(Entry->GetObjectField(TEXT("kept")));
-	FMcpProjectFileStamp CopyStamp;
-	if (Kept.bHad && (!McpReadProjectFile(Folder / Entry->GetStringField(TEXT("copy")), Kept.Bytes, CopyStamp, Why) ||
-						 FMemory::Memcmp(CopyStamp.Sha1, KeptStamp.Sha1, sizeof(CopyStamp.Sha1)) != 0))
+	AsKept, // or nothing of this compile's is there
+	Ours,   // the file there is the one this compile left
+	Other,  // it is not, or it cannot be told
+};
+
+// What one recorded output holds now, nothing changed: OutKept ready for PutBackFile where it is Ours, OutWhy said where
+// it is Other.
+EOutput JudgeRecorded(const FString& Folder, const TSharedPtr<FJsonObject>& Entry, FKeptFile& OutKept, FString& OutWhy)
+{
+	OutKept.Path = Entry->GetStringField(TEXT("path"));
+	OutKept.bHad = Entry->GetBoolField(TEXT("had"));
+	const FFileState Written = FileStateWritten(StampOf(Entry->GetObjectField(TEXT("written"))));
+	const bool bUnderWay = Entry->GetBoolField(TEXT("underWay"));
+	if (!Written.bThere && !bUnderWay) return EOutput::AsKept;
+	if (!OutKept.Path.EndsWith(TEXT(".dna")) && !FPackageName::IsPackageFilename(OutKept.Path))
 	{
-		Why = TEXT("its copy beside the record is not the file kept, so it was not put back");
-		return false;
+		OutWhy = TEXT("it is not a file a compile writes");
+		return EOutput::Other;
 	}
-	Kept.Kept = Kept.bHad ? FileStateOf(Kept.Bytes) : FFileState();
-	const FFileState Now = FileStateAt(Kept.Path, nullptr, &Why);
-	if (!Now.bUnread && (Kept.bHad ? Now == Kept.Kept : !Now.bThere)) return true; // already as it was
-	Kept.Written = FileStateWritten(StampOf(Entry->GetObjectField(TEXT("written"))));
-	if (Kept.Written.bThere) return PutBackFile(Kept, Why);
-	if (!Entry->GetBoolField(TEXT("underWay"))) return true; // nothing of this call's was written there
-	// A write under way when the editor stopped: nothing changed, or the very file it was about to put there is there
-	// (then it is put back while it still is), or what is there is not known to be this call's (the same bytes may be
-	// another writer's).
+	const FFileState Kept = FileStateWritten(StampOf(Entry->GetObjectField(TEXT("kept"))));
+	const FFileState Now = FileStateAt(OutKept.Path, nullptr, &OutWhy);
+	if (Now.bUnread) return EOutput::Other;
+	if (OutKept.bHad ? Now == Kept : !Now.bThere) return EOutput::AsKept;
+	// A write under way when the editor stopped: it had changed nothing yet, or the very file it was about to put there is
+	// there, or what is there is not known to be this compile's (the same bytes may be another writer's).
 	const FFileState Before = FileStateWritten(StampOf(Entry->GetObjectField(TEXT("beforeSave"))));
-	if (Now == Before || (!Before.bThere && !Now.bThere && !Now.bUnread)) return true;
-	if (Now.bThere && !Now.bUnread && Now.Stamp.Same(StampOf(Entry->GetObjectField(TEXT("staged")))))
+	if (bUnderWay && (Before.bThere ? Now == Before : !Now.bThere)) return EOutput::AsKept;
+	if (!Now.bThere || !Now.Stamp.Same(bUnderWay ? StampOf(Entry->GetObjectField(TEXT("staged"))) : Written.Stamp))
 	{
-		Kept.Written = Now;
-		return PutBackFile(Kept, Why);
+		OutWhy = bUnderWay ? TEXT("the editor stopped while a write of it was under way, and the file there is not known to be this compile's")
+			: TEXT("the file there is not the one this compile left");
+		return EOutput::Other;
 	}
-	Why = TEXT("the editor stopped while a write of it was under way, and the file there is not known to be this compile's: left as it is");
-	return false;
+	OutKept.Written = Now;
+	FMcpProjectFileStamp Copy;
+	if (!OutKept.bHad || (McpReadProjectFile(Folder / Entry->GetStringField(TEXT("copy")), OutKept.Bytes, Copy, OutWhy) && FileStateOf(OutKept.Bytes) == Kept))
+		return EOutput::Ours;
+	OutWhy = TEXT("its copy beside the record is not the file kept");
+	return EOutput::Other;
 }
 
 // The note left beside copies kept for recovery by hand: what could not be put back, then whose each copy is. The record
@@ -115,63 +116,54 @@ void RemoveRecord(const FString& Folder, FRecordHold& Hold)
 	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 }
 
-// A record found at Folder and held, put back; what could not be is logged and noted beside its copy, and the record goes.
-void PutBackOne(const FString& Folder, FRecordHold& Hold)
+// A record found at Folder and held: its compile put back whole, or left whole where one of its outputs is no longer the
+// file it left or cannot be told (then, and where another writer took a file as it was put back, logged and noted beside
+// the copies). True when it was put back.
+bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 {
 	FString Text;
 	TSharedPtr<FJsonObject> Record;
 	TArray<TSharedPtr<FJsonValue>> Entries;
 	if (FFileHelper::LoadFileToString(Text, *(Folder / RecordName)) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Record) && Record)
 		Entries = Record->GetArrayField(TEXT("files"));
-	// The latest written first, so a file written twice (a package the mesh's save wrote again) goes back to as kept.
+	// The latest written first: a file written twice (a package the mesh's save wrote again) is the later write's, or
+	// where that one changed nothing the earlier's.
 	Entries.Sort([](const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B)
 		{ return A->AsObject()->GetIntegerField(TEXT("order")) > B->AsObject()->GetIntegerField(TEXT("order")); });
 	TArray<FString> Left;
 	TArray<TPair<FString, FString>> Copies;
+	TArray<FKeptFile> Ours;
+	TSet<FString> Judged;
+	const auto Leave = [&Left](const FString& Path, const FString& Why) { Left.Add(FString::Printf(TEXT("%s (%s)"), *Path, *Why)); };
 	for (const TSharedPtr<FJsonValue>& Value : Entries)
 	{
 		FString Why;
+		FKeptFile Kept;
 		const TSharedPtr<FJsonObject> Entry = Value->AsObject();
-		if (Entry->GetBoolField(TEXT("had"))) Copies.Emplace(Entry->GetStringField(TEXT("copy")), Entry->GetStringField(TEXT("path")));
-		if (!PutBackRecorded(Folder, Entry, Why)) Left.Add(FString::Printf(TEXT("%s (%s)"), *Entry->GetStringField(TEXT("path")), *Why));
+		const FString Path = Entry->GetStringField(TEXT("path"));
+		if (Entry->GetBoolField(TEXT("had"))) Copies.Emplace(Entry->GetStringField(TEXT("copy")), Path);
+		const EOutput Output = Judged.Contains(Path) ? EOutput::AsKept : JudgeRecorded(Folder, Entry, Kept, Why);
+		if (Output != EOutput::AsKept) Judged.Add(Path);
+		if (Output == EOutput::Ours) Ours.Add(MoveTemp(Kept));
+		if (Output == EOutput::Other) Leave(Path, Why);
 	}
-	if (!Record) Left.Add(FString::Printf(TEXT("%s (its record could not be read)"), *Folder));
-	if (Left.Num() == 0) return RemoveRecord(Folder, Hold);
-	UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("A compile_rig_profile the editor did not finish could not be put back in full (the files as kept are in %s): %s"),
-		*Folder, *FString::Join(Left, TEXT(", ")));
-	WriteLeftNote(Folder, Left, Copies);
+	if (!Record) Leave(Folder, TEXT("its record could not be read"));
+	const bool bPutBack = Left.Num() == 0;
+	for (const FKeptFile& Kept : Ours)
+	{
+		FString Why = TEXT("as this compile wrote it, to stay with the others");
+		if (!bPutBack || !PutBackFile(Kept, Why)) Leave(Kept.Path, Why);
+	}
+	if (Left.Num() == 0) RemoveRecord(Folder, Hold);
+	else
+	{
+		UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("A compile_rig_profile the editor did not finish was %s (the files as kept are in %s): %s"),
+			bPutBack ? TEXT("not put back in full") : TEXT("left as it is"), *Folder, *FString::Join(Left, TEXT(", ")));
+		WriteLeftNote(Folder, Left, Copies);
+	}
+	return bPutBack;
 }
 } // namespace
-
-bool FRecordHold::Take(const FString& Folder)
-{
-	LetGo();
-	File = Folder / TEXT("held");
-#if PLATFORM_WINDOWS
-	// Shared with no one, and gone with its last handle.
-	const HANDLE Opened = CreateFileW(*File, GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-	if (Opened != INVALID_HANDLE_VALUE) Handle = reinterpret_cast<UPTRINT>(Opened);
-#else
-	const int Opened = open(TCHAR_TO_UTF8(*File), O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
-	int Locked = Opened >= 0 ? flock(Opened, LOCK_EX | LOCK_NB) : -1;
-	while (Opened >= 0 && Locked != 0 && errno == EINTR) Locked = flock(Opened, LOCK_EX | LOCK_NB);
-	if (Locked == 0) Handle = UPTRINT(Opened) + 1;
-	else if (Opened >= 0) close(Opened);
-#endif
-	return Handle != 0;
-}
-
-void FRecordHold::LetGo()
-{
-	if (Handle == 0) return;
-#if PLATFORM_WINDOWS
-	CloseHandle(reinterpret_cast<HANDLE>(Handle));
-#else
-	unlink(TCHAR_TO_UTF8(*File)); // while still held: a file at the name is never one another editor has locked
-	close(int(Handle - 1));
-#endif
-	Handle = 0;
-}
 
 bool FCompileRecord::Begin(const TArray<const FKeptFile*>& InFiles, FString& OutWhy)
 {
@@ -179,8 +171,7 @@ bool FCompileRecord::Begin(const TArray<const FKeptFile*>& InFiles, FString& Out
 	Files = InFiles;
 	// Held before the record is there, so no other editor ever finds it unheld. Where the file system has no locks it
 	// goes on unheld: another editor cannot hold it either, and acts on no record it does not hold.
-	if (!McpMakeOwnProjectFolder(Folder, OutWhy)) return false;
-	Hold.Take(Folder);
+	if (!McpMakeOwnProjectFolder(Folder, OutWhy) || Hold.Take(Folder, OutWhy) == ERecordHold::Refused) return false;
 	for (int32 Index = 0; Index < Files.Num(); ++Index)
 		if (Files[Index]->bHad && !McpWriteProjectFile(Folder / FString::Printf(TEXT("kept-%d"), Index), Files[Index]->Bytes, OutWhy)) return false;
 	return Write(OutWhy);
@@ -189,7 +180,8 @@ bool FCompileRecord::Begin(const TArray<const FKeptFile*>& InFiles, FString& Out
 bool FCompileRecord::Note(const FKeptFile& File, bool bUnderWay, FString& OutWhy, const FMcpProjectFileStamp& Staged)
 {
 	Order.Add(&File, ++Next);
-	if (bUnderWay) UnderWay.Add(&File, Staged);
+	// One saved that could not be shown to be this compile's stays under way: at a start it is not known either.
+	if (bUnderWay || File.bUnproved) UnderWay.Add(&File, Staged);
 	else UnderWay.Remove(&File);
 	return Folder.IsEmpty() || Write(OutWhy);
 }
@@ -247,8 +239,14 @@ int32 PutBackUnfinishedCompiles()
 	{
 		const FString Folder = RecordsFolder() / Name, Record = Folder / RecordName;
 		if (!FPaths::FileExists(Record)) continue; // one already put back as far as it could be
+		FString Why;
+		if (!McpIsOwnProjectFolder(Folder, Why))
+		{
+			UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("Left a recorded compile_rig_profile as it is, as another user may have written it: %s"), *Why);
+			continue;
+		}
 		FRecordHold Hold;
-		const bool bHeld = Hold.Take(Folder);
+		const bool bHeld = Hold.Take(Folder, Why) == ERecordHold::Held;
 		if (!FPaths::FileExists(Record))
 		{
 			// Finished by its editor since: the file this hold made goes again, and the folder if that was all it held.
@@ -258,11 +256,10 @@ int32 PutBackUnfinishedCompiles()
 		}
 		if (!bHeld)
 		{
-			UE_LOG(LogMcpRigCompileRecord, Display, TEXT("Left the compile_rig_profile recorded in %s as it is: another editor is running it, or no lock can be had there to tell."), *Folder);
+			UE_LOG(LogMcpRigCompileRecord, Display, TEXT("Left the compile_rig_profile recorded in %s as it is: another editor is running it, or no lock can be had there to tell (%s)"), *Folder, *Why);
 			continue;
 		}
-		PutBackOne(Folder, Hold);
-		++Count;
+		Count += PutBackOne(Folder, Hold) ? 1 : 0;
 	}
 	if (Count > 0) UE_LOG(LogMcpRigCompileRecord, Display, TEXT("Put back %d compile_rig_profile runs the editor did not finish."), Count);
 	return Count;

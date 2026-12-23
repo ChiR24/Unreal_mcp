@@ -5,6 +5,10 @@
 #include "Misc/Paths.h"
 #include "Windows/WindowsHWrapper.h"
 
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <sddl.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+
 // Windows: each file is opened through one handle that lets no other program write it while it is read, compared and
 // written (share mode), and what was opened must be the path asked for (the project folder as opened, plus the part
 // under it, which must have no link). A write is made in place through that handle: a stop in the middle can leave part
@@ -81,24 +85,71 @@ bool ReadWhole(HANDLE Handle, TArray<uint8>& OutBytes)
 	return Size.QuadPart == 0 || (ReadFile(Handle, OutBytes.GetData(), DWORD(Size.QuadPart), &Read, nullptr) && int64(Read) == Size.QuadPart);
 }
 
-// Bytes over the open file from its start, flushed, and the file as written stamped: its write time is set here, as
-// Windows would otherwise set it again when the handle closes, after the stamp was taken.
-bool WriteThrough(HANDLE Handle, TArrayView<const uint8> Bytes, FMcpProjectFileStamp* OutWritten)
+// Bytes over the open file from its start, flushed. Time: the write time it then gets (Windows would otherwise set it
+// again when the handle closes, after a stamp was taken); null leaves that to Windows. OutWritten: its stamp as written.
+bool WriteThrough(HANDLE Handle, TArrayView<const uint8> Bytes, const FILETIME* Time, FMcpProjectFileStamp* OutWritten)
 {
 	LARGE_INTEGER Start = {};
 	DWORD Written = 0;
 	const DWORD Size = static_cast<DWORD>(Bytes.Num());
-	FILETIME Now;
-	GetSystemTimeAsFileTime(&Now);
 	const bool bWritten = SetFilePointerEx(Handle, Start, nullptr, FILE_BEGIN) && SetEndOfFile(Handle) &&
 		WriteFile(Handle, Bytes.GetData(), Size, &Written, nullptr) && Written == Size && FlushFileBuffers(Handle) &&
-		(!OutWritten || SetFileTime(Handle, nullptr, nullptr, &Now));
+		(!Time || SetFileTime(Handle, nullptr, nullptr, Time));
 	if (bWritten && OutWritten)
 	{
 		const TArray<uint8> Copy(Bytes.GetData(), Bytes.Num());
 		*OutWritten = StampOf(Handle, &Copy);
 	}
 	return bWritten;
+}
+
+// The user this editor runs as: a TOKEN_USER with its SID behind it, empty when unknown.
+TArray<uint8> ThisUser()
+{
+	TArray<uint8> Out;
+	HANDLE Token = nullptr;
+	DWORD Size = 0;
+	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &Token)) return Out;
+	GetTokenInformation(Token, TokenUser, nullptr, 0, &Size);
+	Out.SetNumZeroed(int32(Size));
+	if (!GetTokenInformation(Token, TokenUser, Out.GetData(), Size, &Size)) Out.Reset();
+	CloseHandle(Token);
+	return Out;
+}
+
+PSID SidOf(const TArray<uint8>& User)
+{
+	return User.Num() > 0 ? reinterpret_cast<const TOKEN_USER*>(User.GetData())->User.Sid : nullptr;
+}
+
+// What an access entry must allow for its user to put, change or take a file in a folder, or to give itself that.
+constexpr DWORD Writes = GENERIC_ALL | GENERIC_WRITE | FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY | FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER;
+
+// The folder open as Handle is User's, and no one but User, the system and the administrators may write in it.
+bool OwnedAlone(HANDLE Handle, PSID User)
+{
+	constexpr SECURITY_INFORMATION Asked = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+	DWORD Size = 0;
+	GetKernelObjectSecurity(Handle, Asked, nullptr, 0, &Size);
+	TArray<uint8> Security;
+	Security.SetNumZeroed(int32(Size));
+	PSID Owner = nullptr;
+	PACL List = nullptr;
+	::BOOL bThere = 0, bDefault = 0;
+	bool bOwn = User && Size > 0 && GetKernelObjectSecurity(Handle, Asked, Security.GetData(), Size, &Size) &&
+		GetSecurityDescriptorOwner(Security.GetData(), &Owner, &bDefault) && Owner && EqualSid(Owner, User) &&
+		GetSecurityDescriptorDacl(Security.GetData(), &bThere, &List, &bDefault) && bThere && List; // no list: everyone may
+	for (DWORD Index = 0; bOwn && Index < List->AceCount; ++Index)
+	{
+		void* Entry = nullptr;
+		bOwn = GetAce(List, Index, &Entry) != 0;
+		ACCESS_ALLOWED_ACE* const Ace = static_cast<ACCESS_ALLOWED_ACE*>(Entry);
+		if (!bOwn || Ace->Header.AceType == ACCESS_DENIED_ACE_TYPE) continue;
+		const PSID Who = &Ace->SidStart;
+		bOwn = Ace->Header.AceType == ACCESS_ALLOWED_ACE_TYPE && ((Ace->Mask & Writes) == 0 || EqualSid(Who, User) ||
+			IsWellKnownSid(Who, WinLocalSystemSid) || IsWellKnownSid(Who, WinBuiltinAdministratorsSid));
+	}
+	return bOwn;
 }
 } // namespace
 
@@ -109,7 +160,7 @@ FString Write(const FString& Root, const FString& Relative, TArrayView<const uin
 	bool bMade = false;
 	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_WRITE, FILE_SHARE_READ, OPEN_ALWAYS, Why, bMade);
 	if (!Handle) return Why.IsEmpty() ? FString(NotOpened) : Why;
-	const bool bWritten = WriteThrough(Handle, Bytes, nullptr);
+	const bool bWritten = WriteThrough(Handle, Bytes, nullptr, nullptr);
 	CloseHandle(Handle);
 	return bWritten ? FString() : FString(TEXT("the write failed"));
 }
@@ -138,12 +189,14 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 	const HANDLE Handle = OpenInside(Root, Relative, GENERIC_READ | GENERIC_WRITE, Expected.bValid ? FILE_SHARE_READ : 0, Disposition, Why, bMade);
 	if (!Handle) return Why.IsEmpty() ? FString(TEXT("the expected file is not there")) : Why;
 	TArray<uint8> Was;
-	const bool bExpected = !Expected.bValid || (ReadWhole(Handle, Was) && StampOf(Handle, &Was).Same(Expected));
-	const bool bWritten = bExpected && WriteThrough(Handle, Bytes, &OutWritten);
-	// Not all written: a first file goes with the handle, one written over gets its bytes back through it.
+	FILETIME WasTime, Now;
+	const bool bExpected = !Expected.bValid || (ReadWhole(Handle, Was) && StampOf(Handle, &Was).Same(Expected) && GetFileTime(Handle, nullptr, nullptr, &WasTime));
+	GetSystemTimeAsFileTime(&Now);
+	const bool bWritten = bExpected && WriteThrough(Handle, Bytes, &Now, &OutWritten);
+	// Not all written: a first file goes with the handle, one written over gets its bytes and its write time back through it.
 	FILE_DISPOSITION_INFO Remove = {1};
 	if (bMade && !bWritten) SetFileInformationByHandle(Handle, FileDispositionInfo, &Remove, static_cast<DWORD>(sizeof(Remove)));
-	bOutChanged = bExpected && Expected.bValid && !bWritten && !WriteThrough(Handle, Was, nullptr);
+	bOutChanged = bExpected && Expected.bValid && !bWritten && !WriteThrough(Handle, Was, &WasTime, nullptr);
 	CloseHandle(Handle);
 	return !bExpected ? FString(TEXT("the file there is not the one expected")) : bWritten ? FString()
 		: bOutChanged ? FString(TEXT("the write failed, and the file there could not be put back as it was")) : FString(TEXT("the write failed"));
@@ -151,8 +204,34 @@ FString Replace(const FString& Root, const FString& Relative, TArrayView<const u
 
 FString MakeOwnFolder(const FString& Root, const FString& Relative)
 {
+	// Made with its access: all of it to this user, the system and the administrators, for what is made in it too, and
+	// nothing from the folder it is in.
 	const FString Folder = Root + Relative;
-	return !IFileManager::Get().DirectoryExists(*Folder) && IFileManager::Get().MakeDirectory(*Folder, true) ? FString() : FString(TEXT("the folder could not be made"));
+	const TArray<uint8> User = ThisUser();
+	SECURITY_ATTRIBUTES Access = {static_cast<DWORD>(sizeof(Access)), nullptr, 0};
+	LPWSTR Sid = nullptr;
+	const bool bAccess = User.Num() > 0 && ConvertSidToStringSidW(SidOf(User), &Sid) && ConvertStringSecurityDescriptorToSecurityDescriptorW(
+		*FString::Printf(TEXT("O:%sD:P(A;OICI;FA;;;%s)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"), Sid, Sid), SDDL_REVISION_1, &Access.lpSecurityDescriptor, nullptr);
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(Folder), true);
+	const bool bMade = bAccess && CreateDirectoryW(*Folder, &Access);
+	if (Access.lpSecurityDescriptor) LocalFree(Access.lpSecurityDescriptor);
+	if (Sid) LocalFree(Sid);
+	if (!bMade) return TEXT("a folder only this user may enter could not be made");
+	if (OpenedFolder(Folder).Equals(OpenedFolder(Root) / Relative, ESearchCase::IgnoreCase)) return FString();
+	RemoveDirectoryW(*Folder); // made by this call, still empty
+	return LinkOnTheWay;
+}
+
+FString IsOwnFolder(const FString& Root, const FString& Relative)
+{
+	const HANDLE Handle = CreateFileW(*(Root + Relative), READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+	if (Handle == INVALID_HANDLE_VALUE) return NotRead;
+	const bool bAsAsked = OpenedPath(Handle).Equals(OpenedFolder(Root) / Relative, ESearchCase::IgnoreCase);
+	const TArray<uint8> User = ThisUser();
+	const bool bOwn = OwnedAlone(Handle, SidOf(User));
+	CloseHandle(Handle);
+	return !bAsAsked ? FString(LinkOnTheWay) : bOwn ? FString() : FString(NotOwnFolder);
 }
 
 FString Remove(const FString& Root, const FString& Relative, const FMcpProjectFileStamp& Made)

@@ -4,9 +4,11 @@
 // compile_rig_profile's outputs recorded on disk as its final step writes them (Saved/EngineWire/RigCompiles/<id>/):
 // for each output file, a copy of its bytes as kept, the file this call left there (its stamp) and whether a write of it
 // is under way (with the stamp of the file it is about to put there, where the writer tells it). The folder is this
-// user's alone, as the copies are of files others may not be let read. A compile the editor did not finish (it closed or stopped between two of its writes) is put back at the
-// editor's next start as a failed one is (PutBackFile): each file only while it is still the one this call left, the
-// latest written first. What cannot be is named in the log, its copy kept beside the record with a note of whose it is.
+// user's alone, as the copies are of files others may not be let read, and a record in one that others may write in is
+// never acted on. A compile the editor did not finish (it closed or stopped between two of its writes) is put back at the
+// editor's next start, whole or not at all: where every file it wrote is still the one it left, each goes back to the
+// file kept; where one is not, or cannot be told, all stay as they are, so its outputs still belong together. They are
+// then named in the log, their copies kept beside the record with a note of whose each is.
 // The editor holds its record while the compile runs, so another one that starts on the project (a second editor, a
 // commandlet) leaves a compile under way alone.
 
@@ -15,6 +17,9 @@
 #if MCP_HAS_RIGLOGIC
 namespace McpRig
 {
+/** What came of taking a record's hold: no lock can be had where the file system has none, by any editor. */
+enum class ERecordHold : uint8 { Held, NoLocks, Refused };
+
 /** One record held by the editor whose compile it is: the file "held" in its folder, locked until it is let go or the
  *  editor stops, however it stops (the system lets go of it then). */
 class FRecordHold
@@ -23,8 +28,8 @@ public:
 	FRecordHold() = default;
 	FRecordHold(const FRecordHold&) = delete;
 	FRecordHold& operator=(const FRecordHold&) = delete;
-	/** Held now: false where another editor holds it, or the file system has no lock to tell by. */
-	bool Take(const FString& Folder);
+	/** Held now, else OutWhy says why not (Refused: another editor holds it, or its file could not be made or locked). */
+	ERecordHold Take(const FString& Folder, FString& OutWhy);
 	void LetGo();
 	~FRecordHold() { LetGo(); }
 

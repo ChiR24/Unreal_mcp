@@ -14,7 +14,8 @@
 // by every call that would change it; a read whole with its stamp. On Linux and Mac also: the file's access kept, a
 // first file's given as an ordinary create's, a file with two names written in place, a name holding no plain file
 // refused, a folder held by another write refused once the wait runs out, and so is a write that could not be named for
-// the editor's next start; a folder made for this user alone; and no folder of the writer's own left beside the name.
+// the editor's next start (one in place needs no name); a folder made for this user alone, and told from one others may
+// write in; and no folder of the writer's own left beside the name.
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpProjectFileOutcomeTest, "EngineWire.Foundation.ProjectFile.Outcomes",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -81,16 +82,23 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	TestTrue(TEXT("a file only to be written"), McpWriteProjectFile(Unread, First, Error) && chmod(TCHAR_TO_UTF8(*Unread), 0200) == 0);
 	TestTrue(TEXT("is written"), McpWriteProjectFile(Unread, Second, Error) && ModeOf(Unread) == 0200);
 	TestTrue(TEXT("whole"), chmod(TCHAR_TO_UTF8(*Unread), 0600) == 0 && Holds(Unread, Second) && unlink(TCHAR_TO_UTF8(*Unread)) == 0);
-	// A write that could not be named for the editor's next start is refused before anything is moved.
+	// A write that could not be named for the editor's next start is refused before anything is moved; one done in place
+	// leaves nothing to put right, so it needs no name.
 	const FString Registry = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/FileOps"));
 	const int Access = ModeOf(Registry);
 	TestTrue(TEXT("the registry closed"), Access > 0 && chmod(TCHAR_TO_UTF8(*Registry), 0500) == 0);
-	TestFalse(TEXT("a write is refused"), McpWriteProjectFile(File, First, Error));
+	TestTrue(TEXT("a file with two names is written"), McpWriteProjectFile(File, Second, Error) && McpWriteProjectFile(File, Theirs, Error));
+	TestFalse(TEXT("a write that makes a new file is refused"), McpWriteProjectFile(Folder / TEXT("Made.bin"), Second, Error));
 	chmod(TCHAR_TO_UTF8(*Registry), mode_t(Access));
-	TestTrue(TEXT("saying so, the file as it was"), Error.Contains(TEXT("could not be named in Saved/EngineWire/FileOps")) && Holds(File, Theirs));
+	TestTrue(TEXT("saying so, the file as it was"), Error.Contains(TEXT("could not be named in Saved/EngineWire/FileOps")) && Holds(Folder / TEXT("Made.bin"), First));
+	const int32 Named = NamesIn(Registry).Num();
 	// A folder for copies of files others may not read.
 	TestTrue(TEXT("a folder of its own"), McpMakeOwnProjectFolder(Folder / TEXT("Own"), Error) && ModeOf(Folder / TEXT("Own")) == 0700);
 	TestFalse(TEXT("not made where one is"), McpMakeOwnProjectFolder(Folder / TEXT("Own"), Error));
+	TestTrue(TEXT("told as this user's own"), McpIsOwnProjectFolder(Folder / TEXT("Own"), Error));
+	TestTrue(TEXT("let its group write in it"), chmod(TCHAR_TO_UTF8(*(Folder / TEXT("Own"))), 0770) == 0);
+	TestFalse(TEXT("it is not any more"), McpIsOwnProjectFolder(Folder / TEXT("Own"), Error));
+	TestTrue(TEXT("and why"), Error.Contains(TEXT("only this user may write in")));
 	rmdir(TCHAR_TO_UTF8(*(Folder / TEXT("Own"))));
 	// A name holding no plain file is refused, and what is there stays.
 	TestTrue(TEXT("a pipe at the name"), mkfifo(TCHAR_TO_UTF8(*(Folder / TEXT("Pipe"))), 0600) == 0);
@@ -120,9 +128,9 @@ bool FMcpProjectFileOutcomeTest::RunTest(const FString&)
 	TestFalse(TEXT("is not written"), McpWriteProjectFile(Many / TEXT("Sub"), First, Error));
 	TestTrue(TEXT("the refusal names eight op folders and counts the rest"), Error.Contains(TEXT("left as they are: .mcp-op-")) && Error.EndsWith(TEXT(" and 32 more.")));
 	TestEqual(TEXT("and every one is left as it was"), OpFoldersIn(Many), 40);
+	TestEqual(TEXT("none of these writes is still named for the next start"), NamesIn(Registry).Num(), Named);
 #endif
 	IFileManager::Get().DeleteDirectory(*Folder, false, true);
-	McpRecoverProjectWrites(); // the folder is gone, and with it its entry in the startup registry
 	return true;
 }
 #endif

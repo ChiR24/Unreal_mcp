@@ -9,6 +9,9 @@ namespace Detail
 {
 namespace
 {
+const char* const NotExpected = "the file there is not the one expected";
+const char* const NotMade = "the file there is not the one this call made";
+
 FReport& Refuse(FReport& Report, EOutcome Outcome, const char* Why, int Error = 0)
 {
 	Report.Outcome = Outcome, Report.Why = Why, Report.Error = Error;
@@ -43,8 +46,33 @@ int OpenToWrite(int Folder, const char* Leaf, int Flags, FReport& Report)
 	const bool bPlain = (File >= 0 ? fstat(File, &At) : fstatat(Folder, Leaf, &At, AT_SYMLINK_NOFOLLOW)) == 0 && S_ISREG(At.st_mode);
 	if (File >= 0 && bPlain) return File;
 	if (File >= 0) close(File);
-	Refuse(Report, bPlain ? EOutcome::Failed : EOutcome::NotPlain, bPlain ? "it could not be opened for writing" : "the name holds no plain file", bPlain ? Error : 0);
+	if (Error == ENOENT) Refuse(Report, EOutcome::Gone, "the expected file is not there", Error);
+	else Refuse(Report, bPlain ? EOutcome::Failed : EOutcome::NotPlain, bPlain ? "it could not be opened for writing" : "the name holds no plain file", bPlain ? Error : 0);
 	return -1;
+}
+
+// Looked at before anything is moved: a file at Leaf this user may not write, no plain one, or plainly not the one
+// expected (all but its bytes) never leaves its name. False with Report saying why. It may still change until it is
+// moved aside, where it is looked at again, its bytes too.
+bool MayTake(int Folder, const char* Leaf, const FIdentity* Expected, const char* Other, FReport& Report)
+{
+	const int File = OpenToWrite(Folder, Leaf, Expected ? O_RDWR : O_WRONLY, Report);
+	if (File < 0) return !Expected && Report.Outcome == EOutcome::Gone; // nothing there: made
+	const bool bSame = !Expected || IdentityOf(File, false).Same(*Expected);
+	close(File);
+	if (!bSame) Refuse(Report, EOutcome::OtherFile, Other);
+	return bSame;
+}
+
+// Whether a call may make its op folder: Leaf is one to take (Expected: only that one), and the caller has named the
+// folder for recovery.
+bool MayBegin(int Folder, const char* Leaf, bool bTake, const FIdentity* Expected, const char* Other, const FCaller& Caller, FReport& Report)
+{
+	if (bTake && !MayTake(Folder, Leaf, Expected, Other, Report)) return false;
+	errno = 0;
+	const char* const Why = Caller.UnderWay ? Caller.UnderWay(Caller.Context) : nullptr;
+	if (Why) Refuse(Report, EOutcome::Failed, Why, errno);
+	return Why == nullptr;
 }
 
 FReport& WriteInPlace(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, FReport& Report)
@@ -63,7 +91,7 @@ FReport& WriteInPlace(int Folder, const char* Leaf, const uint8_t* Bytes, size_t
 } // namespace
 } // namespace Detail
 
-FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode, const FStaged& Staged)
+FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, EWant Want, const FIdentity& Expected, unsigned CreateMode, const FCaller& Caller)
 {
 	using namespace Detail;
 	FReport Report;
@@ -75,6 +103,7 @@ FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, E
 	Step("recovered");
 	struct stat At;
 	if (Want == EWant::Any && fstatat(Folder, Leaf, &At, AT_SYMLINK_NOFOLLOW) == 0 && InPlaceOnly(At)) return WriteInPlace(Folder, Leaf, Bytes, Size, Report);
+	if (!MayBegin(Folder, Leaf, Want != EWant::Absent, Want == EWant::Expected ? &Expected : nullptr, NotExpected, Caller, Report)) return Report;
 	FOpFolder Op;
 	if (!Op.Make(Folder)) return Refuse(Report, EOutcome::Failed, "a folder for its new bytes could not be made beside it", errno);
 	Step("mkop");
@@ -95,7 +124,7 @@ FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, E
 	// Its identity is final now: giving it its access and moving it set only its change time.
 	FIdentity Put = IdentityOf(New, false);
 	if (Hash) Hash(Bytes, Size, Put.Sha1), Put.bHashed = true;
-	if (Staged.Tell && !Staged.Tell(Staged.Context, Put))
+	if (Caller.Staged && !Caller.Staged(Caller.Context, Put))
 	{
 		close(New);
 		Op.Drop(Report);
@@ -112,7 +141,7 @@ FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, E
 	{
 		bRefused = Old < 0; // Report says why
 		if (!bRefused && Want == EWant::Expected && !IdentityOf(Old, Expected.bHashed).Same(Expected))
-			bRefused = true, Refuse(Report, EOutcome::OtherFile, "the file there is not the one expected");
+			bRefused = true, Refuse(Report, EOutcome::OtherFile, NotExpected);
 		Step("check");
 		if (const char* Why = bRefused ? nullptr : KeepAccess(Old, New)) bRefused = true, Refuse(Report, EOutcome::Failed, Why);
 	}
@@ -150,7 +179,7 @@ FReport Write(int Folder, const char* Leaf, const uint8_t* Bytes, size_t Size, E
 	return Report;
 }
 
-FReport Remove(int Folder, const char* Leaf, const FIdentity& Made)
+FReport Remove(int Folder, const char* Leaf, const FIdentity& Made, const FCaller& Caller)
 {
 	using namespace Detail;
 	FReport Report;
@@ -160,6 +189,7 @@ FReport Remove(int Folder, const char* Leaf, const FIdentity& Made)
 	if (Lock.Error) return Refuse(Report, EOutcome::Failed, "its folder could not be locked against other writes", Lock.Error);
 	Lock.bHeld ? RecoverHeld(Folder, Report) : NameLeft(Folder, Report);
 	Step("recovered");
+	if (!MayBegin(Folder, Leaf, true, &Made, NotMade, Caller, Report)) return Report;
 	FOpFolder Op;
 	if (!Op.Make(Folder)) return Refuse(Report, EOutcome::Failed, "a folder to check it in could not be made beside it", errno);
 	FJournal Journal;
@@ -184,7 +214,7 @@ FReport Remove(int Folder, const char* Leaf, const FIdentity& Made)
 	else
 	{
 		if (bMade) Refuse(Report, EOutcome::Failed, "it could not be removed", errno);
-		else if (bOpened) Refuse(Report, EOutcome::OtherFile, "the file there is not the one this call made");
+		else if (bOpened) Refuse(Report, EOutcome::OtherFile, NotMade);
 		Report.bChanged = !PutBackOld(Folder, Op.Fd, Leaf, Report);
 		Step("put back");
 	}

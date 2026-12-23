@@ -37,13 +37,15 @@ bool AtLeafAlready(int Folder, const char* Leaf, int Op, const char* Name)
 	return fstatat(Folder, Leaf, &AtLeaf, AT_SYMLINK_NOFOLLOW) == 0 && Entry(Op, Name, InOp) && AtLeaf.st_dev == InOp.st_dev && AtLeaf.st_ino == InOp.st_ino;
 }
 
-// Old is still the file the writer expected, and one this user may write (else the writer refuses it, and so does this).
-bool IsExpected(int Op, const FJournal& Journal)
+// Old may go: one this user may write (else the writer refuses it, and so does this) and still the file the writer
+// expected, where it expected one.
+bool MayGo(int Op, const FJournal& Journal)
 {
-	const int File = openat(Op, OldName, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-	const FIdentity Now = File >= 0 ? IdentityOf(File, Journal.Expected.bHashed) : FIdentity();
+	const bool bAny = Journal.Want != EWant::Expected;
+	const int File = openat(Op, OldName, (bAny ? O_WRONLY : O_RDWR) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+	const bool bMay = File >= 0 && (bAny || IdentityOf(File, Journal.Expected.bHashed).Same(Journal.Expected));
 	if (File >= 0) close(File);
-	return Now.Same(Journal.Expected);
+	return bMay;
 }
 
 // One op folder a stopped writer left, put right by what it holds (see McpFileProtocol.h).
@@ -67,7 +69,7 @@ void RecoverOne(int Folder, const char* Name, FReport& Report)
 	{
 		const bool bPutInPlace = Journal.Kind == EKind::Write && (!bNew || AtLeafAlready(Folder, Journal.Leaf, Left.Fd, NewName));
 		const bool bRemoving = Journal.Kind == EKind::Remove;
-		if ((bPutInPlace || bRemoving) && (Journal.Want != EWant::Expected || IsExpected(Left.Fd, Journal)))
+		if ((bPutInPlace || bRemoving) && MayGo(Left.Fd, Journal))
 			unlinkat(Left.Fd, OldName, 0);
 		else if (bPutInPlace)
 			KeepBeside(Left.Fd, OldName, Folder, Journal.Leaf, Report);

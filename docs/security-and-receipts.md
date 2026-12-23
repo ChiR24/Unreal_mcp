@@ -462,15 +462,18 @@ environment snapshot, a heightmap, an exported object, capture passes) is
 resolved by `McpResolveProjectFilePath`: inside the project, no device name, no
 link on the way. The write itself goes through `McpWriteProjectFile`, which
 refuses a file reached through a link, so a link made between the check and the
-write cannot carry it outside the project, and a file the editor's user may not
-write (read-only, such as one source control has not checked out). On Linux and Mac the file is also
-written whole: a write the editor does not finish is put right on the next write
-in that folder or when the editor starts (`.mcp-op-*` folders beside the file
-and `Saved/EngineWire/FileOps`), and a file another program puts there meanwhile
-is kept. A file with a second name (a hard link) or owned by another user is
-written in place instead, so a stop can leave part of the new bytes there, as it
-can on Windows for every file. On a file system without folder locks, `.mcp-op-*`
-folders a stop left are named in the log and left as they are.
+write cannot carry it outside the project. A file the editor's user may not
+write (read-only, such as one source control has not checked out) is refused
+before anything is moved, and one that is not the file a call expects stays. On
+Linux and Mac the file is also written whole: a write the editor does not finish
+is put right on the next write in that folder or when the editor starts
+(`.mcp-op-*` folders beside the file and `Saved/EngineWire/FileOps`, whose entry
+stays while the folder is not found), and a file another program puts there
+meanwhile is kept. A file with a second name (a hard link) or owned by another
+user is written in place instead, so a stop can leave part of the new bytes
+there, as it can on Windows for every file. On a file system without folder
+locks, `.mcp-op-*` folders a stop left are named in the log and left as they
+are.
 A file an engine exporter opens itself is checked before the engine writes it:
 `export_mesh`'s is resolved the same way, and Movie Render Queue output must lie
 under the project's `Saved` folder, with no `..` segment and no link on the way

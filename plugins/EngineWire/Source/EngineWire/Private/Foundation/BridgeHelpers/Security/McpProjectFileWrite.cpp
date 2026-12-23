@@ -87,6 +87,12 @@ bool McpMakeOwnProjectFolder(const FString& AbsolutePath, FString& OutError)
 		{ return McpProjectFilePlatform::MakeOwnFolder(Root, Relative); });
 }
 
+bool McpIsOwnProjectFolder(const FString& AbsolutePath, FString& OutError)
+{
+	return Run(AbsolutePath, TEXT("used"), OutError, [](const FString& Root, const FString& Relative)
+		{ return McpProjectFilePlatform::IsOwnFolder(Root, Relative); });
+}
+
 void McpRecoverProjectWrites()
 {
 	const int32 Folders = McpProjectFilePlatform::Recover(McpProjectRootDir());
