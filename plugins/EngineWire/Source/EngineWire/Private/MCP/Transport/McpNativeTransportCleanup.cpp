@@ -89,10 +89,7 @@ void FMcpNativeTransport::CleanupStaleRequests()
 			}
 			// Cancelled while it still waited, after it was answered with its task: no work of its own will ever reply for it,
 			// and it held its place among its session's open calls for an hour (four of them shut the session out).
-			else if (Conn->bCancelled.load() && Conn->bAnsweredRunning.load() && !FMcpInflightLedger::Get().IsOpen(RequestId))
-			{
-				Expired.Add(RequestId, Now - Conn->StartTime);
-			}
+			else if (Conn->bCancelled.load() && Conn->bAnsweredRunning.load() && !FMcpInflightLedger::Get().IsOpen(RequestId)) { Expired.Add(RequestId, Now - Conn->StartTime); }
 		}
 	}
 	// Asked outside the connection lock: the subsystem's queue lock is never taken inside it.
