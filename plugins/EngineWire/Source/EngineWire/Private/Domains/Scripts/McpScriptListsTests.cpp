@@ -48,6 +48,19 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("(nth list i) reads by a number made as it runs"), Picks(TEXT("(let xs (list 5 6 7))\n(let i (+ 1 1))\n(return (nth xs i))")), 7.0);
     TestEqual(TEXT("names that differ in case alone are two"), Picks(TEXT("(let T 5)\n(let t 7)\n(return (- T t))")), -2.0);
     TestEqual(TEXT("one written in the other case is found all the same"), Picks(TEXT("(let Speed 4)\n(return speed)")), 4.0);
+    // One script that tries settings: what an item takes goes before its value, bound for that item alone.
+    TestEqual(TEXT("a map runs statements for each item before its value"),
+              Picks(TEXT("(let xs (map a (list 1 2 3) (let b (* a a)) (let c (+ b 1)) (* c 2)))\n(return xs.2)")), 20.0);
+    TestEqual(TEXT("a return among them ends the script"), Picks(TEXT("(let xs (map a (list 1 2 3) (if (> a 1) (return a)) a))\n(return 0)")), 2.0);
+    const auto Checked = [](const TCHAR* Text)
+    {
+        TArray<McpGraphCode::FSExpr> Script;
+        FString Error, Refused;
+        return McpGraphCode::ParseSExpr(Text, Script, Error) && Check(Script, TSet<FString>(), Error, Refused) ? FString(TEXT("ok")) : Refused;
+    };
+    TestEqual(TEXT("which the check takes"), Checked(TEXT("(let xs (map a (range 3) (let b a) (+ a b)))")), FString(TEXT("ok")));
+    TestEqual(TEXT("their names unknown after it"), Checked(TEXT("(let xs (map a (range 3) (let b a) b))\n(return b)")), FString(TEXT("SCRIPT_UNBOUND_NAME")));
+    TestEqual(TEXT("and its last form a value"), Checked(TEXT("(let xs (map a (range 3) (let b a)))")), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("past the end it stops the script"), Picks(TEXT("(return (nth (list 5 6 7) 3))")), -1.0);
     TestEqual(TEXT("saying so"), Code, FString(TEXT("SCRIPT_VALUE")));
     // What is joined is counted first, as a made list is: a thousand items, a long text and a list that holds one, each

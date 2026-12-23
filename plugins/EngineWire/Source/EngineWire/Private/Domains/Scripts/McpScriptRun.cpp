@@ -149,7 +149,8 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     {
         return Eval(Expr.Items[1], Names, Out) && Eval(Expr.Items[IsTrue(Out) ? 2 : 3], Names, Out);
     }
-    // (map item list value) collects a list: a loop's lets bind nothing outside it, so none could gather one.
+    // (map item list stmt ... value) collects a list: a loop's lets bind nothing outside it, so none could gather one. What
+    // an item takes before its value (set a sound, measure it) goes before it.
     if (HeadIs(Expr, TEXT("map")))
     {
         TSharedPtr<FJsonValue> Over;
@@ -167,7 +168,18 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         {
             FNames Inner = Names;
             Inner.Add(Expr.Items[1].Text, Item);
-            if (!Eval(Expr.Items[3], Inner, Made.AddDefaulted_GetRef()))
+            for (int32 At = 3; At < Expr.Items.Num() - 1 && !bReturned; ++At)
+            {
+                if (!Stmt(Expr.Items[At], Inner))
+                {
+                    return false;
+                }
+            }
+            if (bReturned)
+            {
+                break;
+            }
+            if (!Eval(Expr.Items.Last(), Inner, Made.AddDefaulted_GetRef()))
             {
                 return false;
             }

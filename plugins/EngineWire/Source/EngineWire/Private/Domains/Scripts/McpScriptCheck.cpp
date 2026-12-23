@@ -10,7 +10,7 @@ namespace McpScript
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
-                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (map item list value), "
+                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (map item list stmt ... value), "
                                       "(obj :key value ...), a literal or a name");
 
 bool IsKey(const McpGraphCode::FSExpr& Item)
@@ -154,14 +154,19 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
     {
         return CallForm(Form, Bound);
     }
-    // (map item list value): the value once per item of the list, item bound there only.
+    // (map item list stmt ... value): the value once per item of the list, item and what the statements bind bound there only.
     if (HeadIs(Form, TEXT("map")))
     {
         TSet<FString> Inner = Bound;
-        const bool bShaped = Form.Items.Num() == 4 && IsPlainName(Form.Items[1]);
+        const bool bShaped = Form.Items.Num() >= 4 && IsPlainName(Form.Items[1]);
         Inner.Add(bShaped ? Form.Items[1].Text : FString());
-        return bShaped ? Expr(Form.Items[2], Bound) && Expr(Form.Items[3], Inner)
-                       : Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(map item list value) takes a plain name, a list and the value to make of each item."));
+        bool bOk = bShaped ? Expr(Form.Items[2], Bound)
+                           : Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(map item list stmt ... value) takes a plain name, a list and, last, the value to make of each item."));
+        for (int32 At = 3; bOk && At < Form.Items.Num() - 1; ++At)
+        {
+            bOk = Stmt(Form.Items[At], Inner);
+        }
+        return bOk && Expr(Form.Items.Last(), Inner);
     }
     const int32 Args = Form.Items.Num() - 1;
     // Stmt takes the statement (if ...); in a value's place it is (if cond a b), the names in both values checked
