@@ -4,7 +4,9 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpRequestOriginRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Domains/ControlEditor/Checkpoint/McpEditorCheckpointPoints.h"
 #include "Domains/Play/McpPlaySession.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpLiveStateRevisions.h"
@@ -190,22 +192,25 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         {
             return;
         }
-        TArray<FString> RequestIds;
+        TArray<McpPlaySession::FQueuedCall> Calls;
         for (const FPendingAutomationRequest& Queued : PendingAutomationRequests)
         {
-            RequestIds.Add(Queued.RequestId);
+            const FString Called = Queued.Payload.IsValid() ? GetJsonStringField(Queued.Payload, TEXT("subAction")) : FString();
+            const bool bStartsPlay = Called == TEXT("run_play_tests") || (Called == TEXT("play") && Queued.Action == TEXT("control_editor")) ||
+                (Queued.Payload.IsValid() && GetJsonBoolField(Queued.Payload, TEXT("startPlay")));
+            Calls.Add({Queued.RequestId, Called == TEXT("run_script") || Called == TEXT("run_recipe"), bStartsPlay});
         }
         // A call sent with options.afterPlay stays queued while Play runs, and while a Live Coding patch goes in: the
-        // engine marks nothing unsaved then, so its change would be lost.
+        // engine marks nothing unsaved then, so its change would be lost. A script, or the start of Play, stays queued
+        // while another script runs.
         const TArray<int32> Ready = McpPlaySession::ServableNow(
-            RequestIds, McpHandlerUtils::IsPlaySessionRunning() || IsReloadActive());
+            Calls, McpHandlerUtils::IsPlaySessionRunning() || IsReloadActive(), McpEditorCheckpoint::OtherScriptRunning(FString()));
         TArray<FString> SessionKeys;
         for (const int32 Index : Ready)
         {
             SessionKeys.Add(PendingAutomationRequests[Index].SessionKey);
         }
-        const int32 BatchSize =
-            FMath::Min(MaxAutomationRequestsPerTick, Ready.Num());
+        const int32 BatchSize = FMath::Min(MaxAutomationRequestsPerTick, Ready.Num());
         TArray<int32> SelectedIndices;
         McpQueueFairness::SelectFairBatch(
             SessionKeys, BatchSize, QueueFairness.LastServedSessionKey,

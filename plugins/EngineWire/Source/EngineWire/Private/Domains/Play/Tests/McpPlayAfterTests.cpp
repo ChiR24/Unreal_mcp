@@ -52,6 +52,15 @@ bool FMcpPlayAfterTest::RunTest(const FString& Parameters)
         McpPrequeueGate::ForgetRequestPrincipal(RequestId);
         return true;
     });
+    // One script a time, no Play while it runs, and one that waits for it holds nobody up.
+    const TArray<McpPlaySession::FQueuedCall> Calls = {{TEXT("script-a"), true}, {TEXT("script-b"), true}, {TEXT("other"), false}, {TEXT("script-late"), true}, {TEXT("play"), false, true}};
+    McpPlaySession::RunAfterPlay(TEXT("script-late"));
+    TestEqual(TEXT("the first script goes, the second waits"), McpPlaySession::ServableNow(Calls, true, false), TArray<int32>{0, 2});
+    TestEqual(TEXT("none goes while one runs"), McpPlaySession::ServableNow(Calls, true, true), TArray<int32>{2});
+    TestEqual(TEXT("Play starts once no script runs"), McpPlaySession::ServableNow({Calls[4], Calls[0]}, true, false), TArray<int32>{0, 1});
+    TestEqual(TEXT("once Play has ended the one that waited goes first"), McpPlaySession::ServableNow(Calls, false, false), TArray<int32>{3});
+    TestEqual(TEXT("behind a script that runs it keeps nobody waiting"), McpPlaySession::ServableNow(Calls, false, true), TArray<int32>{2});
+    McpPlaySession::RunAfterPlay(TEXT("script-late"), false);
     // As many as wait, the other calls keep their room.
     const TStrongObjectPtr<UEngineWireSubsystem> Full(NewObject<UEngineWireSubsystem>());
     const auto Admit = [&Full](const FString& Id, const bool bWaits)

@@ -61,9 +61,17 @@ bool RunsForCall();
 // next Play somebody asks for does not come first (McpPlayAfter.cpp); bWait false once it is served. Any thread.
 void RunAfterPlay(const FString& RequestId, bool bWait = true);
 bool RunsAfterPlay(const FString& RequestId);
+// A queued call, as ServableNow judges it: its request, and whether it runs a script or starts Play.
+struct FQueuedCall
+{
+    FString RequestId;
+    bool bScript = false;
+    bool bStartsPlay = false;
+};
 // Which of the queued calls, by index, may be served now: while Play runs all but those that wait for its end, after it these
-// alone, and all when none waits.
-TArray<int32> ServableNow(const TArray<FString>& RequestIds, bool bPlaying);
+// alone, and all when none waits. One script at a time (bScriptRuns: one waits on a step that answers later): the next waits
+// for it in the queue, where it was refused (RESTORE_POINT_OPEN), and so does a Play, which would stop it at its next step.
+TArray<int32> ServableNow(const TArray<FQueuedCall>& Calls, bool bPlaying, bool bScriptRuns);
 // For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is the refused call's
 // owner (McpCapabilityPrincipal::CallOwner) and Client its session (FMcpCapabilityPrincipal::Client). Any thread.
 FString WhosePlay(const FString& Caller, const FString& Client);

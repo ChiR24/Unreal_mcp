@@ -36,16 +36,22 @@ bool RunsAfterPlay(const FString& RequestId)
     return PlayAfterParts::GWaiting.Contains(RequestId);
 }
 
-TArray<int32> ServableNow(const TArray<FString>& RequestIds, const bool bPlaying)
+TArray<int32> ServableNow(const TArray<FQueuedCall>& Calls, const bool bPlaying, const bool bScriptRuns)
 {
-    TArray<int32> Others, Waiting;
+    TArray<int32> Served[2]; // the others, and those that wait for the end of Play
+    bool bScript[2] = {bScriptRuns, bScriptRuns};
     {
         FScopeLock Lock(&PlayAfterParts::GMutex);
-        for (int32 Index = 0; Index < RequestIds.Num(); ++Index)
+        for (int32 Index = 0; Index < Calls.Num(); ++Index)
         {
-            (PlayAfterParts::GWaiting.Contains(RequestIds[Index]) ? Waiting : Others).Add(Index);
+            const int32 Which = PlayAfterParts::GWaiting.Contains(Calls[Index].RequestId) ? 1 : 0;
+            if (!bScript[Which] || !(Calls[Index].bScript || Calls[Index].bStartsPlay))
+            {
+                Served[Which].Add(Index);
+                bScript[Which] |= Calls[Index].bScript;
+            }
         }
     }
-    return bPlaying || Waiting.Num() == 0 ? Others : Waiting;
+    return bPlaying || Served[1].Num() == 0 ? Served[0] : Served[1];
 }
 } // namespace McpPlaySession
