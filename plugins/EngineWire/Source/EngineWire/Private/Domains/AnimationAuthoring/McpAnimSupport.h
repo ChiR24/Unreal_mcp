@@ -294,6 +294,9 @@ inline FString McpMontageSectionNames(const UAnimMontage* Montage)
 // analyze_animation (Analysis/McpAnimAnalysis.cpp): a sequence's root path, foot contacts, loop
 // seam and rotation spikes, sampled from its own frames.
 TSharedPtr<FJsonObject> HandleAnalyzeAnimation(const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject> Response);
+// get_animation_info's times: where boneNames (all of them by default) are at each, in the component's space, as Response.poses
+// (Analysis/McpAnimPoseRead.cpp); true with nothing added when no time is asked.
+bool AddPoses(const UAnimSequence& Sequence, const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonObject>& Response, FString& OutError, FString& OutCode);
 // auto_blend_space (Analysis/McpAnimAutoBlendSpace.cpp): a locomotion blend space laid out from its clips' own motion.
 TSharedPtr<FJsonObject> HandleAutoBlendSpace(const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject> Response);
 // force_rebuild_blend_space (McpAnimBlendSpaceRebuild.cpp): revalidate the samples, rebuild the grid, compile the referencers.

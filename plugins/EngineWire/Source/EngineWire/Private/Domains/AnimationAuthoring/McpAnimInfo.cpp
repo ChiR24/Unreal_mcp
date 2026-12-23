@@ -161,6 +161,17 @@ TSharedPtr<FJsonObject> HandleAnimationInfoActions(const FString& SubAction, con
         ANIM_ERROR_RESPONSE(FString::Printf(TEXT("Could not load asset: %s"), *AssetPath), TEXT("ASSET_NOT_FOUND"));
     }
 
+    const UAnimSequence* Posed = Cast<UAnimSequence>(Asset);
+    if (!Posed && Params->HasField(TEXT("times")))
+    {
+        ANIM_ERROR_RESPONSE(FString::Printf(TEXT("%s is a %s; times reads the poses of an Animation Sequence (a montage or blend space plays sequences: ask those)."), *Asset->GetName(), *Asset->GetClass()->GetName()), TEXT("NOT_A_SEQUENCE"));
+    }
+    FString PoseError, PoseCode;
+    if (Posed && !AddPoses(*Posed, Params, Response, PoseError, PoseCode))
+    {
+        ANIM_ERROR_RESPONSE(PoseError, PoseCode);
+    }
+
     // The contract declares length/frameRate at the top level of the result;
     // a nested animationInfo object never surfaced them.
     Response->SetStringField(TEXT("assetPath"), Asset->GetPathName());
