@@ -17,8 +17,9 @@ describe('output files', () => {
   // export_mesh writes to Saved/Exports by default and the thumbnail action's outputPath points at Saved/Thumbnails:
   // files there could not be removed without reaching into the project from a shell. export_texture writes to
   // Saved/TextureExports and start_video_capture to Saved/VideoCaptures by default: an app could not see them again.
-  it('reach the captures, EngineWire, exports, thumbnails, texture export and video folders beside the screenshot and snapshot folders', () => {
-    expect(code()).toMatch(/OutputRoots\[\] = \{TEXT\("Saved\/Screenshots"\), TEXT\("Saved\/Captures"\), TEXT\("Saved\/EngineWire"\),\s*TEXT\("Saved\/Exports"\), TEXT\("Saved\/Thumbnails"\), TEXT\("Saved\/TextureExports"\),\s*TEXT\("Saved\/VideoCaptures"\), TEXT\("Saved\/unreal-mcp"\), TEXT\("tmp\/unreal-mcp"\),\s*TEXT\("temp\/unreal-mcp"\)\};/u);
+  // start_profiling and the Insights traces write to Saved/Profiling: a trace of 60 MB stayed for good.
+  it('reach the captures, EngineWire, exports, thumbnails, texture export, video and profiling folders beside the screenshot and snapshot folders', () => {
+    expect(code()).toMatch(/OutputRoots\[\] = \{TEXT\("Saved\/Screenshots"\), TEXT\("Saved\/Captures"\), TEXT\("Saved\/EngineWire"\),\s*TEXT\("Saved\/Exports"\), TEXT\("Saved\/Thumbnails"\), TEXT\("Saved\/TextureExports"\),\s*TEXT\("Saved\/VideoCaptures"\), TEXT\("Saved\/Profiling"\), TEXT\("Saved\/unreal-mcp"\),\s*TEXT\("tmp\/unreal-mcp"\), TEXT\("temp\/unreal-mcp"\)\};/u);
   });
 
   // A symbolic link or junction inside an output root sent the delete, and the walk that removes emptied folders,

@@ -30,11 +30,12 @@ FString ProjectRootFull() {
 // the asset index and captions, level layout images, plugins remove_plugin moved aside), the exports folder
 // (export_mesh writes there unless told otherwise), the thumbnails folder (process_asset thumbnail's outputPath), the
 // texture exports folder (export_texture's default), the video captures folder (start_video_capture's frames and
-// video) and the three snapshot roots the snapshot path check accepts (EnvironmentSnapshotPaths), project-relative.
+// video), the profiling folder (start_profiling's CSV and stats files, the Insights traces) and the three snapshot
+// roots the snapshot path check accepts (EnvironmentSnapshotPaths), project-relative.
 const TCHAR* const OutputRoots[] = {TEXT("Saved/Screenshots"), TEXT("Saved/Captures"), TEXT("Saved/EngineWire"),
                                     TEXT("Saved/Exports"), TEXT("Saved/Thumbnails"), TEXT("Saved/TextureExports"),
-                                    TEXT("Saved/VideoCaptures"), TEXT("Saved/unreal-mcp"), TEXT("tmp/unreal-mcp"),
-                                    TEXT("temp/unreal-mcp")};
+                                    TEXT("Saved/VideoCaptures"), TEXT("Saved/Profiling"), TEXT("Saved/unreal-mcp"),
+                                    TEXT("tmp/unreal-mcp"), TEXT("temp/unreal-mcp")};
 
 FString RootsText() {
   TArray<FString> Roots;
