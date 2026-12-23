@@ -43,7 +43,7 @@ struct FMcpCoplanarHit
 };
 
 // The flat regions of every mesh a call reads, worked out once per mesh (McpPlanar::GroupRegions over LOD 0's drawn
-// triangles, in mesh space).
+// triangles, in mesh space); those of a mesh with a build key once for all calls. The reference lasts until the next call.
 using FMcpRegionCache = TMap<const UStaticMesh*, TArray<McpPlanar::FRegion>>;
 const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegionCache& Cache);
 

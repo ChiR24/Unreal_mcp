@@ -19,6 +19,7 @@ namespace
 constexpr double ShapeSamePlane = 0.01;   // within one mesh, corners this close to a plane are on it
 constexpr double ShapeMinRegion = 1.0;    // cm2: a smaller flat region cannot show a patch over 1 x 1
 constexpr int32 ShapeMaxRegions = 256;    // per mesh, the largest; a curved mesh is one region per triangle
+constexpr int64 ShapeMaxKept = 4000000;   // corners kept between calls (48 MB)
 
 // LOD 0's drawn triangles in mesh space, three corners each, in the order Unreal draws them. Render data kept without
 // a CPU copy cannot be read, and that mesh has no faces.
@@ -90,9 +91,37 @@ const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegio
     {
         return *Known;
     }
+    // Kept from call to call under the key of the built mesh, which changes with its triangles: grouping them asks 81 bins a
+    // triangle, and every move of an actor made of dense meshes asked again. A mesh built without a key is read at each call.
+    // ponytail: past ShapeMaxKept all are dropped together; drop the oldest should a level hold more dense meshes than that.
+    static TMap<FString, TArray<McpPlanar::FRegion>> Kept;
+    static int64 KeptCorners = 0;
+    static const FString NoKey;
+    const FStaticMeshRenderData* RenderData = Mesh ? Mesh->GetRenderData() : nullptr;
+    const FString& Key = RenderData ? RenderData->DerivedDataKey : NoKey;
+    if (const TArray<McpPlanar::FRegion>* Known = Key.IsEmpty() ? nullptr : Kept.Find(Key))
+    {
+        return *Known;
+    }
     const double Size = Mesh ? Mesh->GetBoundingBox().GetSize().GetMax() : 0.0;
-    return Cache.Add(Mesh, McpPlanar::GroupRegions(ReadTriangles(Mesh), FMath::Max(ShapeSamePlane, Size * 1e-5), ShapeMinRegion,
-                                                   ShapeMaxRegions));
+    const TArray<FVector3f> Drawn = ReadTriangles(Mesh);
+    TArray<McpPlanar::FRegion> Regions = McpPlanar::GroupRegions(Drawn, FMath::Max(ShapeSamePlane, Size * 1e-5), ShapeMinRegion, ShapeMaxRegions);
+    if (Key.IsEmpty() || Drawn.IsEmpty()) // nothing to read may only be not yet
+    {
+        return Cache.Add(Mesh, MoveTemp(Regions));
+    }
+    int64 Corners = 0;
+    for (const McpPlanar::FRegion& Region : Regions)
+    {
+        Corners += Region.Corners.Num();
+    }
+    if (KeptCorners + Corners > ShapeMaxKept)
+    {
+        Kept.Reset();
+        KeptCorners = 0;
+    }
+    KeptCorners += Corners;
+    return Kept.Add(Key, MoveTemp(Regions));
 }
 
 void AddRegionFaces(const TArray<McpPlanar::FRegion>& Regions, const FTransform& Transform, FMcpCoplanarPiece& Piece)

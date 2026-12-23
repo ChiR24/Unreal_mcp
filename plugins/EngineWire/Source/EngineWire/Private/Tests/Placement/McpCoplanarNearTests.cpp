@@ -51,6 +51,10 @@ bool FMcpCoplanarNearTest::RunTest(const FString& Parameters)
         return false;
     }
     World->GetOutermost()->SetFlags(RF_Transient);
+    FMcpRegionCache First, Second;
+    const TArray<McpPlanar::FRegion>* Grouped = &MeshRegions(Cube, First);
+    TestEqual(TEXT("the cube has its six sides"), Grouped->Num(), 6);
+    TestTrue(TEXT("a mesh with a build key is grouped once for all calls"), Grouped == &MeshRegions(Cube, Second));
     AActor* Field = World->SpawnActor<AActor>();
     UInstancedStaticMeshComponent* Cubes = NewObject<UInstancedStaticMeshComponent>(Field);
     Cubes->SetStaticMesh(Cube);
