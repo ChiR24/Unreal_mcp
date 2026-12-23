@@ -112,11 +112,13 @@ UMaterialInterface* LoadPropertyTarget(UEngineWireSubsystem* Bridge, const FStri
   return Target;
 }
 
-// Recompile, save unless save is false, and answer with what was written and whether it was saved.
+// Recompile, save unless save is false, and answer with what was written and whether it was saved. A step of
+// build_material_graph leaves both to the batch: saved here, before the recompile, the thumbnail the save draws asked for
+// a shader of the new blend mode while the material held those of the old one, and the engine stopped there.
 TSharedPtr<FJsonObject> FinishPropertyEdit(const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, UMaterialInterface* Target)
 {
   McpFinishMaterialEdit(RequestId, Target);
-  const bool bSaved = GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(Target);
+  const bool bSaved = !FMcpResponseCaptureRegistry::Get().IsBatchStep(RequestId) && GetJsonBoolField(Payload, TEXT("save"), true) && McpSafeAssetSave(Target);
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
   Result->SetBoolField(TEXT("saved"), bSaved);
   if (Target->IsA<UMaterialInstanceConstant>()) {

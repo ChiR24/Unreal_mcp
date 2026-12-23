@@ -134,6 +134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Task results**: `configure` answers `get_task_result` and `cancel_task`, as `execute` does.
 - **An asset you had not saved yet** is not taken for one a script or a restore point made when a call saves it for the first time: a failed script's `cleanupCall` offered to delete it, and a recipe's test run did.
 - **Receipts**: a package a call made and renamed away before it answered is no longer listed under `changes` (a rig build listed the engine factory's package beside the mesh as well as the rig it was asked for).
+- **Material batches**: a blend mode, shading model, domain or two-sided step of `build_material_graph` saved the material before the batch had compiled it, and the thumbnail that save draws could stop the editor. The batch compiles and saves once, at its end.
 
 </details>
 
