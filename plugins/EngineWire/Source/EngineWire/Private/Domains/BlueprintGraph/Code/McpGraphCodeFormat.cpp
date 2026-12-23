@@ -40,7 +40,11 @@ const FOp Ops[] = {
     // The typed compares the type-promotion menu hides: written back as the operator, which takes on their pin type.
     {TEXT("Utilities|Equal(Object)"), TEXT("==")}, {TEXT("Utilities|NotEqual(Object)"), TEXT("!=")},
     {TEXT("Math|Boolean|Equal(Boolean)"), TEXT("==")}, {TEXT("Math|Boolean|NotEqual(Boolean)"), TEXT("!=")},
-    {TEXT("Math|Byte|Equal(Byte)"), TEXT("==")}, {TEXT("Math|Byte|NotEqual(Byte)"), TEXT("!=")}};
+    {TEXT("Math|Byte|Equal(Byte)"), TEXT("==")}, {TEXT("Math|Byte|NotEqual(Byte)"), TEXT("!=")},
+    {TEXT("Math|Vector|Equal(Vector)"), TEXT("==")}, {TEXT("Math|Vector|NotEqual(Vector)"), TEXT("!=")},
+    {TEXT("Math|Vector2D|Equal(Vector2D)"), TEXT("==")}, {TEXT("Math|Vector2D|NotEqual(Vector2D)"), TEXT("!=")},
+    {TEXT("Math|Rotator|Equal(Rotator)"), TEXT("==")}, {TEXT("Math|Rotator|NotEqual(Rotator)"), TEXT("!=")},
+    {TEXT("Math|Color|Equal(LinearColor)"), TEXT("==")}, {TEXT("Math|Color|NotEqual(LinearColor)"), TEXT("!=")}};
 // Make Literal nodes collapse to their value.
 const TCHAR* const Literals[] = {TEXT("Math|Boolean|MakeLiteralBool"), TEXT("Math|Integer|MakeLiteralInt"),
                                  TEXT("Math|Float|MakeLiteralFloat"), TEXT("Utilities|String|MakeLiteralString")};
