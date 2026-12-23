@@ -7,7 +7,10 @@
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Domains/Inspect/Look/McpLook.h"
+#include "Domains/Play/McpPlaySession.h"
+#include "Editor.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
 
 // run_script awaiting a step that answers later (an import lands on a later tick), as durable execution replays. The pass
@@ -20,6 +23,8 @@
 // captures the sky the look is lit by (McpLook::LookFrameReady).
 // The interpreter stays synchronous and on the game thread; the restore point opened before the first pass is rolled
 // back or ended once, at the end.
+// A run that stops early waits here once more, for the Play it had started to end (EndsItsPlay): left running, it held up
+// every call that waits for the end of Play, and undo reaches what was changed before it only after it.
 namespace McpScript
 {
 namespace ScriptAwaitParts
@@ -63,16 +68,23 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
             return false; // the editor is going: no one is left to answer
         }
         FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
+        const bool bEnding = Run->PlayEndsBy > 0.0;
         const bool bFrame = Run->Runner.bWaitingFrame;
-        const bool bCame = bFrame ? McpLook::FrameSkyCaptured() : Capture.HasReply(Run->Runner.Waiting);
+        const bool bCame = bEnding ? !McpHandlerUtils::IsPlaySessionRunning() : bFrame ? McpLook::FrameSkyCaptured() : Capture.HasReply(Run->Runner.Waiting);
+        const bool bWaits = !bCame && (bEnding || !Run->bCancelled) && FPlatformTime::Seconds() <= (bEnding ? Run->PlayEndsBy : Run->Runner.Deadline());
         // Not inside other work that holds the queue (a drain, a latent edit), whose brackets are not this request's.
-        if (Self->QueueFairness.bDraining || (!bCame && !Run->bCancelled && FPlatformTime::Seconds() <= Run->Runner.Deadline()))
+        if (Self->QueueFairness.bDraining || bWaits)
         {
             return true;
         }
         // As RunOutsideTicker does: a step that pumps the ticks dispatches no queued request in the middle of the script.
         TGuardValue<bool> Drain(Self->QueueFairness.bDraining, true);
-        Self->RunLatentReply(Run->RequestId, Run->Label, [Self, Run, bCame, bFrame]() {
+        Self->RunLatentReply(Run->RequestId, Run->Label, [Self, Run, bCame, bFrame, bEnding]() {
+            if (bEnding)
+            {
+                Finish(*Self, *Run, false); // with what stopped it, a cancel meanwhile or not
+                return;
+            }
             // The next pass writes: from here a cancel is answered as one that cannot stop it, until the run waits again.
             if (Run->bCancelled || !Self->CommitAutomationRequest(Run->RequestId))
             {
@@ -114,5 +126,18 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
         });
         return false;
     }), 0.0f);
+}
+
+bool EndsItsPlay(UEngineWireSubsystem& Subsystem, FScriptRun& Run)
+{
+    // The user's own Play, or another caller's, is none of the script's.
+    if (Run.PlayEndsBy > 0.0 || !McpHandlerUtils::IsPlaySessionRunning() || !McpPlaySession::StartedByRequest(Run.RequestId))
+    {
+        return false;
+    }
+    Run.PlayEndsBy = FPlatformTime::Seconds() + 20.0;
+    GEditor->RequestEndPlayMap();
+    Wait(Subsystem, Run.AsShared());
+    return true;
 }
 } // namespace McpScript

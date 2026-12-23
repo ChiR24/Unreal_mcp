@@ -57,6 +57,8 @@ ENGINEWIRE_API TArray<UWorld*> ClientWorlds();
 ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld, const FString& RequestId = FString(), const TCHAR* What = nullptr);
 // Whether a Play runs that a call started (or is starting). Any thread.
 bool RunsForCall();
+// Whether the running Play was started by the request RequestId, or by a step of the script it runs ("<id>#stepN"). Any thread.
+bool StartedByRequest(const FString& RequestId);
 // options.afterPlay: the queued call RequestId waits while Play runs and is served before the others once it has ended, so the
 // next Play somebody asks for does not come first (McpPlayAfter.cpp); bWait false once it is served. Any thread.
 void RunAfterPlay(const FString& RequestId, bool bWait = true);

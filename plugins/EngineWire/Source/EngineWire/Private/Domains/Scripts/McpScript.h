@@ -231,7 +231,7 @@ struct FTrial
 };
 
 // A run from its first pass to its reply; kept between ticks while it waits on a step (McpScriptAwait.cpp).
-struct FScriptRun
+struct FScriptRun : TSharedFromThis<FScriptRun>
 {
     FScriptRun(UEngineWireSubsystem& Subsystem, const FString& InRequestId, const TSharedPtr<FMcpBridgeWebSocket>& InSocket,
                const FMcpCapabilityPrincipal& Principal, const TSet<FString>& Allowed, const FRunLimits& Limits)
@@ -246,6 +246,7 @@ struct FScriptRun
     TSharedPtr<FTrial> Trial;      // a trial run: judged, always taken back, and no reply (save_recipe's tests)
     double LogSince = 0.0;         // the log clock when the run began: what an expectation's logged reads over
     bool bCancelled = false;       // cancelled while it waited (McpScriptAwait.cpp)
+    double PlayEndsBy = 0.0;       // stopped early, it waits this long at most for the Play it had started to end
 };
 
 // McpScriptHandler.cpp. OnDone (run_recipe): told, once the script has ended (now, or on a later tick after a step that
@@ -263,4 +264,7 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, bool bRan);
 /** Keeps what this bracket's reply would have said of its steps, then awaits the step's reply each tick until the
  *  deadline; the run goes on inside the request's brackets again (UEngineWireSubsystem::RunLatentReply). */
 void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run);
+/** For a run that stops early while the Play it started still runs: that Play is ended, and Finish called again once it has
+ *  (true). False when there is none to end, or it was asked for already. */
+bool EndsItsPlay(UEngineWireSubsystem& Subsystem, FScriptRun& Run);
 } // namespace McpScript

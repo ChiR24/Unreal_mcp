@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **What the game's ticks cost**: `run_benchmark` during Play lists the Blueprints whose Event Tick takes the most of a frame, on how many actors, and how much of it goes to actors outside the player's picture.
 - **Calls that wait their turn**: a call sent while another one holds the editor waits for up to a minute of that instead of being refused `EDITOR_BLOCKED` after 15 s, so it need not be sent again (after 27 s it is answered with its task).
 - **`get_task_result` can wait**: with `waitSeconds` (up to 25) it answers the moment the call ends instead of being asked again and again.
+- **A test of the game in one call**: a script that starts Play ends it again when it stops early, and then rolls back what it had changed, so a whole test run can be sent as one `run_script` and, with `options.afterPlay`, wait its turn in an editor several sessions share.
 - **Edits that wait for Play** (`options.afterPlay: true`): a change sent while Play runs waits and runs the moment Play has ended, before the next one starts and in the order sent, instead of being refused, for an editor several sessions or a player share. Its access and other agents' leases are checked again before it runs.
 - **Levels missing from the package**: `package_project` says before it cooks, and `audit_ship_readiness` for every platform, which levels the game opens by name only: no cook takes those, and only the packaged game showed it.
 

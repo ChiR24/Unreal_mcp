@@ -193,6 +193,13 @@ bool RunsForCall()
     return !PlayOwnerParts::GStartedBy.What.IsEmpty() && McpHandlerUtils::IsPlaySessionRunning();
 }
 
+bool StartedByRequest(const FString& RequestId)
+{
+    FScopeLock Lock(&PlayOwnerParts::GStartedByMutex);
+    const FString& By = PlayOwnerParts::GStartedBy.RequestId;
+    return !RequestId.IsEmpty() && (By == RequestId || By.StartsWith(RequestId + TEXT("#step"), ESearchCase::CaseSensitive));
+}
+
 int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Caller, const FString& CallerClient)
 {
     if (App.IsEmpty() || !App.Equals(Caller, ESearchCase::CaseSensitive))

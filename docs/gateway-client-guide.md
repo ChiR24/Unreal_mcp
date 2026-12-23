@@ -583,6 +583,18 @@ it answers the moment the task ends), `cancel_task` takes the call back while it
 - **Reading a step.** Its field is read by its name wherever the reply holds it (`r.count` finds `r.details.count`, and the other way round) and its text as `r.message`.
 - **Gated like any call.** Each call then goes through the same validation and pre-queue gate as a direct execute, for the same caller, except consent: every capability the script calls that asks for consent, by itself or through a parameter the script sends (`sample_motion` with `calls`), must be listed in `destructive`. A run that lists any needs one elevated grant, which covers them (`describe { capability, param: "destructive" }` returns it); a run that lists none needs no grant.
 - **Rolled back on failure.** A failed call or expectation rolls the script back through a restore point, as far as editor undo reaches (a Blueprint compile or a level load clears the history; the reply says what was not undone). Undo reaches only the steps that left an undo step: the assets a step changed without one are listed in `notUndone`, `rolledBack` is then false, and the assets the script created are in `cleanupCall`.
+- **A test of the game in one call.** A script may start Play, play, take pictures and end Play:
+
+  ```lisp
+  (control_editor.play :control "play")
+  (let run (control_actor.sample_motion :actorName "PlayerPawn" :durationSeconds 3
+    :inputs (list (obj :key "D" :atSeconds 0 :holdSeconds 3))))
+  (control_editor.screenshot :mode "game_viewport" :includeUI true :filename "after_the_run")
+  (control_editor.play :control "stop")
+  (return run.end)
+  ```
+
+  With `options.afterPlay: true` it waits its turn in an editor several sessions share, and only the run itself holds the game: the plan is made before and the pictures are looked at after. `deadlineMs` takes up to 120000, and time spent waiting on the game does not count as holding the editor. A script that stops early ends the Play it started, then rolls back what it had changed before it.
 
 **A script that worked can be kept as a recipe.** `save_recipe { name, summary, script, paramNames, tests }` checks it as `run_script` would, runs its `tests` (1 to 8 runs of `{args, expect}`; none is refused `RECIPE_UNTESTED`) and, once they pass, stores it under `Saved/EngineWire/Recipes/`. `run_recipe { name, args }` runs it as `run_script` runs one.
 

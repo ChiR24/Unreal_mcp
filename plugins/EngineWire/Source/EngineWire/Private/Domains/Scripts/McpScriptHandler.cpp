@@ -199,6 +199,10 @@ void Pass(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
 void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
 {
     using namespace ScriptHandlerParts;
+    if (!bRan && EndsItsPlay(Subsystem, Run))
+    {
+        return;
+    }
     if (Run.Trial.IsValid())
     {
         FinishTrial(Subsystem, Run, bRan);
@@ -257,7 +261,7 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
                         : bUndid ? TEXT(" What the script changed was undone.")
                         : bAnyStep ? TEXT(" Its steps left nothing to undo.")
                         : TEXT(" Nothing had changed.");
-    Subsystem.SendAutomationResponse(Run.Socket, RequestId, false, Sentence(Runner.Error) + After, Result, Runner.ErrorCode);
+    Subsystem.SendAutomationResponse(Run.Socket, RequestId, false, Sentence(Runner.Error) + (Run.PlayEndsBy > 0.0 ? TEXT(" The Play it had started was ended.") : TEXT("")) + After, Result, Runner.ErrorCode);
     if (Run.OnDone)
     {
         Run.OnDone(false);
