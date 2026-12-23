@@ -168,11 +168,12 @@ bool FMcpGraphCodeManyOperandsTest::RunTest(const FString& Parameters)
     const FString Three = WriteInto(Subject.Blueprint, Subject.Events, TEXT("(event Custom|Three (Variables|Default|SetA (== 1 2 3)))"), Taken);
     TestTrue(FString::Printf(TEXT("a compare still takes two (%s)"), *Three), Three.Contains(TEXT("exactly 2")));
 
-    // Numbers in quotes beside a vector are one; other words beside it are text.
+    // Numbers in quotes beside a vector are one; other words beside it are text, a bare separator too.
     const FString Beside = WriteInto(Subject.Blueprint, Subject.Events,
         TEXT("(event Custom|Beside\n"
              "  (Variables|Default|SetWhere (+ (Variables|Default|GetWhere) \"0,0,100\"))\n"
              "  (Variables|Default|SetB (!= \"1,2,3\" (Variables|Default|GetWhere)))\n"
+             "  (Development|PrintString (+ (Variables|Default|GetWhere) \", \"))\n"
              "  (Development|PrintString (+ \"at \" (Variables|Default|GetWhere))))"), Taken);
     TestEqual(TEXT("numbers in quotes beside a vector are written"), Beside, FString());
     TestEqual(TEXT("as a vector that is added"), InputsOf(Subject.Events, TEXT("Add_VectorVector")), 2);

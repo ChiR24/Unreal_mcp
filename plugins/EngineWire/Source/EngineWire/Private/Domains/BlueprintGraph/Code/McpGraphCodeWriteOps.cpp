@@ -2,6 +2,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
 #include "Algo/AllOf.h"
+#include "Algo/AnyOf.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
@@ -28,11 +29,13 @@ bool IsQuoted(const FSExpr& Value)
     return Value.Type == FSExpr::EType::String;
 }
 
-// A vector, a rotator or a colour as a literal: "0,0,100", or as the engine exports one, "(X=0.0,Y=0.0,Z=100.0)".
+// A vector, a rotator or a colour as a literal: "0,0,100", or as the engine exports one, "(X=0.0,Y=0.0,Z=100.0)". A bare
+// separator (", ") holds no number and is text.
 bool IsTuple(const FString& Text)
 {
-    return Text.Contains(TEXT(",")) && ((Text.StartsWith(TEXT("(")) && Text.Contains(TEXT("="))) ||
-        Algo::AllOf(Text, [](TCHAR C) { return FChar::IsDigit(C) || FCString::Strchr(TEXT("+-.,eE "), C) != nullptr; }));
+    const auto IsDigit = [](TCHAR C) { return FChar::IsDigit(C); };
+    return Text.Contains(TEXT(",")) && Algo::AnyOf(Text, IsDigit) && ((Text.StartsWith(TEXT("(")) && Text.Contains(TEXT("="))) ||
+        Algo::AllOf(Text, [&IsDigit](TCHAR C) { return IsDigit(C) || FCString::Strchr(TEXT("+-.,eE "), C) != nullptr; }));
 }
 
 // What helps after a refused value: the labels an enum takes, and how an operator takes a value of another type than what
