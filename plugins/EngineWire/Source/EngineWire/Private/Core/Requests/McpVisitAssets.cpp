@@ -4,8 +4,8 @@
 
 #include "Containers/Ticker.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
-#include "Editor.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
 
 namespace VisitAssetsParts // named: a unity blob merges files, and anonymous helper names collide
@@ -18,6 +18,7 @@ struct FVisit
     int32 Next = 0;
     double SaidAt = 0.0;
     bool bCancelled = false;
+    bool bGoesOn = true; // false once the request is answered; kept here, for RunLatentReply may run a turn on a later tick
 
     // At least one asset, then more until Seconds are over; true once none is left.
     bool Turn(double Seconds)
@@ -39,7 +40,7 @@ struct FVisit
 // One frame's turn. False once the request is answered.
 bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, FVisit& Visit)
 {
-    const bool bDone = !Visit.bCancelled && Visit.Turn(GEditor && GEditor->PlayWorld ? 0.02 : 0.1); // a running game keeps its frames
+    const bool bDone = !Visit.bCancelled && Visit.Turn(McpHandlerUtils::IsPlaySessionRunning() ? 0.02 : 0.1); // a running game keeps its frames
     if (Visit.bCancelled || (bDone && !Bridge.CommitAutomationRequest(RequestId)))
     {
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Cancelled after %d of %d assets; nothing was changed."),
@@ -84,13 +85,15 @@ void McpVisitAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
     const TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Owner, RequestId, Action, Socket, Visit](float) {
         UEngineWireSubsystem* Self = Owner.Get();
-        if (!Self || Self->IsProcessingAutomationRequest()) // an engine wait inside another call ticked this: the next frame then
+        if (!Self || !Visit->bGoesOn)
         {
-            return Self != nullptr;
+            return false;
         }
-        // In the request's own brackets each time: what a load logs comes back with the reply.
-        bool bGoesOn = false;
-        Self->RunLatentReply(RequestId, Action, [&]() { bGoesOn = GoOn(*Self, RequestId, Socket, *Visit); });
-        return bGoesOn;
+        if (!Self->IsProcessingAutomationRequest()) // an engine wait inside another call ticked this: the next frame then
+        {
+            // In the request's own brackets each time: what a load logs comes back with the reply.
+            Self->RunLatentReply(RequestId, Action, [Self, RequestId, Socket, Visit]() { Visit->bGoesOn = Visit->bGoesOn && GoOn(*Self, RequestId, Socket, *Visit); });
+        }
+        return Visit->bGoesOn;
     }));
 }
