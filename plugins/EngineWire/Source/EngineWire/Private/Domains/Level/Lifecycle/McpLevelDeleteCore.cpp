@@ -2,7 +2,9 @@
 #include "Domains/Level/Lifecycle/McpLevelDeletion.h"
 #include "Domains/Level/Copy/McpLevelCopyOperations.h"
 #include "Domains/Level/Lifecycle/McpLevelPathSafety.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Engine/World.h"
 #include "EngineWireLog.h"
@@ -13,8 +15,15 @@
 namespace McpLevelHandlers {
 // The whole delete of one level, for manage_level delete and for a bulk delete that meets a level: its streaming level
 // out of the open world, its package unloaded (which releases what holds a loaded level, such as a landscape's info),
-// its files gone, then the saved levels that streamed it cleaned. A level that is open is never deleted.
+// its files gone, then the saved levels that streamed it cleaned. A level that is open is never deleted, nor, for a
+// caller held to paths, one that content outside them still uses (another team's level that streams it): that content
+// would break, and the caller may not change it.
 void McpDeleteLevelPackage(const FString& LongPackageName, FMcpLevelDeleteOutcome& Out) {
+  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted() &&
+      McpUsedOutsideCaller(McpOutsideReferencers(LongPackageName, {LongPackageName}))) {
+    Out.bUsedOutsideCaller = true;
+    return;
+  }
   const FString ObjectPath = McpToObjectPath(LongPackageName);
   FLevelFileDeletion& Deletion = Out.Files;
   DeleteLevelFiles(LongPackageName, false, Deletion);

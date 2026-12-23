@@ -122,7 +122,7 @@ describe('a path-restricted caller is told only what lies inside its paths', () 
 
   it('judges values by what they are: every rooted path, its package and the map it answers to', () => {
     const judge = code('Core/Security/McpReplyJudge.cpp');
-    expect(judge).toContain('McpContentReference::RootedPathSpans(In)');
+    expect(code('Core/Security/McpReplyWords.cpp')).toContain('McpContentReference::RootedPathSpans(In)');
     expect(judge).toContain('UWorld::RemovePIEPrefix(Package)');
     expect(judge).toContain('McpCapabilityPrincipal::ActiveRequestPermitsPath(Owner)');
     expect(judge).toMatch(/const bool bOutside = Identity == EIdentity::Outside \|\| \(Identity == EIdentity::None && \(Entry\.Reach & ReachOutside\)\);\s*if \(bOutside[^{]*\{\s*\+\+Out\.Omitted;/u);

@@ -63,15 +63,12 @@ namespace McpCapabilityPrincipal
 	// on every call, so a request is judged by the file as it is now.
 	uint32 AuthorityRevision(const UEngineWireSettings& Settings);
 
-	// How long RecentAuthorityRevision goes without reading the token file.
-	constexpr double RecentAuthorityWindowSeconds = 0.25;
-
 	// The same revision for a path too hot to read the token file each time: the live log asks once per line. A
-	// settings edit or another settings object is seen at once, as by AuthorityRevision; the token file is read again
-	// only when no call of either read it in the last RecentAuthorityWindowSeconds. So a token file replaced more than
-	// that long before a call is seen by it, and a principal resolved under the old token is stale from then on. Never
-	// for a request: one sent right after the file is replaced must be refused at once.
-	uint32 RecentAuthorityRevision(const UEngineWireSettings& Settings);
+	// settings edit or another settings object is seen at once, as by AuthorityRevision; the token file is looked at by
+	// a stat and read only when it changed since the last read, or changed too close to it to tell (FMcpAuthorityTable::
+	// StatRevision). So a token file written over, renamed over or removed is seen by the next call, with no window, and
+	// a principal resolved under the old token is stale from then on.
+	uint32 StatAuthorityRevision(const UEngineWireSettings& Settings);
 
 	// The principal of the request whose handler runs on the game thread now; null between requests, off the game
 	// thread, and for a request the gate never saw. ProcessAutomationRequest sets it around each dispatch.

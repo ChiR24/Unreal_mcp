@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 
+struct FMcpCapabilityPrincipal;
+
 class FMcpToolRegistry;
 
 /**
@@ -17,9 +19,10 @@ public:
 	/** Check if a tool is enabled (tool AND category must be enabled). */
 	bool IsToolEnabled(const FString& ToolName) const;
 
-	/** Dispatch a manage_tools action. Returns JSON result for the response. */
+	/** Dispatch a manage_tools action. Returns JSON result for the response. Caller is the session's principal: the
+	 *  consent windows a caller held to paths sees and closes are its own. */
 	TSharedPtr<FJsonObject> HandleAction(const FString& Action,
-		const TSharedPtr<FJsonObject>& Args);
+		const TSharedPtr<FJsonObject>& Args, const FMcpCapabilityPrincipal* Caller = nullptr);
 
 private:
 	struct FToolState

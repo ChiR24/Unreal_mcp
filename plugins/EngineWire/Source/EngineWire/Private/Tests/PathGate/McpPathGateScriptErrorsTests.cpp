@@ -1,6 +1,6 @@
 // McpPathGateScriptErrorsTests.cpp — the Blueprint runtime errors a caller held to paths is told of, after content their
-// text names has gone from memory, and when another level floods a code location the caller hit once. Team A is held to
-// its folder, Team B to its own, the owner to none.
+// text names has gone from memory, when another level floods a code location the caller hit once, and by what its own
+// hits said. Team A is held to its folder, Team B to its own, the owner to none.
 
 #include "Domains/Log/McpScriptErrors.h"
 
@@ -50,18 +50,25 @@ FString LineAt(const TArray<FString>& Lines, const FString& Node)
 	return Line ? *Line : FString();
 }
 
-// The count runtime_report gives the error at Node, or -1 when it is not listed.
-int32 CountAt(const TArray<TSharedPtr<FJsonValue>>& Report, const FString& Node)
+// runtime_report's entry for the error at Node, or null when it is not listed.
+TSharedPtr<FJsonObject> EntryAt(const TArray<TSharedPtr<FJsonValue>>& Report, const FString& Node)
 {
 	for (const TSharedPtr<FJsonValue>& Each : Report)
 	{
 		FString Named;
 		if (Each->AsObject()->TryGetStringField(TEXT("node"), Named) && Named == Node)
 		{
-			return static_cast<int32>(Each->AsObject()->GetNumberField(TEXT("count")));
+			return Each->AsObject();
 		}
 	}
-	return -1;
+	return nullptr;
+}
+
+// The count runtime_report gives the error at Node, or -1 when it is not listed.
+int32 CountAt(const TArray<TSharedPtr<FJsonValue>>& Report, const FString& Node)
+{
+	const TSharedPtr<FJsonObject> Entry = EntryAt(Report, Node);
+	return Entry.IsValid() ? static_cast<int32>(Entry->GetNumberField(TEXT("count"))) : -1;
 }
 } // namespace McpPathGateScriptErrors
 
@@ -71,7 +78,11 @@ int32 CountAt(const TArray<TSharedPtr<FJsonValue>>& Report, const FString& Node)
 // the next garbage collection, and Team A is told neither name; the owner is told both, and Team A is still told an
 // error whose cause names a material of its own that went the same way. And a level's own hit at a code location is not
 // pushed out by another level's thousand there: Team A is told of the error with its one hit, and Team B, whose oldest
-// hits were dropped, of its count as at least the hits kept, in plain words.
+// hits were dropped, of its count as at least the hits kept, in plain words. Each team's hits are judged by what they said
+// themselves: Team A is told a shared error whose first hit, Team B's, named Team B's material, with what its own hit
+// said; a hit whose names could not be looked up (a save running) leaves them to its level's next hit, and once looked up
+// they are not read again; and of the variables its own hit read, the one whose value names Team B's material by its
+// bare name is left out.
 bool FMcpPathGateScriptErrorsTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
@@ -90,6 +101,16 @@ bool FMcpPathGateScriptErrorsTest::RunTest(const FString& Parameters)
 	UObject* const Gone[] = {Loaded(Fixture.TeamB, TheirsName), Loaded(Fixture.TeamA, MineName)};
 
 	FMcpScriptErrors Store;
+	// A new error of Blueprint at Node, as the store keeps one.
+	const auto AddError = [&Store](const FString& Blueprint, const FString& Node) -> FMcpScriptErrors::FError&
+	{
+		FMcpScriptErrors::FError& Error = Store.Errors.AddDefaulted_GetRef();
+		Error.BlueprintPath = Blueprint;
+		Error.Graph = TEXT("EventGraph");
+		Error.Node = Node;
+		Error.NodeId = FGuid::NewGuid().ToString();
+		return Error;
+	};
 	const double Since = FMcpLogHistory::Now();
 	const TCHAR* const Message = TEXT("Accessed None trying to read property Target");
 	// The cause of the first names Team B's material, the message of the second, and the cause of the third Team A's own.
@@ -98,20 +119,17 @@ bool FMcpPathGateScriptErrorsTest::RunTest(const FString& Parameters)
 	const FString Named[] = {TheirsName, FString(), MineName};
 	for (int32 Index = 0; Index < 3; ++Index)
 	{
-		FMcpScriptErrors::FError& Error = Store.Errors.AddDefaulted_GetRef();
-		Error.Message = Texts[Index];
-		Error.BlueprintPath = Fixture.TeamA / TEXT("BP_PGGone") + Id;
-		Error.Graph = TEXT("EventGraph");
-		Error.Node = Nodes[Index];
-		Error.NodeId = FGuid::NewGuid().ToString();
+		FMcpScriptErrors::FError& Error = AddError(Fixture.TeamA / TEXT("BP_PGGone") + Id, Nodes[Index]);
+		TSharedPtr<FJsonObject> Cause;
 		if (!Named[Index].IsEmpty())
 		{
-			Error.Cause = MakeShared<FJsonObject>();
-			Error.Cause->SetStringField(TEXT("kind"), TEXT("destroyed"));
-			Error.Cause->SetStringField(TEXT("detail"), FString::Printf(TEXT("Target still points at %s, which was destroyed."), *Named[Index]));
+			Cause = MakeShared<FJsonObject>();
+			Cause->SetStringField(TEXT("kind"), TEXT("destroyed"));
+			Cause->SetStringField(TEXT("detail"), FString::Printf(TEXT("Target still points at %s, which was destroyed."), *Named[Index]));
 		}
-		FMcpScriptErrors::KeepNames(Error); // as the store looks them up when an error is first raised
-		FMcpScriptErrors::AddHit(Error, LevelA, TEXT("BP_PGGone_C_0"), 1.0);
+		// As the store reads what the hit said when an error is first raised, looking up its bare names then.
+		const FString& Text = Texts[Index];
+		FMcpScriptErrors::AddHit(Error, LevelA, TEXT("BP_PGGone_C_0"), 1.0, [&Text, &Cause]() { return FMcpScriptErrors::MakeSaid(Text, nullptr, Cause); });
 	}
 
 	// Each goes from memory under its name: a look-up at the reading, as the store made one, finds nothing to judge.
@@ -137,17 +155,12 @@ bool FMcpPathGateScriptErrorsTest::RunTest(const FString& Parameters)
 	// An engine Blueprint each team's level runs: Team A's object hits it once, then Team B's past what one error keeps.
 	const FString Flood = TEXT("Flood Check");
 	{
-		FMcpScriptErrors::FError& Error = Store.Errors.AddDefaulted_GetRef();
-		Error.Message = Message;
-		Error.BlueprintPath = TEXT("/Engine/McpPathGate/BP_PGFlood") + Id;
-		Error.Graph = TEXT("EventGraph");
-		Error.Node = Flood;
-		Error.NodeId = FGuid::NewGuid().ToString();
-		FMcpScriptErrors::KeepNames(Error);
-		FMcpScriptErrors::AddHit(Error, LevelA, TEXT("BP_PGFlood_A"), 1.0);
+		FMcpScriptErrors::FError& Error = AddError(TEXT("/Engine/McpPathGate/BP_PGFlood") + Id, Flood);
+		const auto Plain = [Message]() { return FMcpScriptErrors::MakeSaid(Message, nullptr, nullptr); };
+		FMcpScriptErrors::AddHit(Error, LevelA, TEXT("BP_PGFlood_A"), 1.0, Plain);
 		for (int32 Hit = 0; Hit < FMcpScriptErrors::MaxHitsKept + 100; ++Hit)
 		{
-			FMcpScriptErrors::AddHit(Error, LevelB, TEXT("BP_PGFlood_B"), 2.0);
+			FMcpScriptErrors::AddHit(Error, LevelB, TEXT("BP_PGFlood_B"), 2.0, Plain);
 		}
 	}
 	const FString FloodA = LineAt(LinesFor(Store, &Fixture.A, Since), Flood);
@@ -159,6 +172,60 @@ bool FMcpPathGateScriptErrorsTest::RunTest(const FString& Parameters)
 		FloodB.StartsWith(TEXT("Blueprint runtime error (at least ")) && FloodB.Contains(TEXT("were not kept")) &&
 		FloodB.Contains(TEXT("BP_PGFlood_B")) && !FloodB.Contains(TEXT("BP_PGFlood_A")));
 	TestEqual(TEXT("runtime_report counts Team B every hit"), CountAt(ReportFor(Store, &Fixture.B), Flood), FMcpScriptErrors::MaxHitsKept + 100);
+
+	// An engine Blueprint first raised by Team B's object, whose text names Team B's material (still in memory), then by
+	// Team A's, whose text names nothing of another's.
+	const FString SeenName = TEXT("PM_PGSeenB") + Id;
+	Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, SeenName);
+	const FString Shared = TEXT("Shared Hit"), Theirs = TEXT("Hit ") + SeenName;
+	{
+		FMcpScriptErrors::FError& Error = AddError(TEXT("/Engine/McpPathGate/BP_PGSaid") + Id, Shared);
+		FMcpScriptErrors::AddHit(Error, LevelB, TEXT("BP_PGSaid_B"), 1.0, [&Theirs]() { return FMcpScriptErrors::MakeSaid(Theirs, nullptr, nullptr); });
+		FMcpScriptErrors::AddHit(Error, LevelA, TEXT("BP_PGSaid_A"), 2.0, [Message]() { return FMcpScriptErrors::MakeSaid(Message, nullptr, nullptr); });
+	}
+	const FString SharedA = LineAt(LinesFor(Store, &Fixture.A, Since), Shared);
+	TestTrue(TEXT("Team A is told a shared error Team B's first hit named Team B's material in, with its own hit's text"),
+		SharedA.Contains(Message) && SharedA.Contains(TEXT("BP_PGSaid_A")) && !SharedA.Contains(SeenName) && !SharedA.Contains(TEXT("BP_PGSaid_B")));
+	TestTrue(TEXT("and Team B with its own"), LineAt(LinesFor(Store, &Fixture.B, Since), Shared).Contains(Theirs));
+	const TSharedPtr<FJsonObject> SharedReport = EntryAt(ReportFor(Store, &Fixture.A), Shared);
+	TestTrue(TEXT("runtime_report gives Team A its own hit's message"), SharedReport.IsValid() && SharedReport->GetStringField(TEXT("message")) == Message);
+
+	// Team A's own Blueprint, whose first hit came while its names could not be looked up; its next hit's are, and a third
+	// hit's are not read again. That hit's object read a variable naming Team B's material by its bare name, and a number.
+	const FString Unread = TEXT("Unread Check");
+	bool bReadAgain = false;
+	{
+		FMcpScriptErrors::FError& Error = AddError(Fixture.TeamA / TEXT("BP_PGUnread") + Id, Unread);
+		FMcpScriptErrors::AddHit(Error, LevelA, TEXT("BP_PGUnread_C_0"), 1.0, [Message]()
+		{
+			FMcpScriptErrors::FSaid Saving;
+			Saving.Message = Message;
+			Saving.TextNamed.Add(McpLogReaders::NamesUnread);
+			return Saving;
+		});
+		TestTrue(TEXT("Team A is told nothing of a hit whose names could not be looked up"), LineAt(LinesFor(Store, &Fixture.A, Since), Unread).IsEmpty());
+		TSharedPtr<FJsonObject> Values = MakeShared<FJsonObject>();
+		Values->SetStringField(TEXT("Target"), SeenName);
+		Values->SetNumberField(TEXT("Health"), 100.0);
+		FMcpScriptErrors::AddHit(Error, LevelA, TEXT("BP_PGUnread_C_0"), 2.0, [Message, &Values]() { return FMcpScriptErrors::MakeSaid(Message, Values, nullptr); });
+		FMcpScriptErrors::AddHit(Error, LevelA, TEXT("BP_PGUnread_C_0"), 3.0, [Message, &bReadAgain]()
+		{
+			bReadAgain = true;
+			return FMcpScriptErrors::MakeSaid(Message, nullptr, nullptr);
+		});
+	}
+	TestTrue(TEXT("its level's next hit, whose names were looked up, tells Team A of it, all three hits counted"),
+		LineAt(LinesFor(Store, &Fixture.A, Since), Unread).StartsWith(TEXT("Blueprint runtime error (3x): ")));
+	TestFalse(TEXT("and what a level's hit said is not read again once its names were looked up"), bReadAgain);
+	const TSharedPtr<FJsonObject> UnreadA = EntryAt(ReportFor(Store, &Fixture.A), Unread);
+	const TSharedPtr<FJsonObject>* ValuesA = nullptr;
+	TestTrue(TEXT("runtime_report gives Team A the variable naming nothing outside its paths"), UnreadA.IsValid() &&
+		UnreadA->TryGetObjectField(TEXT("values"), ValuesA) && (*ValuesA)->HasField(TEXT("Health")));
+	TestFalse(TEXT("not the one naming Team B's material by its bare name"), ToldTo(Store, &Fixture.A, Since).Contains(SeenName));
+	const TSharedPtr<FJsonObject> UnreadOwner = EntryAt(ReportFor(Store, nullptr), Unread);
+	const TSharedPtr<FJsonObject>* ValuesOwner = nullptr;
+	TestTrue(TEXT("the owner is given both"), UnreadOwner.IsValid() && UnreadOwner->TryGetObjectField(TEXT("values"), ValuesOwner) &&
+		(*ValuesOwner)->HasField(TEXT("Health")) && (*ValuesOwner)->HasField(TEXT("Target")));
 	return true;
 }
 #endif

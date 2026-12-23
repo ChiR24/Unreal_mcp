@@ -92,7 +92,7 @@ bool HandleStructMemberAddRemoveActions(UEngineWireSubsystem& Bridge, const FStr
             return true;
         }
 
-        UUserDefinedStruct* S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+        UUserDefinedStruct* S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
         if (!S)
         {
             return true;
@@ -152,7 +152,7 @@ bool HandleStructMemberAddRemoveActions(UEngineWireSubsystem& Bridge, const FStr
         FString StructPath = GetJsonStringField(Payload, TEXT("structPath"));
         bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
 
-        UUserDefinedStruct* S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+        UUserDefinedStruct* S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
         if (!S)
         {
             return true;
@@ -193,7 +193,7 @@ bool HandleStructMemberAddRemoveActions(UEngineWireSubsystem& Bridge, const FStr
         // Sanitize only the new name (the lookup key must match the existing member exactly).
         NewMemberName = SanitizeAssetName(NewMemberName);
 
-        UUserDefinedStruct* S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+        UUserDefinedStruct* S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
         if (!S)
         {
             return true;
@@ -245,7 +245,7 @@ bool HandleStructMemberAddRemoveActions(UEngineWireSubsystem& Bridge, const FStr
             return true;
         }
 
-        UUserDefinedStruct* S = LoadStructOrReply(Bridge, RequestId, RequestingSocket, StructPath);
+        UUserDefinedStruct* S = LoadStructForEditOrReply(Bridge, RequestId, RequestingSocket, StructPath);
         if (!S)
         {
             return true;

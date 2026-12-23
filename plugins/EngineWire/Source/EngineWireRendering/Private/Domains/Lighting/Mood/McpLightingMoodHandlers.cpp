@@ -213,7 +213,7 @@ bool McpLightingHandlers::HandleLightingMood(UEngineWireSubsystem &Bridge, const
   const TSharedPtr<FJsonObject> Asked = MakeShared<FJsonObject>();
   Asked->Values = Payload->Values;
   Asked->RemoveField(TEXT("mood"));
-  if (Payload->HasField(TEXT("keepLook"))) {
+  if (AsksToKeepLook(Payload)) {
     Asked->SetBoolField(TEXT("looks"), false); // the look about to be kept replaces the one it would be judged against
   }
   const TSharedPtr<FJsonObject> Proof = McpLightingMood::Audit(*World, Asked, Why, Code, false);

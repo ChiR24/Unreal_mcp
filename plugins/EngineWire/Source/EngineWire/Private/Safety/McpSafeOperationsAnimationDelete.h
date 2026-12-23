@@ -39,7 +39,9 @@ inline int32 DeleteAnimationRigClusterOrdered(const TArray<FAssetData>& ClusterA
     if (GEditor)
     {
         GEditor->ClearPreviewComponents();
-        GEditor->SelectNone(false, true, false);
+        // The selection lets go of what the delete removes, as far as this caller reaches: for a caller held to paths,
+        // another team's selected actors and the BSP surfaces of its levels stay as they are.
+        McpHandlerUtils::DeselectReachableActors(false, true, false);
     }
 
     McpSafePostDeleteGC();

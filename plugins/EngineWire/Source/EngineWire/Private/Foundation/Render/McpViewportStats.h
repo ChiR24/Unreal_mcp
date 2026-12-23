@@ -17,3 +17,20 @@ inline bool McpIsStatShown(const FString& Stat)
         GLastKeyLevelEditingViewportClient ? GLastKeyLevelEditingViewportClient : GCurrentLevelEditingViewportClient;
     return Client && Client->IsRealtime() && Client->ShouldShowStats() && Client->IsStatEnabled(Stat);
 }
+
+// Whether Name is one of the Stat command's own verbs (the engine's StatsCommand.cpp), which act instead of showing a stat
+// group: a file capture (startfile, stopfile and their raw forms) writes a stats file outside content and stops whichever
+// capture runs, testfile reads one, the dumps log every stat, testdisable and toggledebug switch the stats system for every
+// caller, namedmarker marks the capture. Matched by prefix, as the engine parses them.
+inline bool McpIsStatVerb(const FString& Name)
+{
+    for (const TCHAR* Verb : {TEXT("startfile"), TEXT("stopfile"), TEXT("testfile"), TEXT("testdisable"), TEXT("dump"),
+                              TEXT("toggledebug"), TEXT("namedmarker")})
+    {
+        if (Name.StartsWith(Verb, ESearchCase::IgnoreCase))
+        {
+            return true;
+        }
+    }
+    return false;
+}

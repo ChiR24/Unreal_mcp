@@ -11,10 +11,11 @@
  */
 namespace McpJsonRpcImage
 {
-/** Data with every imageBase64 replaced by a placeholder; returns Data untouched when there is none. */
+/** Data with every imageBase64 replaced by a placeholder; returns Data untouched when none holds a picture. */
 TSharedPtr<FJsonObject> MakeToolTextData(const TSharedPtr<FJsonObject>& Data);
 
-/** Appends an MCP image content block when Data carries an imageBase64 at any depth. */
+/** Appends an MCP image content block when Data carries, at any depth, an imageBase64 that holds a picture (base64);
+ *  one that holds other text, such as the placeholder a description's example quotes, makes none. */
 void AddImageContentIfPresent(const TSharedPtr<FJsonObject>& Data,
 	TArray<TSharedPtr<FJsonValue>>& Content);
 }

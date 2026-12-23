@@ -5,11 +5,12 @@
  * enumerating only what the caller may see (McpHandlerUtils::GetHeldAssets / GetHeldSubPaths).
  *
  * EngineWire.PathGate.ReplyCounts proves the judgment and the held listings and audit, EngineWire.PathGate.HeldCounts
- * the held text helper, find_text, generate_report and the AI inventory, and EngineWire.PathGate.AuditDeps a held
- * caller's audit of its references to another team's packages; these fail if a piece stops being wired: a listing,
- * report, audit or search enumerating the registry around the held helper, a find_text hit counted before it is judged,
- * the audit engine shared by callers again, another team's package looked up or read again for a held caller's audit, a
- * cursor's folder adopted unjudged, or a number back in the warning.
+ * the held text helper, find_text, generate_report and the AI inventory, EngineWire.PathGate.AuditDeps a held
+ * caller's audit of its references to another team's packages, and EngineWire.PathGate.AuditUses its level's uses of
+ * them and the classes it is told; these fail if a piece stops being wired: a listing, report, audit or search
+ * enumerating the registry around the held helper, a find_text hit counted before it is judged, the audit engine shared
+ * by callers again, another team's package looked up, read again or named in a use or class fact for a held caller's
+ * audit, a cursor's folder adopted unjudged, or a number back in the warning.
  */
 
 import { readFileSync } from 'node:fs';
@@ -172,9 +173,14 @@ describe('a path-restricted caller is told no number about content outside its p
 
   it("keeps a held caller's audit engine its own, so what came and went is its own", () => {
     const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
-    expect(live).toMatch(/Caller && Caller->IsPathRestricted\(\)\s*\? Caller->Identity \+ TEXT\("\\n"\) \+ FString::Join\(Caller->AllowedPathPrefixes/u);
-    expect(sliceBetween(live, 'FLiveResult RunLive(', '\n}\n')).toMatch(/FLive& \w+ = LiveOfCaller\(\);/u);
-    expect(live).not.toMatch(/static FLive Instance/u);
+    // The engine is chosen by the request's caller: held to paths, by its identity and those paths together.
+    const of = sliceBetween(live, 'FLive& LiveOfCaller(', '\n}\n');
+    const caller = /(\w+)\s*=\s*McpCapabilityPrincipal::ActiveRequestPrincipal\s*\(\s*\)/u.exec(of);
+    expect(caller).not.toBeNull();
+    const held = caller?.[1] ?? '$^';
+    expect(of).toMatch(new RegExp(String.raw`${held}\s*&&\s*${held}\s*->\s*IsPathRestricted\s*\(\s*\)\s*\?[^;]*${held}\s*->\s*Identity\b[^;]*FString::Join\s*\(\s*${held}\s*->\s*AllowedPathPrefixes\b`, 'u'));
+    expect(sliceBetween(live, 'FLiveResult RunLive(', '\n}\n')).toMatch(/FLive\s*&\s*\w+\s*=\s*LiveOfCaller\s*\(\s*\)\s*;/u);
+    expect(live).not.toMatch(/static\s+FLive\s+\w+\s*;/u);
   });
 
   it("leaves a held caller's references to another team's packages out of its audit facts", () => {
@@ -183,7 +189,7 @@ describe('a path-restricted caller is told no number about content outside its p
     // count included. Neither engine looks it up (TargetFacts), so broken never names it.
     const facts = code('Domains/AssetWorkflow/Audit/McpAssetAuditFacts.cpp');
     const references = sliceBetween(sliceBetween(facts, 'void PackageFacts(', '\n}\n'), '.GetDependencies(', '\n    }\n');
-    const skipped = references.search(/if \(!\w+\((\w+)\) && !McpHandlerUtils::HeldPackage\(\1\)\) continue;/u);
+    const skipped = references.search(/if\s*\(\s*!\s*\w+\s*\(\s*(\w+)\s*\)\s*&&\s*!\s*McpHandlerUtils::HeldPackage\s*\(\s*\1\s*\)\s*\)\s*continue\s*;/u);
     expect(skipped).toBeGreaterThan(-1);
     expect(skipped).toBeLessThan(references.search(/Add\(\w+, \w+ \? TEXT\("dep"\) : TEXT\("soft"\)/u));
     expect(skipped).toBeLessThan(references.search(/\.AddUnique\(/u));
@@ -191,18 +197,37 @@ describe('a path-restricted caller is told no number about content outside its p
     // The live engine takes its targets from those facts alone, and reads a changed package again only when the caller
     // may be told of it or holds its facts: never as a target, which another team's package no longer is.
     const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
-    expect(sliceBetween(live, 'void Retake(', '\n}\n')).toMatch(/PackageFacts\(\w+, \w+, \w+, \w+, (\w+)\);[\s\S]*for \(const FName& \w+ : \1\)/u);
+    expect(sliceBetween(live, 'void Retake(', '\n}\n')).toMatch(/PackageFacts\s*\((?:\s*\w+\s*,){4}\s*(\w+)\s*\)\s*;[\s\S]*for\s*\(\s*const\s+FName\s*&\s*\w+\s*:\s*\1\s*\)/u);
+    // A changed package is retaken only when the caller may be told of it (HeldPackage) or its engine holds its facts
+    // (ByOwner), each asked of the same package before Retake reads it.
     const run = sliceBetween(live, 'FLiveResult RunLive(', '\n}\n');
-    expect(run).toMatch(/if \(!McpHandlerUtils::HeldPackage\((\w+)\.ToString\(\)\) && !\w+\.ByOwner\.Contains\(\1\.ToString\(\)\)\) continue;\s*Retake\(\w+, \w+, \w+, \1,/u);
-    expect(run).not.toMatch(/Targets\.Contains\(/u);
+    expect(run).toMatch(/if\s*\(\s*!\s*McpHandlerUtils::HeldPackage\s*\(\s*(\w+)\s*\.\s*ToString\s*\(\s*\)\s*\)\s*&&\s*!\s*\w+\s*\.\s*ByOwner\s*\.\s*Contains\s*\(\s*\1\s*\.\s*ToString\s*\(\s*\)\s*\)\s*\)\s*continue\s*;\s*Retake\s*\((?:\s*\w+\s*,){3}\s*\1\s*,/u);
+    expect(run).not.toMatch(/Targets\s*\.\s*Contains\s*\(/u);
+  });
+
+  it("leaves another team's packages and classes out of a held caller's level and class facts", () => {
+    // A uses fact names the package an actor of the caller's own level uses: another team's is no fact, so nothing the
+    // caller is told names it or moves when that team changes it. Neither does a class fact naming another team's class.
+    const facts = code('Domains/AssetWorkflow/Audit/McpAssetAuditFacts.cpp');
+    expect(sliceBetween(facts, 'void Use(', '\n}\n')).toMatch(/&&\s*McpHandlerUtils::HeldPackage\(\w+\)\)\s*\{\s*\w+\.Add\(/u);
+    const level = sliceBetween(facts, 'void LevelFacts(', '\n}\n');
+    expect(level).not.toMatch(/Add\(\w+, TEXT\("uses"\)[^;]*GetOutermost/u);
+    const actor = level.match(/Add\(\w+, TEXT\("actor"\), \w+, (\w+)\(It->GetClass\(\)\)\);/u);
+    expect(actor).not.toBeNull();
+    const told = sliceBetween(facts, `FString ${actor?.[1] ?? '_'}(`, '\n}\n');
+    expect(told).toMatch(/!McpHandlerUtils::HeldPackage\(\w+->GetOutermost\(\)->GetName\(\)\)/u);
+    expect(told).toMatch(/= \w+->GetSuperClass\(\);/u);
+    const packageFacts = sliceBetween(facts, 'void PackageFacts(', '\n}\n');
+    expect(packageFacts).toMatch(/if \(\w+\(\w+\)\) Add\(\w+, TEXT\("cls"\)/u);
+    expect(packageFacts).toMatch(/&& \w+\(ParentPath\(\w+\)\)\)\s*\{\s*Add\(\w+, TEXT\("parent"\)/u);
   });
 
   it('keeps a bounded number of held callers\' audit engines, dropping the one used longest ago', () => {
     const live = code('Domains/AssetWorkflow/Audit/McpAssetAuditLive.cpp');
-    expect(live).toMatch(/constexpr int32 MaxHeldEngines = \d+;/u);
+    expect(live).toMatch(/constexpr\s+int32\s+MaxHeldEngines\s*=\s*\d+\s*;/u);
     const of = sliceBetween(live, 'FLive& LiveOfCaller(', '\n}\n');
-    expect(of).toMatch(/>= MaxHeldEngines\)/u);
-    expect(of).toMatch(/Each\.Value->Used < /u);
-    expect(of).toMatch(/\w+->Used = FPlatformTime::Seconds\(\);/u);
+    expect(of).toMatch(/>=\s*MaxHeldEngines\s*\)/u);
+    expect(of).toMatch(/\.\s*Value\s*->\s*Used\s*</u);
+    expect(of).toMatch(/\w+\s*->\s*Used\s*=\s*FPlatformTime::Seconds\s*\(\s*\)\s*;/u);
   });
 });

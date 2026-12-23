@@ -8,6 +8,7 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/Log/McpLogReaders.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Engine/Blueprint.h"
 #include "EngineWireSubsystem.h"
@@ -15,6 +16,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/SaveGame.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -140,7 +142,20 @@ bool Handle(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShare
             Checks.AddUnique(Check);
         }
     }
-    Checks = Checks.Num() > 0 ? Checks : TArray<FString>{TEXT("classes"), TEXT("files")};
+    // Saved/SaveGames holds every caller's save slots, under no path: a caller held to paths audits its own SaveGame classes
+    // alone, by default, and is refused the files when it asks for them.
+    FString Refusal;
+    if (Checks.Contains(TEXT("files")) &&
+        McpLogReaders::RefuseWholeEditorRecord(TEXT("Saved/SaveGames keeps the save slots of"), Refusal))
+    {
+        Bridge->SendAutomationError(Socket, RequestId, Refusal, TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
+    if (Checks.IsEmpty())
+    {
+        Checks = McpCapabilityPrincipal::ActiveRequestIsPathRestricted() ? TArray<FString>{TEXT("classes")}
+                                                                       : TArray<FString>{TEXT("classes"), TEXT("files")};
+    }
     FRead Read;
     if (Checks.Contains(TEXT("classes")))
     {

@@ -156,13 +156,13 @@ bool RefuseSetting(const FString& Section, const FString& Key, FString& OutWhy, 
 		return RefuseAct(FString::Printf(TEXT("change %s in Python's settings, which choose the Python the editor runs (startup "
 			"scripts, script folders, remote execution)"), *Key), OutWhy, OutCode);
 	}
-	if (McpRemoteConsoleRefusal(Key).IsEmpty())
+	if (McpNativeCodeConsoleRefusal(Key, OutCode).IsEmpty())
 	{
 		return false;
 	}
-	OutCode = TEXT("REMOTE_NOT_PERMITTED");
-	OutWhy = FString::Printf(TEXT("An app signed in from outside this machine cannot set %s, as it cannot from the console: Live "
-		"Coding starts the program it names and compiles C++, and Module loads native code. Nothing was changed."), *Key);
+	OutWhy = FString::Printf(TEXT("%s cannot set %s, as it cannot from the console: Live Coding starts the program it names "
+		"and compiles C++, and Module loads native code. Nothing was changed."), McpCapabilityPrincipal::ActiveRequestIsRemote()
+		? TEXT("An app signed in from outside this machine") : TEXT("A caller held to paths"), *Key);
 	return true;
 }
 

@@ -164,9 +164,26 @@ bool FMcpCrowdSeatObstacleOwnTest::RunTest(const FString& Parameters)
 	UBlueprint* Guard = Make(ACharacter::StaticClass(), TEXT("BP_Guard"));
 	UBlueprint* Modifier = Make(UNavModifierComponent::StaticClass(), TEXT("BP_GateModifier"));
 	UBlueprint* Gate = Make(AActor::StaticClass(), TEXT("BP_Gate"));
+	// Each Blueprint goes with its classes. The editor's component list keeps every component class it has met, and walks
+	// them again on a later tick: a class kept there after its Blueprint was collected stops the editor.
+	const auto Drop = [&]
+	{
+		for (UBlueprint* Each : {Obstacle, Barricade, Counter, Guard, Gate, Modifier})
+		{
+			const TArray<UObject*> Whole = {Each, Each ? Each->GeneratedClass.Get() : nullptr, Each ? Each->SkeletonGeneratedClass.Get() : nullptr};
+			for (UObject* Object : Whole)
+			{
+				if (Object)
+				{
+					Object->MarkAsGarbage();
+				}
+			}
+		}
+		Package->MarkAsGarbage();
+	};
 	if (!TestTrue(TEXT("six Blueprints"), Obstacle && Barricade && Counter && Guard && Modifier && Modifier->GeneratedClass && Gate))
 	{
-		Package->MarkAsGarbage();
+		Drop();
 		return false;
 	}
 	TestFalse(TEXT("own: no Blueprint is none"), HoldsOnlySeatObstacle(nullptr));
@@ -192,11 +209,7 @@ bool FMcpCrowdSeatObstacleOwnTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("is: nor is it a seat obstacle"), IsSeatObstacle(Gate));
 	TestFalse(TEXT("is: no Blueprint is none"), IsSeatObstacle(nullptr));
 
-	for (UBlueprint* Each : {Obstacle, Barricade, Counter, Guard, Gate, Modifier})
-	{
-		Each->MarkAsGarbage();
-	}
-	Package->MarkAsGarbage();
+	Drop();
 	return true;
 }
 #endif

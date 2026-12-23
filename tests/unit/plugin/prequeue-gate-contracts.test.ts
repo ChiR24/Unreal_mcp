@@ -33,7 +33,9 @@ const nativeConnection = (): string =>
   privateSource('MCP', 'Transport', 'McpNativeTransportConnection.cpp');
 const nativePrimitives = (): string =>
   privateSource('MCP', 'Transport', 'Methods', 'McpNativeTransportPrimitives.cpp');
-const gateDemand = (): string => privateSource('Core', 'Security', 'McpPrequeueDemand.cpp');
+// The demand and the record policy it reads (AsksFor, DeclaresPathParameter, a held caller's refusal).
+const gateDemand = (): string =>
+  privateSource('Core', 'Security', 'McpPrequeueDemand.cpp') + privateSource('Core', 'Security', 'Records', 'McpPrequeueRecordPolicy.cpp');
 const gateOrder = (): string => privateSource('Core', 'Security', 'McpPrequeueGate.cpp');
 const pathScan = (): string => privateSource('Foundation', 'McpCapabilityPathScan.cpp');
 const authorization = (): string => privateSource('Foundation', 'McpCapabilityAuthorization.cpp');

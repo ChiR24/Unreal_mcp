@@ -35,12 +35,44 @@ function verifyRaisedBy(record: Record<string, unknown>, ctx: z.RefinementCtx): 
   }
 }
 
+// policy.heldRefusedActions and policy.heldRefusedParams narrow a confined record: each action is one the record folds
+// (routing.dispatchBy.actions, or routing.dispatchAction), each parameter a declared input property.
+function verifyHeldCallers(record: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  const policy = readField(record, 'policy');
+  if (!isRecord(policy)) return;
+  const actions = readField(policy, 'heldRefusedActions');
+  const params = readField(policy, 'heldRefusedParams');
+  if ((Array.isArray(actions) || Array.isArray(params)) && policy.heldCallers !== 'confined') {
+    ctx.addIssue({ code: 'custom', path: ['policy', 'heldCallers'], message: 'heldRefusedActions and heldRefusedParams narrow a confined record' });
+  }
+  const routing = readField(record, 'routing');
+  const dispatchBy = isRecord(routing) ? readField(routing, 'dispatchBy') : undefined;
+  const folded = new Set<string>([
+    ...(isRecord(routing) && typeof routing.dispatchAction === 'string' ? [routing.dispatchAction] : []),
+    ...(isRecord(dispatchBy) && isRecord(dispatchBy.actions) ? Object.values(dispatchBy.actions).map(String) : [])
+  ]);
+  for (const [index, action] of (Array.isArray(actions) ? actions : []).entries()) {
+    if (!folded.has(String(action))) {
+      ctx.addIssue({ code: 'custom', path: ['policy', 'heldRefusedActions', index], message: 'a refused action must be one the record dispatches' });
+    }
+  }
+  const schemas = readField(record, 'schemas');
+  const input = isRecord(schemas) ? readField(schemas, 'input') : undefined;
+  const properties = isRecord(input) && isRecord(input.properties) ? input.properties : {};
+  for (const [index, name] of (Array.isArray(params) ? params : []).entries()) {
+    if (!Object.hasOwn(properties, String(name))) {
+      ctx.addIssue({ code: 'custom', path: ['policy', 'heldRefusedParams', index], message: 'a refusing parameter must be a declared input property' });
+    }
+  }
+}
+
 export const CapabilityRecordSourceSchema = z
   .strictObject(sourceShape)
   .superRefine((record, ctx) => {
     if (!isRecord(record)) return;
     verifyFolding(record, ctx);
     verifyRaisedBy(record, ctx);
+    verifyHeldCallers(record, ctx);
   });
 
 const recordShape = { ...sourceShape, discovery: recordDiscoverySchema, hashes: hashesSchema };
@@ -51,5 +83,6 @@ export const CapabilityRecordSchema = z
     if (!isRecord(record)) return;
     verifyFolding(record, ctx);
     verifyRaisedBy(record, ctx);
+    verifyHeldCallers(record, ctx);
     verifyHashes(record, ctx);
   });

@@ -61,7 +61,8 @@ bool IsValidStatCategory(const FString& Category)
             return false;
         }
     }
-    return true;
+    // A verb of the Stat command acts instead of drawing: startfile writes a stats file, stopfile ends whichever capture runs.
+    return !McpIsStatVerb(Category);
 }
 }
 
@@ -164,7 +165,8 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
         {
             Context.Bridge.SendAutomationError(
                 Context.RequestingSocket, Context.RequestId,
-                TEXT("Invalid stat category name. Only alphanumeric characters and underscores allowed."),
+                TEXT("Invalid stat category: one stat group's name (letters, digits and underscores), not a stats command ")
+                TEXT("such as startfile, stopfile or a dump (start_profiling records a stats file)."),
                 TEXT("INVALID_CATEGORY"));
             return true;
         }

@@ -7,6 +7,10 @@ export const IDEMPOTENCY_CLASSES = ['non-idempotent', 'idempotent', 'idempotency
 export const POLICY_SCOPES = ['read', 'write', 'destructive', 'admin'] as const;
 export const CONSENT_MODES = ['none', 'explicit', 'elevated'] as const;
 export const DATA_ACCESS_CLASSES = ['none', 'project-read', 'project-write', 'engine-read'] as const;
+/** What a caller held to content paths may do with a capability (policy.heldCallers): confined, its work kept to the
+ *  caller's paths by the gate, the held worlds, the write barrier and the handler; refused, as it acts on the whole editor
+ *  or project (records/held-callers.ts). */
+export const HELD_CALLER_STANCES = ['confined', 'refused'] as const;
 export const LATENCY_CLASSES = ['instant', 'interactive', 'long-running'] as const;
 export const RESOURCE_CLASSES = ['low', 'medium', 'high'] as const;
 export const HASH_ALGORITHM = 'sha256' as const;

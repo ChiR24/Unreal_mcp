@@ -70,7 +70,7 @@ bool FMcpDynamicToolManager::IsToolEnabled(const FString& ToolName) const
 	return IsToolEnabled_NoLock(ToolName);
 }
 TSharedPtr<FJsonObject> FMcpDynamicToolManager::HandleAction(
-	const FString& Action, const TSharedPtr<FJsonObject>& Args)
+	const FString& Action, const TSharedPtr<FJsonObject>& Args, const FMcpCapabilityPrincipal* Caller)
 {
 	if (Action == TEXT("list_tools"))
 	{
@@ -93,7 +93,7 @@ TSharedPtr<FJsonObject> FMcpDynamicToolManager::HandleAction(
 	}
 	if (Action == TEXT("list_consent_windows") || Action == TEXT("revoke_consent_window"))
 	{
-		return McpConsentWindowsReply(Action, Args);
+		return McpConsentWindowsReply(Action, Args, Caller);
 	}
 	if (Action == TEXT("list_extensions"))
 	{

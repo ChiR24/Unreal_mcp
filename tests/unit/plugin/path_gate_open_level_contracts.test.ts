@@ -17,6 +17,8 @@ const privateRoot = join(plugins, 'EngineWire/Source/EngineWire/Private');
 // A Windows checkout holds these sources with CRLF line endings; every reader below goes through strip.
 const strip = (source: string): string => source.replace(/\r\n/gu, '\n').replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 const code = (file: string): string => strip(readFileSync(join(privateRoot, file), 'utf8'));
+// Where the last match of a global pattern starts, or -1.
+const lastIndexOfPattern = (text: string, pattern: RegExp): number => [...text.matchAll(pattern)].at(-1)?.index ?? -1;
 
 // Each way to the editor's worlds, its selection, its viewports or its windows as the engine holds them.
 const DIRECT = {
@@ -96,8 +98,11 @@ const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
   'EngineWire/Source/EngineWire/Private/Domains/Play/McpPlaySession.cpp': {
     firstActiveViewport: 'the viewport a play session draws into',
   },
-  'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmTrack.cpp': {
+  'EngineWire/Source/EngineWire/Private/Core/Swarm/McpSwarmCopy.cpp': {
     selectedActors: 'copies an actor through the clipboard with the selection put back, and reads back what a paste made',
+  },
+  'EngineWire/Source/EngineWire/Private/Core/Security/Names/McpForeignNames.cpp': {
+    worldContexts: "the actor names in the worlds the judged caller is given, judged by that caller's paths, only to withhold them",
   },
   'EngineWire/Source/EngineWire/Private/Core/Requests/McpModalRefusal.cpp': {
     modalWindow: 'the dialog that blocks the editor, for the refusal of a call made while it is up',
@@ -186,15 +191,25 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(sky.indexOf('McpHandlerUtils::GetEditorWorld()')).toBeLessThan(sky.indexOf('GetAllLevelActorsUnheld()'));
     expect(sky).toMatch(/const TArray<AActor\*> Seen = SkyLights\.FilterByPredicate\([^;]*ActiveRequestPermitsObject\(Actor\)/u);
     expect(sky).not.toMatch(/for \(AActor\* SkyLight : SkyLights\)/u);
+    // The level's one sky light outside the caller's paths: the branch answers and returns before anything names it or
+    // writes to it, refusing a recapture or a name asked for.
+    const outside = sky.indexOf('if (Kept && Seen.IsEmpty())');
+    expect(outside).toBeGreaterThan(-1);
+    const branch = sliceBetween(sky.slice(outside), 'if (Kept && Seen.IsEmpty())', '\n    }\n');
+    expect(branch).toMatch(/PATH_NOT_PERMITTED[\s\S]*return true;[\s\S]*return true;/u);
+    expect(branch).not.toMatch(/McpActorRef|SetActorLabel|RecaptureSky|AddVerification/u);
+    expect(outside).toBeLessThan(sky.indexOf('SetActorLabel('));
+    expect(outside).toBeLessThan(sky.indexOf('RecaptureSky('));
   });
 
   it('judges each world by its map, through the shared permit, and counts the levels it withholds', () => {
     const worlds = code('Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp');
     const held = sliceBetween(worlds, 'UWorld* HeldWorld(UWorld* World)', '\n}\n');
     expect(held).toMatch(/ActiveRequestPermitsObject\(World\)/u);
-    // Only a level (the editor's, a game copied from one) is counted: a preview world is withheld without a word.
+    // Only a level (the editor's, a game copied from one) is counted: a preview world is withheld without a word, and so
+    // is one kept in the transient package (the navigation probe's).
     expect(held).toMatch(
-      /if \(World->WorldType == EWorldType::Editor \|\| World->WorldType == EWorldType::PIE \|\| World->WorldType == EWorldType::Game\)\s*\{\s*\+\+GWorldsWithheld;\s*\}/u,
+      /const bool bLevel = World->WorldType == EWorldType::Editor \|\| World->WorldType == EWorldType::PIE \|\| World->WorldType == EWorldType::Game;\s*if \(bLevel && World->GetOutermost\(\) != GetTransientPackage\(\)\)\s*\{\s*\+\+GWorldsWithheld;\s*\}/u,
     );
     expect(held.match(/\+\+GWorldsWithheld/gu)).toHaveLength(1);
     for (const getter of ['UWorld* GetEditorWorld()', 'UWorld* GetPlayWorld()']) {
@@ -267,17 +282,27 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(again).toMatch(/if \(Kept\.Num\(\) > 0\)\s*\{\s*GEditor->NoteSelectionChange\(\);/u);
     const focus = sliceBetween(code('Domains/ControlEditor/Camera/McpEditorCameraFocus.cpp'), 'HandleControlEditorFocusActor(', '\n}');
     expect(focus).toMatch(/McpHandlerUtils::DeselectReachableActors\(true, true, false\);\s*GEditor->SelectActor\(Target, true, true, true\);/u);
-    const paste = sliceBetween(code('Core/Swarm/McpSwarmTrack.cpp'), 'TArray<AActor*> Paste(const FString& Text)', '\n}\n');
+    const swarm = code('Core/Swarm/McpSwarmCopy.cpp');
+    const paste = sliceBetween(swarm, 'TArray<AActor*> Paste(const FString& Text)', '\n}\n');
     expect(paste).toMatch(/const TArray<AActor\*> Kept = McpHandlerUtils::DeselectReachableActors\(false, true\);\s*GEditor->edactPasteSelected\(/u);
     // The paste deselects the kept actors with the rest and tells the editor of its own selection only.
     expect(paste.indexOf('McpHandlerUtils::SelectKeptActorsAgain(Kept);')).toBeGreaterThan(paste.indexOf('GEditor->edactPasteSelected('));
     const clears: string[] = [];
-    for (const file of sources().filter((each) => !/\/Safety\//u.test(each))) {
+    for (const file of sources()) {
       if (/->SelectNone\(/u.test(sourceOf(file))) clears.push(file.replace('EngineWire/Source/EngineWire/Private/', ''));
     }
-    // CopyText clears around its copy and puts the whole selection back; nothing else clears it but the helper.
-    expect(clears.sort()).toEqual(['Core/Swarm/McpSwarmTrack.cpp', 'Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp']);
-    expect(sliceBetween(code('Core/Swarm/McpSwarmTrack.cpp'), 'TArray<AActor*> Paste(const FString& Text)', '\n}\n')).not.toMatch(/SelectNone\(/u);
+    // CopyText clears around its copy and puts the whole selection back; nothing else clears it but the helper, the
+    // deletes' quiesce included.
+    expect(clears.sort()).toEqual(['Core/Swarm/McpSwarmCopy.cpp', 'Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp']);
+    expect(paste).not.toMatch(/SelectNone\(/u);
+    // A copy taken on a held caller's delete deselects no BSP surface, in any level: deselecting one modifies its level.
+    const copy = sliceBetween(swarm, 'FString CopyText(AActor& Actor)', '\n}\n');
+    expect(copy.match(/GEditor->SelectNone\(/gu)?.length).toBeGreaterThan(0);
+    expect(copy).not.toMatch(/SelectNone\([^,)]*,\s*true/u);
+    expect(copy).not.toMatch(/ModifySurf\(|DeselectAllSurfaces/u);
+    for (const file of ['Safety/McpSafeOperationsDeleteCompilation.h', 'Safety/McpSafeOperationsDeleteQuiesce.h', 'Safety/McpSafeOperationsAnimationDelete.h']) {
+      expect(code(file)).toMatch(/McpHandlerUtils::DeselectReachableActors\(false, true, false\);/u);
+    }
   });
 
   it("tells another team's open editors, previews and game apart from the caller's own", () => {
@@ -348,13 +373,20 @@ describe('a path-restricted caller sees the open level only when it lies inside 
     expect(watch).toMatch(/Work\(\);\s*\}\s*$/u);
     const funnel = code('Core/Subsystem/EngineWireSubsystemResponses.cpp');
     const send = sliceBetween(funnel, 'void UEngineWireSubsystem::SendAutomationResponse(', '\n}\n');
-    const read = send.indexOf('const bool bWithheld = McpPrequeueGate::IsRequestWithheld(RequestId);');
-    expect(read).toBeGreaterThan(-1);
-    expect(read).toBeLessThan(send.lastIndexOf('McpPrequeueGate::ForgetRequestPrincipal(RequestId);'));
-    const at = send.search(/if \(bWithheld\)\s*\{\s*McpWriteBarrier::ExplainWithheld\(bSuccess, EffectiveMessage, EffectiveErrorCode, EffectiveResult\);\s*\}/u);
-    expect(at).toBeGreaterThan(-1);
-    expect(at).toBeGreaterThan(send.indexOf('SanitizeEngineErrorForResponse(EffectiveMessage)'));
-    expect(at).toBeGreaterThan(send.indexOf('McpWriteBarrier::Rollback('));
-    expect(at).toBeLessThan(send.indexOf('McpReplyScope::Confine(*HeldCaller, RequestId, EffectiveMessage,'));
+    // Whether the request was given its world is read from its record before the record goes with the reply.
+    const withheld = /(\w+)\s*=\s*McpPrequeueGate::IsRequestWithheld\s*\(\s*RequestId\s*\)/u.exec(send);
+    expect(withheld).not.toBeNull();
+    const read = withheld?.index ?? -1;
+    expect(read).toBeLessThan(lastIndexOfPattern(send, /McpPrequeueGate::ForgetRequestPrincipal\s*\(\s*RequestId\s*\)/gu));
+    // The reply says why when that read says so, after it is sanitized and any rollback has answered, and the message
+    // and result it explains are the ones the reply's own confinement then judges.
+    const at = send.search(new RegExp(String.raw`if\s*\(\s*${withheld?.[1] ?? '$^'}\s*\)\s*\{?\s*McpWriteBarrier::ExplainWithheld\s*\(`, 'u'));
+    expect(at).toBeGreaterThan(read);
+    expect(at).toBeGreaterThan(lastIndexOfPattern(send, /SanitizeEngineErrorForResponse\s*\(/gu));
+    expect(at).toBeGreaterThan(send.search(/McpWriteBarrier::Rollback\s*\(/u));
+    const explained = /McpWriteBarrier::ExplainWithheld\s*\(\s*\w+\s*,\s*(\w+)\s*,\s*\w+\s*,\s*(\w+)\s*\)/u.exec(send);
+    expect(explained).not.toBeNull();
+    const confined = new RegExp(String.raw`McpReplyScope::Confine\s*\(\s*\*\s*\w+\s*,\s*RequestId\s*,\s*${explained?.[1] ?? '$^'}\s*,\s*${explained?.[2] ?? '$^'}\s*\)`, 'gu');
+    expect(at).toBeLessThan(lastIndexOfPattern(send, confined));
   });
 });

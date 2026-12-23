@@ -2,6 +2,8 @@
 #include "Domains/Level/Copy/McpLevelCopyOperations.h"
 #include "Domains/Level/Lifecycle/McpLevelDeletion.h"
 #include "Domains/Level/Lifecycle/McpLevelPathSafety.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 #include "HAL/FileManager.h"
 #include "UObject/UObjectGlobals.h"
@@ -54,6 +56,12 @@ bool HandleDeleteLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
 
     FMcpLevelDeleteOutcome Outcome;
     McpDeleteLevelPackage(LongPackageName, Outcome);
+    if (Outcome.bUsedOutsideCaller) {
+      Subsystem.SendAutomationError(RequestingSocket, RequestId,
+                                    FString::Printf(TEXT("Level %s was not deleted. %s"), *LongPackageName, McpUsedOutsideCallerNote),
+                                    McpAuthorizationCodes::PathNotPermitted);
+      return true;
+    }
     const FLevelFileDeletion& Deletion = Outcome.Files;
     const FMcpStreamingReferenceCleanup& References = Outcome.References;
     const bool bCurrentWorldMatchesTarget = Outcome.bCurrentWorldMatchesTarget;

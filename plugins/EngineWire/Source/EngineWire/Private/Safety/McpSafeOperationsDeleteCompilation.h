@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Safety/McpSafeOperationsLog.h"
 #include "PackageTools.h"
 
@@ -183,7 +184,9 @@ inline bool UnloadLoadedPackagesForAssets(const TArray<FAssetData>& Assets, cons
     if (GEditor)
     {
         GEditor->ClearPreviewComponents();
-        GEditor->SelectNone(false, true, false);
+        // The selection lets go of what the delete removes, as far as this caller reaches: for a caller held to paths,
+        // another team's selected actors and the BSP surfaces of its levels stay as they are.
+        McpHandlerUtils::DeselectReachableActors(false, true, false);
     }
 
     bool bAllUnloaded = true;
