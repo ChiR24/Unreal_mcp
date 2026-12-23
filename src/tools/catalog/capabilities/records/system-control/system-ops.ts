@@ -563,7 +563,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'logs',
     family: 'output-files',
     topics: ['delete screenshot', 'remove screenshot file', 'delete snapshot file', 'clean up output files'],
-    summary: 'Delete files the MCP wrote (screenshots, captures, EngineWire\'s own files, mesh and texture exports, thumbnails, video captures, profiles and traces, environment snapshots), one path or a list of paths; a folder a delete leaves empty goes too, so deleting every file of a plugin remove_plugin moved aside removes its folder. Nothing outside Saved/Screenshots, Saved/Captures, Saved/EngineWire, Saved/Exports, Saved/Thumbnails, Saved/TextureExports, Saved/VideoCaptures, Saved/Profiling, Saved/unreal-mcp, tmp/unreal-mcp or temp/unreal-mcp can be reached.',
+    summary: 'Delete files the MCP wrote (screenshots, captures, EngineWire\'s own files, mesh and texture exports, thumbnails, video captures, environment snapshots), one path or a list of paths; a folder a delete leaves empty goes too, so deleting every file of a plugin remove_plugin moved aside removes its folder. Nothing outside Saved/Screenshots, Saved/Captures, Saved/EngineWire, Saved/Exports, Saved/Thumbnails, Saved/TextureExports, Saved/VideoCaptures, Saved/Profiling, Saved/unreal-mcp, tmp/unreal-mcp or temp/unreal-mcp can be reached.',
     whenToUse: ['A screenshot or snapshot the task created is no longer needed.'],
     whenNotToUse: ['A project asset must go (use manage_asset delete).', 'The screenshot is not taken yet (pass keepFile: false to screenshot instead).'],
     inputProps: {
