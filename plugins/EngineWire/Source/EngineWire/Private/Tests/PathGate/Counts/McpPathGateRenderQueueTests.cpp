@@ -1,19 +1,27 @@
 // McpPathGateRenderQueueTests.cpp — the Movie Render Queue is one for the whole editor. A caller held to content paths
 // reaches only the jobs that render its own content (sequence and map inside its paths): another team's job is never
 // found, counted, picked as the queue's last, put down by its onlyJob or rendered by its start, nor weighed by its queue
-// limits, and a job naming its own sequence on another team's map is not its own.
+// limits, and a job naming its own sequence on another team's map is not its own. The queue does not change while a
+// render runs, and the jobs a held caller's render put down stay down until that render is over.
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_MOVIE_RENDER_PIPELINE
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQCompletion.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQInternal.h"
 #include "Domains/Sequence/MovieRender/McpSeqMRQResourceLimits.h"
+#include "Editor.h"
 #include "EngineWireSettings.h"
+#include "EngineWireSubsystem.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
 #include "Misc/PackageName.h"
 #include "Misc/ScopeExit.h"
+#include "MoviePipelinePythonHostExecutor.h"
 #include "MoviePipelineQueue.h"
+#include "MoviePipelineQueueSubsystem.h"
+#include "PlayInEditorDataTypes.h"
 #include "Tests/McpTestFixtures.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 
@@ -37,6 +45,17 @@ FString Resolved(UMoviePipelineQueue& Queue, const TSharedPtr<FJsonObject>& Payl
 	FString Message, Code;
 	const UMoviePipelineExecutorJob* Found = McpSequenceMovieRender::ResolveJob(Payload, &Queue, Message, Code);
 	return Found ? Found->JobName : (Code + TEXT(": ") + Message.Replace(*Asked, TEXT("<asked>")));
+}
+
+// Handler's reply to Caller's Fields: "ok", else the refusal's code.
+FString Answer(decltype(&McpSequenceMovieRender::HandleQueueRender) Handler, const FMcpCapabilityPrincipal& Caller,
+	const TMap<FString, FString>& Fields)
+{
+	const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
+	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	UEngineWireSubsystem* Bridge = GEditor->GetEditorSubsystem<UEngineWireSubsystem>();
+	const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]() { Handler(Bridge, Id, McpTestFields(Fields), nullptr); }, false);
+	return Reply.bCaptured && Reply.bSuccess ? FString(TEXT("ok")) : Reply.ErrorCode;
 }
 } // namespace McpPathGateRenderQueueTest
 
@@ -127,6 +146,74 @@ bool FMcpPathGateRenderQueueTest::RunTest(const FString& Parameters)
 			Resolved(*Queue, McpTestFields({ { TEXT("jobId"), TEXT("JobB1") } }), FString()), FString(TEXT("JobB1")));
 	}
 	Queue->DeleteAllJobs();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateRenderHoldTest, "EngineWire.PathGate.RenderHold",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The editor's own queue while an executor holds it as a render does (this one renders nothing): Team A's render has put
+// Team B's job down, and the render goes from job to job of the live queue.
+bool FMcpPathGateRenderHoldTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpPathGateRenderQueueTest;
+	FString Message, Code;
+	UMoviePipelineQueueSubsystem* Queues = McpSequenceMovieRender::GetQueueSubsystem(Message, Code);
+	if (!Queues || Queues->GetActiveExecutor() || GEditor->IsPlaySessionInProgress())
+	{
+		AddError(TEXT("The Movie Render Queue is not free: ") + Message);
+		return false;
+	}
+	const FMcpPathGateFixture Fixture;
+	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	UMoviePipelineQueue* Queue = Queues->GetQueue();
+	const bool bWasDirty = MCP_GET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue);
+	UMoviePipelineExecutorJob* A1 = Job(*Queue, Fixture.TeamA + TEXT("/SEQ_A"), Fixture.TeamA + TEXT("/L_A"), TEXT("A") + Id);
+	UMoviePipelineExecutorJob* B1 = Job(*Queue, Fixture.TeamB + TEXT("/SEQ_B"), Fixture.TeamB + TEXT("/L_B"), TEXT("B") + Id);
+	ON_SCOPE_EXIT
+	{
+		for (UMoviePipelineExecutorJob* Made : {A1, B1})
+		{
+			if (Queue->GetJobs().Contains(Made))
+			{
+				Queue->DeleteJob(Made);
+			}
+		}
+		MCP_SET_MOVIE_PIPELINE_QUEUE_DIRTY(Queue, bWasDirty);
+	};
+	const TMap<FString, FString> JobB = {{TEXT("jobId"), B1->JobName}};
+	const int32 Queued = Queue->GetJobs().Num();
+
+	UMoviePipelineExecutorBase* Executor = NewObject<UMoviePipelinePythonHostExecutor>(Queues);
+	const TSharedRef<McpSequenceMovieRender::FRenderWaitState> State = MakeShared<McpSequenceMovieRender::FRenderWaitState>();
+	{
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);
+		McpSequenceMovieRender::HoldRenderToReach(Queue, State->OnlyJobPreviousEnabled);
+	}
+	Queues->RenderQueueWithExecutorInstance(Executor);
+
+	// A job queued, made or removed now would join Team A's render or be undone by its end: each is refused, for its owner too.
+	const FString Rendering = TEXT("MRQ_ALREADY_RENDERING");
+	TestEqual(TEXT("queue_render while a render runs"), Answer(&McpSequenceMovieRender::HandleQueueRender, Fixture.B, JobB), Rendering);
+	TestEqual(TEXT("create_render_job while a render runs"),
+		Answer(&McpSequenceMovieRender::HandleCreateRenderJob, Fixture.B, {{TEXT("sequencePath"), Fixture.TeamB + TEXT("/SEQ_B")}}), Rendering);
+	TestEqual(TEXT("remove_render_job while a render runs"), Answer(&McpSequenceMovieRender::HandleRemoveRenderJob, Fixture.B, JobB), Rendering);
+	TestTrue(TEXT("Team B's job is still queued and still down"), Queue->GetJobs().Num() == Queued && !B1->IsEnabled());
+
+	// The call ends before the render does (its client left while Play was still to start): the render goes on without
+	// Team B's job, which is enabled again only once the render is over.
+	GEditor->RequestPlaySession(FRequestPlaySessionParams());
+	McpSequenceMovieRender::DiscardPreparedRenderStart(Executor, State);
+	GEditor->CancelRequestPlaySession();
+	TestFalse(TEXT("Team B's job stays down while the render goes on"), B1->IsEnabled());
+	Executor->OnExecutorFinished().Broadcast(Executor, true);
+	TestTrue(TEXT("Team B's job is enabled again once the render is over"), B1->IsEnabled());
+
+	// Positive control: with no render running, Team B changes its part of the queue again.
+	TestEqual(TEXT("remove_render_job once the render is over"),
+		Answer(&McpSequenceMovieRender::HandleRemoveRenderJob, Fixture.B, JobB), FString(TEXT("ok")));
+	TestFalse(TEXT("Team B's job is out of the queue"), Queue->GetJobs().Contains(B1));
 	return true;
 }
 #endif

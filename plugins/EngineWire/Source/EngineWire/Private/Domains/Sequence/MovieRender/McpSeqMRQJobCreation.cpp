@@ -21,15 +21,30 @@
 #include "MoviePipelineQueueSubsystem.h"
 
 namespace McpSequenceMovieRender {
+UMoviePipelineQueueSubsystem *ResolveIdleQueueSubsystem(
+    UEngineWireSubsystem *Subsystem, const FString &RequestId,
+    TSharedPtr<FMcpBridgeWebSocket> Socket) {
+  FString Message, Code;
+  UMoviePipelineQueueSubsystem *QueueSubsystem = GetQueueSubsystem(Message, Code);
+  if (QueueSubsystem && (QueueSubsystem->GetActiveExecutor() || QueueSubsystem->IsRendering())) {
+    QueueSubsystem = nullptr;
+    Message = TEXT("The queue cannot change while a render runs; ask again once it finishes.");
+    Code = TEXT("MRQ_ALREADY_RENDERING");
+  }
+  if (!QueueSubsystem)
+    SendError(Subsystem, RequestId, Socket, Message, Code);
+  return QueueSubsystem;
+}
+
 bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
                            const FString &RequestId,
                            const TSharedPtr<FJsonObject> &Payload,
                            TSharedPtr<FMcpBridgeWebSocket> Socket) {
   FString Message, Code;
   UMoviePipelineQueueSubsystem *QueueSubsystem =
-      GetQueueSubsystem(Message, Code);
+      ResolveIdleQueueSubsystem(Subsystem, RequestId, Socket);
   if (!QueueSubsystem)
-    return SendError(Subsystem, RequestId, Socket, Message, Code), true;
+    return true;
   const FString SequencePath =
       McpGetFirstStringField(Payload, {TEXT("sequencePath")});
   ULevelSequence *Sequence =
@@ -136,15 +151,9 @@ bool HandleRemoveRenderJob(UEngineWireSubsystem *Subsystem,
                            const FString &RequestId,
                            const TSharedPtr<FJsonObject> &Payload,
                            TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  FString Message, Code;
-  UMoviePipelineQueueSubsystem *QueueSubsystem = GetQueueSubsystem(Message, Code);
+  UMoviePipelineQueueSubsystem *QueueSubsystem = ResolveIdleQueueSubsystem(Subsystem, RequestId, Socket);
   if (!QueueSubsystem)
-    return SendError(Subsystem, RequestId, Socket, Message, Code), true;
-  if (QueueSubsystem->GetActiveExecutor() || QueueSubsystem->IsRendering())
-    return SendError(Subsystem, RequestId, Socket,
-                     TEXT("The queue cannot change while a render runs; remove jobs once it finishes."),
-                     TEXT("MRQ_ALREADY_RENDERING")),
-           true;
+    return true;
   UMoviePipelineQueue *Queue = QueueSubsystem->GetQueue();
   int32 Removed = 0;
   TArray<FString> Graphs; // a renderGraph job's compiled graph goes with it

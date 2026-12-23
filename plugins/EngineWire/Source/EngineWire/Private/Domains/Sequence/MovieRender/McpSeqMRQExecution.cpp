@@ -22,6 +22,8 @@ bool HandleQueueRender(UEngineWireSubsystem *Subsystem,
                        const FString &RequestId,
                        const TSharedPtr<FJsonObject> &Payload,
                        TSharedPtr<FMcpBridgeWebSocket> Socket) {
+  if (!ResolveIdleQueueSubsystem(Subsystem, RequestId, Socket))
+    return true;
   FString Message, Code;
   UMoviePipelineQueue *Queue = nullptr;
   UMoviePipelineExecutorJob *Job =
@@ -190,6 +192,7 @@ bool HandleStartRender(UEngineWireSubsystem *Subsystem,
   State->FinishedHandle = Executor->OnExecutorFinished().AddLambda(
       [State, WeakSubsystem, WeakExecutor, WeakJob, WeakQueue, RequestId,
        Socket](UMoviePipelineExecutorBase *, bool bSuccess) {
+        State->bExecutorFinished = true;
         SendStartRenderCompletion(State, WeakSubsystem, WeakExecutor, WeakJob,
                                   WeakQueue, RequestId, Socket, bSuccess,
                                   State->bTimedOut);

@@ -24,6 +24,8 @@ struct FRenderFileSnapshot {
 struct FRenderWaitState {
   bool bCompleted = false;
   bool bHadFatalError = false;
+  // The executor told its render is over: it takes up no other job of the queue.
+  bool bExecutorFinished = false;
   bool bOwnsRenderStart = false;
   bool bTimedOut = false;
   bool bCancellationRequested = false;
@@ -49,7 +51,7 @@ struct FRenderWaitState {
   FTSTicker::FDelegateHandle TimeoutHandle;
   FTSTicker::FDelegateHandle CancellationHandle;
   FTSTicker::FDelegateHandle OutputPathCheckHandle;
-  // Enabled flags onlyJob overrode for this render, restored by the teardown.
+  // Enabled flags onlyJob and a held caller's start overrode for this render, restored by the teardown.
   TArray<TPair<TWeakObjectPtr<UMoviePipelineExecutorJob>, bool>> OnlyJobPreviousEnabled;
 };
 

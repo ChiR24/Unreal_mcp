@@ -198,8 +198,8 @@ A [scoped token](#scoped-tokens-and-quota) or the link of a [remote app](remote-
   - `create_render_job` makes no job whose map (the level open in the editor, when `mapPath` is not sent) lies outside them.
   - Another caller's job asked for by id or name is answered as a job no one has, and a call naming no job takes its own last one.
   - `queueJobCount` and `remove_render_job`'s `allJobs` count and remove its own jobs, `onlyJob` puts down only its own other jobs, and the queue's job and work limits weigh its own jobs.
-  - Its `start_render` renders its own enabled jobs alone: the others are put down for that render and enabled again after it.
-  - The editor renders one queue at a time, so a start or a removal while any caller's render runs is still refused `MRQ_ALREADY_RENDERING`.
+  - Its `start_render` renders its own enabled jobs alone: the others are put down until that render is over, also when the call ends first, and then enabled again.
+  - The editor renders one queue at a time and goes from job to job of it, so while any caller's render runs `start_render`, `create_render_job`, `queue_render` and `remove_render_job` are refused `MRQ_ALREADY_RENDERING`.
 
 </details>
 

@@ -64,6 +64,12 @@ bool LoadRequiredModule(const TCHAR *ModuleName, FString &OutMessage,
                         FString &OutCode);
 UMoviePipelineQueueSubsystem *GetQueueSubsystem(FString &OutMessage,
                                                 FString &OutCode);
+// The queue subsystem for a request that changes which jobs the queue holds or has enabled. Null, the refusal sent
+// (MRQ_ALREADY_RENDERING), while a render runs: it goes from job to job of the live queue, so a job added or enabled
+// then would join that render, whoever's it is, and the end of the render would undo the change.
+UMoviePipelineQueueSubsystem *ResolveIdleQueueSubsystem(
+    UEngineWireSubsystem *Subsystem, const FString &RequestId,
+    TSharedPtr<FMcpBridgeWebSocket> Socket);
 UMoviePipelineExecutorJob *ResolveJob(const TSharedPtr<FJsonObject> &Payload,
                                       UMoviePipelineQueue *Queue,
                                       FString &OutMessage, FString &OutCode);
