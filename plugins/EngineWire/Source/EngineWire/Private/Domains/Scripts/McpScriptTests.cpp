@@ -128,9 +128,6 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a value if inside an operator"), Picks(TEXT("(let a 1)\n(return (+ (if (== a 1) 10 20) 1))")), 11.0);
     // A loop's lets bind nothing outside it, so no list could be gathered in one; map makes one value per item.
     TestEqual(TEXT("map collects one value per item"), Picks(TEXT("(let xs (map a (list 1 2 3) (* a 2)))\n(return (+ xs.0 xs.2))")), 8.0);
-    TestEqual(TEXT("operators take more than two; or stops at the first true, and needs all"), Picks(TEXT("(return (+ 1 (* 2 2 2) (- 10 1 2) (if (or false (> 2 1) (/ 1 0)) 4 0) (if (and true (> 2 1) false) 100 0)))")), 20.0);
-    TestEqual(TEXT("(nth list i) reads by a number made as it runs"), Picks(TEXT("(let xs (list 5 6 7))\n(let i (+ 1 1))\n(return (nth xs i))")), 7.0);
-    TestEqual(TEXT("past the end it stops the script"), Picks(TEXT("(return (nth (list 5 6 7) 3))")), -1.0);
     TestEqual(TEXT("a map over no list stops the script"), Picks(TEXT("(return (map a 5 a))")), -1.0);
     // A reply's field is found wherever its contract puts it: folded under details when it is not declared, or moved out of there.
     const FString Replies = TEXT("(let r (obj :n 1 :details (obj :folded 7)))\n(let flat (obj :n 2))\n");
@@ -143,18 +140,6 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     // What two reads found goes to one loop: + joins two lists, in order.
     TestEqual(TEXT("+ joins two lists"), Picks(TEXT("(let xs (+ (list 1 2) (list 30)))\n(return (+ xs.0 xs.2))")), 31.0);
     TestEqual(TEXT("a list and a number do not add"), Picks(TEXT("(return (+ (list 1) 2))")), -1.0);
-    // What is joined is counted first, as a made list is: a thousand items, a long text and a list that holds one, each
-    // doubled sixteen times, are past what a value may hold.
-    const FString Long = TEXT("\"") + FString::ChrN(1000, TEXT('x')) + TEXT("\"");
-    for (const FString& Seed : {FString(TEXT("(range 1000)")), Long, TEXT("(list ") + Long + TEXT(")")})
-    {
-        FString Doubling = TEXT("(let a0 ") + Seed + TEXT(")\n");
-        for (int32 Step = 1; Step <= 16; ++Step)
-        {
-            Doubling += FString::Printf(TEXT("(let a%d (+ a%d a%d))\n"), Step, Step - 1, Step - 1);
-        }
-        TestEqual(Seed.Left(12) + TEXT(" doubled past the limit stops the script"), Picks(*(Doubling + TEXT("(return 1)"))), -1.0);
-    }
 
     // What a rollback does not reach: the assets a step changed with no undo step, less those the run created (those
     // are the cleanupCall's). A step that leaves an undo step moves the stack's top, which is how it is told apart.

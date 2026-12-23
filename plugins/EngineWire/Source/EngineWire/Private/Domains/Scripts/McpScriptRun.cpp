@@ -4,16 +4,6 @@
 
 namespace McpScript
 {
-namespace ScriptRunParts
-{
-constexpr int32 MaxValueNodes = 1000000;
-
-FString ValueTooBig()
-{
-    return FString::Printf(TEXT("the value would hold over %d items, 16 characters of text counting as one and a value used twice counting twice."), MaxValueNodes);
-}
-} // namespace ScriptRunParts
-
 bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
 {
     ErrorCode = Code;
@@ -120,7 +110,6 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
 
 bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
-    using namespace ScriptRunParts;
     using McpGraphCode::FSExpr;
     if (Expr.Type != FSExpr::EType::List)
     {
@@ -228,23 +217,6 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     {
         return Fail(Expr.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s ...) is not an expression."), *Head));
     }
-    // What + joins is counted as (list ...) is, and before it is made: a few lines doubling a list built one no walk of it
-    // finishes, and thirty doubling a text one that no string holds, which ended the editor.
-    Out = Args[0];
-    int64 Nodes = SizeOf(Args[0]);
-    for (int32 At = 1; At < Args.Num() && Out.IsValid(); ++At)
-    {
-        Nodes += SizeOf(Args[At]);
-        if (HeadIs(Expr, TEXT("+")) && Nodes > MaxValueNodes)
-        {
-            return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
-        }
-        Out = Apply(Head, Out, Args[At]);
-    }
-    if (Out.IsValid() && Out->Type == EJson::Array)
-    {
-        Sizes.Add(Out, Nodes);
-    }
-    return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s a b) takes two numbers here (+ also joins text, or two lists; / never divides by 0)."), *Head));
+    return Fold(Expr, Args, Out);
 }
 } // namespace McpScript

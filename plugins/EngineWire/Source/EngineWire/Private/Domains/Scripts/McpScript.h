@@ -27,6 +27,7 @@ namespace McpScript
 using FNames = TMap<FString, TSharedPtr<FJsonValue>>;
 
 constexpr int32 MaxWarnings = 50; // the warnings a script's reply keeps
+constexpr int32 MaxValueNodes = 1000000; // the items one value holds: 16 characters of text count as one, a value used twice twice
 
 // One call the script made, for the reply.
 struct FStep
@@ -56,6 +57,7 @@ bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<
 /** Op on two values: == and != on anything (by value), + also on text and on two lists (joined), the rest on numbers;
  *  null when it does not apply. */
 TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B);
+FString ValueTooBig(); // why a value past MaxValueNodes is not made
 /** Truth of a value: false, 0, "", null, an empty array or object are false. */
 bool IsTrue(const TSharedPtr<FJsonValue>& Value);
 // A contract's parameter names, sorted, action left out (an UNDECLARED_PARAMETER refusal lists them).
@@ -155,7 +157,8 @@ private:
     bool Stmt(const McpGraphCode::FSExpr& Form, FNames& Names);
     bool Expect(const McpGraphCode::FSExpr& Form, FNames& Names); // McpScriptExpect.cpp
     bool Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
-    // McpScriptLists.cpp: (range ...) and (nth list i), their arguments evaluated.
+    // McpScriptLists.cpp: an operator, (range ...) and (nth list i), their arguments evaluated.
+    bool Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     // McpScriptCall.cpp: one capability call, its :param value pairs evaluated, validated, authorized and run in-process.

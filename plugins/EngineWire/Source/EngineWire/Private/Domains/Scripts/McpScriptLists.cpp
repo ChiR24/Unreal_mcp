@@ -1,8 +1,11 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The list forms of a script (McpScript.h): (range n), (range from to) and (nth list i).
+// What a script (McpScript.h) makes of several values: an operator over all its operands, (range n), (range from to) and
+// (nth list i).
 
 #include "Domains/Scripts/McpScript.h"
+
+#include "HAL/PlatformTime.h"
 
 namespace McpScript
 {
@@ -10,6 +13,39 @@ namespace ScriptListParts
 {
 constexpr int32 MaxRange = 1000;
 } // namespace ScriptListParts
+
+FString ValueTooBig()
+{
+    return FString::Printf(TEXT("the value would hold over %d items, 16 characters of text counting as one and a value used twice counting twice."), MaxValueNodes);
+}
+
+// Left to right, (- a b c) as (- (- a b) c). Each step copies what is joined so far, so a long (+ a a a ...) asks the deadline
+// too. What + joins is counted as (list ...) is, and before it is made: a few lines doubling a list built one no walk of it
+// finishes, and thirty doubling a text one that no string holds, which ended the editor.
+bool FRunner::Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
+{
+    const FString& Head = Expr.Items[0].Text;
+    Out = Args[0];
+    int64 Nodes = SizeOf(Args[0]);
+    for (int32 At = 1; At < Args.Num() && Out.IsValid(); ++At)
+    {
+        if (FPlatformTime::Seconds() > Limits.DeadlineSeconds)
+        {
+            return Fail(Expr.Line, TEXT("SCRIPT_DEADLINE"), TEXT("the script ran past its deadline (deadlineMs); nothing further ran."));
+        }
+        Nodes += SizeOf(Args[At]);
+        if (HeadIs(Expr, TEXT("+")) && Nodes > MaxValueNodes)
+        {
+            return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
+        }
+        Out = Apply(Head, Out, Args[At]);
+    }
+    if (Out.IsValid() && Out->Type == EJson::Array)
+    {
+        Sizes.Add(Out, Nodes);
+    }
+    return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s a b) takes two numbers here (+ also joins text, or two lists; / never divides by 0)."), *Head));
+}
 
 bool FRunner::Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
 {

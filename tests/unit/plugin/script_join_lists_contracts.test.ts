@@ -12,7 +12,7 @@ const scripts = (file: string): string =>
 
 describe('+ on two lists in a script', () => {
   const values = scripts('McpScriptValues.cpp');
-  const run = scripts('McpScriptRun.cpp');
+  const lists = scripts('McpScriptLists.cpp');
 
   it('joins them in order', () => {
     const apply = values.slice(values.indexOf('TSharedPtr<FJsonValue> Apply(const FString& Op'));
@@ -21,14 +21,17 @@ describe('+ on two lists in a script', () => {
   });
 
   it('counts what it joins, text too, before it is made, so doubling one cannot run away', () => {
-    expect(run).toMatch(/HeadIs\(Expr, TEXT\("\+"\)\) \? SizeOf\(Args\[0\]\) \+ SizeOf\(Args\[1\]\) : 0;\s*if \(Nodes > MaxValueNodes\)\s*\{\s*return Fail\(Expr\.Line, TEXT\("SCRIPT_BUDGET"\), ValueTooBig\(\)\);\s*\}\s*Out = Apply\(Head, Args\[0\], Args\[1\]\);/u);
-    expect(run).toContain('Sizes.Add(Out, Nodes);');
+    const fold = lists.slice(lists.indexOf('bool FRunner::Fold('), lists.indexOf('bool FRunner::Range('));
+    expect(fold).toContain('int64 Nodes = SizeOf(Args[0]);');
+    // Operand by operand.
+    expect(fold).toMatch(/Nodes \+= SizeOf\(Args\[At\]\);\s*if \(HeadIs\(Expr, TEXT\("\+"\)\) && Nodes > MaxValueNodes\)\s*\{\s*return Fail\(Expr\.Line, TEXT\("SCRIPT_BUDGET"\), ValueTooBig\(\)\);\s*\}\s*Out = Apply\(Head, Out, Args\[At\]\);/u);
+    expect(fold).toContain('Sizes.Add(Out, Nodes);');
     expect(values).toContain('Type == EJson::String ? 1 + Value->AsString().Len() / 16 : 1;');
   });
 
   it('is described where the script parameter is', () => {
     const record = readFileSync('src/tools/catalog/capabilities/records/system-control/scripts.ts', 'utf8');
     expect(record).toContain('joins two lists into one in order');
-    expect(run).toContain('(+ also joins text, or two lists; / never divides by 0)');
+    expect(lists).toContain('(+ also joins text, or two lists; / never divides by 0)');
   });
 });
