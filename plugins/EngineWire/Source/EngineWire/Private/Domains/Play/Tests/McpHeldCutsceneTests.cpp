@@ -60,7 +60,7 @@ bool FMcpHeldCutsceneTest::RunTest(const FString& Parameters)
     }
     const bool bLevelWasDirty = World->GetOutermost()->IsDirty();
     AActor* Actor = World->SpawnActor<AStaticMeshActor>();
-    Actor->SetActorLabel(TEXT("McpHeldCutscene"));
+    Actor->Tags.Add(TEXT("McpHeldCutscene"));
     ULevelSequence* Sequence = Hiding(*Actor);
     UAssetEditorSubsystem* Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
     const auto Hold = [this, Sequence]
@@ -101,7 +101,7 @@ bool FMcpHeldCutsceneTest::RunTest(const FString& Parameters)
         const AActor* Played = nullptr;
         for (TActorIterator<AStaticMeshActor> It(Game); Game && It; ++It)
         {
-            Played = It->GetActorLabel() == TEXT("McpHeldCutscene") ? *It : Played;
+            Played = It->ActorHasTag(TEXT("McpHeldCutscene")) ? *It : Played;
         }
         TestTrue(TEXT("and the game's actor is not hidden either"), Played && !Played->IsHidden());
         GEditor->RequestEndPlayMap();
