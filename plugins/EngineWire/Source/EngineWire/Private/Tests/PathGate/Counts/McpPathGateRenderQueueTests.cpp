@@ -2,7 +2,8 @@
 // reaches only the jobs that render its own content (sequence and map inside its paths): another team's job is never
 // found, counted, picked as the queue's last, put down by its onlyJob or rendered by its start, nor weighed by its queue
 // limits, and a job naming its own sequence on another team's map is not its own. The queue does not change while a
-// render runs, and the jobs a held caller's render put down stay down until that render is over.
+// render runs, and the jobs a held caller's render put down stay down until that render is over. A job refused for its map
+// leaves the queue and every asset as they were.
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
@@ -14,6 +15,7 @@
 #include "Editor.h"
 #include "EngineWireSettings.h"
 #include "EngineWireSubsystem.h"
+#include "LevelSequence.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "Misc/PackageName.h"
@@ -22,6 +24,8 @@
 #include "MoviePipelineQueue.h"
 #include "MoviePipelineQueueSubsystem.h"
 #include "PlayInEditorDataTypes.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
 #include "Tests/McpTestFixtures.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 
@@ -214,6 +218,49 @@ bool FMcpPathGateRenderHoldTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("remove_render_job once the render is over"),
 		Answer(&McpSequenceMovieRender::HandleRemoveRenderJob, Fixture.B, JobB), FString(TEXT("ok")));
 	TestFalse(TEXT("Team B's job is out of the queue"), Queue->GetJobs().Contains(B1));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateRenderRefusedTest, "EngineWire.PathGate.RenderRefused",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// create_render_job without mapPath gives the job the level open in the editor, outside Team A's paths: the refusal takes
+// out the job it made and nothing else, though Team A may delete the asset whose name a job without an id would give its
+// render graph (/Game/EngineWire/RenderGraphs/MRG_<job id>).
+bool FMcpPathGateRenderRefusedTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpPathGateRenderQueueTest;
+	FString Message, Code;
+	UMoviePipelineQueueSubsystem* Queues = McpSequenceMovieRender::GetQueueSubsystem(Message, Code);
+	const FString Folder = TEXT("/Game/EngineWire/RenderGraphs");
+	const FString NoId = Folder + TEXT("/MRG_");
+	if (!Queues || Queues->GetActiveExecutor() || FPackageName::DoesPackageExist(NoId))
+	{
+		AddError(FString::Printf(TEXT("The Movie Render Queue is not free, or %s exists already: %s"), *NoId, *Message));
+		return false;
+	}
+	FMcpPathGateFixture Fixture;
+	Fixture.Make<ULevelSequence>(Fixture.TeamA, TEXT("SEQ_A"))->Initialize();
+	ULevelSequence* Kept = NewObject<ULevelSequence>(McpCreatePackageOrNull(NoId), TEXT("MRG_"), RF_Public | RF_Standalone);
+	Kept->Initialize();
+	FAssetRegistryModule::AssetCreated(Kept);
+	ON_SCOPE_EXIT
+	{
+		McpSafeOperations::McpDeleteAssetAndFile(NoId + TEXT(".MRG_"));
+	};
+	if (!TestTrue(TEXT("the asset is saved"), McpSafeOperations::McpSafeAssetSave(Kept) && FPackageName::DoesPackageExist(NoId)))
+	{
+		return false;
+	}
+	FMcpCapabilityPrincipal Caller = Fixture.A;
+	Caller.AllowedPathPrefixes.Add(Folder);
+	const int32 Queued = Queues->GetQueue()->GetJobs().Num();
+	TestEqual(TEXT("a job on the open level is refused"),
+		Answer(&McpSequenceMovieRender::HandleCreateRenderJob, Caller, {{TEXT("sequencePath"), Fixture.TeamA + TEXT("/SEQ_A")}}),
+		FString(TEXT("PATH_NOT_PERMITTED")));
+	TestEqual(TEXT("no job is left in the queue"), Queues->GetQueue()->GetJobs().Num(), Queued);
+	TestTrue(TEXT("the asset it did not make is still there"), FPackageName::DoesPackageExist(NoId));
 	return true;
 }
 #endif

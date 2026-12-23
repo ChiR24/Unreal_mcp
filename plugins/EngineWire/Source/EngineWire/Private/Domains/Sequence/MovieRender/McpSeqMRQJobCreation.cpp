@@ -95,6 +95,9 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
                      TEXT("Failed to allocate Movie Render Queue job."),
                      TEXT("MRQ_JOB_CREATE_FAILED")),
            true;
+  // The id first: the graph a roll back deletes is named by it, and a job without one names an asset that is not its own.
+  Job->UserData = FString::Printf(TEXT("%s%s"), RenderJobIdPrefix,
+                                  *FGuid::NewGuid().ToString());
   // The job taken out again, and the render graph it compiled with it: a refusal leaves no asset behind.
   const auto RollBackJob = [Queue, Job, bWasDirty, &Message]() {
     Queue->DeleteJob(Job);
@@ -118,8 +121,6 @@ bool HandleCreateRenderJob(UEngineWireSubsystem *Subsystem,
                      TEXT("PATH_NOT_PERMITTED")),
            true;
   }
-  Job->UserData = FString::Printf(TEXT("%s%s"), RenderJobIdPrefix,
-                                  *FGuid::NewGuid().ToString());
   EnsureEssentialSettings(Job);
   Message.Reset();
   if (!ApplyOutputSettings(Job, Payload, Message, Code)) {

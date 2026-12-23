@@ -107,8 +107,8 @@ void DiscardPreparedRenderStart(UMoviePipelineExecutorBase *Executor,
     State->JobFinishedHandle.Reset();
   }
   // The enabled flags overridden for this render go back once the render is over, which may be after its call: an executor
-  // still rendering (a job failed, or its cancellation ran out of time), or whose Play has yet to start, goes on to the
-  // queue's next enabled job, and a job enabled again too soon would be rendered with the rest.
+  // still rendering, or whose Play has yet to start (the call was cancelled first), goes on to the queue's next enabled
+  // job, and a job enabled again too soon would be rendered with the rest.
   const bool bGoesOn =
       Executor && !State->bExecutorFinished &&
       (Executor->IsRendering() || (GEditor && GEditor->IsPlaySessionRequestQueued()));
