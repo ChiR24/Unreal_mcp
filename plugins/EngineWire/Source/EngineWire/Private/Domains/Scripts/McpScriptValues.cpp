@@ -76,7 +76,7 @@ TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FStrin
 {
     TArray<FString> Parts;
     Path.ParseIntoArray(Parts, TEXT("."));
-    const TSharedPtr<FJsonValue>* Root = Parts.Num() > 0 ? Names.Find(Parts[0]) : nullptr;
+    const TSharedPtr<FJsonValue>* Root = Parts.Num() > 0 ? Named(Names, Parts[0]) : nullptr;
     if (!Root)
     {
         OutError = FString::Printf(TEXT("%s is not bound."), *Path);

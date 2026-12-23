@@ -49,6 +49,27 @@ TArray<FString> StepRows(const TArray<FStep>& Steps)
     return Rows;
 }
 
+const TSharedPtr<FJsonValue>* Named(const FNames& Names, const FString& Name)
+{
+    if (const TSharedPtr<FJsonValue>* Exact = Names.Find(Name))
+    {
+        return Exact;
+    }
+    const TSharedPtr<FJsonValue>* Alike = nullptr;
+    for (const auto& Each : Names)
+    {
+        if (Each.Key.Equals(Name, ESearchCase::IgnoreCase))
+        {
+            if (Alike)
+            {
+                return nullptr;
+            }
+            Alike = &Each.Value;
+        }
+    }
+    return Alike;
+}
+
 TSharedPtr<FJsonObject> PlainValues(const FNames& Names)
 {
     using namespace ScriptListParts;

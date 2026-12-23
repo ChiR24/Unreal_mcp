@@ -46,6 +46,8 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("text is joined whole"), Picks(TEXT("(return (if (== (+ \"Crate_\" 3 \"_top\") \"Crate_3_top\") 1 0))")), 1.0);
     TestEqual(TEXT("and lists"), Picks(TEXT("(let xs (+ (list 1) (list 2 3) (list 4)))\n(return xs.3)")), 4.0);
     TestEqual(TEXT("(nth list i) reads by a number made as it runs"), Picks(TEXT("(let xs (list 5 6 7))\n(let i (+ 1 1))\n(return (nth xs i))")), 7.0);
+    TestEqual(TEXT("names that differ in case alone are two"), Picks(TEXT("(let T 5)\n(let t 7)\n(return (- T t))")), -2.0);
+    TestEqual(TEXT("one written in the other case is found all the same"), Picks(TEXT("(let Speed 4)\n(return speed)")), 4.0);
     TestEqual(TEXT("past the end it stops the script"), Picks(TEXT("(return (nth (list 5 6 7) 3))")), -1.0);
     TestEqual(TEXT("saying so"), Code, FString(TEXT("SCRIPT_VALUE")));
     // What is joined is counted first, as a made list is: a thousand items, a long text and a list that holds one, each

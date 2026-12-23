@@ -24,7 +24,13 @@ struct FMcpGatewayExecutePlan;
 // rolls the script back through a restore point, as far as undo reaches.
 namespace McpScript
 {
-using FNames = TMap<FString, TSharedPtr<FJsonValue>>;
+// Names are kept as written: a map of FString takes t and T for one, and (let t ...) wrote over T without a word.
+struct FNameKeys : TDefaultMapKeyFuncs<FString, TSharedPtr<FJsonValue>, false>
+{
+    static bool Matches(const FString& A, const FString& B) { return A.Equals(B, ESearchCase::CaseSensitive); }
+    static uint32 GetKeyHash(const FString& Key) { return FCrc::StrCrc32(*Key); }
+};
+using FNames = TMap<FString, TSharedPtr<FJsonValue>, FDefaultSetAllocator, FNameKeys>;
 
 constexpr int32 MaxWarnings = 50; // the warnings a script's reply keeps
 constexpr int32 MaxValueNodes = 1000000; // the items one value holds: 16 characters of text count as one, a value used twice twice
@@ -53,6 +59,8 @@ bool HeadIs(const McpGraphCode::FSExpr& Form, const TCHAR* Word);
 bool IsCall(const McpGraphCode::FSExpr& Form);
 /** == != < <= > >= + - * / */
 bool IsOperator(const McpGraphCode::FSExpr& Form);
+/** What Name is bound to: the name as written, else the only one that differs from it in case alone; null when none is. */
+const TSharedPtr<FJsonValue>* Named(const FNames& Names, const FString& Name);
 /** A literal, null, or a name with a dotted path into it (name.field.0.field), as JSON. */
 bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out, FString& OutError);
 /** Op on two values: == and != on anything (by value), + also on text and on two lists (joined), the rest on numbers;
