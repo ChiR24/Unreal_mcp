@@ -260,7 +260,7 @@ bool CommitVariables(UBlueprint* Blueprint, const FPlan& Plan, const FSnapshot& 
         const bool bRedefault = bExisted && !GetJsonBoolField(Var, TEXT("keepExisting")) && Default.IsValid() &&
                                 Default->Type != EJson::Null;
         const TCHAR* Code = nullptr;
-        if (bRedefault && !McpBlueprintHandlers::McpApplyVariableDefault(Blueprint, Name, Default, OutError, &Code))
+        if (bRedefault && !McpBlueprintHandlers::McpWriteVariableDefault(Blueprint, Name, Default, OutError, &Code))
         {
             OutCode = Code ? Code : TEXT("DEFAULT_NOT_APPLIED");
             return false;
