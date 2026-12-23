@@ -87,6 +87,12 @@ void FMcpNativeTransport::CleanupStaleRequests()
 			{
 				Expired.Add(RequestId, Now - Conn->StartTime); // how long the call has been open
 			}
+			// Cancelled while it still waited, after it was answered with its task: no work of its own will ever reply for it,
+			// and it held its place among its session's open calls for an hour (four of them shut the session out).
+			else if (Conn->bCancelled.load() && Conn->bAnsweredRunning.load() && !FMcpInflightLedger::Get().IsOpen(RequestId))
+			{
+				Expired.Add(RequestId, Now - Conn->StartTime);
+			}
 		}
 	}
 	// Asked outside the connection lock: the subsystem's queue lock is never taken inside it.
@@ -126,8 +132,9 @@ void FMcpNativeTransport::CleanupStaleRequests()
 		Data->SetBoolField(TEXT("stillRunning"), bRunning);
 		CompletePendingRequest(Id, false, bRunning
 			? FString::Printf(TEXT("Stopped waiting after %.0f s while Unreal was still running it: it may still finish and change the project, and that result will not be reported. Check the project before sending it again."), Entry.Value)
+			: Cancelled.Contains(Id) ? FString(TEXT("Cancelled before Unreal started it: nothing ran."))
 			: FString::Printf(TEXT("Timed out after %.0f s; Unreal is not running it."), Entry.Value),
-			Data, TEXT("TIMEOUT"));
+			Data, !bRunning && Cancelled.Contains(Id) ? TEXT("CANCELLED") : TEXT("TIMEOUT"));
 	}
 
 	// Apps signed in from outside that may no longer act (McpRemoteAccess::Admits): signed out, or remote access, OAuth

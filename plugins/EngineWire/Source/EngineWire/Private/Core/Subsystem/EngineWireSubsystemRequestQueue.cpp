@@ -32,10 +32,21 @@ EAutomationQueueRejection UEngineWireSubsystem::QueueAutomationRequest(
     Pending.SessionKey = McpQueueFairness::ResolveSessionKey(
         SessionKey, RequestingSocket.Get());
 
+    // Those that wait for Play to end are counted apart: they are many while somebody plays, and the calls of that Play go on.
+    const bool bWaits = McpPlaySession::RunsAfterPlay(RequestId);
     EAutomationQueueRejection Rejection = EAutomationQueueRejection::None;
     int32 AdmissionDepth = 0; // read in the lock, just before the Add, so it is race-free
     {
         FScopeLock Lock(&PendingAutomationRequestsMutex);
+        int32 PendingNum = 0, SessionPendingNum = 0;
+        for (const FPendingAutomationRequest& Queued : PendingAutomationRequests)
+        {
+            if (McpPlaySession::RunsAfterPlay(Queued.RequestId) == bWaits)
+            {
+                ++PendingNum;
+                SessionPendingNum += Queued.SessionKey == Pending.SessionKey ? 1 : 0;
+            }
+        }
         if (!bAcceptingAutomationRequests)
         {
             Rejection = EAutomationQueueRejection::NotAccepting;
@@ -52,17 +63,10 @@ EAutomationQueueRejection UEngineWireSubsystem::QueueAutomationRequest(
         // carries its socket, a native MCP request always carries its session
         // id), it only receives in-process re-queues from the save/GC/async-load
         // deferral path, and refusing those would turn a deferral into a lost
-        // request. It stays bounded by the global cap below.
-        else if (Pending.SessionKey != McpQueueFairness::AnonymousSessionKey())
+        // request. It stays bounded by the global cap below, as those that
+        // wait for Play are.
+        else if (Pending.SessionKey != McpQueueFairness::AnonymousSessionKey() && !bWaits)
         {
-            int32 SessionPendingNum = 0;
-            for (const FPendingAutomationRequest& Queued : PendingAutomationRequests)
-            {
-                if (Queued.SessionKey == Pending.SessionKey)
-                {
-                    ++SessionPendingNum;
-                }
-            }
             if (SessionPendingNum >=
                 FMcpQueueFairnessState::MaxPendingRequestsPerSession)
             {
@@ -76,7 +80,7 @@ EAutomationQueueRejection UEngineWireSubsystem::QueueAutomationRequest(
             }
         }
         if (Rejection == EAutomationQueueRejection::None &&
-            PendingAutomationRequests.Num() >= MaxPendingAutomationRequests)
+            PendingNum >= MaxPendingAutomationRequests)
         {
             UE_LOG(
                 LogEngineWireSubsystem,

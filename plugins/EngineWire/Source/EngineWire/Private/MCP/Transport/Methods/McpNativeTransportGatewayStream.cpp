@@ -2,6 +2,7 @@
 
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "MCP/Transport/McpNativeTransportTimeoutPolicy.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Protocol/McpModernRequest.h"
@@ -69,14 +70,23 @@ void FMcpNativeTransport::StreamToolCall(
 		const FString RemoteMark = McpRemoteCallOwnerMark();
 		const bool bRemoteCaller = Conn->Principal.StartsWith(RemoteMark, ESearchCase::CaseSensitive);
 		FScopeLock ConnectionLock(&SSEConnectionsMutex);
+		int32 OpenCount = 0;
 		int32 SessionPendingCount = 0;
 		int32 RemotePendingCount = 0;
 		for (const TPair<FString, TSharedPtr<FSSEConnection>>& Entry : SSEConnections)
 		{
+			const bool bRemoteCall = Entry.Value.IsValid() && Entry.Value->Principal.StartsWith(RemoteMark, ESearchCase::CaseSensitive);
+			// One that waits for Play to end was answered with its task: sixteen of them kept even the stop of that Play out.
+			// A remote app's still count, within its share of the places.
+			if (!bRemoteCall && McpPlaySession::RunsAfterPlay(Entry.Key))
+			{
+				continue;
+			}
+			++OpenCount;
 			SessionPendingCount += Entry.Value.IsValid() && Entry.Value->SessionId == SessionId ? 1 : 0;
-			RemotePendingCount += Entry.Value.IsValid() && Entry.Value->Principal.StartsWith(RemoteMark, ESearchCase::CaseSensitive) ? 1 : 0;
+			RemotePendingCount += bRemoteCall ? 1 : 0;
 		}
-		Admission = McpSessionAdmission::AdmitCall(SSEConnections.Num(), bSharedSession ? 0 : SessionPendingCount, RemotePendingCount, bRemoteCaller,
+		Admission = McpSessionAdmission::AdmitCall(OpenCount, bSharedSession ? 0 : SessionPendingCount, RemotePendingCount, bRemoteCaller,
 			MaxPendingToolCalls, MaxPendingToolCallsPerSession);
 		if (Admission == EMcpCallAdmission::Admit)
 		{

@@ -108,6 +108,7 @@ public:
 
 private:
 	friend class FMcpPathGateLogReachTest;
+	friend class FMcpCancelledWaitingCallTest;
 
 	// The subscribed sessions a log event goes to: each with a principal on record (GetSessionPrincipal) that MayRead
 	// allows. A session with none (one closing as the event is sent) is sent nothing, never read as one held to no path;

@@ -32,6 +32,24 @@ bool FMcpPlayAfterTest::RunTest(const FString& Parameters)
         *Served += RequestId + TEXT(" ");
         return true;
     });
+    // As many as wait, the other calls keep their room.
+    const TStrongObjectPtr<UEngineWireSubsystem> Full(NewObject<UEngineWireSubsystem>());
+    const auto Admit = [&Full](const FString& Id, const bool bWaits)
+    {
+        McpPlaySession::RunAfterPlay(Id, bWaits);
+        return Full->QueueAutomationRequest(Id, TEXT("after_play_test"), MakeShared<FJsonObject>(), nullptr);
+    };
+    int32 Admitted = 0;
+    while (Admitted < 1000 && Admit(FString::Printf(TEXT("full-%d"), Admitted), true) == EAutomationQueueRejection::None)
+    {
+        ++Admitted;
+    }
+    TestTrue(FString::Printf(TEXT("%d wait before the queue is full of them"), Admitted), Admitted > 16 && Admitted < 1000);
+    TestEqual(TEXT("and a call that does not wait is still admitted"), Admit(TEXT("full-other"), false), EAutomationQueueRejection::None);
+    for (int32 Index = 0; Index <= Admitted; ++Index)
+    {
+        McpPlaySession::RunAfterPlay(FString::Printf(TEXT("full-%d"), Index), false);
+    }
     McpPlaySession::RequestPlay();
     const double Until = FPlatformTime::Seconds() + 60.0;
     // Stage 0 waits for the game, 1 for a call served during it, 2 for its end, 3 for the rest: a call that comes while
