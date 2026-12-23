@@ -5,6 +5,8 @@
 #include "Async/ParallelFor.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "Rig/McpRigCompileRecord.h"
@@ -27,16 +29,19 @@ bool FMcpRigRecordHoldTest::RunTest(const FString&)
 	Second.LetGo();
 	TestTrue(TEXT("a folder at its file's name"), IFileManager::Get().MakeDirectory(*(Folder / TEXT("held")), false));
 	TestTrue(TEXT("refuses it, saying so"), First.Take(Folder, Why) == McpRig::ERecordHold::Refused && Why.Contains(TEXT("could not be made and locked")));
-	IFileManager::Get().DeleteDirectory(*(Folder / TEXT("held")), true, false);
-	// Four that take it and let go as fast as they can: the file one holds is never another's removed one.
+	TestTrue(TEXT("until that folder is gone"), IFileManager::Get().DeleteDirectory(*(Folder / TEXT("held")), true, false));
+	// Four that take it and let go as fast as they can, each until it had it 200 times (how many tries that costs depends
+	// on how long a holder is off the processor): the file one holds is never another's removed one.
+	const double Deadline = FPlatformTime::Seconds() + 60.0;
 	std::atomic<int32> Holders{0}, Taken{0}, Shared{0};
 	ParallelFor(4, [&](int32)
 	{
 		FString Unheld;
-		for (int32 Try = 0; Try < 2000; ++Try)
+		for (int32 Mine = 0; Mine < 200 && FPlatformTime::Seconds() < Deadline; FPlatformProcess::Sleep(0.f))
 		{
 			McpRig::FRecordHold Hold;
 			if (Hold.Take(Folder, Unheld) != McpRig::ERecordHold::Held) continue;
+			++Mine;
 			++Taken;
 			if (++Holders > 1) ++Shared;
 			FPlatformProcess::Sleep(0.f);
@@ -44,7 +49,7 @@ bool FMcpRigRecordHoldTest::RunTest(const FString&)
 			Hold.LetGo();
 		}
 	});
-	TestTrue(TEXT("taken many times over"), Taken.load() > 100);
+	TestEqual(TEXT("taken as often as each wanted it"), Taken.load(), 800);
 	TestEqual(TEXT("never by two at once"), Shared.load(), 0);
 	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	return true;

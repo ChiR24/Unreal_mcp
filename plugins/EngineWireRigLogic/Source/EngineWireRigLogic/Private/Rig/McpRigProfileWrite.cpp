@@ -445,7 +445,10 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 		if (!bMeshWritten) return Fail(FString::Printf(TEXT("%s could not be saved"), *Name), TEXT("SAVE_FAILED"));
 		if (!Record.Note(File, false, RecordWhy)) return Unrecorded();
 	}
-	return Asset;
+	// Finished only once its record has ended: one that stands would have the editor's next start put all this back.
+	if (Record.End(RecordWhy)) return Asset;
+	RecordWhy.RemoveFromEnd(TEXT("."));
+	return Fail(FString::Printf(TEXT("the compile's record could not be ended, so the editor's next start would undo it (%s)"), *RecordWhy), TEXT("WRITE_FAILED"));
 }
 } // namespace McpRig
 #endif

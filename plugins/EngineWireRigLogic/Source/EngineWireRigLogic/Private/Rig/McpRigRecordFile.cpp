@@ -17,6 +17,12 @@ namespace
 {
 const TCHAR* const RecordName = TEXT("record.json");
 const TCHAR* const NextName = TEXT("record-next.json");
+const TCHAR* const EndedName = TEXT("record-ended.txt");
+
+bool HasFiles(const FString& Folder)
+{
+	return FPaths::FileExists(Folder / RecordName) || FPaths::FileExists(Folder / NextName);
+}
 } // namespace
 
 TSharedRef<FJsonObject> StampJson(const FMcpProjectFileStamp& Stamp)
@@ -59,7 +65,7 @@ bool WriteRecord(const FString& Folder, const TSharedRef<FJsonObject>& Record, F
 
 bool HasRecord(const FString& Folder)
 {
-	return FPaths::FileExists(Folder / RecordName) || FPaths::FileExists(Folder / NextName);
+	return HasFiles(Folder) && !IsMarkedEnded(Folder);
 }
 
 TSharedPtr<FJsonObject> ReadRecord(const FString& Folder, ERecordFound& OutFound)
@@ -81,11 +87,20 @@ TSharedPtr<FJsonObject> ReadRecord(const FString& Folder, ERecordFound& OutFound
 	return nullptr;
 }
 
-void DropRecord(const FString& Folder)
+bool IsMarkedEnded(const FString& Folder)
 {
-	// The next one first: stopped between the two, the record there still tells all.
-	IFileManager::Get().Delete(*(Folder / NextName), false, true, true);
-	IFileManager::Get().Delete(*(Folder / RecordName), false, true, true);
+	return FPaths::FileExists(Folder / EndedName);
+}
+
+ERecordEnd EndRecord(const FString& Folder, FString& OutWhy)
+{
+	// The next one first: stopped between the two, the record there still tells all. What said it ended goes last.
+	const auto Remove = [&Folder](const TCHAR* Name) { IFileManager::Get().Delete(*(Folder / Name), false, true, true); };
+	Remove(NextName);
+	Remove(RecordName);
+	if (!HasFiles(Folder)) return Remove(EndedName), ERecordEnd::Gone;
+	const bool bMarked = IsMarkedEnded(Folder) || McpWriteProjectText(Folder / EndedName, TEXT("The compile recorded here has ended: nothing of it is to be put back.\n"), OutWhy);
+	return bMarked ? ERecordEnd::Marked : ERecordEnd::Standing;
 }
 } // namespace McpRig
 #endif

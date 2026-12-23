@@ -21,6 +21,8 @@ FString RecordsFolder()
 	return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/RigCompiles"));
 }
 
+const TCHAR* const LeftName = TEXT("left.txt"); // the note beside files kept for recovery by hand
+
 enum class EOutput : uint8
 {
 	AsKept, // or nothing of this compile's is there
@@ -86,19 +88,22 @@ bool WriteLeftNote(const FString& Folder, const TArray<FString>& Left, const TAr
 		(Copies.Num() ? TEXT("\n\nEach file as it was before the compile wrote it:\n") : TEXT("\n\nNone of the compile's files was there before it, so none is kept here.\n"));
 	for (const TPair<FString, FString>& Copy : Copies) Note += FString::Printf(TEXT("%s -> %s\n"), *Copy.Key, *Copy.Value);
 	FString Error;
-	const bool bNoted = McpWriteProjectText(Folder / TEXT("left.txt"), Note, Error);
-	if (bNoted) DropRecord(Folder);
-	else UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("%s The record beside the kept files stays, and is tried again at the next start."), *Error);
+	const bool bNoted = McpWriteProjectText(Folder / LeftName, Note, Error);
+	if (!bNoted || EndRecord(Folder, Error) == ERecordEnd::Standing)
+		UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("%s The record beside the kept files stays, and is tried again at the next start."), *Error);
 	return bNoted;
 }
 
-// The record's folder removed: the record first, then the hold on it, then the rest, so an editor that takes the hold
-// after this one finds no record to act on.
-void RemoveRecord(const FString& Folder, FRecordHold& Hold)
+// The record's folder removed: the record ended first, then the hold on it, then the rest, so an editor that takes the
+// hold after this one finds no record to act on. All of it stays where the record still stands (false, OutWhy saying
+// why), and where it could only be said to have ended: a later start removes it.
+bool RemoveRecord(const FString& Folder, FRecordHold& Hold, FString& OutWhy)
 {
-	DropRecord(Folder);
+	const ERecordEnd End = EndRecord(Folder, OutWhy);
+	if (End == ERecordEnd::Standing) return false;
 	Hold.LetGo();
-	IFileManager::Get().DeleteDirectory(*Folder, false, true);
+	if (End == ERecordEnd::Gone) IFileManager::Get().DeleteDirectory(*Folder, false, true);
+	return true;
 }
 
 // A record found at Folder and held: its compile put back whole, or left whole where one of its outputs is no longer the
@@ -110,7 +115,8 @@ bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 	ERecordFound Found = ERecordFound::Unread;
 	const TSharedPtr<FJsonObject> Record = ReadRecord(Folder, Found);
 	if (Found == ERecordFound::Unread) UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("The compile_rig_profile recorded in %s is left as it is: its record could not be read now, and is tried again at the next start."), *Folder);
-	if (Found == ERecordFound::PartOfFirst) RemoveRecord(Folder, Hold);
+	FString Standing; // a record with nothing left to put back may stand: the next start finds the same
+	if (Found == ERecordFound::PartOfFirst) RemoveRecord(Folder, Hold, Standing);
 	if (Found == ERecordFound::Unread || Found == ERecordFound::PartOfFirst) return false;
 	TArray<TSharedPtr<FJsonValue>> Entries;
 	if (Record) Entries = Record->GetArrayField(TEXT("files"));
@@ -148,7 +154,7 @@ bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 		FString Why = TEXT("as this compile wrote it, to stay with the others");
 		if (!bTried || !PutBackFile(Kept, Why)) Leave(Kept.Path, Why);
 	}
-	if (Left.Num() == 0) RemoveRecord(Folder, Hold);
+	if (Left.Num() == 0) RemoveRecord(Folder, Hold, Standing);
 	else
 	{
 		const FString Noted = WriteLeftNote(Folder, Left, Copies) ? FString::Printf(TEXT(" (noted in %s, with each file as it was kept)"), *Folder) : FString();
@@ -217,10 +223,19 @@ FString FCompileRecord::Keep(const TArray<FString>& Left)
 	return Kept;
 }
 
-void FCompileRecord::End()
+bool FCompileRecord::End(FString& OutWhy)
 {
-	if (!Folder.IsEmpty()) RemoveRecord(Folder, Hold);
+	if (!Folder.IsEmpty() && !RemoveRecord(Folder, Hold, OutWhy)) return false;
 	Folder.Reset();
+	return true;
+}
+
+FCompileRecord::~FCompileRecord()
+{
+	// Still there only where the compile did not finish: its files are as kept by now, so a record that stands puts back
+	// nothing.
+	FString Standing;
+	End(Standing);
 }
 
 int32 PutBackUnfinishedCompiles()
@@ -231,8 +246,15 @@ int32 PutBackUnfinishedCompiles()
 	for (const FString& Name : Folders)
 	{
 		const FString Folder = RecordsFolder() / Name;
-		if (!HasRecord(Folder)) continue; // one already put back as far as it could be
 		FString Why;
+		if (IsMarkedEnded(Folder) && McpIsOwnProjectFolder(Folder, Why))
+		{
+			// What could not be removed as it ended goes now, but the files kept for recovery by hand.
+			FRecordHold None;
+			if (FPaths::FileExists(Folder / LeftName)) EndRecord(Folder, Why);
+			else RemoveRecord(Folder, None, Why);
+		}
+		if (!HasRecord(Folder)) continue; // one already put back as far as it could be
 		if (!McpIsOwnProjectFolder(Folder, Why))
 		{
 			UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("Left a recorded compile_rig_profile as it is, as another user may have written it: %s"), *Why);

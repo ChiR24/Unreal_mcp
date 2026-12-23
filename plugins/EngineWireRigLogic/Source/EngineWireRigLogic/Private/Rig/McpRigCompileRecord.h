@@ -48,14 +48,15 @@ public:
 	 *  before it in BeforeSave; Staged: the file it is about to put there, where the writer tells it), else what it
 	 *  wrote. False, OutWhy saying why: the step must not go on unrecorded. */
 	bool Note(const FKeptFile& File, bool bUnderWay, FString& OutWhy, const FMcpProjectFileStamp& Staged = FMcpProjectFileStamp());
-	/** Removed: the compile finished, or its failure was put back. */
-	void End();
+	/** Ended: the compile finished, or its failure was put back. False, OutWhy saying why: it still stands and is held,
+	 *  and the editor's next start would put back what it tells of, so the compile must not be told as finished. */
+	bool End(FString& OutWhy);
 	/** Kept for recovery by hand instead (Left: what could not be put back, and why): a note of that stays, with the
 	 *  copies and whose each is, and the record goes so no start acts on it (it stays when that note cannot be written:
 	 *  it alone says whose they are). Returns the folder, from the project's (a reply shows no full path), or empty when
 	 *  no compile was begun or no note could be written there. */
 	FString Keep(const TArray<FString>& Left);
-	~FCompileRecord() { End(); }
+	~FCompileRecord();
 
 private:
 	FString Folder;
