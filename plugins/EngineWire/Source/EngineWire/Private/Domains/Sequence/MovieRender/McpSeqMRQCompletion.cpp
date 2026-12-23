@@ -106,9 +106,15 @@ void DiscardPreparedRenderStart(UMoviePipelineExecutorBase *Executor,
     }
     State->JobFinishedHandle.Reset();
   }
-  // onlyJob's enable toggles were a per-render override; put the queue back
-  // the way the caller found it instead of leaving the other jobs disabled.
-  RestoreJobEnabledStates(State->OnlyJobPreviousEnabled);
+  // The enabled flags overridden for this render go back once the render is over, which may be after its call. Until its
+  // executor says so it goes on to the queue's next enabled job, and one whose Play has yet to start, or was cancelled
+  // before it began, takes up the next Play whoever starts it: a job enabled again too soon would be rendered with the rest.
+  if (Executor && !State->bExecutorFinished)
+    Executor->OnExecutorFinished().AddLambda([State](UMoviePipelineExecutorBase *, bool) {
+      RestoreJobEnabledStates(State->OnlyJobPreviousEnabled);
+    });
+  else
+    RestoreJobEnabledStates(State->OnlyJobPreviousEnabled);
   ReleaseRenderStartOwnership(Executor, State);
 }
 

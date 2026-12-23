@@ -15,6 +15,7 @@ class UMovieGraphConfig;
 class UMovieGraphNode;
 
 #include "String/LexFromString.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 namespace McpSequenceMovieRender {
 // The UserData prefix that marks a render job this plugin made, before its id.
@@ -47,10 +48,28 @@ FString CompiledGraphPath(UMoviePipelineExecutorJob *Job);
 // The graph CompileRenderGraph saved for a job that is then refused and taken out again (create_render_job), deleted
 // so no asset outlives the job: true when none is left, else OutLeft names it.
 bool DeleteCompiledGraph(UMoviePipelineExecutorJob *Job, FString &OutLeft);
+// The queue is one for the whole editor. A caller held to paths reaches only the jobs that render its own content: the
+// sequence, and the map the render's Play copies, both inside its paths (McpSeqMRQReach.cpp). Another caller's job is
+// as if absent to it: never resolved, counted, removed, toggled or rendered, and never weighed by its queue limits.
+// Any other caller reaches every job.
+bool JobInReach(const UMoviePipelineExecutorJob *Job);
+TArray<UMoviePipelineExecutorJob *> JobsInReach(UMoviePipelineQueue *Queue);
+// For a held caller's render: every enabled job out of its reach is put down for this render, its earlier flag added to
+// OutPrevious for the render's teardown (RestoreJobEnabledStates) to put back. Nothing for any other caller.
+void HoldRenderToReach(
+    UMoviePipelineQueue *Queue,
+    TArray<TPair<TWeakObjectPtr<UMoviePipelineExecutorJob>, bool>> &OutPrevious);
+
 bool LoadRequiredModule(const TCHAR *ModuleName, FString &OutMessage,
                         FString &OutCode);
 UMoviePipelineQueueSubsystem *GetQueueSubsystem(FString &OutMessage,
                                                 FString &OutCode);
+// The queue subsystem for a request that changes which jobs the queue holds or has enabled. Null, the refusal sent
+// (MRQ_ALREADY_RENDERING), while a render runs: it goes from job to job of the live queue, so a job added or enabled
+// then would join that render, whoever's it is, and the end of the render would undo the change.
+UMoviePipelineQueueSubsystem *ResolveIdleQueueSubsystem(
+    UEngineWireSubsystem *Subsystem, const FString &RequestId,
+    TSharedPtr<FMcpBridgeWebSocket> Socket);
 UMoviePipelineExecutorJob *ResolveJob(const TSharedPtr<FJsonObject> &Payload,
                                       UMoviePipelineQueue *Queue,
                                       FString &OutMessage, FString &OutCode);

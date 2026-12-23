@@ -61,9 +61,9 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     id: 'sequence.mrq.create_render_job', action: 'create_render_job', family: F, domain: D,
     topics: ['render the sequence to a video file', 'export the movie'],
-    summary: 'Create a Movie Render Queue job for sequencePath on mapPath (default: the open level), named renderJobName, with a PNG image sequence output and a deferred render pass, plus any output settings sent (outputDirectory, fileNameFormat, resolution, frameRate, a frame range, settings.handleFrameCount and zeroPadFrameNumbers), all checked before the job is made. The job lives in this editor session queue, not on disk; render it with control start.',
+    summary: 'Create a Movie Render Queue job for sequencePath on mapPath (default: the open level), named renderJobName, with a PNG image sequence output and a deferred render pass, plus any output settings sent (outputDirectory, fileNameFormat, resolution, frameRate, a frame range, settings.handleFrameCount and zeroPadFrameNumbers), all checked before the job is made. The job lives in this editor session queue, not on disk; render it with control start. The queue is one for the editor: a caller held to paths reaches only the jobs whose sequence and map lie inside its paths, so its job must render a map of its own (with no mapPath, the level open in the editor; PATH_NOT_PERMITTED when that is not its own).',
     whenToUse: ['A new render job must be created for a cinematic sequence.'],
-    whenNotToUse: ['A render job already exists for the sequence.'],
+    whenNotToUse: ['A render job already exists for the sequence.', 'A render is running (MRQ_ALREADY_RENDERING): it goes through the live queue and would take the new job up.'],
     // HandleCreateRenderJob (JobCreation.cpp) validates and applies the same
     // output settings configure_output_settings takes.
     inputProps: {
@@ -164,7 +164,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     id: 'sequence.mrq.queue_render', action: 'queue_render', family: F, domain: D,
     summary: 'Enable a render job in the MRQ queue without starting execution. Enqueue does NOT mean render completion.',
     whenToUse: ['A job must be added to the render queue for later execution.'],
-    whenNotToUse: ['The render should start immediately. Use start_render instead.'],
+    whenNotToUse: ['The render should start immediately. Use start_render instead.', 'A render is running (MRQ_ALREADY_RENDERING).'],
     inputProps: { jobId: P.jobId, renderJobId: A.renderJobId, renderJobName: P.renderJobName, onlyJob: { type: 'boolean', description: 'Whether to queue only this job.' }, useCurrentLevel: P.useCurrentLevel },
     requiredOneOf: JOB_SELECTOR,
     outputProps: { message: P.message },
@@ -215,7 +215,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['create_render_job answered MRQ_RESOURCE_LIMIT_EXCEEDED: the queue is full.', 'Finished jobs would render again with the next start.'],
     whenNotToUse: ['A render is running (MRQ_ALREADY_RENDERING).'],
     // HandleRemoveRenderJob (JobCreation.cpp) selects the job as the other job actions do.
-    inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, allJobs: { type: 'boolean', description: 'Remove every job in the queue instead of one.' } },
+    inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, allJobs: { type: 'boolean', description: 'Remove every job in the queue instead of one; for a caller held to paths, every job of its own.' } },
     requiredOneOf: ['jobId', 'renderJobName', 'allJobs'],
     outputProps: {
       removedCount: { type: 'integer', description: 'Jobs removed.' },
