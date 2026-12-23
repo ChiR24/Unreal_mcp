@@ -7,6 +7,7 @@
 #include "Domains/MaterialAuthoring/McpMatMainInputs.h"
 
 #include "Dom/JsonObject.h"
+#include "MaterialEditingLibrary.h"
 #include "Misc/EngineVersionComparison.h"
 
 #include MCP_MATERIAL_DOMAIN_HEADER
@@ -72,6 +73,17 @@ bool UEngineWireSubsystem::HandleGetMaterialStats(
         Stats->SetStringField(TEXT("materialDomain"), DomainName);
       }
     }
+  }
+
+  // What it costs to draw, as the material editor's Stats panel counts it. An editor that does not render has no shader to
+  // count, and one that does not compile draws as the default material.
+  const FMaterialStatistics Cost = UMaterialEditingLibrary::GetStatistics(Material);
+  if (Cost.NumPixelShaderInstructions > 0 || Cost.NumVertexShaderInstructions > 0) {
+    Stats->SetNumberField(TEXT("pixelShaderInstructions"), Cost.NumPixelShaderInstructions);
+    Stats->SetNumberField(TEXT("vertexShaderInstructions"), Cost.NumVertexShaderInstructions);
+    Stats->SetNumberField(TEXT("shaderSamplers"), Cost.NumSamplers);
+  } else {
+    Stats->SetStringField(TEXT("instructionsNotCounted"), TEXT("No compiled shader to count: this editor does not render (-nullrhi), or the material does not compile (material.compile_material says why)."));
   }
 
   // Graph census: one bounded pass over the material's expression list counts

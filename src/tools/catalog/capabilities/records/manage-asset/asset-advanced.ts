@@ -271,12 +271,12 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       whenNotToUse: ['A folder\'s contents must be browsed rather than one path tested (use asset.list).'],
       examples: [ex('Probe for an asset before creating it', { assetPath: '/Game/Meshes/SM_Crate' }, { success: true, exists: false, assetPath: '/Game/Meshes/SM_Crate' })] }
   ),
-  r('get_material_stats', 'asset', 'Retrieve rendering statistics for a material.',
+  r('get_material_stats', 'asset', 'Read what a material or material instance costs and holds: its pixel and vertex shader instructions and samplers, as the material editor\'s Stats panel counts them, its shading model, blend mode and domain, and how many nodes, texture samples, parameters and static switches its graph has.',
     schema({ assetPath: str('Material asset path.') }, ['assetPath']),
     OK, READ, READ_POLICY, LOW,
-    { whenToUse: ['A material\'s shading model, blend mode, domain, node and parameter counts, or the input pins its Main result node accepts, must be read.'],
+    { whenToUse: ['It must be known how expensive a material is (its shader instruction count), or its shading model, blend mode, domain, node and parameter counts, or the input pins its Main result node accepts, must be read.'],
       whenNotToUse: ['The individual nodes of a material and their connections are needed (use material.get_material_info).'],
-      examples: [ex('Read instruction counts for a material', { assetPath: '/Game/Materials/M_Base' }, { success: true })] }
+      examples: [ex('Read instruction counts for a material', { assetPath: '/Game/Materials/M_Base' }, { success: true, details: { pixelShaderInstructions: 148, vertexShaderInstructions: 312, shaderSamplers: 3, nodeCount: 12 } })] }
   ),
   r('nanite_rebuild_mesh', 'asset', 'Turn Nanite on (or off, enabled false) for a static mesh asset, or several in one call (assetPaths), and set the share of its triangles Nanite keeps; each mesh is rebuilt and saved, and the reply reads naniteEnabled and trianglePercent back from it.',
     schema({ assetPath: str('Static mesh asset path.'), assetPaths: arr('Several static meshes, each turned on, rebuilt and saved in this one call (a whole imported pack, or every heavy mesh get_stats statsKind=frame lists); one mesh that fails does not stop the others.'), trianglePercent: num('Percent of the source triangles Nanite keeps, 0-100 (default 100); left as it was when enabled is false.'), enabled: bool('false turns Nanite off, so the mesh draws its LODs again (default true).') }, [], ['assetPath', 'assetPaths']),
