@@ -200,8 +200,9 @@ bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>
                     (bRead ? FString::Printf(TEXT("options.select [\"%s\"] reads it alone, or raise maxReplyChars"), *Largest)
                            : FString(TEXT("the call ran, so do not send it again for it"))));
     }
-    // A read that kept its verdict alone has answered nothing: refused, it says how to come under the limit.
-    bool bAnswers = !bRead;
+    // A read that kept its verdict alone has answered nothing (a picture is an answer): refused, it says how to come under
+    // the limit.
+    bool bAnswers = !bRead || Out->HasField(TEXT("imageBase64"));
     for (const auto& Pair : Out->Values)
     {
         bAnswers |= !Verdict.Contains(FString(*Pair.Key));

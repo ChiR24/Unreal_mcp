@@ -100,6 +100,10 @@ bool FMcpExecuteBudgetTest::RunTest(const FString& Parameters)
     TSharedPtr<FJsonObject> Stuck = MakeShared<FJsonObject>();
     Stuck->SetStringField(TEXT("assetPath"), FString::ChrN(5000, TEXT('p')));
     TestFalse(TEXT("what must stay and is too large by itself still refuses"), McpExecuteBudget::DropLargest(Stuck, Contract, 1000, Left));
+    TSharedPtr<FJsonObject> Seen = MakeShared<FJsonObject>();
+    Seen->SetStringField(TEXT("imageBase64"), TEXT("QUJD"));
+    Seen->SetObjectField(TEXT("proof"), Proof);
+    TestTrue(TEXT("a read left with its picture has answered"), McpExecuteBudget::DropLargest(Seen, nullptr, 1000, Left, true) && Seen->Values.Num() == 1);
     return true;
 }
 
