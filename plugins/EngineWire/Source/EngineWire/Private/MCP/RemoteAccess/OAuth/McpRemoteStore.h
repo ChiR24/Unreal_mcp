@@ -54,6 +54,7 @@ struct FMcpRemotePending
 	EState Status = EState::Open;
 	FString Code;           // the authorization code once approved, until the page hands it to the redirect
 	double CreatedAt = 0.0;
+	double FinishedAt = 0.0;  // when it was denied, or its code handed over; 0 before
 };
 
 /** What a token exchange gives. */
@@ -82,8 +83,10 @@ namespace McpRemoteStore
 	 *  apps not signed in now hold at most 32 in all: past that, a new one takes the place of the asking app's own oldest,
 	 *  else of the oldest of the app holding the most, while that app keeps one. Only a sign-in nobody acted on yet gives
 	 *  up its place: one the owner was asked about in the editor stays, and so does an app's only one nobody acted on, so
-	 *  with none to give up the new one is refused: empty, with bOutBusy. Apps signed in now (a grant used within the sign-in days)
-	 *  are not held to the 32, and a sign-in through a live connect link (ApproveThroughLink) to neither limit. */
+	 *  with none to give up the new one is refused: empty, with bOutBusy (without it when the editor could not make its id,
+	 *  or the app's registration is gone). Apps signed in now (a grant used within the sign-in days) are not held to the 32,
+	 *  and a sign-in through a live connect link (ApproveThroughLink) to neither limit. Of the sign-ins that are over
+	 *  (denied, or the code handed to the app), the last 32 are kept. */
 	FString AddPending(FMcpRemotePending Pending, bool* bOutBusy = nullptr);
 	bool GetPending(const FString& Id, FMcpRemotePending& Out);
 	/** Copies a live sign-in; an approved one's code is in Out the first time only (the page hands it to the app once). */
@@ -139,7 +142,8 @@ namespace McpRemoteStore
 	FString CreateLink(const FMcpRemoteChoice& Choice, int32 Seconds);
 	/** Starts the sign-in Pending approved with Choice (the link's, narrowed to what the app asked for) and spends the
 	 *  link, both or neither; its id. Empty with bOutLinkGone when the link is unknown, spent or expired (another sign-in
-	 *  took it), and without when the editor could not make its id or code, or Choice may not be approved: the link stays. */
+	 *  took it), and without when the editor could not make its id or code, Choice may not be approved, or the app's
+	 *  registration is gone: the link stays. */
 	FString ApproveThroughLink(FMcpRemotePending Pending, const FString& LinkCode, const FMcpRemoteChoice& Choice,
 		bool& bOutLinkGone);
 	/** Whether a link code is live, and its choice where asked (read without spending the link). */

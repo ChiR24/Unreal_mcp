@@ -4,6 +4,7 @@
 
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/Net/McpRemoteCrypto.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteClients.h"
 
 namespace McpRemoteStoreDetail
 {
@@ -12,6 +13,7 @@ namespace
 constexpr double CodeLifeSeconds = 60.0;
 constexpr int32 MaxOwnerFailures = 5;
 constexpr double OwnerWindowSeconds = 600.0;
+constexpr int32 MaxFinishedSignIns = 32;
 
 // Six characters from an alphabet without look-alikes (no 0/O, 1/I/L), shown as ABC-DEF.
 FString NewPairCode()
@@ -43,6 +45,38 @@ FMcpRemotePending* FindUndecidedLocked(FState& S, const FString& Id)
 	return Found && Found->Status != FMcpRemotePending::EState::Approved && Found->Status != FMcpRemotePending::EState::Denied
 		? Found : nullptr;
 }
+
+// Pending is over: denied, or its code handed over. It stays only so that its page, sent twice, says again how it ended.
+// A sign-in that is over holds no room (MakeSignInRoomLocked), and anyone may decline one of their own, so past 32 of
+// these the one over longest goes. One approved whose code its page has not taken yet is not over.
+void FinishLocked(FState& S, FMcpRemotePending& Pending)
+{
+	Pending.Code.Reset();
+	Pending.FinishedAt = Pending.FinishedAt > 0.0 ? Pending.FinishedAt : FPlatformTime::Seconds();
+	int32 Finished = 0;
+	FString Longest;
+	double LongestAt = TNumericLimits<double>::Max();
+	for (const TPair<FString, FMcpRemotePending>& Pair : S.Pending)
+	{
+		const double At = Pair.Value.FinishedAt;
+		Finished += At > 0.0 ? 1 : 0;
+		if (At > 0.0 && At < LongestAt)
+		{
+			Longest = Pair.Key;
+			LongestAt = At;
+		}
+	}
+	if (Finished > MaxFinishedSignIns)
+	{
+		S.Pending.Remove(Longest);
+	}
+}
+}
+
+bool HasRegistration(const FMcpRemotePending& New)
+{
+	FMcpRemoteClient Registered;
+	return !New.bSelfRegistered || McpRemoteClients::FindRegistered(New.ClientId, Registered);
 }
 
 void SweepSignInsLocked(FState& S)
@@ -103,12 +137,13 @@ FString AddPending(FMcpRemotePending Pending, bool* bOutBusy)
 	SweepSignInsLocked(S);
 	Pending.Id = McpRemoteCrypto::NewSecret(TEXT(""), 24);
 	Pending.PairCode = NewPairCode();
-	const bool bBusy = !Pending.Id.IsEmpty() && !Pending.PairCode.IsEmpty() && !MakeSignInRoomLocked(S, Pending);
+	const bool bCanStart = !Pending.Id.IsEmpty() && !Pending.PairCode.IsEmpty() && HasRegistration(Pending);
+	const bool bBusy = bCanStart && !MakeSignInRoomLocked(S, Pending);
 	if (bOutBusy)
 	{
 		*bOutBusy = bBusy;
 	}
-	if (Pending.Id.IsEmpty() || Pending.PairCode.IsEmpty() || bBusy)
+	if (!bCanStart || bBusy)
 	{
 		return FString();
 	}
@@ -140,7 +175,10 @@ bool TakeCode(const FString& Id, FMcpRemotePending& Out)
 	if (Found)
 	{
 		Out = *Found;
-		Found->Code.Reset();
+	}
+	if (Found && (Out.Status == FMcpRemotePending::EState::Approved || Out.Status == FMcpRemotePending::EState::Denied))
+	{
+		FinishLocked(S, *Found);
 	}
 	return Found != nullptr;
 }
@@ -178,6 +216,7 @@ bool Deny(const FString& Id)
 	if (Found)
 	{
 		Found->Status = FMcpRemotePending::EState::Denied;
+		FinishLocked(S, *Found);
 	}
 	return Found != nullptr;
 }

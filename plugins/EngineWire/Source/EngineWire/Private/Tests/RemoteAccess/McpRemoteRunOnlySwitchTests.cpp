@@ -110,6 +110,16 @@ bool FMcpRemoteMachineSwitchTest::RunTest(const FString& Parameters)
 		// Read afresh, as at the next start: the record decides.
 		const McpRemoteConfig::FMachineFolderScope Again(Folder);
 		TestFalse(TEXT("after a restart, off stays off"), Settings->AllowsRemoteClients());
+
+		// Off, but its record cannot be written (a folder is in the way): off for this run, and the owner is told so.
+		TestTrue(TEXT("a switch that is recorded says nothing"), McpRemoteConfig::SetOnForThisMachine(true).IsEmpty());
+		IFileManager::Get().Delete(*File);
+		IFileManager::Get().MakeDirectory(*File, true);
+		AddExpectedError(TEXT("could not be written"), EAutomationExpectedErrorFlags::Contains, 1);
+		const FString Problem = McpRemoteConfig::SetOnForThisMachine(false);
+		TestFalse(TEXT("one that is not still switches it off"), Settings->AllowsRemoteClients());
+		TestTrue(FString::Printf(TEXT("and says it holds for this run only (%s)"), *Problem),
+			Problem.Contains(TEXT("off for this run of the editor only")) && Problem.Contains(FPaths::ConvertRelativePathToFull(File)));
 	}
 	// Used here before each machine had a switch: an app registered, or the built-in tunnel ran (both kept in Saved/MCP).
 	// A tunnel folder with no tunnel in it (a server that never allocated one) is no sign of use.

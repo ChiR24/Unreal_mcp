@@ -45,7 +45,7 @@ FString ApproveThroughLink(FMcpRemotePending Pending, const FString& LinkCode, c
 	FString LinkHash;
 	const bool bHashed = McpRemoteCrypto::TryHashOf(LinkCode, LinkHash);
 	bOutLinkGone = LinkCode.IsEmpty() || (bHashed && !S.Links.Contains(LinkHash));
-	Pending.Id = bHashed && !bOutLinkGone ? McpRemoteCrypto::NewSecret(TEXT(""), 24) : FString();
+	Pending.Id = bHashed && !bOutLinkGone && HasRegistration(Pending) ? McpRemoteCrypto::NewSecret(TEXT(""), 24) : FString();
 	if (Pending.Id.IsEmpty() || !ApproveLocked(S, Pending, TEXT("link"), Choice))
 	{
 		return FString();

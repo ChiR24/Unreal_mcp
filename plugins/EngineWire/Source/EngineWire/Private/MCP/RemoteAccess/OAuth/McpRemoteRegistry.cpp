@@ -7,7 +7,7 @@
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/RemoteAccess/Net/McpRemoteHttp.h"
-#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
@@ -172,8 +172,10 @@ FString Reclaimable(const FMcpRegisteredClients& Clients, const TArray<FString>&
 
 EAdded Add(const FMcpRemoteClient& Client)
 {
-	// Read before this lock is taken: the grant store keeps its own. A registration an app signs in with, or is signing
-	// in with now, is never given up.
+	// A registration an app signs in with, or is signing in with now, is never given up: the store's lock is held until
+	// this is done, so no app starts a sign-in with one that is about to go (McpRemoteStoreDetail::HasRegistration). The
+	// store's lock always comes first, then this registry's.
+	FScopeLock SignIns(&McpRemoteStoreDetail::State().Mutex);
 	TArray<FString> Needed = McpRemoteClients::SignedInClients();
 	Needed.Append(McpRemoteStore::SigningInClients());
 	FClientRegistry& R = ClientRegistry();

@@ -182,6 +182,16 @@ bool FMcpRemoteRegistrationRoomTest::RunTest(const FString& Parameters)
 		&& !McpRemoteClients::FindRegistered(TEXT("ewd_room20"), Client)
 		&& McpRemoteClients::FindRegistered(TEXT("ewd_room21"), Client));
 	TestTrue(TEXT("never that of an app signing in"), McpRemoteClients::FindRegistered(TEXT("ewd_room00"), Client));
+	// An app whose registration went between its request and its sign-in starts none, also through a link, which stays.
+	Pending.bSelfRegistered = true;
+	TestFalse(TEXT("the app signing in may start another"), McpRemoteStore::AddPending(Pending).IsEmpty());
+	Pending.ClientId = TEXT("ewd_room01");
+	bool bBusy = true, bLinkGone = true;
+	TestTrue(TEXT("one whose registration is gone starts none"), McpRemoteStore::AddPending(Pending, &bBusy).IsEmpty() && !bBusy);
+	const FMcpRemoteChoice Choice = McpRemoteSignInTest::ReadWriteIn(TEXT("/Game"));
+	const FString Link = McpRemoteStore::CreateLink(Choice, 600);
+	TestTrue(TEXT("nor through a connect link, which stays good"), McpRemoteStore::ApproveThroughLink(Pending, Link, Choice,
+		bLinkGone).IsEmpty() && !bLinkGone && McpRemoteStore::PeekLink(Link));
 	TestTrue(TEXT("a 21st in the same minute is refused"), RegisterApp(TEXT("Room test"), Reply).IsEmpty() && Reply.Status == 429);
 	TestTrue(TEXT("for this minute"), Reply.Body.Contains(TEXT("this minute")));
 	return true;

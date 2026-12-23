@@ -231,8 +231,9 @@ bool IsOnForThisMachine()
 	return ReadMachineSwitch() == 1;
 }
 
-void SetOnForThisMachine(bool bOn)
+FString SetOnForThisMachine(bool bOn)
 {
+	FString Problem;
 	{
 		FScopeLock Lock(&GOnHereMutex);
 		const FString File = MachineSwitchFileLocked();
@@ -240,13 +241,14 @@ void SetOnForThisMachine(bool bOn)
 			TEXT("Clients in the project's settings, which source control shares, lets cloud AI apps in only on a machine ")
 			TEXT("where this file says on. Switch it in Tools > Connect AI Apps.\n"), bOn ? TEXT("on") : TEXT("off"),
 			bOn ? TEXT("on") : TEXT("off"), *FDateTime::UtcNow().ToIso8601());
-		if (!FFileHelper::SaveStringToFile(Text, *File))
-		{
-			UE_LOG(LogMcpRemoteAccess, Warning, TEXT("Remote access: could not write %s; this run follows the switch anyway."), *File);
-		}
+		Problem = FFileHelper::SaveStringToFile(Text, *File) ? FString() : FString::Printf(TEXT("Remote access is %s for this ")
+			TEXT("run of the editor only: %s could not be written. Make it writable, then switch remote access %s again."),
+			bOn ? TEXT("on") : TEXT("off"), *FPaths::ConvertRelativePathToFull(File), bOn ? TEXT("on") : TEXT("off"));
+		UE_CLOG(!Problem.IsEmpty(), LogMcpRemoteAccess, Warning, TEXT("%s"), *Problem);
 		GOnHere.store(bOn ? 1 : 0);
 	}
 	GEdits.fetch_add(1);
+	return Problem;
 }
 
 bool SettingsUnderTest()

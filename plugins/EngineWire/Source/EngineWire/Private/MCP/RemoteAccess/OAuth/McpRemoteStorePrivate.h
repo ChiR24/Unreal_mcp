@@ -120,6 +120,9 @@ namespace McpRemoteStoreDetail
 	TArray<FMcpRemoteGrant> TrimGrantsLocked(FState& S, const FString& Keep);
 	/** Makes room for the sign-in New as McpRemoteStore::AddPending says: false when none may go for it. */
 	bool MakeSignInRoomLocked(FState& S, const FMcpRemotePending& New);
+	/** Whether the app of the sign-in New still has its registration (true for one that never registered itself). None is
+	 *  given up while Mutex is held (McpRemoteRegistry::Add), so with New added under the same lock it stays. */
+	bool HasRegistration(const FMcpRemotePending& New);
 	/** Ends sign-ins past their 10 minutes, expired connect links, and wrong owner tokens no longer counted. */
 	void SweepSignInsLocked(FState& S);
 	/** Approves Pending with Choice: its authorization code is minted, kept by its hash, and set in Pending. False with

@@ -1,11 +1,11 @@
 // McpRemoteSignInRoomTests.cpp — the room sign-ins in progress share. Anyone who can reach the editor's address can
 // start sign-ins for any app, whose client_id is public: one app's many never end another app's, apps not signed in
 // share 32, a sign-in the owner acted on (asked about in the editor, or through a connect link) never makes room for
-// another, and neither does an app's only sign-in nobody acted on yet. Each case runs on a store of its own
-// (McpRemoteStore::FTestScope), so the owner's apps are never seen.
+// another, and neither does an app's only sign-in nobody acted on yet; sign-ins that are over cannot pile up. Each case
+// runs on a store of its own (McpRemoteStore::FTestScope), so the owner's apps are never seen.
 
 #include "MCP/RemoteAccess/OAuth/McpRemoteEndpoints.h"
-#include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
+#include "MCP/RemoteAccess/OAuth/McpRemoteStorePrivate.h"
 #include "Tests/RemoteAccess/McpRemoteSignInTesting.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -190,6 +190,43 @@ bool FMcpRemoteSignInRoomKeepsTest::RunTest(const FString& Parameters)
 			Choice, bLinkGone).IsEmpty() && bLinkGone);
 		TestEqual(TEXT("so one sign-in is in progress"), McpRemoteStore::SigningInClients().Num(), 1);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpRemoteFinishedSignInsTest,
+	"EngineWire.RemoteAccess.SignIn.Finished",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Anyone may decline a sign-in of their own, which frees its place for the next: the ones that are over are kept to 32.
+bool FMcpRemoteFinishedSignInsTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpRemoteSignInTest;
+	using namespace McpRemoteSignInRoomTest;
+	const McpRemoteStore::FTestScope Isolated;
+	const FString Resource = TEXT("https://editor.example.test/mcp");
+	const FString Owner = OpenSignIn(NewClientId(), Resource);
+	TestTrue(TEXT("the owner approves a sign-in, whose page has not asked yet"),
+		McpRemoteStore::Approve(Owner, TEXT("editor"), ReadWriteIn(TEXT("/Game"))));
+	const FString Stranger = NewClientId();
+	TArray<FString> Declined;
+	FMcpRemotePending Taken;
+	bool bEachTold = true;
+	for (int32 Index = 0; Index < 200; ++Index)
+	{
+		Declined.Add(OpenSignIn(Stranger, Resource));
+		bEachTold &= McpRemoteStore::Deny(Declined.Last()) && McpRemoteStore::TakeCode(Declined.Last(), Taken)
+			&& Taken.Status == FMcpRemotePending::EState::Denied;
+	}
+	TestTrue(TEXT("200 sign-ins started and declined each end as denied"), bEachTold);
+	TestEqual(TEXT("32 of them are kept, beside the owner's"), Isolated.GetStore().Get().Pending.Num(), 33);
+	TestTrue(TEXT("the last ones"), LiveOf(Declined) == 32 && IsLive(Declined[168]) && !IsLive(Declined[167]));
+	TestTrue(TEXT("a page sent twice is told the same again"), McpRemoteStore::TakeCode(Declined.Last(), Taken)
+		&& Taken.Status == FMcpRemotePending::EState::Denied);
+	TestTrue(TEXT("the owner's approval still reaches its page"), McpRemoteStore::TakeCode(Owner, Taken) && !Taken.Code.IsEmpty());
+	TestTrue(TEXT("once, and then it is over too"), McpRemoteStore::TakeCode(Owner, Taken) && Taken.Code.IsEmpty()
+		&& Isolated.GetStore().Get().Pending.Num() == 32);
 	return true;
 }
 

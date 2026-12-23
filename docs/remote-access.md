@@ -207,7 +207,8 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   as failed until a newer certificate comes.
 - **One machine at a time**: **Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`, which source
   control shares, but it lets apps in only on a machine where it was switched on in the editor (recorded in
-  `Saved/MCP/remote-access-switch.txt`, which source control leaves out). A teammate's checkout of a project that has it
+  `Saved/MCP/remote-access-switch.txt`, which source control leaves out; if that file cannot be written, the editor says
+  that the switch holds for that run only). A teammate's checkout of a project that has it
   on stays closed, with no tunnel, until they switch it on in **Connect AI apps** themselves. An editor where remote
   access was used before, on a machine with no such record yet, counts as switched on: apps signed in or registered
   there, or the built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the Output Log
@@ -243,7 +244,8 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
   nobody acted on yet is never ended to make room for another app's: past that, a new app is answered
   `temporarily_unavailable` for a few minutes. Only a sign-in nobody acted on yet makes room: one you were asked about in
   the editor stays until it ends.
-  Apps already signed in have room of their own, and a sign-in through a connect link always has room.
+  Apps already signed in have room of their own, and a sign-in through a connect link always has room. Of the
+  sign-ins that are over (declined, or handed to the app), the last 32 are kept, so declining many fills nothing.
 
 ## Settings
 

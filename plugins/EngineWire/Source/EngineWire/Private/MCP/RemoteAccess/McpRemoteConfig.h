@@ -51,8 +51,9 @@ namespace McpRemoteConfig
 	 *  control leaves out, records that. ENGINEWIRE_REMOTE_URL needs no such switch: it is set on this machine. */
 	bool IsOnForThisMachine();
 
-	/** Records the owner's switch on this machine, or removes the record. */
-	void SetOnForThisMachine(bool bOn);
+	/** Records the owner's switch on this machine. When the record could not be written, the switch holds for this run only:
+	 *  what to tell the owner then, else empty. */
+	FString SetOnForThisMachine(bool bOn);
 
 	/** While a test holds the remote access settings changed for a moment (FSettingsTestScope), the transport ends no
 	 *  app's sessions, streams or tasks for it: a test run in the owner's editor leaves the owner's apps as they were. */

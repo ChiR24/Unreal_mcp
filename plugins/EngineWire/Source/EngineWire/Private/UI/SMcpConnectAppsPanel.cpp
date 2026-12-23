@@ -230,10 +230,9 @@ void SMcpConnectAppsPanel::SetAllowed(bool bAllowed)
 	Settings->bAllowRemoteClients = bAllowed;
 	Settings->bAllowRemoteClientsThisRun = false;
 	Settings->TryUpdateDefaultConfigFile();
-	McpRemoteConfig::SetOnForThisMachine(bAllowed);
+	LinkMessage = McpRemoteConfig::SetOnForThisMachine(bAllowed);
 	McpRemoteConfig::NoteSettingsEdited();
 	Link.Reset();
-	LinkMessage.Reset();
 	Refresh(0.0, 0.f);
 }
 
@@ -263,7 +262,9 @@ FReply SMcpConnectAppsPanel::MakeLink()
 			SetAllowed(true);
 		}
 		bLinkWanted = true;
-		LinkMessage = TEXT("The link shows here as soon as this editor has its address.");
+		// After what SetAllowed had to say, if anything (a switch that could not be saved).
+		LinkMessage = (bOff && !LinkMessage.IsEmpty() ? LinkMessage + TEXT(" ") : FString())
+			+ TEXT("The link shows here as soon as this editor has its address.");
 	}
 	return FReply::Handled();
 }
