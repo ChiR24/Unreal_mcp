@@ -45,6 +45,9 @@ UEdGraphNode *MakeVariableNodeForMcp(UBlueprint *BP, UEdGraph *TargetGraph,
                                      FString &OutErrorCode,
                                      TSharedPtr<FJsonObject> &OutErrorResult);
 FName FEngineWire_ResolveMetadataKey(const FString &RawKey);
+// Writes each metadata pair on each variable (an empty value removes the key, category moves the variable) and answers
+// the keys as the engine spells them. The caller compiles and saves.
+TArray<FString> McpWriteVariableMetadata(UBlueprint *Blueprint, const TArray<FName> &Variables, const FJsonObject &Metadata);
 TSharedPtr<FJsonObject> FEngineWire_BuildVariableJson(
     const UBlueprint *Blueprint, const FBPVariableDescription &VarDesc);
 TSharedPtr<FJsonObject> FEngineWire_CollectBlueprintDefaults(

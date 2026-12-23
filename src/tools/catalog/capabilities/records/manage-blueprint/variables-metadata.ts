@@ -157,11 +157,12 @@ export const VARIABLES_METADATA_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'set_variable_metadata',
     family: FAMILY,
     domain: DOMAIN,
-    summary: 'Set metadata (tooltip, category, replication) on a Blueprint member variable.',
+    summary: 'Set metadata (tooltip, category or any other key) on a Blueprint member variable.',
     whenToUse: ['Variable metadata such as tooltip or category must be updated.'],
-    whenNotToUse: ['Only the default value is needed (use set_default).'],
+    whenNotToUse: ['Only the default value is needed (use set_default).', 'The variable must replicate: that is a flag, not metadata (manage_networking configure_replication).'],
     inputProps: {
-      blueprintPath: P.blueprintPath, variableName: P.variableName, metadata: P.metadata,
+      blueprintPath: P.blueprintPath, variableName: P.variableName,
+      metadata: { ...P.metadata, description: 'Metadata pairs for the variable: tooltip, category, ClampMin, ClampMax, ExposeOnSpawn, MultiLine or any other key the editor reads; an empty value removes the key.' },
       variableNames: {
         type: 'array', items: { type: 'string' },
         description: 'Several variables to give the same metadata in one call (one compile and save), in place of or besides variableName.',

@@ -1,5 +1,4 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
-#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
 
@@ -31,31 +30,23 @@ bool HandleBlueprintGet(const FBlueprintActionContext &Context) {
     const TSharedPtr<FJsonObject> Entry = FEngineWire_BuildBlueprintSnapshot(
         BP, !Normalized.TrimStartAndEnd().IsEmpty() ? Normalized : Path);
 
-    // The published `get` contract is {blueprintPath, propertyName} ->
-    // {propertyValue}. Resolve the requested property from the snapshot's
-    // defaults (CDO value, or the authored default for a variable that has
-    // not been compiled in yet) instead of returning the bare snapshot, which
-    // the output schema refused as OUTPUT_SCHEMA_VIOLATION.
+    // One value, typed as inspect get_property reads it and set_default takes it back: a list came as escaped text, and
+    // "False" is true to a script's (if ...).
     FString PropertyName;
     LocalPayload->TryGetStringField(TEXT("propertyName"), PropertyName);
     PropertyName.TrimStartAndEndInline();
     if (!PropertyName.IsEmpty() && Entry.IsValid()) {
-      TSharedPtr<FJsonValue> PropertyValue;
-      const TSharedPtr<FJsonObject> *Defaults = nullptr;
-      if (Entry->TryGetObjectField(TEXT("defaults"), Defaults) && Defaults &&
-          (*Defaults).IsValid()) {
-        PropertyValue = (*Defaults)->TryGetField(PropertyName);
-      }
-      // The snapshot holds only the Blueprint's own variables, so an inherited
-      // property (AutoPossessAI, MaxWalkSpeed...) read as missing while the
-      // message claimed the CDO had been searched. Read it off the CDO.
-      UClass *Generated = BP ? BP->GeneratedClass.Get() : nullptr;
+      // Off the class default object: the Blueprint's own variables and what it inherits (AutoPossessAI, MaxWalkSpeed).
+      UClass *Generated = BP->GeneratedClass.Get();
       FProperty *CdoProperty =
           Generated ? Generated->FindPropertyByName(*PropertyName) : nullptr;
-      if (!PropertyValue.IsValid() && CdoProperty) {
-        PropertyValue = MakeShared<FJsonValueString>(
-            McpPropertyReflection::GetPropertyValueAsString(
-                Generated->GetDefaultObject(), CdoProperty));
+      TSharedPtr<FJsonValue> PropertyValue = CdoProperty
+          ? McpPropertyReflection::ExportPropertyToJsonValueOrText(Generated->GetDefaultObject(), CdoProperty) : nullptr;
+      // A variable not compiled in yet has the default it was authored with.
+      const TSharedPtr<FJsonObject> *Defaults = nullptr;
+      if (!PropertyValue.IsValid() && Entry->TryGetObjectField(TEXT("defaults"), Defaults) && Defaults &&
+          (*Defaults).IsValid()) {
+        PropertyValue = (*Defaults)->TryGetField(PropertyName);
       }
       // "Shield.bVisible": an SCS component's template is not a CDO property,
       // so one component default took an inspect call per component to read.
@@ -84,9 +75,7 @@ bool HandleBlueprintGet(const FBlueprintActionContext &Context) {
         FString PathError, ResolvedPath;
         // The shared resolver edit_scs set_property writes through.
         if (FProperty *Prop = Template ? McpResolvePropertyPath(Template, ComponentPath, Container, ResolvedPath, PathError) : nullptr) {
-          FString Text;
-          MCP_PROPERTY_EXPORT_TEXT(Prop, Text, Prop->ContainerPtrToValuePtr<void>(Container), nullptr, Template, PPF_None);
-          PropertyValue = MakeShared<FJsonValueString>(Text);
+          PropertyValue = McpPropertyReflection::ExportPropertyToJsonValueOrText(Container, Prop);
         }
       }
       if (!PropertyValue.IsValid()) {

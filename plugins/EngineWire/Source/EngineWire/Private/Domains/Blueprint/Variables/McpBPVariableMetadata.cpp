@@ -3,6 +3,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpScopedEditorTransaction.h"
 
 #include "Engine/Blueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
@@ -42,6 +43,33 @@ void McpMatchVariableNames(const UBlueprint *Blueprint, TArray<FString> &InOutNa
   }
 }
 
+TArray<FString> McpWriteVariableMetadata(UBlueprint *Blueprint, const TArray<FName> &Variables, const FJsonObject &Metadata) {
+  TArray<FString> Applied;
+  for (const auto &Pair : Metadata.Values) {
+    if (!Pair.Value.IsValid()) {
+      continue;
+    }
+    const FString Value = McpHandlerUtils::JsonValueToString(Pair.Value);
+    const FName Key = FEngineWire_ResolveMetadataKey(FString(*Pair.Key));
+    // The category the panels sort by is the variable's own: metadata of that name was written beside it, and the
+    // variable stayed where it was. An entry left by that is taken out, or the compile puts it over the category.
+    const bool bCategory = Key == TEXT("Category");
+    for (const FName &Variable : Variables) {
+      if (bCategory || Value.IsEmpty()) {
+        FBlueprintEditorUtils::RemoveBlueprintVariableMetaData(Blueprint, Variable, nullptr, Key);
+      } else {
+        FBlueprintEditorUtils::SetBlueprintVariableMetaData(Blueprint, Variable, nullptr, Key, Value);
+      }
+      if (bCategory) {
+        FBlueprintEditorUtils::SetBlueprintVariableCategory(Blueprint, Variable, nullptr, FText::FromString(Value), true);
+      }
+    }
+    Applied.Add(Key.ToString());
+  }
+  FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+  return Applied;
+}
+
 bool HandleBlueprintSetVariableMetadata(const FBlueprintActionContext &Context) {
   MCP_BLUEPRINT_ACTION_LOCALS(Context);
   if (ActionMatchesPattern(TEXT("set_variable_metadata"))) {
@@ -72,7 +100,18 @@ bool HandleBlueprintSetVariableMetadata(const FBlueprintActionContext &Context) 
                              TEXT("INVALID_ARGUMENT"));
       return true;
     }
-
+    // Replication is a flag of the variable that no metadata sets: the key was written and answered as applied, and the
+    // variable still did not replicate.
+    for (const auto &Pair : MetaObjPtr->Values) {
+      const FString Key(*Pair.Key);
+      if (Key.Contains(TEXT("replicat")) || Key.Equals(TEXT("repnotify"), ESearchCase::IgnoreCase)) {
+        Bridge.SendAutomationError(RequestingSocket, RequestId,
+            FString::Printf(TEXT("'%s' is not metadata but a flag of the variable: manage_networking configure_replication sets it (setting "
+                                 "property, condition or rep_notify). Nothing was changed."), *Key),
+            TEXT("INVALID_ARGUMENT"));
+        return true;
+      }
+    }
 
     FString Normalized;
     UBlueprint *Blueprint = LoadBlueprintOrReply(Context, Path, Normalized);
@@ -101,40 +140,21 @@ bool HandleBlueprintSetVariableMetadata(const FBlueprintActionContext &Context) 
     }
     const FString VarName = VarNames[0];
 
-    Blueprint->Modify();
-
+    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     TArray<FString> AppliedKeys;
-    for (const auto &Pair : MetaObjPtr->Values) {
-      if (!Pair.Value.IsValid()) {
-        continue;
-      }
-
-      const FString KeyStr(*Pair.Key);
-      const FString ValueStr =
-          McpHandlerUtils::JsonValueToString(Pair.Value);
-      const FName MetaKey = FEngineWire_ResolveMetadataKey(KeyStr);
-
-      for (const FName &Var : VarFNames) {
-        if (ValueStr.IsEmpty()) {
-          FBlueprintEditorUtils::RemoveBlueprintVariableMetaData(Blueprint, Var, nullptr, MetaKey);
-        } else {
-          FBlueprintEditorUtils::SetBlueprintVariableMetaData(Blueprint, Var, nullptr, MetaKey, ValueStr);
-        }
-        UE_LOG(LogEngineWireSubsystem, Log, TEXT("Metadata '%s'='%s' on variable '%s'"),
-               *MetaKey.ToString(), *ValueStr, *Var.ToString());
-      }
-
-      AppliedKeys.Add(MetaKey.ToString());
+    // One undo step for every key and variable, as add_variable leaves one; closed before the compile and the save.
+    {
+      FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Set Variable Metadata")),
+                                              EMcpMutationDurability::EditorStateOnly, {Blueprint});
+      AppliedKeys = McpWriteVariableMetadata(Blueprint, VarFNames, *MetaObjPtr);
+      Transaction.DescribeInto(Resp);
     }
-
-    FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
     McpSafeCompileBlueprint(Blueprint);
     const bool bSaved = SaveLoadedAssetThrottled(Blueprint);
 
     const TSharedPtr<FJsonObject> Snapshot =
         FEngineWire_BuildBlueprintSnapshot(Blueprint, RegistryKey);
 
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetStringField(TEXT("blueprintPath"), RegistryKey);
     Resp->SetStringField(TEXT("variableName"), VarName);
     TArray<TSharedPtr<FJsonValue>> VarNamesJson = McpHandlerUtils::ToJsonStringArray(VarNames);
