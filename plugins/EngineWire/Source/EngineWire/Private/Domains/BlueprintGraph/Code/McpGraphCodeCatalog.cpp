@@ -51,14 +51,9 @@ bool Wanted(const FString& Title, const TSet<FString>& Titles, bool bPrefix)
 
 // Titles are compared as McpPlainKey keys: a node's own title can differ from its menu entry's in spaces,
 // underscores and case only (the node reads SetInputMode_GameOnly where the menu shows Set Input Mode Game Only).
-FString MenuTitleKey(const FString& MenuId)
-{
-    int32 Bar = INDEX_NONE;
-    return McpPlainKey(MenuId.FindLastChar(TEXT('|'), Bar) ? MenuId.Mid(Bar + 1) : MenuId);
-}
-
 TArray<FMenuEntry> MenuCandidates(const TSet<FString>& Titles, bool bPrefix)
 {
+    const FMenuRead Reading;
     TArray<FMenuEntry> Candidates;
     if (Titles.Num() == 0)
     {
@@ -87,6 +82,7 @@ TArray<FMenuEntry> MenuCandidates(const TSet<FString>& Titles, bool bPrefix)
 
 TArray<FMenuEntry> MenuEntries(UBlueprint* Blueprint, UEdGraph* Graph, const TArray<FMenuEntry>& Candidates, const TSet<FString>& Titles, bool bPrefix)
 {
+    const FMenuRead Reading;
     FBlueprintActionFilter Filter;
     Filter.Context.Graphs.Add(Graph);
     Filter.Context.Blueprints.Add(Blueprint);

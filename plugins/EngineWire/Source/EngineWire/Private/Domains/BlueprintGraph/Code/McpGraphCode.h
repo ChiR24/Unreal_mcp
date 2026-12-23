@@ -143,6 +143,15 @@ FString KeepEntry(const FString& Text, const TArray<FString>& Entries, TSet<FStr
 // spawner's UI spec is asked in a graph's context only after the filter passed it (a node that fits no graph of the
 // Blueprint asserts while making its template), and never with an empty context (a variable's spawner reads the
 // context's first Blueprint); a title without a graph comes from PrimeDefaultUiSpec, as the database primes.
+// A read of the menu that changes nothing a call can undo: the engine builds its node template cache the first time a
+// title or a filter needs a template node (a transient Blueprint of each kind and the template nodes in it). Recorded in
+// the undo step of the call that asked, undoing that call (control_editor undo, rollback_agent, the refusal of a write
+// that reached other content) put that Blueprint back half built, and the editor died making its next template node.
+struct FMenuRead
+{
+    TGuardValue<ITransaction*> NotRecorded{GUndo, nullptr};
+};
+
 struct FMenuEntry
 {
     UObject* Owner = nullptr;

@@ -149,15 +149,15 @@ describe('a write to a default its copies follow is refused before anything chan
     const variable = code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp');
     expect(sliceBetween(variable, 'TArray<UObject *> Changing(', '\n}\n')).toMatch(/!Property->Identical_InContainer\(Follower, CDO\)/u);
     expect(sliceBetween(variable, 'bool Refuses(', '\n  }\n')).toMatch(/ReachesOutsideCaller\(Changed\)[\s\S]*CopyCompleteValue\(Property->ContainerPtrToValuePtr<void>\(CDO\), Value\)/u);
-    const apply = sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n');
-    // A scalar's branch and an object's alike: the refusal comes before the variable's text is kept.
-    const objectBranch = apply.indexOf('CDO->Modify();');
-    for (const branch of [apply.slice(0, objectBranch), apply.slice(objectBranch)]) {
-      const refuses = branch.search(/if \(Kept\.Refuses\(Changed, OutError, OutCode\)\) \{\s*return false;\s*\}/u);
-      expect(refuses).toBeGreaterThan(-1);
-      expect(refuses).toBeLessThan(branch.indexOf('Blueprint->NewVariables[Index].DefaultValue ='));
-    }
-    expect(apply).not.toMatch(/FollowDefault\(CDO, Property, Followers\)/u);
+    const write = sliceBetween(variable, 'bool McpWriteVariableDefault(', '\n}\n');
+    const refuses = write.search(/if \(Kept\.Refuses\(Changed, OutError, OutCode\)\) \{\s*return false;\s*\}/u);
+    expect(refuses).toBeGreaterThan(-1);
+    expect(refuses).toBeLessThan(write.indexOf('Blueprint->NewVariables[Index].DefaultValue = Text;'));
+    expect(variable.match(/\.DefaultValue =/gu)).toHaveLength(1);
+    expect(write).not.toMatch(/FollowDefault\(CDO, Property, Followers\)/u);
+    // An object or array default the last compile already gave the class default and every copy is not compiled again.
+    expect(write).toMatch(/if \(Changed\.IsEmpty\(\) && Kept\.Unchanged\(\) && \(Pending\.IsEmpty\(\) \|\| Pending\.Equals\(Text, ESearchCase::CaseSensitive\)\)\) \{\s*return true;\s*\}\s*if \(bOutWaits\) \{\s*\*bOutWaits = true;/u);
+    expect(sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n')).toMatch(/if \(bWaits\) \{[\s\S]*McpSafeCompileBlueprint\(Blueprint\);/u);
     const add = code('Domains/Blueprint/Variables/McpBPAddVariable.cpp');
     expect(add).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
     // A new variable's object or array default goes in with it, before the compile that gives it to every copy.
@@ -167,15 +167,18 @@ describe('a write to a default its copies follow is refused before anything chan
   });
 
   it('a variable\'s kept default is gone before the compile that rebuilds its class and frees its property', () => {
-    const apply = sliceBetween(code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp'), 'bool McpApplyVariableDefault(', '\n}\n');
-    const kept = apply.indexOf('FKept Kept(Property, CDO);');
+    const variable = code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp');
+    // The write keeps the old default and never compiles; the compile runs once the write has returned.
+    const write = sliceBetween(variable, 'bool McpWriteVariableDefault(', '\n}\n');
+    expect(write).toContain('FKept Kept(Property, CDO);');
+    expect(write).not.toMatch(/MarkBlueprintAsStructurallyModified|CompileBlueprint/u);
+    const apply = sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n');
+    expect(apply).not.toContain('FKept');
+    const written = apply.indexOf('if (!McpWriteVariableDefault(Blueprint, VarName, Value, OutError, OutCode, &bWaits)) {');
     const structural = apply.indexOf('MarkBlueprintAsStructurallyModified(Blueprint)');
-    expect(kept).toBeGreaterThan(0);
-    expect(structural).toBeGreaterThan(kept);
+    expect(written).toBeGreaterThan(0);
+    expect(structural).toBeGreaterThan(written);
     expect(apply.indexOf('McpSafeCompileBlueprint(Blueprint)')).toBeGreaterThan(structural);
-    // The scope that holds the kept copy has closed by the compile: more braces close than open between them.
-    const between = apply.slice(kept, structural);
-    expect((between.match(/\}/gu) ?? []).length).toBeGreaterThan((between.match(/\{/gu) ?? []).length);
   });
 
   it('edit_scs set_property and set_transform check the placed components before the template is written', () => {
@@ -228,7 +231,7 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(placed).toMatch(/return ReachesOutsideCaller\(\w+\);/u);
     // A recipe's re-default refused for an outside copy answers with the refusal's own code.
     const members = sliceBetween(code('Domains/BlueprintGraph/Behaviour/McpBPBehaviourMembers.cpp'), 'bool CommitVariables(', '\n}\n');
-    expect(members).toMatch(/McpApplyVariableDefault\(Blueprint, Name, Default, OutError, &\w+\)/u);
+    expect(members).toMatch(/McpWriteVariableDefault\(Blueprint, Name, Default, OutError, &\w+\)/u);
     expect(members).toMatch(/OutCode = \w+ \? \w+ : TEXT\("DEFAULT_NOT_APPLIED"\);/u);
   });
 

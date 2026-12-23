@@ -16,6 +16,13 @@ namespace McpBlueprintHandlers {
 // the compile that added it gave every copy) changes nothing and compiles nothing.
 // False, with OutError, when the property cannot take the value, or (OutCode PATH_NOT_PERMITTED, the class default
 // left as it was) when the new default would change a copy outside a held caller's paths.
+// The class default object holds the value at once; nothing is compiled, so a caller writing many compiles once after.
+// bOutWaits is set true when an object or array default's text waits for that compile.
+bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
+                             const TSharedPtr<FJsonValue> &Value,
+                             FString &OutError, const TCHAR **OutCode = nullptr, bool *bOutWaits = nullptr);
+
+// McpWriteVariableDefault, then the compile that carries an object or array default onto the class.
 bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
                              const TSharedPtr<FJsonValue> &Value,
                              FString &OutError, const TCHAR **OutCode = nullptr);
