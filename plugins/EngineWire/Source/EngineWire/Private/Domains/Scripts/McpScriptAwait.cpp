@@ -77,6 +77,11 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
             if (Run->bCancelled || !Self->CommitAutomationRequest(Run->RequestId))
             {
                 bFrame ? Run->Runner.ResumeFrame(false) : Run->Runner.Resume(FMcpCapturedResponse()); // the step is given up
+                if (!bFrame) // in words for a deadline, which had not passed
+                {
+                    Run->Runner.Steps.Last().ErrorCode = TEXT("CANCELLED");
+                    Run->Runner.Steps.Last().Message = TEXT("the script was cancelled while this call was under way: what it began may still finish");
+                }
                 Run->Runner.ErrorCode = TEXT("CANCELLED");
                 Run->Runner.Error = TEXT("The script was cancelled while it waited.");
                 Finish(*Self, *Run, false);

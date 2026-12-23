@@ -151,7 +151,12 @@ bool FMcpScriptCancelTest::RunTest(const FString& Parameters)
     const TSharedRef<FScriptRun> Run = MakeShared<FScriptRun>(*Subsystem, Id, nullptr, FMcpCapabilityPrincipal(), TSet<FString>(), Limits);
     const TSharedRef<TArray<FTrialOutcome>> Heard = MakeShared<TArray<FTrialOutcome>>();
     Run->Trial = MakeShared<FTrial>();
-    Run->Trial->OnEnd = [Heard](const FTrialOutcome& Outcome) { Heard->Add(Outcome); };
+    Run->Trial->OnEnd = [this, Heard, Ended = TWeakPtr<FScriptRun>(Run)](const FTrialOutcome& Outcome)
+    {
+        Heard->Add(Outcome);
+        const TSharedPtr<FScriptRun> Live = Ended.Pin();
+        TestTrue(TEXT("the call it waited on is told as cancelled, not as out of time"), Live.IsValid() && StepRows(Live->Runner.Steps).Last().Contains(TEXT("CANCELLED")));
+    };
     // As a pass leaves it at a step that answers later.
     FStep& Step = Run->Runner.Steps.AddDefaulted_GetRef();
     Step.Line = 1;
