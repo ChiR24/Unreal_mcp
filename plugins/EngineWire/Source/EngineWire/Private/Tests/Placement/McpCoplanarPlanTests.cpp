@@ -60,6 +60,31 @@ TArray<McpCoplanar::FMcpCoplanarPair> CoplanarTestPass(TArray<McpCoplanar::FMcpC
     }
     return McpCoplanar::FindPairs(Pieces, false);
 }
+
+// The faces in one plane among Pieces, every face compared with every other: how many pairs, and their area together.
+TPair<int32, double> CoplanarTestEveryPair(const TArray<McpCoplanar::FMcpCoplanarPiece>& Pieces)
+{
+    TPair<int32, double> Out(0, 0.0);
+    for (int32 A = 0; A < Pieces.Num(); ++A)
+    {
+        for (int32 B = A + 1; B < Pieces.Num(); ++B)
+        {
+            for (const McpCoplanar::FMcpCoplanarFace& Mine : Pieces[A].Faces)
+            {
+                for (const McpCoplanar::FMcpCoplanarFace& Theirs : Pieces[B].Faces)
+                {
+                    McpCoplanar::FMcpCoplanarMeet Meet;
+                    if (McpCoplanar::FacesInOnePlane(Mine, Theirs, Meet))
+                    {
+                        ++Out.Key;
+                        Out.Value += Meet.Area;
+                    }
+                }
+            }
+        }
+    }
+    return Out;
+}
 } // namespace
 
 // Known answers. A|B|C in a row: B's -X end lies partly in A's -X face and its +X end holds C's +X end whole. C comes
@@ -111,6 +136,28 @@ bool FMcpCoplanarPlanTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("pinned: handed back with both reasons"),
                  Settle.Left.Num() == 1 && Settle.Left[0].Value.Contains(TEXT("root")) &&
                      Settle.Left[0].Value.Contains(TEXT("not a part")));
+    }
+    for (const FVector& Where : {FVector::ZeroVector, FVector(40000.0, -30000.0, 500.0)})
+    {
+        // A heap of boxes on a coarse grid is full of faces in one plane. The search finds each, wherever in the level.
+        FRandomStream Random(12);
+        const auto Cells = [&Random](int32 From, int32 To) { return 100.0 * Random.RandRange(From, To); };
+        TArray<FMcpCoplanarPiece> Heap;
+        for (int32 Index = 0; Index < 60; ++Index)
+        {
+            const FVector Min = Where + FVector(Cells(0, 9), Cells(0, 9), Cells(0, 2));
+            Heap.Add(CoplanarTestBox(Index, Min, Min + FVector(Cells(1, 4), Cells(1, 4), Cells(1, 3))));
+        }
+        const TPair<int32, double> Every = CoplanarTestEveryPair(Heap);
+        const TArray<FMcpCoplanarPair> Found = FindPairs(Heap, false);
+        double Area = 0.0;
+        for (const FMcpCoplanarPair& Pair : Found)
+        {
+            Area += Pair.OverlapArea;
+        }
+        TestTrue(FString::Printf(TEXT("heap: %d pairs"), Every.Key), Every.Key > 50);
+        TestEqual(TEXT("heap: the search finds as many as comparing every face"), Found.Num(), Every.Key);
+        TestEqual(TEXT("heap: and as much of them"), Area, Every.Value, 1.0);
     }
     return true;
 }

@@ -90,11 +90,48 @@ struct FMcpCoplanarPiece
     TArray<FMcpCoplanarFace, TInlineAllocator<6>> Faces;
 };
 
-// Adds Regions (a mesh's, in mesh space) under Transform to Piece's faces.
-void AddRegionFaces(const TArray<McpPlanar::FRegion>& Regions, const FTransform& Transform, FMcpCoplanarPiece& Piece);
+// The world box of Region under Transform.
+FBox RegionBox(const McpPlanar::FRegion& Region, const FTransform& Transform);
+
+// Adds Regions (a mesh's, in mesh space) under Transform to Piece's faces; with Near, only those that reach one of its boxes.
+void AddRegionFaces(const TArray<McpPlanar::FRegion>& Regions, const FTransform& Transform, FMcpCoplanarPiece& Piece,
+                    const TArray<FBox>* Near = nullptr);
 
 // Adds the faces of Spline's mesh as it draws them, bent along the spline.
 void AddSplineFaces(const USplineMeshComponent* Spline, FMcpRegionCache& Cache, FMcpCoplanarPiece& Piece);
+
+// Calls Met(A, B), A the lower index, for every two of Pieces whose boxes come within Reach of each other. They are swept
+// along the axis they are spread over most, so tens of thousands of them are not compared box by box.
+template <typename FMet>
+void ForNeighbours(const TArray<FMcpCoplanarPiece>& Pieces, double Reach, FMcpCoplanarLimit* Limit, FMet&& Met)
+{
+    TArray<int32> Order;
+    FVector Sum = FVector::ZeroVector, Squares = FVector::ZeroVector;
+    for (int32 At = 0; At < Pieces.Num(); ++At)
+    {
+        if (Pieces[At].Bounds.IsValid)
+        {
+            const FVector Center = Pieces[At].Bounds.GetCenter();
+            Order.Add(At);
+            Sum += Center;
+            Squares += Center * Center;
+        }
+    }
+    const FVector Spread = Squares * Order.Num() - Sum * Sum; // of the middles: a sky dome's box is as wide every way
+    const int32 Axis = Spread.X >= Spread.Y && Spread.X >= Spread.Z ? 0 : Spread.Y >= Spread.Z ? 1 : 2;
+    Order.Sort([&Pieces, Axis](int32 A, int32 B) { return Pieces[A].Bounds.Min[Axis] < Pieces[B].Bounds.Min[Axis]; });
+    for (int32 At = 0; At < Order.Num() && !FMcpCoplanarLimit::IsOver(Limit); ++At)
+    {
+        const FBox Box = Pieces[Order[At]].Bounds.ExpandBy(Reach);
+        for (int32 Next = At + 1; Next < Order.Num() && Pieces[Order[Next]].Bounds.Min[Axis] <= Box.Max[Axis]; ++Next)
+        {
+            if (Box.Intersect(Pieces[Order[Next]].Bounds))
+            {
+                Met(FMath::Min(Order[At], Order[Next]), FMath::Max(Order[At], Order[Next]));
+            }
+        }
+    }
+}
 
 // Where two faces meet in one plane: the gap between their planes, the patch both draw (its area, its size along the
 // first face's U and V, its middle).
@@ -126,13 +163,15 @@ struct FMcpCoplanarPair
     FVector PatchCenter = FVector::ZeroVector;
 };
 
-// The visible static mesh components of World, each instance of an instanced one a piece of its own and each spline
-// mesh bent along its spline. A piece's faces are the flat regions of its mesh (a cube's sides, a ramp's slope, the
-// floor inside a room shell), never the sides of a bounding box. OutNote, when given, says what was left unread. With a NameFilter, a piece whose actor's label does not contain it
-// is unnamed. With Focus, the focus actors are the named ones and only the pieces near them are measured: a spawn or a
-// move costs its neighbourhood, not the level.
+// The visible static mesh components of World that stand beside another, each instance of an instanced one a piece of its
+// own and each spline mesh bent along its spline. A piece's faces are the flat regions of its mesh (a cube's sides, a
+// ramp's slope, the floor inside a room shell), never the sides of a bounding box, and only those that reach another
+// piece: nothing else can meet one. OutNote, when given, says what was left unread. With a NameFilter, a piece whose
+// actor's label does not contain it is unnamed. With Focus, the focus actors are the named ones and only the pieces near
+// them are measured: a spawn or a move costs its neighbourhood, not the level. A caller that then moves pieces says by how
+// much at most (Moves), and gets the faces they could meet there as well.
 TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter, const TArray<AActor*>* Focus = nullptr,
-                                        FString* OutNote = nullptr, FMcpCoplanarLimit* Limit = nullptr);
+                                        FString* OutNote = nullptr, FMcpCoplanarLimit* Limit = nullptr, double Moves = 0.0);
 
 // Every face pair in one plane among Pieces, largest overlap first, leaving out pairs of two unnamed pieces. With
 // bBestOnly, only the largest pair of each two pieces.

@@ -17,6 +17,7 @@ struct FRegion
     float Offset = 0.f;                       // its plane: Normal . P = Offset
     double Area = 0.0;
     TArray<FVector3f> Corners;                // its triangles, three corners each
+    FBox3f Box = FBox3f(ForceInit);           // the bounds of its corners
 };
 
 /** Corners' triangles (three corners each, in Unreal's drawing order) grouped into flat regions, largest first: two

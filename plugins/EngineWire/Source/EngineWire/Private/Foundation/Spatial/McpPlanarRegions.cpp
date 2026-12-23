@@ -93,6 +93,10 @@ TArray<FRegion> GroupRegions(const TArray<FVector3f>& Corners, double Tolerance,
         Region.Offset = float(Source.OffsetSum / Source.Area);
         Region.Area = Source.Area;
         Region.Corners = MoveTemp(Source.Corners);
+        for (const FVector3f& Corner : Region.Corners)
+        {
+            Region.Box += Corner;
+        }
     }
     return Regions;
 }

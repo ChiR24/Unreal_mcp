@@ -25,11 +25,80 @@ bool McpCoplanarDrawnInView(const UStaticMeshComponent* Component)
            Component->bRenderInMainPass && Component->GetClass()->GetFName() != TEXT("WaterBodyInfoMeshComponent");
 }
 
+constexpr double McpCoplanarSameNormal = 0.99995; // half a degree, as the triangles of one region agree
+constexpr int32 McpCoplanarCrowd = 64; // a piece beside more than this is told by its faces: a sky dome's box, or a room's, holds all that stands in it
+
+FTransform PieceTransform(const FMcpCoplanarPiece& Piece)
+{
+    FTransform Transform = Piece.Component->GetComponentTransform();
+    if (Piece.Instance != INDEX_NONE)
+    {
+        CastChecked<UInstancedStaticMeshComponent>(Piece.Component)->GetInstanceTransform(Piece.Instance, Transform, true);
+    }
+    return Transform;
+}
+
+// Reads each piece's faces where another piece stands within Reach. A rounded cube has some two hundred flat faces, of
+// which only those along a joint reach the next cube: a wall of thousands was read, kept and compared whole.
+void ReadFacesBesideOthers(TArray<FMcpCoplanarPiece>& Pieces, double Reach, bool bUnnamedToo, FMcpCoplanarLimit* Limit)
+{
+    FMcpRegionCache Regions;
+    TArray<TArray<int32>> Beside;
+    Beside.SetNum(Pieces.Num());
+    ForNeighbours(Pieces, Reach, Limit, [&](int32 A, int32 B)
+    {
+        if (bUnnamedToo || Pieces[A].bNamed || Pieces[B].bNamed)
+        {
+            Beside[A].Add(B);
+            Beside[B].Add(A);
+        }
+    });
+    TMap<int32, TArray<FBox>> Crowded; // the boxes of such a piece's faces
+    TArray<FBox> Near;
+    for (int32 At = 0; At < Pieces.Num() && !FMcpCoplanarLimit::IsOver(Limit); ++At)
+    {
+        FMcpCoplanarPiece& Piece = Pieces[At];
+        const FBox Own = Piece.Bounds.ExpandBy(Reach);
+        Near.Reset();
+        for (const int32 Other : Beside[At])
+        {
+            const FMcpCoplanarPiece& There = Pieces[Other];
+            if (Beside[Other].Num() <= McpCoplanarCrowd || There.Component->IsA<USplineMeshComponent>())
+            {
+                Near.Add(There.Bounds.ExpandBy(Reach));
+                continue;
+            }
+            TArray<FBox>* Boxes = Crowded.Find(Other);
+            if (!Boxes)
+            {
+                Boxes = &Crowded.Add(Other);
+                const FTransform Transform = PieceTransform(There);
+                for (const McpPlanar::FRegion& Region : MeshRegions(There.Component->GetStaticMesh(), Regions))
+                {
+                    Boxes->Add(RegionBox(Region, Transform).ExpandBy(Reach));
+                }
+            }
+            Near.Append(Boxes->FilterByPredicate([&Own](const FBox& Box) { return Box.Intersect(Own); }));
+        }
+        if (Near.IsEmpty())
+        {
+            continue;
+        }
+        if (const USplineMeshComponent* Spline = Cast<USplineMeshComponent>(Piece.Component))
+        {
+            AddSplineFaces(Spline, Regions, Piece);
+        }
+        else
+        {
+            AddRegionFaces(MeshRegions(Piece.Component->GetStaticMesh(), Regions), PieceTransform(Piece), Piece, &Near);
+        }
+    }
+}
 } // namespace
 
 bool FacesInOnePlane(const FMcpCoplanarFace& A, const FMcpCoplanarFace& B, FMcpCoplanarMeet& Out)
 {
-    if (FVector::DotProduct(A.Normal, B.Normal) < 0.9995)
+    if (FVector::DotProduct(A.Normal, B.Normal) < McpCoplanarSameNormal)
     {
         return false;
     }
@@ -71,11 +140,10 @@ bool FacesInOnePlane(const FMcpCoplanarFace& A, const FMcpCoplanarFace& B, FMcpC
 }
 
 TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter, const TArray<AActor*>* Focus,
-                                        FString* OutNote, FMcpCoplanarLimit* Limit)
+                                        FString* OutNote, FMcpCoplanarLimit* Limit, double Moves)
 {
     TArray<FMcpCoplanarPiece> Pieces;
-    FMcpRegionCache Regions;
-    // Reading a mesh's triangles is the cost, so with a focus only pieces that can meet a mesh of a focus actor are read.
+    // With a focus only pieces that can meet a mesh of a focus actor are read.
     // Its meshes, not its whole box: a character's trail reached from where it had stood to where a call put it, and
     // every piece of the level in between was read and compared (two minutes in a level of 30,000 instances).
     TArray<FBox> Near;
@@ -123,7 +191,6 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
         const bool bNamed = Focus ? At < Named : McpActorNameContains(Actor, NameFilter);
         TArray<UStaticMeshComponent*> Components;
         Actor->GetComponents<UStaticMeshComponent>(Components);
-        const int32 First = Pieces.Num();
         for (const UStaticMeshComponent* Component : Components)
         {
             if (!McpCoplanarDrawnInView(Component) || !IsNear(Component->Bounds.GetBox()) || FMcpCoplanarLimit::IsOver(Limit))
@@ -162,34 +229,28 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
                     FMcpCoplanarPiece& Piece = NewPiece(Mesh->GetBoundingBox().TransformBy(Transform));
                     Piece.Owner = -(++Owner); // apart from its actor, so moving it moves nothing else
                     Piece.Instance = Instance;
-                    AddRegionFaces(MeshRegions(Mesh, Regions), Transform, Piece);
                 }
                 continue;
             }
-            FMcpCoplanarPiece& Piece = NewPiece(Component->Bounds.GetBox());
-            if (const USplineMeshComponent* Spline = Cast<USplineMeshComponent>(Component))
-            {
-                AddSplineFaces(Spline, Regions, Piece);
-            }
-            else
-            {
-                AddRegionFaces(MeshRegions(Mesh, Regions), Component->GetComponentTransform(), Piece);
-            }
+            NewPiece(Component->Bounds.GetBox());
         }
-        for (int32 Index = Pieces.Num() - 1; Index >= First; --Index)
+    }
+    ReadFacesBesideOthers(Pieces, McpCoplanarPlaneTolerance + Moves, Moves > 0.0, Limit);
+    // One beside nothing, or with no flat region of any size there (or no CPU copy to read), cannot z-fight.
+    Pieces.RemoveAll([](const FMcpCoplanarPiece& Piece) { return Piece.Faces.Num() == 0; });
+    for (int32 First = 0, End = 0; First < Pieces.Num(); First = End)
+    {
+        while (End < Pieces.Num() && Pieces[End].Actor == Pieces[First].Actor)
         {
-            if (Pieces[Index].Faces.Num() == 0)
-            {
-                Pieces.RemoveAt(Index); // a mesh with no flat region of any size (or no CPU copy to read) cannot z-fight
-            }
+            ++End;
         }
-        for (int32 Part = First; Part < Pieces.Num(); ++Part)
+        for (int32 Part = First; Part < End; ++Part)
         {
             if (Pieces[Part].Instance != INDEX_NONE)
             {
                 continue; // carries nothing, and an actor can have tens of thousands
             }
-            for (int32 Other = First; Other < Pieces.Num(); ++Other)
+            for (int32 Other = First; Other < End; ++Other)
             {
                 if (Other != Part && Pieces[Other].Instance == INDEX_NONE &&
                     Pieces[Other].Component->IsAttachedTo(Pieces[Part].Component))

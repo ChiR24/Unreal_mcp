@@ -1,10 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// Which faces of a level lie in one plane. Every face is hashed by its plane (the way it faces and how far its plane
-// lies from the origin), so a face is only ever compared with faces in about the same plane, however many pieces
-// their boxes touch: a room shell of hundreds of flat regions, or a kit of tiles, is not compared region by region.
-// Within one plane the faces sit in a grid of cells as wide as two pieces, so the thousands of props standing on one
-// floor, every one of their bottoms in the floor's plane, are each compared with their neighbours, not with each other.
+// Which faces of a level lie in one plane. Two pieces are compared where their boxes touch, and of their faces only those
+// that reach into the other's box: a wall of thousands of rounded cubes, each with some two hundred flat faces, comes to a
+// handful a joint. (A table of every face by its plane asked 81 places for each and did not get through such a wall in 20 s.)
 
 #include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 
@@ -16,76 +14,27 @@ namespace McpCoplanar
 {
 namespace
 {
-constexpr double PairNormalBins = 64.0; // a bin about a degree wide; FacesInOnePlane wants normals within two
-
-struct FPlaneKey
+// The faces of Piece that reach into Box: only those can meet a face of what fills it.
+void FacesReaching(const FMcpCoplanarPiece& Piece, const FBox& Box, TArray<int32>& Out)
 {
-    int32 X = 0, Y = 0, Z = 0, D = 0;
-    bool operator==(const FPlaneKey& Other) const { return X == Other.X && Y == Other.Y && Z == Other.Z && D == Other.D; }
-    // The int32 hashes are named from the global namespace (see McpExplore::FCellKey).
-    friend uint32 GetTypeHash(const FPlaneKey& Key)
+    Out.Reset();
+    const FBox Near = Box.ExpandBy(McpCoplanarPlaneTolerance);
+    for (int32 At = 0; At < Piece.Faces.Num(); ++At)
     {
-        return HashCombine(HashCombine(::GetTypeHash(Key.X), ::GetTypeHash(Key.Y)), HashCombine(::GetTypeHash(Key.Z), ::GetTypeHash(Key.D)));
-    }
-};
-
-// A plane and a cell of the grid in it.
-struct FCellKey
-{
-    FPlaneKey Plane;
-    FIntVector Cell;
-    bool operator==(const FCellKey& Other) const { return Plane == Other.Plane && Cell == Other.Cell; }
-    friend uint32 GetTypeHash(const FCellKey& Key)
-    {
-        const FPlaneKey& P = Key.Plane;
-        const uint32 PlaneHash = HashCombine(HashCombine(::GetTypeHash(P.X), ::GetTypeHash(P.Y)), HashCombine(::GetTypeHash(P.Z), ::GetTypeHash(P.D)));
-        return HashCombine(PlaneHash, HashCombine(::GetTypeHash(Key.Cell.X), HashCombine(::GetTypeHash(Key.Cell.Y), ::GetTypeHash(Key.Cell.Z))));
-    }
-};
-
-constexpr int32 MaxCellsPerPiece = 64; // a larger piece (the ground under a level) is met by every face in its plane, and a plane of fewer faces needs no grid
-
-using FFaceRef = TPair<int32, int32>; // (piece, face)
-
-// Twice the median piece's size: most pieces fill one or two cells.
-double CellSizeOf(const TArray<FMcpCoplanarPiece>& Pieces)
-{
-    TArray<double> Sizes;
-    for (const FMcpCoplanarPiece& Piece : Pieces)
-    {
-        if (Piece.Bounds.IsValid)
+        const FMcpCoplanarFace& Face = Piece.Faces[At];
+        const FVector Half = Face.U.GetAbs() * Face.HalfU + Face.V.GetAbs() * Face.HalfV;
+        if (Near.Intersect(FBox(Face.Center - Half, Face.Center + Half)))
         {
-            Sizes.Add(Piece.Bounds.GetSize().GetMax());
+            Out.Add(At);
         }
     }
-    if (Sizes.IsEmpty())
-    {
-        return 100.0;
-    }
-    const int32 Middle = Sizes.Num() / 2;
-    Sizes.Sort();
-    return FMath::Max(50.0, 2.0 * Sizes[Middle]);
 }
 
-// The cells Box covers, false when it covers more than MaxCellsPerPiece.
-bool CellsOf(const FBox& Box, double Size, FIntVector& Lo, FIntVector& Hi)
+// Largest overlap first, equal ones in the order of their pieces and faces, whichever way the search ran.
+TTuple<double, int32, int32, int32, int32> PairOrder(const FMcpCoplanarPair& Pair)
 {
-    if (!Box.IsValid)
-    {
-        return false;
-    }
-    Lo = FIntVector(FMath::FloorToInt(Box.Min.X / Size), FMath::FloorToInt(Box.Min.Y / Size), FMath::FloorToInt(Box.Min.Z / Size));
-    Hi = FIntVector(FMath::FloorToInt(Box.Max.X / Size), FMath::FloorToInt(Box.Max.Y / Size), FMath::FloorToInt(Box.Max.Z / Size));
-    const int64 Count = int64(Hi.X - Lo.X + 1) * int64(Hi.Y - Lo.Y + 1) * int64(Hi.Z - Lo.Z + 1);
-    return Count <= MaxCellsPerPiece;
-}
-
-FPlaneKey KeyOf(const FMcpCoplanarFace& Face)
-{
-    // The 32-bit round by name: RoundToInt of a double answers 64 bits, which a braced int32 does not take.
-    return {FMath::RoundToInt32(Face.Normal.X * PairNormalBins), FMath::RoundToInt32(Face.Normal.Y * PairNormalBins),
-            FMath::RoundToInt32(Face.Normal.Z * PairNormalBins),
-            FMath::RoundToInt32(FVector::DotProduct(Face.Normal, Face.Center) / (2.0 * McpCoplanarPlaneTolerance))};
+    return Pair.Piece < Pair.Other ? MakeTuple(-Pair.OverlapArea, Pair.Piece, Pair.Face, Pair.Other, Pair.OtherFace)
+                                   : MakeTuple(-Pair.OverlapArea, Pair.Other, Pair.OtherFace, Pair.Piece, Pair.Face);
 }
 
 // Two undersides with something solid right below them are seen from nowhere: carpet trims whose bottoms lay in the
@@ -106,145 +55,58 @@ bool HiddenUnderside(UWorld* World, const FVector& Normal, const FVector& Center
 
 TArray<FMcpCoplanarPair> FindPairs(const TArray<FMcpCoplanarPiece>& Pieces, bool bBestOnly, FMcpCoplanarLimit* Limit)
 {
-    const double Size = CellSizeOf(Pieces);
-    TMap<FPlaneKey, TArray<FFaceRef>> Planes;   // plane -> every face in it
-    TMap<FPlaneKey, TArray<FFaceRef>> Oversize; // crowded plane -> the faces of pieces too large for the grid
-    TMap<FCellKey, TArray<FFaceRef>> Cells;
-    for (int32 Piece = 0; Piece < Pieces.Num() && !FMcpCoplanarLimit::IsOver(Limit); ++Piece)
-    {
-        for (int32 Face = 0; Face < Pieces[Piece].Faces.Num(); ++Face)
-        {
-            Planes.FindOrAdd(KeyOf(Pieces[Piece].Faces[Face])).Emplace(Piece, Face);
-        }
-    }
-    // The grid is for the crowded planes. A curved mesh has a plane of its own for most of its triangles, and filing each in,
-    // and looking for it in, every cell its piece covers costs far more than reading the few faces of its plane.
-    for (const TPair<FPlaneKey, TArray<FFaceRef>>& Plane : Planes)
-    {
-        for (int32 At = 0; At < Plane.Value.Num() && Plane.Value.Num() > MaxCellsPerPiece && !FMcpCoplanarLimit::IsOver(Limit); ++At)
-        {
-            const FFaceRef& Ref = Plane.Value[At];
-            FIntVector Lo, Hi;
-            if (!CellsOf(Pieces[Ref.Key].Bounds.ExpandBy(McpCoplanarPlaneTolerance), Size, Lo, Hi))
-            {
-                Oversize.FindOrAdd(Plane.Key).Add(Ref);
-                continue;
-            }
-            for (int32 X = Lo.X; X <= Hi.X; ++X)
-                for (int32 Y = Lo.Y; Y <= Hi.Y; ++Y)
-                    for (int32 Z = Lo.Z; Z <= Hi.Z; ++Z)
-                    {
-                        Cells.FindOrAdd({Plane.Key, FIntVector(X, Y, Z)}).Add(Ref);
-                    }
-        }
-    }
     TArray<FMcpCoplanarPair> Pairs;
-    TMap<TPair<int32, int32>, int32> BestOf; // with bBestOnly: (lower piece, other) -> its largest pair so far
-    TSet<FFaceRef> Met;                       // the faces one face was already compared with, met in several cells
-    for (int32 I = 0; I < Pieces.Num(); ++I)
+    TArray<int32> Mine, Theirs;
+    ForNeighbours(Pieces, McpCoplanarPlaneTolerance, Limit, [&](int32 I, int32 J)
     {
         const FMcpCoplanarPiece& A = Pieces[I];
-        if (!A.bNamed)
+        const FMcpCoplanarPiece& B = Pieces[J];
+        if (!A.bNamed && !B.bNamed)
         {
-            continue; // two pieces nobody asked about are no pair, so a named one meets each of its own
+            return; // two pieces nobody asked about are no pair
         }
-        const FBox Reach = A.Bounds.ExpandBy(McpCoplanarPlaneTolerance);
-        FIntVector Lo, Hi;
-        const bool bGridded = CellsOf(Reach, Size, Lo, Hi);
-        for (int32 FaceA = 0; FaceA < A.Faces.Num() && !FMcpCoplanarLimit::IsOver(Limit); ++FaceA)
+        FacesReaching(A, B.Bounds, Mine);
+        FacesReaching(B, A.Bounds, Theirs);
+        // The smaller piece is the one to move: nudging a pillar beats shifting the ground under the level.
+        const bool bFirstSmaller = A.Volume <= B.Volume;
+        int32 Best = INDEX_NONE;
+        for (const int32 FaceA : Mine)
         {
-            Met.Reset();
-            const auto Consider = [&](const FFaceRef& Ref)
+            if (FMcpCoplanarLimit::IsOver(Limit)) // two faces that meet are compared triangle by triangle
             {
-                const int32 J = Ref.Key;
-                // Each pair once (two named pieces from the lower one), never a piece with itself.
-                if (J == I || (J < I && Pieces[J].bNamed) || !Reach.Intersect(Pieces[J].Bounds))
-                {
-                    return;
-                }
-                bool bMet = false;
-                Met.Add(Ref, &bMet);
-                if (bMet || FMcpCoplanarLimit::IsOver(Limit)) // the comparison below reads every triangle of both
-                {
-                    return;
-                }
-                // Measured from the lower piece, whichever of the two is named.
-                const FFaceRef Mine(I, FaceA);
-                const FFaceRef& P = I < J ? Mine : Ref;
-                const FFaceRef& Q = I < J ? Ref : Mine;
+                return;
+            }
+            for (const int32 FaceB : Theirs)
+            {
                 FMcpCoplanarMeet Meet;
-                if (!FacesInOnePlane(Pieces[P.Key].Faces[P.Value], Pieces[Q.Key].Faces[Q.Value], Meet))
+                if (!FacesInOnePlane(A.Faces[FaceA], B.Faces[FaceB], Meet))
                 {
-                    return;
+                    continue;
                 }
-                // The smaller piece is the one to move: nudging a pillar beats shifting the ground under the level.
-                const bool bFirstSmaller = Pieces[P.Key].Volume <= Pieces[Q.Key].Volume;
                 FMcpCoplanarPair Pair;
-                Pair.Piece = bFirstSmaller ? P.Key : Q.Key;
-                Pair.Other = bFirstSmaller ? Q.Key : P.Key;
-                Pair.Face = bFirstSmaller ? P.Value : Q.Value;
-                Pair.OtherFace = bFirstSmaller ? Q.Value : P.Value;
-                Pair.Normal = Pieces[P.Key].Faces[P.Value].Normal;
+                Pair.Piece = bFirstSmaller ? I : J;
+                Pair.Other = bFirstSmaller ? J : I;
+                Pair.Face = bFirstSmaller ? FaceA : FaceB;
+                Pair.OtherFace = bFirstSmaller ? FaceB : FaceA;
+                Pair.Normal = A.Faces[FaceA].Normal;
                 Pair.Gap = Meet.Gap;
                 Pair.OverlapU = Meet.U;
                 Pair.OverlapV = Meet.V;
                 Pair.OverlapArea = Meet.Area;
                 Pair.PatchCenter = Meet.Center;
                 Pair.FaceArea = Pieces[Pair.Piece].Faces[Pair.Face].Area;
-                if (!bBestOnly)
+                if (!bBestOnly || Best == INDEX_NONE)
                 {
-                    Pairs.Add(Pair);
-                    return;
+                    Best = Pairs.Add(Pair);
                 }
-                const TPair<int32, int32> Both(P.Key, Q.Key);
-                const int32* Known = BestOf.Find(Both);
-                if (!Known)
+                else if (Pair.OverlapArea > Pairs[Best].OverlapArea)
                 {
-                    BestOf.Add(Both, Pairs.Add(Pair));
+                    Pairs[Best] = Pair;
                 }
-                else if (Pair.OverlapArea > Pairs[*Known].OverlapArea)
-                {
-                    Pairs[*Known] = Pair;
-                }
-            };
-            const FPlaneKey Key = KeyOf(A.Faces[FaceA]);
-            for (int32 Probe = 0; Probe < 81; ++Probe)
-            {
-                const FPlaneKey Near{Key.X + Probe % 3 - 1, Key.Y + (Probe / 3) % 3 - 1, Key.Z + (Probe / 9) % 3 - 1, Key.D + Probe / 27 - 1};
-                const TArray<FFaceRef>* InPlane = Planes.Find(Near);
-                if (!InPlane)
-                {
-                    continue;
-                }
-                if (!bGridded || InPlane->Num() <= MaxCellsPerPiece)
-                {
-                    for (const FFaceRef& Ref : *InPlane)
-                    {
-                        Consider(Ref);
-                    }
-                    continue;
-                }
-                if (const TArray<FFaceRef>* Large = Oversize.Find(Near))
-                {
-                    for (const FFaceRef& Ref : *Large)
-                    {
-                        Consider(Ref);
-                    }
-                }
-                for (int32 X = Lo.X; X <= Hi.X; ++X)
-                    for (int32 Y = Lo.Y; Y <= Hi.Y; ++Y)
-                        for (int32 Z = Lo.Z; Z <= Hi.Z; ++Z)
-                            if (const TArray<FFaceRef>* InCell = Cells.Find({Near, FIntVector(X, Y, Z)}))
-                            {
-                                for (const FFaceRef& Ref : *InCell)
-                                {
-                                    Consider(Ref);
-                                }
-                            }
             }
         }
-    }
-    Pairs.StableSort([](const FMcpCoplanarPair& A, const FMcpCoplanarPair& B) { return A.OverlapArea > B.OverlapArea; });
+    });
+    Pairs.Sort([](const FMcpCoplanarPair& A, const FMcpCoplanarPair& B) { return PairOrder(A) < PairOrder(B); });
     return Pairs;
 }
 

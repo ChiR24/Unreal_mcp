@@ -115,6 +115,42 @@ bool FMcpCoplanarNearTest::RunTest(const FString& Parameters)
     }
     World->WorldType = EWorldType::Editor;
 
+    // A wall of a thousand round pieces, each of two hundred flat faces, under a sky dome whose box holds all of them: of each
+    // piece only the faces that reach the next one are read, or such a wall alone took longer than a call may.
+    UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    if (TestNotNull(TEXT("the engine's sphere"), Ball))
+    {
+        const int32 CubePairs = FindPairs(CollectPieces(World, FString()), false).Num();
+        AActor* Wall = World->SpawnActor<AActor>();
+        UInstancedStaticMeshComponent* Balls = NewObject<UInstancedStaticMeshComponent>(Wall);
+        Balls->SetStaticMesh(Ball);
+        Wall->SetRootComponent(Balls);
+        Balls->RegisterComponent();
+        for (int32 Index = 0; Index < 1000; ++Index)
+        {
+            Balls->AddInstance(FTransform(FVector(Index % 40 * 100.0, 5000.0, Index / 40 * 100.0)));
+        }
+        Balls->UpdateBounds();
+        AStaticMeshActor* Dome = World->SpawnActor<AStaticMeshActor>();
+        Dome->SetMobility(EComponentMobility::Movable);
+        Dome->GetStaticMeshComponent()->SetStaticMesh(Ball);
+        Dome->SetActorScale3D(FVector(2000.0));
+        const double Start = FPlatformTime::Seconds();
+        int32 Standing = 0, Faces = 0;
+        const TArray<FMcpCoplanarPiece> Level = CollectPieces(World, FString());
+        for (const FMcpCoplanarPiece& Piece : Level)
+        {
+            Standing += Piece.Actor == Wall ? 1 : 0;
+            Faces += Piece.Actor == Wall ? Piece.Faces.Num() : 0;
+        }
+        const int32 Pairs = FindPairs(Level, false).Num();
+        TestTrue(FString::Printf(TEXT("of %d of its pieces %d faces are read (%.2f s with the search, %d pairs)"), Standing, Faces, FPlatformTime::Seconds() - Start, Pairs),
+                 Standing > 0 && Faces < 40 * 1000);
+        TestEqual(TEXT("and the cubes beside it are in the pairs they were in"), Pairs, CubePairs);
+        Wall->Destroy();
+        Dome->Destroy();
+    }
+
     // Out of time it ends, and says so.
     FMcpCoplanarLimit Spent(-1.0);
     TestEqual(TEXT("out of time no more pieces are read"), CollectPieces(World, FString(), nullptr, nullptr, &Spent).Num(), 0);

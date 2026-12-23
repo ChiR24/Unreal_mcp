@@ -129,7 +129,16 @@ const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegio
     return Kept.Add(Key, MoveTemp(Regions));
 }
 
-void AddRegionFaces(const TArray<McpPlanar::FRegion>& Regions, const FTransform& Transform, FMcpCoplanarPiece& Piece)
+FBox RegionBox(const McpPlanar::FRegion& Region, const FTransform& Transform)
+{
+    const FVector Extent(Region.Box.GetExtent());
+    const FVector Center = Transform.TransformPosition(FVector(Region.Box.GetCenter()));
+    const FVector Half = Transform.TransformVector(FVector(Extent.X, 0.0, 0.0)).GetAbs() + Transform.TransformVector(FVector(0.0, Extent.Y, 0.0)).GetAbs() +
+                         Transform.TransformVector(FVector(0.0, 0.0, Extent.Z)).GetAbs();
+    return FBox(Center - Half, Center + Half);
+}
+
+void AddRegionFaces(const TArray<McpPlanar::FRegion>& Regions, const FTransform& Transform, FMcpCoplanarPiece& Piece, const TArray<FBox>* Near)
 {
     const FVector Scale = Transform.GetScale3D();
     if (FMath::Abs(Scale.X * Scale.Y * Scale.Z) < 1e-12)
@@ -138,6 +147,14 @@ void AddRegionFaces(const TArray<McpPlanar::FRegion>& Regions, const FTransform&
     }
     for (const McpPlanar::FRegion& Region : Regions)
     {
+        if (Near)
+        {
+            const FBox Box = RegionBox(Region, Transform);
+            if (!Near->ContainsByPredicate([&Box](const FBox& Other) { return Other.Intersect(Box); }))
+            {
+                continue;
+            }
+        }
         // A normal goes through the inverse transpose: the rotation of the normal divided by the scale. A mirroring scale
         // turns it too, and Unreal flips the culling of a mirrored mesh, so the face drawn stays the one it points out of.
         const FVector Normal = Transform.GetRotation().RotateVector(FVector(Region.Normal) / Scale).GetSafeNormal();
