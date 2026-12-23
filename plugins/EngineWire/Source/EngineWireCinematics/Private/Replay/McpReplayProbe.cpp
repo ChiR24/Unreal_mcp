@@ -50,7 +50,7 @@ bool Trackable(const AActor& Actor)
 void FProbe::Start(UWorld& World)
 {
 	const FMcpCapabilityPrincipal* const Asking = McpCapabilityPrincipal::ActiveRequestPrincipal();
-	Caller = Asking ? MakeShared<FMcpCapabilityPrincipal>(*Asking).ToSharedPtr() : nullptr;
+	Caller = Asking ? TSharedPtr<const FMcpCapabilityPrincipal>(MakeShared<FMcpCapabilityPrincipal>(*Asking)) : nullptr;
 	// A replay frame is recorded demo.RecordHz times a second, and an actor's position at most at its net update rate.
 	const IConsoleVariable* RecordHz = IConsoleManager::Get().FindConsoleVariable(TEXT("demo.RecordHz"));
 	const double FramePeriod = 1.0 / FMath::Max(RecordHz ? RecordHz->GetFloat() : 8.0, 1.0);
