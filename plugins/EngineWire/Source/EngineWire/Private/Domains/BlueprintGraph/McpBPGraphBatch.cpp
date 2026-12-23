@@ -204,7 +204,7 @@ bool RunGraphBatch(FActionContext& Context, int32 MaxSteps, bool bCompile)
     const McpBlueprintBehaviour::FSnapshot Before =
         bCompile ? McpBlueprintBehaviour::TakeSnapshot(Context.Blueprint) : McpBlueprintBehaviour::FSnapshot();
     FBatchState State;
-    State.LastIndex = Steps->Num() - 1;
+    State.Steps = Steps;
     for (UEdGraphNode* Existing : Context.TargetGraph->Nodes)
     {
         float Width = 0.0f, Height = 0.0f;

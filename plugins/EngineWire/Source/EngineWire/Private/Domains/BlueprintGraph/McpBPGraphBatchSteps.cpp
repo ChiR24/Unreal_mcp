@@ -91,7 +91,7 @@ FString ApplyPinDefaults(const FActionContext& Parent, FBatchState& State, int32
     {
         const FString PairKey(*Pair.Key);
         const UEdGraphPin* Pin = Node ? Node->FindPin(PairKey) : nullptr;
-        if (Pin && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Wildcard && Index < State.LastIndex)
+        if (Pin && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Wildcard && Index < State.Steps->Num() - 1)
         {
             State.Deferred.Add({Index, Guid, PairKey, StepId, NodeStepPayload(StepPayload, Guid), Pair.Value, Entry});
             continue;
@@ -220,8 +220,10 @@ FString RunBatchStep(const FActionContext& Context, FBatchState& State,
                      const TSharedPtr<FJsonObject>& Entry, const TSharedPtr<FJsonObject>& NodeIds,
                      FString& OutErrorCode)
 {
+    const FMcpHoldCompiles Hold(HoldsCompile(Context, State, Index));
     FString Error = RunOneBatchStep(Context, State, StepValue, Index, Entry, NodeIds, OutErrorCode);
-    if (Error.IsEmpty() && Index == State.LastIndex && State.Deferred.Num() > 0)
+    if (Error.IsEmpty() && !Hold.Held && State.Held.Num() > 0) Error = SettleHeld(Context, State, OutErrorCode);
+    if (Error.IsEmpty() && Index == State.Steps->Num() - 1 && State.Deferred.Num() > 0)
     {
         OutErrorCode = TEXT("PIN_DEFAULT_FAILED");
         Error = ApplyDeferredDefaults(Context, State);

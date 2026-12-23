@@ -20,7 +20,7 @@ struct FBatchState
     /** Guids of the nodes placed on that grid, for SettleAutoPlacedNodes. */
     TArray<FString> AutoPlacedGuids;
     /** pinDefaults on a pin still a wildcard when its node was made (Array_Set's Item): set once the batch's links
-     *  have given it a type, after the last step (LastIndex), and reported on the row (Entry) of the step that made
+     *  have given it a type, after the last step, and reported on the row (Entry) of the step that made
      *  its node. */
     struct FDeferredDefault
     {
@@ -31,8 +31,11 @@ struct FBatchState
         TSharedPtr<FJsonObject> Entry;
     };
     TArray<FDeferredDefault> Deferred;
-    int32 LastIndex = -1;
-    /** The step whose deferred literal failed, after the last step ran; INDEX_NONE while none has. */
+    const TArray<TSharedPtr<FJsonValue>>* Steps = nullptr;
+    /** The add_variable and add_function steps whose compile waits for the last of their run (McpBPGraphBatchHold.cpp). */
+    TArray<int32> Held;
+    /** The earlier step that turned out wrong after a later one ran: a deferred literal, a held variable's default.
+     *  INDEX_NONE while none has. */
     int32 FailedIndex = INDEX_NONE;
 };
 
@@ -44,6 +47,13 @@ FString RunBatchStep(const FActionContext& Context, FBatchState& State,
                      const TSharedPtr<FJsonValue>& StepValue, int32 Index,
                      const TSharedPtr<FJsonObject>& Entry, const TSharedPtr<FJsonObject>& NodeIds,
                      FString& OutErrorCode);
+
+/** Whether operations[Index] leaves its compile to the step after it: both add a variable or a function (McpBPGraphBatchHold.cpp). */
+bool HoldsCompile(const FActionContext& Context, FBatchState& State, int32 Index);
+
+/** After the last step of such a run: the compile, when that step had none to make, then what each held variable was asked
+ *  for. Empty when all is as asked; else the reason, with OutErrorCode and State.FailedIndex set. */
+FString SettleHeld(const FActionContext& Context, FBatchState& State, FString& OutErrorCode);
 
 /** Runs one step's handler in-process (McpBPGraphBatchPlacement.cpp) and hands
  *  back the reply it parked instead of sent; OutPins describes the pins of a node the step created. */
@@ -102,7 +112,7 @@ FString PrecheckSteps(const FActionContext& Context, const TArray<TSharedPtr<FJs
 FString DescribeExpressionStep(const UBlueprint* Blueprint, const FJsonObject& Step, TSet<FName>& DeclaredBools);
 
 /** add_variable, add_function, add_event and add_event_dispatcher run their ordinary member
- *  handler (which compiles, so later steps can use what it made). False for any other edit. */
+ *  handler (which compiles, so later steps can use what it made; HoldsCompile). False for any other edit. */
 bool RunBlueprintMemberStep(const FActionContext& Parent, const FString& Edit, const FString& StepId,
                             const TSharedPtr<FJsonObject>& Payload);
 

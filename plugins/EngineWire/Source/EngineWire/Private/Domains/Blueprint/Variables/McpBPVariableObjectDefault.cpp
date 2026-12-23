@@ -211,4 +211,20 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
   }
   return true;
 }
+
+FString McpNewVariableFault(UBlueprint *Blueprint, const FString &VarName, const TSharedPtr<FJsonValue> &Default, const TCHAR *&OutCode) {
+  if (FBlueprintEditorUtils::FindNewVariableIndex(Blueprint, FName(*VarName)) == INDEX_NONE) {
+    OutCode = TEXT("VARIABLE_NAME_CONFLICT");
+    return FString::Printf(TEXT("'%s' collides with an existing member (a component, function or event), so "
+                                "it was not added. Pick another variableName."), *VarName);
+  }
+  FString Error;
+  OutCode = TEXT("DEFAULT_NOT_APPLIED");
+  if (!Default.IsValid() || Default->Type == EJson::Null || McpApplyVariableDefault(Blueprint, FName(*VarName), Default, Error, &OutCode)) {
+    return FString();
+  }
+  return FString::Printf(TEXT("Variable '%s' was not added: %s%s"), *VarName, *Error,
+                         OutCode == McpAuthorizationCodes::PathNotPermitted ? TEXT("")
+                             : TEXT(". Give a defaultValue its type accepts, or omit it."));
+}
 } // namespace McpBlueprintHandlers

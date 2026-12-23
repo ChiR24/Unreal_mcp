@@ -221,7 +221,9 @@ bool HandleBlueprintAddFunction(const FBlueprintActionContext &Context) {
     }
     Transaction.Keep();
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
-    McpSafeCompileBlueprint(Blueprint);
+    if (McpCompileHolds() == 0) {
+      McpSafeCompileBlueprint(Blueprint);
+    }
     // Throttled, so a build_graph batch's save deferral holds for this step too.
     const bool bSaved = SaveLoadedAssetThrottled(Blueprint);
 

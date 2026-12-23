@@ -34,4 +34,8 @@ bool McpApplyVariableDefault(UBlueprint *Blueprint, FName VarName,
 // scalar (its own text is the DefaultValue), the skeleton has no such variable, or the variable cannot take the value
 // (McpApplyVariableDefault says why after the compile).
 FString McpNewVariableDefaultText(UBlueprint *Blueprint, FName VarName, const TSharedPtr<FJsonValue> &Value);
+
+// Why a variable just added and compiled is not what was asked for: renamed by the compiler, since its name is another
+// member's, or without its default. Empty, with the default on the class, when it is; OutCode is the refusal's.
+FString McpNewVariableFault(UBlueprint *Blueprint, const FString &VarName, const TSharedPtr<FJsonValue> &Default, const TCHAR *&OutCode);
 } // namespace McpBlueprintHandlers

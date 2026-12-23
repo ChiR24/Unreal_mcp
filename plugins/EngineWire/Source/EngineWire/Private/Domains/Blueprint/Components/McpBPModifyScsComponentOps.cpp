@@ -130,8 +130,8 @@ Op->TryGetStringField(TEXT("componentName"), ComponentName);
 const FString ComponentClassPath = ScsOpComponentClass(Op);
 FString AttachToName;
 Op->TryGetStringField(TEXT("attachTo"), AttachToName);
-// Each add compiles the Blueprint, which replaces its SCS - so by op 2 the
-// pointer handed in at the start of the batch is stale and every lookup misses.
+// A compile replaces the Blueprint's SCS, so after one the pointer handed in at
+// the start of the batch is stale and every lookup misses.
 if (LocalBP && LocalBP->SimpleConstructionScript) {
   LocalSCS = LocalBP->SimpleConstructionScript;
 }
@@ -222,9 +222,12 @@ if (!ComponentClass) {
         // Compiled for the operations after it; saving is the batch's own step (save, applyAndSave): a save here
         // wrote the Blueprint to disk under save:false while the reply said saved:false. A compile must not run inside
         // the batch's undo step: the step so far ends here and the next begins after it.
-        FMcpScsBatchStep::End();
-        McpSafeCompileBlueprint(LocalBP);
-        FMcpScsBatchStep::Begin(LocalBP);
+        // One that another add follows leaves the compile to that (McpBPModifyScs.cpp).
+        if (McpCompileHolds() == 0) {
+          FMcpScsBatchStep::End();
+          McpSafeCompileBlueprint(LocalBP);
+          FMcpScsBatchStep::Begin(LocalBP);
+        }
         bAddedViaSubsystem = true;
       }
     }

@@ -1,5 +1,7 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "HAL/PlatformTime.h"
 
 #include "Domains/SCS/McpSCSHandlers.h"
@@ -47,6 +49,12 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
   LocalBP->Modify();
   LocalSCS->Modify();
   McpScsPropagate::Pending().Reset();
+  // Components added one after the other are compiled once, with the last of them (FMcpHoldCompiles).
+  const auto Adds = [&State](int32 At) {
+    return State.DeferredOps.IsValidIndex(At) &&
+           GetJsonStringField(State.DeferredOps[At]->AsObject(), TEXT("type")).Equals(TEXT("add_component"), ESearchCase::IgnoreCase);
+  };
+  FString Waiting; // the last component added whose compile was held
   for (int32 Index = 0; Index < State.DeferredOps.Num(); ++Index) {
     // Every entry is an object with a type: ValidateModifyScsOperations refused the batch otherwise.
     const TSharedPtr<FJsonObject> Op = State.DeferredOps[Index]->AsObject();
@@ -57,8 +65,21 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
     OpSummary->SetNumberField(TEXT("index"), Index);
     OpSummary->SetStringField(TEXT("type"), NormalizedType);
     // An op's durationMs (milliseconds per edit) was log detail in every reply; the handler's time stays in the log.
+    const FMcpHoldCompiles Hold(Adds(Index) && Adds(Index + 1));
     ApplyModifyScsOperation(LocalBP, LocalSCS, NormalizedType, Op, OpSummary);
     State.FinalSummaries.Add(MakeShared<FJsonValueObject>(OpSummary));
+    if (Hold.Held) {
+      const FString Added = GetJsonStringField(OpSummary, OpSummary->HasField(TEXT("renamedTo")) ? TEXT("renamedTo") : TEXT("componentName"));
+      Waiting = GetJsonBoolField(OpSummary, TEXT("success")) ? Added : Waiting;
+    } else if (!Waiting.IsEmpty()) {
+      // The last of them was there already, or could not be made, and compiled nothing.
+      if (!LocalBP->GeneratedClass || !LocalBP->GeneratedClass->FindPropertyByName(FName(*Waiting))) {
+        FMcpScsBatchStep::End();
+        McpSafeCompileBlueprint(LocalBP);
+        FMcpScsBatchStep::Begin(LocalBP);
+      }
+      Waiting.Reset();
+    }
   }
 
   // Ended before the compile below, which must not run inside a step.

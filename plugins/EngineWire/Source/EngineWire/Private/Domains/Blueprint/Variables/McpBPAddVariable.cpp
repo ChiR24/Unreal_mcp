@@ -241,7 +241,11 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
       }
       Transaction.DescribeInto(Response);
     }
-    McpSafeCompileBlueprint(Blueprint);
+    // A batch that adds another one next compiles and checks this one after the last of them (McpBPGraphBatchHold.cpp).
+    const bool bHeld = McpCompileHolds() > 0;
+    if (!bHeld) {
+      McpSafeCompileBlueprint(Blueprint);
+    }
 
     // Matched by guid: a name that collides with another member (a component, a
     // function) is renamed by the compiler. All or nothing: a renamed variable,
@@ -250,24 +254,15 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
       return Blueprint->NewVariables.FindByPredicate(
           [&NewVar](const FBPVariableDescription &Var) { return Var.VarGuid == NewVar.VarGuid; });
     };
-    const FBPVariableDescription *Compiled = FindAdded();
-    const bool bRenamed = !Compiled || Compiled->VarName != NewVar.VarName;
-    FString DefaultError;
-    const TCHAR *DefaultCode = TEXT("DEFAULT_NOT_APPLIED");
-    if (bRenamed || (bHasDefault && !McpApplyVariableDefault(Blueprint, NewVar.VarName, DefaultVal, DefaultError, &DefaultCode))) {
+    const TCHAR *FaultCode = nullptr;
+    const FString Fault = bHeld ? FString() : McpNewVariableFault(Blueprint, VarName, DefaultVal, FaultCode);
+    if (!Fault.IsEmpty()) {
       if (const FBPVariableDescription *Added = FindAdded()) {
         const FName AddedName = Added->VarName;
         FBlueprintEditorUtils::RemoveMemberVariable(Blueprint, AddedName);
         McpSafeCompileBlueprint(Blueprint);
       }
-      Bridge.SendAutomationError(
-          RequestingSocket, RequestId,
-          bRenamed ? FString::Printf(TEXT("'%s' collides with an existing member (a component, function or event), so "
-                                          "it was not added. Pick another variableName."), *VarName)
-                   : FString::Printf(TEXT("Variable '%s' was not added: %s%s"), *VarName, *DefaultError,
-                                     DefaultCode == McpAuthorizationCodes::PathNotPermitted ? TEXT("")
-                                         : TEXT(". Give a defaultValue its type accepts, or omit it.")),
-          bRenamed ? TEXT("VARIABLE_NAME_CONFLICT") : DefaultCode);
+      Bridge.SendAutomationError(RequestingSocket, RequestId, Fault, FaultCode);
       return true;
     }
     const bool bSaved = SaveLoadedAssetThrottled(Blueprint);
