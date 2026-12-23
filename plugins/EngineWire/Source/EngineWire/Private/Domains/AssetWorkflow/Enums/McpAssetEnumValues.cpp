@@ -25,6 +25,18 @@ static bool RefuseTakenValueName(UUserDefinedEnum* Enum, const FString& Name, in
     return true;
 }
 
+// RequireEnum for an edit: engine content is shared by every project on this engine, and is refused.
+static UUserDefinedEnum* RequireOwnEnum(const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject>& OutResult, bool& bHandled)
+{
+    UUserDefinedEnum* Enum = RequireEnum(Params, OutResult, bHandled);
+    if (Enum && McpSafeOperations::IsEngineContentPackage(Enum->GetOutermost()->GetName()))
+    {
+        SetEnumResultFields(OutResult, false, TEXT("Engine content is not changed: split_enum makes an enum of your own from its values."), TEXT("ENGINE_CONTENT"));
+        bHandled = true;
+    }
+    return Enum;
+}
+
 bool HandleEnumValueActions(
     const FString& Action,
     const TSharedPtr<FJsonObject>& Params,
@@ -33,7 +45,7 @@ bool HandleEnumValueActions(
     if (Action == TEXT("add_enum_value"))
     {
         bool bHandled = false;
-        UUserDefinedEnum* Enum = RequireEnum(Params, OutResult, bHandled);
+        UUserDefinedEnum* Enum = RequireOwnEnum(Params, OutResult, bHandled);
         if (bHandled) { return true; }
 
         FString ValueName = GetJsonStringField(Params, TEXT("valueName"));
@@ -62,7 +74,7 @@ bool HandleEnumValueActions(
     if (Action == TEXT("remove_enum_value"))
     {
         bool bHandled = false;
-        UUserDefinedEnum* Enum = RequireEnum(Params, OutResult, bHandled);
+        UUserDefinedEnum* Enum = RequireOwnEnum(Params, OutResult, bHandled);
         if (bHandled) { return true; }
 
         FString ValueName = GetJsonStringField(Params, TEXT("valueName"));
@@ -95,7 +107,7 @@ bool HandleEnumValueActions(
     if (Action == TEXT("rename_enum_value"))
     {
         bool bHandled = false;
-        UUserDefinedEnum* Enum = RequireEnum(Params, OutResult, bHandled);
+        UUserDefinedEnum* Enum = RequireOwnEnum(Params, OutResult, bHandled);
         if (bHandled) { return true; }
 
         FString ValueName = GetJsonStringField(Params, TEXT("valueName"));
@@ -133,7 +145,7 @@ bool HandleEnumValueActions(
     if (Action == TEXT("reorder_enum_values"))
     {
         bool bHandled = false;
-        UUserDefinedEnum* Enum = RequireEnum(Params, OutResult, bHandled);
+        UUserDefinedEnum* Enum = RequireOwnEnum(Params, OutResult, bHandled);
         if (bHandled) { return true; }
 
         const TArray<TSharedPtr<FJsonValue>>* OrderArr = nullptr;
@@ -199,7 +211,7 @@ bool HandleEnumValueActions(
     if (Action == TEXT("set_enum_value_metadata"))
     {
         bool bHandled = false;
-        UUserDefinedEnum* Enum = RequireEnum(Params, OutResult, bHandled);
+        UUserDefinedEnum* Enum = RequireOwnEnum(Params, OutResult, bHandled);
         if (bHandled) { return true; }
 
         FString ValueName = GetJsonStringField(Params, TEXT("valueName"));

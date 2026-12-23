@@ -138,6 +138,11 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
         return Fail(FString::Printf(TEXT("%s is a %s, not a static or skeletal mesh"), *AssetPath, *Asset->GetClass()->GetName()),
                     TEXT("TYPE_MISMATCH"));
     }
+    // Engine meshes are shared by the editor itself and by every project on this engine.
+    if (McpSafeOperations::IsEngineContentPackage(Asset->GetOutermost()->GetName()))
+    {
+        return Fail(TEXT("Engine content is not changed: duplicate the mesh into /Game and set the copy's materials."), TEXT("ENGINE_CONTENT"));
+    }
 
     // New slots and LOD sections first, so materials can name a new slot; then every material entry before it changes.
     TArray<FAssignment> Assignments;
@@ -204,10 +209,8 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     {
         if (Slots.Material(Index) != Before[Index]) Changed.Add(Index);
     }
-    // A save request also writes an earlier unsaved change; a clean package is skipped. Engine content is never written.
-    FString SaveSkippedReason;
-    if (!bSave) SaveSkippedReason = TEXT("save was false");
-    else if (McpSafeOperations::IsEngineContentPackage(Asset->GetOutermost()->GetName())) SaveSkippedReason = TEXT("engine content is not saved");
+    // A save request also writes an earlier unsaved change; a clean package is skipped.
+    const FString SaveSkippedReason = bSave ? FString() : FString(TEXT("save was false"));
     const bool bSaved = SaveSkippedReason.IsEmpty() && SaveLoadedAssetThrottled(Asset);
 
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

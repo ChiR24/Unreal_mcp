@@ -1,6 +1,7 @@
 #include "Domains/Texture/McpTextureShared.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 #include "Foundation/McpOwnTransaction.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 
 namespace McpTextureHandlers
 {
@@ -22,6 +23,14 @@ UTexture2D* LoadTextureChecked(const TSharedPtr<FJsonObject>& Params, TSharedPtr
     {
         Response->SetBoolField(TEXT("success"), false);
         Response->SetStringField(TEXT("error"), Error);
+        return nullptr;
+    }
+    // Every action here sets something on the texture, and an engine one is shared by every project on this engine.
+    if (McpSafeOperations::IsEngineContentPackage(Texture->GetOutermost()->GetName()))
+    {
+        Response->SetBoolField(TEXT("success"), false);
+        Response->SetStringField(TEXT("error"), FString::Printf(TEXT("%s is engine content, which is not changed: duplicate it into /Game and set the copy"), *AssetPath));
+        Response->SetStringField(TEXT("errorCode"), TEXT("ENGINE_CONTENT"));
         return nullptr;
     }
     return Texture;

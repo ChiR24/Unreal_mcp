@@ -68,6 +68,13 @@ bool UEngineWireSubsystem::HandleImportAsset(
     return true;
   }
 
+  if (McpSafeOperations::IsEngineContentPackage(SafeDestPath / TEXT("Any"))) {
+    SendAutomationError(Socket, RequestId,
+        FString::Printf(TEXT("%s is in the engine's content, which every project on this engine shares: import into /Game."), *SafeDestPath),
+        TEXT("ENGINE_CONTENT"));
+    return true;
+  }
+
   const FMcpFbxImportOptions FbxOptions = McpReadFbxImportOptions(Payload);
   const bool bOverwrite = GetJsonBoolField(Payload, TEXT("overwrite"), false);
   // Declared and never read: an imported asset stayed an unsaved package.

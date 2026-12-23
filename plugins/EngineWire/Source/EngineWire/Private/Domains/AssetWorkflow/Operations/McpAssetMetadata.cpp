@@ -4,6 +4,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpOwnTransaction.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 
 #include "Dom/JsonObject.h"
 #include "Misc/Change.h"
@@ -87,6 +88,12 @@ bool UEngineWireSubsystem::HandleSetMetadata(
     SendAutomationError(Socket, RequestId,
                         TEXT("Failed to resolve package for asset"),
                         TEXT("PACKAGE_NOT_FOUND"));
+    return true;
+  }
+  if (McpSafeOperations::IsEngineContentPackage(Package->GetName())) {
+    SendAutomationError(Socket, RequestId,
+                        TEXT("Engine content is not changed: duplicate the asset into /Game and tag the copy."),
+                        TEXT("ENGINE_CONTENT"));
     return true;
   }
 

@@ -71,7 +71,7 @@ export const EXTERNAL_MESH_RECORDS: readonly RecordSpec[] = [
     schema({ file: FILE, actorName: str('The USD Stage actor\'s label (default UsdStage_<file name>); an actor with that label is reused.'),
       location: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Where a new actor goes [x, y, z] (default the origin).' } }, ['file']),
     schema({ ...LIVE, spawned: bool('A new actor was placed.'), file: str('The file opened.') }, ['verdict']),
-    { ...WRITE, longRunning: true }, WRITE_POLICY, { latency: 'long-running', resources: 'medium' },
+    { ...WRITE, longRunning: true }, { ...WRITE_POLICY, consentRaisedBy: { actorName: 'explicit' } }, { latency: 'long-running', resources: 'medium' },
     { requiredPlugins: ['USDImporter'],
       topics: ['usd stage actor', 'open usd', 'live usd', 'openusd bridge', 'usd in level', 'pipeline round trip'],
       whenToUse: ['A USD scene from another tool should be shown in the level and stay linked to its files, rather than imported once.'],

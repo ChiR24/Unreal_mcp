@@ -86,6 +86,11 @@ FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TriangleP
     OutCode = TEXT("MESH_NOT_FOUND");
     return FString::Printf(TEXT("Static mesh not found: %s"), *MeshPath);
   }
+  // Engine meshes are shared by the editor itself: the rebuild would reach all of it, and is never saved.
+  if (McpSafeOperations::IsEngineContentPackage(StaticMesh->GetOutermost()->GetName())) {
+    OutCode = TEXT("ENGINE_CONTENT");
+    return FString::Printf(TEXT("%s is engine content, which is not changed: duplicate it into /Game and set Nanite on the copy."), *MeshPath);
+  }
   // Nanite draws only opaque and masked materials (translucency is an off-by-default 5.8 experiment): a glass slot
   // would show the default material, so such a mesh is left as it is.
   for (const FStaticMaterial &Slot : bEnable ? StaticMesh->GetStaticMaterials() : TArray<FStaticMaterial>()) {

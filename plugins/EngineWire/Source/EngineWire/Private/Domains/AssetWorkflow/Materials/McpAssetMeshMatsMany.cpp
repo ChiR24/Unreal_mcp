@@ -27,9 +27,11 @@ void SetOnOneOfMany(const FString& Path, const TArray<TPair<TSharedPtr<FJsonValu
     FMeshSlots Slots;
     Slots.Static = Cast<UStaticMesh>(Asset);
     Slots.Skeletal = Cast<USkeletalMesh>(Asset);
-    if (!Slots.Static && !Slots.Skeletal)
+    const bool bMesh = Slots.Static || Slots.Skeletal;
+    if (!bMesh || McpSafeOperations::IsEngineContentPackage(Asset->GetOutermost()->GetName()))
     {
         const FString Error = SafePath.IsEmpty() ? McpPathRefusalMessage(TEXT("assetPaths"), Path)
+                              : bMesh         ? FString::Printf(TEXT("%s is engine content, which is not changed: duplicate it into /Game"), *Path)
                               : Asset         ? FString::Printf(TEXT("%s is a %s, not a mesh"), *Path, *Asset->GetClass()->GetName())
                                               : FString::Printf(TEXT("no mesh asset at %s"), *Path);
         Row->SetStringField(TEXT("error"), Error);
@@ -57,9 +59,8 @@ void SetOnOneOfMany(const FString& Path, const TArray<TPair<TSharedPtr<FJsonValu
     }
     Row->SetNumberField(TEXT("changed"), Changed);
     TotalChanged += Changed;
-    const bool bWritable = bSave && !McpSafeOperations::IsEngineContentPackage(Asset->GetOutermost()->GetName());
-    ReportUsage(Usage, bWritable, *Row);
-    if (bWritable && !SaveLoadedAssetThrottled(Asset))
+    ReportUsage(Usage, bSave, *Row);
+    if (bSave && !SaveLoadedAssetThrottled(Asset))
     {
         Row->SetBoolField(TEXT("saved"), false);
         Problems.Add(FString::Printf(TEXT("%s could not be saved"), *Path));

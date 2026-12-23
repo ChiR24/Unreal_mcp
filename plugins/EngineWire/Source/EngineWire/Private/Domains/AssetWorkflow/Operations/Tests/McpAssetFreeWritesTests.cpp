@@ -2,7 +2,7 @@
 //
 // A write that asks for no consent is one a caller can take back; tests/unit/capability-records/asking-writes.test.ts
 // lists the ones that ask. Here each kind of edit in place that asks for nothing is made on a real asset and undone
-// once, and what it changed is as it was.
+// once, and what it changed is as it was. And none of them reaches engine content, which every project shares.
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
@@ -30,6 +30,9 @@
 #include "UObject/UnrealType.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAssetFreeWritesTest, "EngineWire.AssetWorkflow.FreeWritesUndo",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAssetFreeWritesEngineTest, "EngineWire.AssetWorkflow.FreeWritesKeepEngine",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace McpAssetFreeWritesTest
@@ -152,6 +155,42 @@ bool FMcpAssetFreeWritesTest::RunTest(const FString& Parameters)
             TestTrue(*FString::Printf(TEXT("%s leaves an undo step"), Edit.Action), GEditor->UndoTransaction());
             TestEqual(*FString::Printf(TEXT("one undo of %s gives it back"), Edit.Action), Edit.Look(), Before);
         }
+    }
+    return true;
+}
+
+bool FMcpAssetFreeWritesEngineTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpAssetFreeWritesTest;
+    const UObject* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    const UObject* Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+    const UObject* Material = LoadObject<UMaterial>(nullptr, TEXT("/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial"));
+    if (!TestTrue(TEXT("the engine's assets"), Mesh && Texture && Material))
+    {
+        return false;
+    }
+    const TArray<FEdit> Edits = {
+        {TEXT("set_mesh_materials"), TEXT(R"({"materials": [{"slot": 0, "materialPath": "/Engine/EngineMaterials/DefaultMaterial"}]})"), Mesh, Of(Mesh, TEXT("StaticMaterials"))},
+        {TEXT("set_mesh_collision"), TEXT(R"({"collisionType": "sphere"})"), Mesh, Of(Mesh, TEXT("BodySetup"))},
+        {TEXT("set_mesh_build_settings"), TEXT(R"({"buildSettings": {"DistanceFieldResolutionScale": 3}})"), Mesh, Of(Mesh, TEXT("SourceModels"))},
+        {TEXT("nanite_rebuild_mesh"), TEXT(R"({"enabled": true, "trianglePercent": 37})"), Mesh, Of(Mesh, TEXT("NaniteSettings"))},
+        {TEXT("generate_lods"), TEXT(R"({"lodCount": 3})"), Mesh, Of(Mesh, TEXT("SourceModels"))},
+        {TEXT("set_metadata"), TEXT(R"({"metadata": {"McpState": "new"}})"), Mesh, Of(Mesh, TEXT("StaticMaterials"))},
+        {TEXT("set_tags"), TEXT(R"({"tags": ["McpState"]})"), Mesh, Of(Mesh, TEXT("StaticMaterials"))},
+        {TEXT("set_compression_settings"), TEXT(R"({"compressionSettings": "TC_Grayscale"})"), Texture, Of(Texture, TEXT("CompressionSettings"))},
+        {TEXT("set_blend_mode"), TEXT(R"({"blendMode": "Additive"})"), Material, Of(Material, TEXT("BlendMode"))},
+        {TEXT("create_folder"), TEXT(R"({"path": "/Engine/McpNoSuchFolder"})"), Mesh, [] { return FString(UEditorAssetLibrary::DoesDirectoryExist(TEXT("/Engine/McpNoSuchFolder")) ? TEXT("there") : TEXT("none")); }},
+        {TEXT("import"), TEXT(R"({"sourcePath": "Config/DefaultEngine.ini", "destinationPath": "/Engine/McpNoSuchFolder/T_None"})"), Mesh, Of(Mesh, TEXT("StaticMaterials"))},
+    };
+    for (const FEdit& Edit : Edits)
+    {
+        const FString Before = Edit.Look();
+        const bool bWasDirty = Edit.Asset->GetPackage()->IsDirty();
+        const FMcpCapturedResponse Reply = Run(Edit.Action, Edit.Fields, *Edit.Asset);
+        TestTrue(*FString::Printf(TEXT("%s refuses engine content (%s, %s)"), Edit.Action, *Reply.ErrorCode, *Reply.Message),
+                 !Reply.bSuccess && Reply.ErrorCode == TEXT("ENGINE_CONTENT"));
+        TestTrue(*FString::Printf(TEXT("%s leaves it as it was"), Edit.Action), Edit.Look() == Before && Edit.Asset->GetPackage()->IsDirty() == bWasDirty);
     }
     return true;
 }

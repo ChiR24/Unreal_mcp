@@ -42,7 +42,7 @@ export const ENUM_RECORDS: readonly RecordSpec[] = [
     { examples: [ex('Put ranged weapons first', { enumPath: E, order: ['Ranged', 'Melee', 'Thrown'] }, DONE)],
       whenToUse: ['The order of entries must change; the order list must name every current value and numeric values follow the new order, while loaded Blueprints and assets holding the entries keep them (remapped by name, as the enum editor does).'],
       whenNotToUse: ['The current order must be checked before reordering (use enum.get_enum).'] }),
-  r('set_enum_value_metadata', 'enum', 'Set metadata (tooltip, etc.) on an enum value.', schema({ enumPath: ENUM_PATH, valueName: VALUE_NAME, key: str('Metadata key on the entry, such as ToolTip.'), value: { description: 'Metadata value (text).' }, save: SAVE }, ['enumPath', 'valueName', 'key']), OK, WRITE, WRITE_POLICY, LOW,
+  r('set_enum_value_metadata', 'enum', 'Set metadata (tooltip, etc.) on an enum value.', schema({ enumPath: ENUM_PATH, valueName: VALUE_NAME, key: str('Metadata key on the entry, such as ToolTip.'), value: { description: 'Metadata value (text).' }, save: SAVE }, ['enumPath', 'valueName', 'key']), OK, WRITE, { ...WRITE_POLICY, consentRaisedBy: { key: 'explicit' } }, LOW,
     { examples: [ex('Document a value with a tooltip', { enumPath: E, valueName: 'Melee', key: 'ToolTip', value: 'Close-quarters weapon.' }, DONE)],
       whenToUse: ['A metadata key such as ToolTip must be stored against one enum entry.'],
       whenNotToUse: ['Metadata for a struct field is wanted (use struct.edit_struct).'] }),

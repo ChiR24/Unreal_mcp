@@ -8,6 +8,7 @@
 
 #include "EditorAssetLibrary.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetDirs.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 
 bool UEngineWireSubsystem::HandleCreateFolder(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -23,6 +24,12 @@ bool UEngineWireSubsystem::HandleCreateFolder(
         Socket, RequestId, false,
         McpPathRefusalMessage(TEXT("path"), Path),
         nullptr, TEXT("INVALID_PATH"));
+    return true;
+  }
+  if (McpSafeOperations::IsEngineContentPackage(SafePath / TEXT("Any"))) {
+    SendAutomationError(Socket, RequestId,
+        FString::Printf(TEXT("%s is in the engine's content, which every project on this engine shares: make the folder under /Game."), *SafePath),
+        TEXT("ENGINE_CONTENT"));
     return true;
   }
 

@@ -37,11 +37,13 @@ const ALWAYS: Readonly<Record<string, string>> = {
 
 const WITH_A_PARAMETER: Readonly<Record<string, readonly string[]>> = {
   'asset.import': ['overwrite'],
+  'asset.open_usd_stage': ['actorName'],
   'asset.process_asset': ['overwrite', 'replaceImportedLods'],
   'asset.share_material_parents': ['apply'],
   'asset.simplify_blueprint_graph': ['apply'],
   'asset.simplify_material_graph': ['apply'],
   'blueprint.write_graph_from_code': ['replace'],
+  'enum.edit_enum': ['key'],
   'manage_pcg.decompile_placement': ['replace'],
   'system_control.save_recipe': ['destructive'],
   'texture.export_texture': ['overwrite'],

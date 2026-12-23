@@ -64,6 +64,10 @@ bool HandleCreateParameterCollection(UEngineWireSubsystem* Bridge, const FString
   {
     Collection = Cast<UMaterialParameterCollection>(McpLoadAsset(PackagePath + TEXT(".") + SanitizeAssetName(RawName)));
   }
+  if (Collection && McpRefuseEngineMaterialEdit(Bridge, RequestId, Socket, Collection))
+  {
+    return true;
+  }
 
   // Worked on copies first, so a refused row leaves the collection as it was and creates nothing.
   TArray<FCollectionScalarParameter> Scalars = Collection ? Collection->ScalarParameters : TArray<FCollectionScalarParameter>();
