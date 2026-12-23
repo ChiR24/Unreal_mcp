@@ -1,5 +1,6 @@
 #include "Domains/Blueprint/McpBPActionContext.h"
 #include "Domains/Blueprint/Components/McpBPScsOpFields.h"
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Domains/SCS/McpSCSHandlers.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
@@ -43,18 +44,24 @@ bool HandleScsAddComponent(const FBlueprintActionContext &Context) {
     return true;
   }
 
-  // A transform or properties are set after the component is added and compiled, so every placed copy has it and
-  // follows them: refused before the add when a placed copy lies outside the caller's paths. A mesh or material goes on
-  // the template before the compile, which each copy takes as it is rebuilt; an empty properties object sets nothing.
+  // A transform or properties reach every placed copy: refused before the add when one lies outside the caller's paths.
+  // They go on the new component's template, as a mesh or material does, before the one compile, which each copy takes
+  // as it is rebuilt; an empty properties object sets nothing.
   FString LoadedPath, LoadError;
-  if (Payload.IsValid() && ScsAddSetsPlacedValues(Payload) &&
+  const bool bSetsValues = Payload.IsValid() && ScsAddSetsPlacedValues(Payload);
+  if (bSetsValues &&
       McpPropertyCdoComponents::PlacedOutsideCaller(LoadBlueprintAsset(BlueprintPath, LoadedPath, LoadError))) {
     Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal,
                                McpAuthorizationCodes::PathNotPermitted);
     return true;
   }
+  // Compiled and saved after the add and again after each value, a component with a place and four properties took six
+  // of both: half a minute for a Blueprint many others read.
+  TOptional<FMcpHoldCompiles> Hold;
+  Hold.Emplace(bSetsValues);
   TSharedPtr<FJsonObject> Result = FSCSHandlers::AddSCSComponent(
       BlueprintPath, ComponentClass, ComponentName, ParentName, MeshPath, MaterialPath);
+  const bool bAdded = GetJsonBoolField(Result, TEXT("success"));
 
   // The contract publishes location/rotation/scale on this action, but the add
   // path never read them: a muzzle placed at the barrel tip in the same call
@@ -136,6 +143,13 @@ bool HandleScsAddComponent(const FBlueprintActionContext &Context) {
                           *ComponentName, *FString::Join(Rejected, TEXT(", "))));
       Result->SetStringField(TEXT("error"), TEXT("SCS_PROPERTY_FAILED"));
     }
+  }
+  Hold.Reset();
+  if (UBlueprint *Blueprint = bSetsValues && bAdded ? LoadBlueprintAsset(BlueprintPath, LoadedPath, LoadError) : nullptr) {
+    bool bCompiled = false, bSaved = false;
+    FSCSHandlers::FinalizeBlueprintSCSChange(Blueprint, bCompiled, bSaved);
+    Result->SetBoolField(TEXT("compiled"), bCompiled);
+    Result->SetBoolField(TEXT("saved"), bSaved);
   }
   // A part added inside another part, or below the actor's capsule, is named in the reply.
   if (GetJsonBoolField(Result, TEXT("success"))) {

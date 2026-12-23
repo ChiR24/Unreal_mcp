@@ -3,6 +3,7 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Domains/SCS/McpSCSSupport.h"
 
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
@@ -75,6 +76,11 @@ void FSCSHandlers::FinalizeBlueprintSCSChange(UBlueprint *Blueprint,
   bOutCompiled = false;
   bOutSaved = false;
 
+  // One edit of several to a component this call added: compiled and saved once, after the last (HandleScsAddComponent).
+  if (McpCompileHolds() > 0) {
+    FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+    return;
+  }
   McpSCSHandlers::EnableLoadOverlapsForBuoyancy(Blueprint);
   FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
   bOutCompiled = McpSafeCompileBlueprint(Blueprint);
