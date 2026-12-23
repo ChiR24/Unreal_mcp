@@ -161,7 +161,10 @@ describe('a write to a default its copies follow is refused before anything chan
     expect(write).toMatch(/if \(Changed\.IsEmpty\(\) && Kept\.Unchanged\(\) && \(Pending\.IsEmpty\(\) \|\| Pending\.Equals\(Text, ESearchCase::CaseSensitive\)\)\) \{\s*return true;\s*\}\s*if \(bOutWaits\) \{\s*\*bOutWaits = true;/u);
     expect(sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n')).toMatch(/if \(bWaits\) \{[\s\S]*McpSafeCompileBlueprint\(Blueprint\);/u);
     const add = code('Domains/Blueprint/Variables/McpBPAddVariable.cpp');
-    expect(add).toMatch(/McpApplyVariableDefault\(Blueprint, NewVar\.VarName, DefaultVal, DefaultError, &DefaultCode\)/u);
+    // Asked once the class is compiled: at once, or after the last of several additions in a batch, by the same check.
+    expect(sliceBetween(variable, 'FString McpNewVariableFault(', '\n}\n')).toMatch(/McpApplyVariableDefault\(Blueprint, FName\(\*VarName\), Default, Error, &OutCode\)/u);
+    expect(add).toContain('McpNewVariableFault(Blueprint, VarName, DefaultVal, FaultCode)');
+    expect(code('Domains/BlueprintGraph/McpBPGraphBatchHold.cpp')).toContain('McpBlueprintHandlers::McpNewVariableFault(Context.Blueprint,');
     // A new variable's object or array default goes in with it, before the compile that gives it to every copy.
     const objectText = add.indexOf('McpNewVariableDefaultText(Blueprint, NewVar.VarName, DefaultVal)');
     expect(objectText).toBeGreaterThan(add.indexOf('Blueprint->NewVariables.Add(NewVar);'));
@@ -233,7 +236,7 @@ describe('a write to a default its copies follow is refused before anything chan
     }
     // Both ways of adding read one rule, and a mesh or material goes on the new template before the compile.
     const add = code('Domains/Blueprint/Components/McpBPScsAddComponent.cpp');
-    const before = add.search(/ScsAddSetsPlacedValues\(Payload\) &&\s*McpPropertyCdoComponents::PlacedOutsideCaller\(/u);
+    const before = add.search(/const bool (\w+) = [^;]*ScsAddSetsPlacedValues\(Payload\);\s*if \(\1 &&\s*McpPropertyCdoComponents::PlacedOutsideCaller\(/u);
     expect(before).toBeGreaterThan(-1);
     expect(before).toBeLessThan(add.indexOf('FSCSHandlers::AddSCSComponent('));
     // An empty properties object sets nothing, so it is no value edit.
