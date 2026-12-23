@@ -233,6 +233,8 @@ bool FMcpGraphCodeLevelBlueprintTest::RunTest(const FString& Parameters)
     if (Level)
     {
         FBlueprintActionDatabase::Get().ClearAssetActions(Level);
+        // Left behind changed, it was compiled by the next Play in a world gone by then, and the collection after that crashed.
+        Level->MarkAsGarbage();
     }
     FBlueprintActionDatabase::Get().ClearAssetActions(World);
     World->DestroyWorld(false);
