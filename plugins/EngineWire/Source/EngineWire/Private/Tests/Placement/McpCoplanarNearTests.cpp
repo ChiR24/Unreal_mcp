@@ -56,6 +56,12 @@ bool FMcpCoplanarNearTest::RunTest(const FString& Parameters)
     const TArray<McpPlanar::FRegion>* Grouped = &MeshRegions(Cube, First);
     TestEqual(TEXT("the cube has its six sides"), Grouped->Num(), 6);
     TestTrue(TEXT("a mesh with a build key is grouped once for all calls"), Grouped == &MeshRegions(Cube, Second));
+    FMcpRegionCache Full;
+    for (const TCHAR* Shape : {TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), TEXT("/Engine/BasicShapes/Cone.Cone"), TEXT("/Engine/BasicShapes/Cylinder.Cylinder")})
+    {
+        MeshRegions(LoadObject<UStaticMesh>(nullptr, Shape), Full, 1);
+    }
+    TestEqual(TEXT("a full store is emptied once a call, which then keeps the next mesh itself"), Full.Num(), 2);
     AActor* Field = World->SpawnActor<AActor>();
     UInstancedStaticMeshComponent* Cubes = NewObject<UInstancedStaticMeshComponent>(Field);
     Cubes->SetStaticMesh(Cube);
@@ -81,8 +87,10 @@ bool FMcpCoplanarNearTest::RunTest(const FString& Parameters)
     Reach(*Bare);
 
     TArray<AActor*> Focus = {Moved};
-    const int32 Read = CollectPieces(World, FString(), &Focus).Num();
+    const TArray<FMcpCoplanarPiece> Close = CollectPieces(World, FString(), &Focus);
+    const int32 Read = Close.Num();
     TestTrue(FString::Printf(TEXT("the moved cube and its neighbours are read (%d pieces)"), Read), Read > 4 && Read <= 13);
+    TestTrue(TEXT("the moved one first, though it stands last in the level"), Read > 0 && Close[0].Actor == Moved);
     TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, FString());
     TestEqual(TEXT("without a focus every piece is"), Pieces.Num(), NearTestSide * NearTestSide + 1);
     const TArray<FString> Whole = NearTestPairs(Pieces, Moved);

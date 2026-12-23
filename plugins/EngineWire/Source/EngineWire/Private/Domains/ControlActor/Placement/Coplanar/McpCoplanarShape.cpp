@@ -19,7 +19,6 @@ namespace
 constexpr double ShapeSamePlane = 0.01;   // within one mesh, corners this close to a plane are on it
 constexpr double ShapeMinRegion = 1.0;    // cm2: a smaller flat region cannot show a patch over 1 x 1
 constexpr int32 ShapeMaxRegions = 256;    // per mesh, the largest; a curved mesh is one region per triangle
-constexpr int64 ShapeMaxKept = 4000000;   // corners kept between calls (48 MB)
 
 // LOD 0's drawn triangles in mesh space, three corners each, in the order Unreal draws them. Render data kept without
 // a CPU copy cannot be read, and that mesh has no faces.
@@ -85,7 +84,7 @@ void AddFace(const FVector& Normal, const TArray<FVector>& World, FMcpCoplanarPi
 }
 } // namespace
 
-const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegionCache& Cache)
+const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegionCache& Cache, int64 MaxKept)
 {
     if (const TArray<McpPlanar::FRegion>* Known = Cache.Find(Mesh))
     {
@@ -93,7 +92,8 @@ const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegio
     }
     // Kept from call to call under the key of the built mesh, which changes with its triangles: grouping them asks 81 bins a
     // triangle, and every move of an actor made of dense meshes asked again. A mesh built without a key is read at each call.
-    // ponytail: past ShapeMaxKept all are dropped together; drop the oldest should a level hold more dense meshes than that.
+    // Past MaxKept all are dropped together, once a call (the null entry of its cache says that it did): from there the call keeps
+    // what it reads itself. Dropped each time, two meshes a level draws in turn were read again for every component.
     static TMap<FString, TArray<McpPlanar::FRegion>> Kept;
     static int64 KeptCorners = 0;
     static const FString NoKey;
@@ -115,8 +115,13 @@ const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegio
     {
         Corners += Region.Corners.Num();
     }
-    if (KeptCorners + Corners > ShapeMaxKept)
+    if (KeptCorners + Corners > MaxKept)
     {
+        if (Cache.Contains(nullptr))
+        {
+            return Cache.Add(Mesh, MoveTemp(Regions));
+        }
+        Cache.Add(nullptr);
         Kept.Reset();
         KeptCorners = 0;
     }

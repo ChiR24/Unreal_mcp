@@ -99,18 +99,28 @@ TArray<FMcpCoplanarPiece> CollectPieces(UWorld* World, const FString& NameFilter
     }
     auto IsNear = [Focus, &Near](const FBox& Bounds)
     { return !Focus || Near.ContainsByPredicate([&Bounds](const FBox& Box) { return Box.Intersect(Bounds); }); };
+    // The focus first: what a call has just placed stands last in the level, and would be what a limit leaves unread.
+    TArray<AActor*> Actors = Focus ? *Focus : TArray<AActor*>();
+    const int32 Named = Actors.Num();
+    for (TActorIterator<AActor> It(World); It; ++It)
+    {
+        if (!Focus || !Focus->Contains(*It))
+        {
+            Actors.Add(*It);
+        }
+    }
     int32 Owner = 0;
     int32 InstancesLeft = 0;
-    for (TActorIterator<AActor> It(World); It && !FMcpCoplanarLimit::IsOver(Limit); ++It)
+    for (int32 At = 0; At < Actors.Num() && !FMcpCoplanarLimit::IsOver(Limit); ++At)
     {
-        AActor* Actor = *It;
+        AActor* Actor = Actors[At];
         // A path-restricted caller is shown only actors in levels inside its prefixes, here as in every listing.
         if (!Actor || Actor->IsHidden() || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Actor))
         {
             continue;
         }
         ++Owner;
-        const bool bNamed = Focus ? Focus->Contains(Actor) : McpActorNameContains(Actor, NameFilter);
+        const bool bNamed = Focus ? At < Named : McpActorNameContains(Actor, NameFilter);
         TArray<UStaticMeshComponent*> Components;
         Actor->GetComponents<UStaticMeshComponent>(Components);
         const int32 First = Pieces.Num();

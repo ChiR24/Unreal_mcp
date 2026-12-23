@@ -260,12 +260,13 @@ TArray<FMcpCoplanarHit> FindCoplanarFaces(UWorld* World, const FString& NameFilt
                                           FMcpCoplanarLimit* Limit)
 {
     TArray<FMcpCoplanarHit> Hits;
-    if (!World)
-    {
-        return Hits;
-    }
-    const TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, NameFilter, Focus, OutNote, Limit);
-    for (const FMcpCoplanarPair& Pair : FindVisiblePairs(World, Pieces, true, Limit))
+    if (!World) { return Hits; }
+    // Reading may take part of the time only, so what was read by then is compared: all of it spent on reading found nothing.
+    FMcpCoplanarLimit Reading(Limit ? 0.6 * Limit->Seconds : 0.0);
+    const TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, NameFilter, Focus, OutNote, Limit ? &Reading : nullptr);
+    const TArray<FMcpCoplanarPair> Pairs = FindVisiblePairs(World, Pieces, true, Limit);
+    if (Limit) { Limit->bOver |= Reading.bOver; }
+    for (const FMcpCoplanarPair& Pair : Pairs)
     {
         FMcpCoplanarHit& Hit = Hits.AddDefaulted_GetRef();
         Hit.Actor = Pieces[Pair.Piece].Actor;
