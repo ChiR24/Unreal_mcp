@@ -25,7 +25,7 @@ export const BT = ['BehaviorTreeEditor'] as const;
 export const EQS = ['EnvironmentQueryEditor'] as const;
 export const STATE_TREE = ['StateTree'] as const;
 export const SMART_OBJECTS = ['SmartObjects'] as const;
-export const MASS_AI = ['MassAI'] as const;
+export const MASS_AI = ['MassGameplay'] as const;
 
 export type AiRecordSpec = {
   readonly action: string;

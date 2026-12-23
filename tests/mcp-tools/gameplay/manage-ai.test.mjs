@@ -902,4 +902,4 @@ const testCases = [
   );
 }
 
-runToolTests('manage-ai', testCases);
+runToolTests('manage-ai', testCases, { absentOn: ['MASS_PLUGIN_NOT_ENABLED'] });

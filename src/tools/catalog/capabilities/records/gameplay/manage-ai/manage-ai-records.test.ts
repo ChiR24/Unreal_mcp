@@ -126,7 +126,7 @@ describe('manage_ai capability records', () => {
     expect(plugins('add_eqs_test')).toEqual(['EnvironmentQueryEditor']);
     expect(plugins('create_state_tree')).toEqual(['StateTree']);
     expect(plugins('add_smart_object_slot')).toEqual(['SmartObjects']);
-    expect(plugins('add_mass_spawner')).toEqual(['MassAI']);
+    expect(plugins('add_mass_spawner')).toEqual(['MassGameplay']);
     expect(plugins('measure_racing_car')).toEqual(['ChaosVehiclesPlugin']);
     // Perception and navigation ride engine-core modules.
     expect(plugins('setup_perception')).toEqual([]);

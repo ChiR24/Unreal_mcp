@@ -62,7 +62,7 @@ public class EngineWire : ModuleRules {
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         // PropertyBindingUtils (UE 5.6+) owns the base of the State Tree compiler log's message items, whose destructor the State Tree compile links against.
-        AddOptionalModules(Target, EngineDir, new string[] { "D|GameplayAbilities|GameplayAbilities", "D|MetasoundEngine|MetasoundEngine", "C|MetasoundFrontend|MetasoundFrontend", "D|MetasoundGraphCore|MetasoundGraphCore", "D|MetasoundGenerator|MetasoundGenerator", "D|MetasoundEditor|MetasoundEditor", "D|StateTreeModule|StateTreeModule", "D|StateTreeEditorModule|StateTreeEditorModule", "D|PropertyBindingUtils|PropertyBindingUtils", "D|SmartObjectsModule|SmartObjectsModule", "D|SmartObjectsEditorModule|SmartObjectsEditorModule", "D|MassEntity|MassEntity", "D|MassSpawner|MassSpawner", "D|MassActors|MassActors", "D|OnlineSubsystem|OnlineSubsystem", "D|OnlineSubsystemUtils|OnlineSubsystemUtils", "D|ControlRig|ControlRig", "D|ControlRigDeveloper|ControlRigDeveloper", "D|ControlRigEditor|ControlRigEditor", "D|ProceduralMeshComponent|ProceduralMeshComponent", "D|EnvironmentQueryEditor|EnvironmentQueryEditor", "D|GeometryScriptingCore|GeometryScriptingCore", "D|GeometryScriptingEditor|GeometryScriptingEditor" });
+        AddOptionalModules(Target, EngineDir, new string[] { "D|GameplayAbilities|GameplayAbilities", "D|MetasoundEngine|MetasoundEngine", "C|MetasoundFrontend|MetasoundFrontend", "D|MetasoundGraphCore|MetasoundGraphCore", "D|MetasoundGenerator|MetasoundGenerator", "D|MetasoundEditor|MetasoundEditor", "D|StateTreeModule|StateTreeModule", "D|StateTreeEditorModule|StateTreeEditorModule", "D|PropertyBindingUtils|PropertyBindingUtils", "D|SmartObjectsModule|SmartObjectsModule", "D|SmartObjectsEditorModule|SmartObjectsEditorModule", "D|OnlineSubsystem|OnlineSubsystem", "D|OnlineSubsystemUtils|OnlineSubsystemUtils", "D|ControlRig|ControlRig", "D|ControlRigDeveloper|ControlRigDeveloper", "D|ControlRigEditor|ControlRigEditor", "D|ProceduralMeshComponent|ProceduralMeshComponent", "D|EnvironmentQueryEditor|EnvironmentQueryEditor", "D|GeometryScriptingCore|GeometryScriptingCore", "D|GeometryScriptingEditor|GeometryScriptingEditor" });
 
         // FInstancedStruct and the property bag live in the StructUtils plugin's module until CoreUObject takes them in (5.5,
         // FeatureDetection.json STRUCT_UTILS_IN_CORE_UOBJECT), which deprecates that plugin. The module is linked only before
@@ -213,7 +213,7 @@ public class EngineWire : ModuleRules {
             string[] pluginRoots = { "AI", "Runtime", OptionalEnginePluginDir, "Developer", "Animation", "Online" };
             foreach (string root in pluginRoots) if (Directory.Exists(Path.Combine(PluginsDir, root, SearchName))) return true;
 
-            string[] pluginSourceRoots = { Path.Combine("Animation", "IKRig"), Path.Combine("Animation", "ControlRig"), Path.Combine("Runtime", "MassEntity"), Path.Combine("Runtime", "MassGameplay"), Path.Combine("Runtime", "SmartObjects"), Path.Combine("Runtime", "StateTree"), Path.Combine(OptionalEnginePluginDir, "ChaosVehiclesPlugin") };
+            string[] pluginSourceRoots = { Path.Combine("Animation", "IKRig"), Path.Combine("Animation", "ControlRig"), Path.Combine("Runtime", "SmartObjects"), Path.Combine("Runtime", "StateTree"), Path.Combine(OptionalEnginePluginDir, "ChaosVehiclesPlugin") };
             foreach (string root in pluginSourceRoots) if (Directory.Exists(Path.Combine(PluginsDir, root, "Source", SearchName))) return true;
 
             return SearchDirectoryBounded(PluginsDir, SearchName, 4);
@@ -235,8 +235,8 @@ public class EngineWire : ModuleRules {
 
     // A module of the engine itself (Engine/Source) is in every editor, so it is linked plainly: delay-loading is for a
     // plugin's module, which a project may leave off. UBT hands a module's delay-loaded DLLs on to every module that
-    // depends on it, and a delay-loaded DLL gives functions only, no data: EngineWireZoneGraph reads Mass's fragment bit
-    // sets, whose type tracker is data in MassEntity, an engine module from UE 5.5, and did not link on Windows (LNK1194).
+    // depends on it, and a delay-loaded DLL gives functions only, no data: a bridge that reads an engine module's data did
+    // not link on Windows (LNK1194).
     private static bool IsEngineModule(string EngineDir, string ModuleName) {
         return new[] { "Runtime", "Editor", "Developer" }.Any(Kind => File.Exists(Path.Combine(EngineDir, "Source", Kind, ModuleName, ModuleName + ".Build.cs")));
     }

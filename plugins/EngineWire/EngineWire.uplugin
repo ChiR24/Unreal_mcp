@@ -338,11 +338,6 @@
       "Enabled": true
     },
     {
-      "Name": "MassGameplay",
-      "Enabled": true,
-      "Optional": true
-    },
-    {
       "Name": "OnlineSubsystem",
       "Enabled": true,
       "Optional": true

@@ -65,6 +65,8 @@ describe('module rules', () => {
       if (lead) expect(coreNames.has(lead.Name), `${name}: ${lead.Name} belongs to the bridge, not EngineWire.uplugin`).toBe(false);
       expect((core.Modules ?? []).map((entry) => entry.Name), `${name} is its own plugin`).not.toContain(name);
     }
-    for (const plugin of ['ZoneGraph', 'MassAI', 'MassCrowd', 'USDCore']) expect(coreNames.has(plugin), plugin).toBe(false);
+    for (const plugin of ['ZoneGraph', 'MassGameplay', 'MassAI', 'MassCrowd', 'USDCore']) expect(coreNames.has(plugin), plugin).toBe(false);
+    // Linking one Mass module listed MassGameplay, whose processors then ran in the Play of every project.
+    expect(code(buildFiles.get('EngineWire') ?? '')).not.toContain('|Mass');
   });
 });
