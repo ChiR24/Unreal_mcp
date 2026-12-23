@@ -52,7 +52,7 @@ body:
       options:
         - 'Claude Code'
         - 'Claude Desktop'
-        - 'Cursor'
+        - 'Cursor (now Grok Build)'
         - 'VS Code (Copilot)'
         - 'ChatGPT or claude.ai (remote access)'
         - 'Custom MCP Client'

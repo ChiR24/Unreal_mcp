@@ -96,7 +96,7 @@ A capability whose engine plugin is missing returns an error naming it; everythi
    claude mcp add --transport http unreal-engine http://127.0.0.1:3000/mcp --header "X-MCP-Capability-Token: <token>"
    ```
 
-   **Cursor** (`.cursor/mcp.json`):
+   **Cursor**, now Grok Build (`.cursor/mcp.json`):
 
    ```json
    {
