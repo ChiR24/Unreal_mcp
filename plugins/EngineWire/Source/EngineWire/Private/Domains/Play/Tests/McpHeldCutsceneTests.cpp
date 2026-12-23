@@ -1,5 +1,5 @@
-// McpHeldCutsceneTests.cpp — a moment of a cutscene held for a look (sequence pause with startTime) is over when a call
-// starts Play: the Sequencer it left open took hold of the running game's actors, so a level played as it stood at second
+// McpHeldCutsceneTests.cpp — a moment of a cutscene held for a look (sequence pause with startTime) is over when a Play
+// begins: the Sequencer it left open took hold of the running game's actors, so a level played as it stood at second
 // 32.5 of its cutscene, and every read after it said the same.
 
 #include "Domains/Play/McpPlaySession.h"
@@ -86,10 +86,9 @@ bool FMcpHeldCutsceneTest::RunTest(const FString& Parameters)
     Hold();
     TestTrue(TEXT("held for a call"), IsOpen(Sequence) && Actor->IsHidden());
     McpPlaySession::RequestPlay();
-    TestTrue(TEXT("a Play that starts closes it, and the level is as it was"), !IsOpen(Sequence) && !Actor->IsHidden());
 
     const double Until = FPlatformTime::Seconds() + 60.0;
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Frame = uint64(0)]() mutable -> bool
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Sequence, Actor, Frame = uint64(0)]() mutable -> bool
     {
         const UWorld* Game = McpHandlerUtils::GetPlayWorld();
         const bool bPlays = Game && Game->HasBegunPlay();
@@ -98,6 +97,7 @@ bool FMcpHeldCutsceneTest::RunTest(const FString& Parameters)
         {
             return false;
         }
+        TestTrue(TEXT("a Play that begins closes it, and the level is as it was"), !IsOpen(Sequence) && !Actor->IsHidden());
         const AActor* Played = nullptr;
         for (TActorIterator<AStaticMeshActor> It(Game); Game && It; ++It)
         {

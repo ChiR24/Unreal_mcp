@@ -80,10 +80,9 @@ void ReplyTrackMiss(UEngineWireSubsystem *Subsystem, const FString &RequestId, T
 ENGINEWIRE_API ULevelSequence *CreateSequenceAsset(const FString &Name, const FString &Folder, FString &OutError, FString &OutCode);
 // The Sequencer editing SequenceAsset, when its asset editor is open.
 TSharedPtr<ISequencer> FindOpenSequencer(UObject *SequenceAsset);
-// Opens Sequence in Sequencer for a call, which is remembered unless it was open already; false when it did not open.
+// Opens Sequence in Sequencer for a call; false when it did not open. Unless it was open already, it closes when a Play begins.
 bool OpenForCall(ULevelSequence *Sequence);
-// Closes what OpenForCall opened: the level's actors get back what the sequences had changed on them. For a Play that
-// starts, whose actors an open Sequencer would take hold of too.
+// Closes what OpenForCall opened: the level's actors get back what the sequences had changed on them.
 void CloseOpenedByCalls();
 }
 

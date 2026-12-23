@@ -13,7 +13,7 @@ const D = 'sequence';
 
 const START_TIME = {
   type: 'number', minimum: 0,
-  description: 'Sequence time in seconds. play starts there; pause jumps the playhead there and holds that frame, so the viewport and screenshots show the scene at that moment. A time past the end of the playback range is refused: frame N at 24 fps is N / 24 seconds. The sequence stays open in Sequencer and keeps the level\'s actors at that moment: reads give those values, and one you set on something it animates is put back when it closes, while a save writes the level\'s own. A Play that a call starts closes it first; control_editor close_asset does so at once.',
+  description: 'Sequence time in seconds. play starts there; pause jumps the playhead there and holds that frame, so the viewport and screenshots show the scene at that moment. A time past the end of the playback range is refused: frame N at 24 fps is N / 24 seconds. The sequence stays open in Sequencer and keeps the level\'s actors at that moment: reads give those values, and one you set on something it animates is put back when it closes, while a save writes the level\'s own. A Play that begins closes it first; control_editor close_asset does so at once.',
 };
 
 export const TIMELINE_PLAYBACK_RECORDS: readonly CapabilityRecordSource[] = [
