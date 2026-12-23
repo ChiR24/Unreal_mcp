@@ -31,9 +31,10 @@ bool FMcpScriptConsentOverTheWireTest::RunTest(const FString& Parameters)
 			TEXT(R"({"operation":"execute","capability":"system_control.run_script","params":{"script":"%s"%s}%s})"), Script,
 			bLists ? TEXT(R"(,"destructive":["control_actor.delete"])") : TEXT(""), bGrant ? *Grant : TEXT("")));
 	};
-	// No actor has that name, so the delete that is let through finds nothing.
-	const TCHAR* const Reads = TEXT(R"((let found (control_actor.list :filter \"MCP_ScriptConsent_NoSuchActor\")) (return found.count))");
-	const TCHAR* const Deletes = TEXT(R"((control_actor.delete :actorName \"MCP_ScriptConsent_NoSuchActor\"))");
+	// No actor has that name, so the delete that is let through finds nothing. (Not one with the word consent in it: the
+	// replies are searched for that word, whatever its case.)
+	const TCHAR* const Reads = TEXT(R"((let found (control_actor.list :filter \"MCP_NoActorHasThisName\")) (return found.count))");
+	const TCHAR* const Deletes = TEXT(R"((control_actor.delete :actorName \"MCP_NoActorHasThisName\"))");
 	const TSharedRef<TFuture<TArray<FString>>> Job = McpLoopbackRequest::SendAll(Server, {
 		Run(Reads, false, false), Run(Reads, false, true), Run(Deletes, false, true),
 		Run(Deletes, true, false), Run(Deletes, true, true), Run(Deletes, true, true), Run(Reads, false, true)});
