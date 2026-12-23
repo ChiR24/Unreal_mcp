@@ -49,7 +49,7 @@ You never have to learn those names. Your AI finds them by searching, in plain w
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="Public/readme/wire-yours-dark.avif">
-    <img src="Public/readme/wire-yours.webp" alt="The words WIRE YOURS, every letter a small world. The O is a socket, and a red plug is in it. Beside it lie more plugs, named Cursor, VS Code, Claude Desktop, ChatGPT and Any other." width="100%">
+    <img src="Public/readme/wire-yours.webp" alt="The words WIRE YOURS, every letter a small world. The O is a socket, and a red plug named Claude Code is in it. Beside it lie more plugs, named Cursor, VS Code, Claude Desktop, ChatGPT and Any other." width="100%">
   </picture>
 </p>
 
@@ -180,7 +180,7 @@ Nothing happens? `npx unreal-engine-mcp-server@beta doctor` checks the token, th
 <p align="center">
   <a href="https://chir24.itch.io/nario-rider"><picture>
     <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="Public/readme/nario-rider-dark.avif">
-    <img src="Public/readme/nario-rider.webp" alt="Play NARIO RIDER, free. Three screens stand on the page before a cheering crowd: a sunny field with coins, a night harbour with a crowned drone, and a server hall where a red Error 500 with eyes blocks the way." width="100%">
+    <img src="Public/readme/nario-rider.webp" alt="Play NARIO RIDER, free. Three screens stand on the page before a cheering crowd: a night harbour with a crowned drone, the hero on an orange mount in a sunny meadow, and a server hall where a red Error 500 with eyes blocks the way." width="100%">
   </picture></a>
 </p>
 

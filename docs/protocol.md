@@ -23,6 +23,15 @@ Two generations of MCP clients are served side by side:
 
 ## One gateway, two ways in
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="../Public/docs/wiring-dark.avif">
+    <img src="../Public/docs/wiring.webp" alt="Every way into the editor, as wires. Claude Code, Cursor and VS Code speak HTTP straight to a red box, the EngineWire plugin. Claude Desktop speaks stdio to a relay in Node.js, whose wire joins theirs. ChatGPT and claude.ai come from a cloud over HTTPS. From the plugin one wire goes into the word EDITOR.">
+  </picture>
+</p>
+
+A client on this machine has two ways in: HTTP straight to the plugin, or stdio to the proxy in front of it. A cloud app has a third, over HTTPS: the tunnel of [remote access](remote-access.md), which ends at a port of its own.
+
 | Aspect | stdio proxy | Native MCP (`/mcp`) |
 |--------|-------------|---------------------|
 | Path | `node dist/cli.js` → HTTP → the plugin's `/mcp` | Plugin Streamable HTTP/SSE, no Node.js |

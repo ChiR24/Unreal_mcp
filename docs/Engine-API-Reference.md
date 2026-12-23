@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="../Public/docs/engine-api-dark.avif">
-    <img src="../Public/docs/engine-api.webp" alt="Four long rows of books, each with the name of an Unreal header on its spine: SaveGame, CurveFloat, AutomationTest, EditorUtilityWidget, IAssetRegistry, GeometryCollection and many more. A red wire comes along the shelf and ends as a bookmark in the last book, FieldSystemComponent, which leans out as if just taken." width="100%">
+    <img src="../Public/docs/engine-api.webp" alt="Four long rows of books, each with the name of an Unreal header on its spine: SaveGame, CurveFloat, AutomationTest, EditorUtilityWidget, IAssetRegistry, GeometryCollection and many more. A red wire comes along the shelf and ends as a bookmark in the last book, FieldSystemComponent, which leans on the others." width="100%">
   </picture>
 </p>
 

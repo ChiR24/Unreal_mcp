@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="../Public/docs/primitives-dark.avif">
-    <img src="../Public/docs/primitives.webp" alt="Four words, each in the state it names. RESOURCES carries forests, seas, cities, snow and sand on its letters. PROMPTS is written on ruled paper, in the names of the prompts. COMPLETIONS is typed as far as COMPL, with a red caret, and the rest is offered in grey. PROGRESS stands up to its middle and is still an outline from there on." width="100%">
+    <img src="../Public/docs/primitives.webp" alt="Four words, each in the state it names. RESOURCES carries forests, seas, cities, snow and sand on its letters. PROMPTS is written on ruled paper, in the names of the prompts. COMPLETIONS is typed as far as COMPL, with a red caret, and the rest is offered in grey. PROGRESS stands as far as PROGR, where a red marker is, and is still an outline from there on." width="100%">
   </picture>
 </p>
 
