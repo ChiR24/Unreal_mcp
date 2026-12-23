@@ -44,7 +44,7 @@ const PART: JsonObject = {
 
 const PROGRAM_INPUT: Record<string, JsonObject> = {
   parts: { type: 'array', items: PART, minItems: 1, maxItems: 256, description: 'The program, in order: each part united with, cut from or intersected with everything before it.' },
-  tolerance: { type: 'number', minimum: 0.001, maximum: 10, description: 'Chord tolerance of curved parts in cm (default 0.05): a circle gets the segments that keep its polygon within this (8 to 512). A finer tolerance multiplies the triangles the program\'s budget counts.' },
+  tolerance: { type: 'number', minimum: 0.001, maximum: 10, description: 'Chord tolerance of curved parts in cm (default 0.05): a circle gets the segments that keep its polygon within this (8 to 512), and enough of them that a round part shades round (each turns less than hardAngle). A finer tolerance multiplies the triangles the program\'s budget counts.' },
   hardAngle: { type: 'number', minimum: 1, maximum: 179, description: 'Edges whose faces turn more than this many degrees are hard: their normals split (default 30).' },
 };
 

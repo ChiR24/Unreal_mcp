@@ -43,6 +43,16 @@ int32 SegmentsFor(double Radius, double Tolerance)
 	return FMath::Clamp(FMath::CeilToInt(PI / FMath::Max(Half, 1e-6)), 8, 512);
 }
 
+int32 RoundSides(double Radius, double Tolerance, double HardAngleDeg)
+{
+	return FMath::Clamp(FMath::Max(SegmentsFor(Radius, Tolerance), static_cast<int32>(360.0 / FMath::Max(HardAngleDeg, 0.1)) + 1), 8, 512);
+}
+
+int32 RoundRings(int32 Sides)
+{
+	return FMath::Max(2, FMath::DivideAndRoundUp(Sides, 4));
+}
+
 void FillCornerProps(McpSpatial::FMesh& Mesh)
 {
 	Mesh.NumCornerProps = 9;
@@ -123,9 +133,9 @@ McpSpatial::FMesh MakeBox(const FVector3d& Size, double Bevel, double Tolerance,
 	return Mesh;
 }
 
-McpSpatial::FMesh MakeCylinder(double Radius, double Height, double Tolerance, double& OutChord)
+McpSpatial::FMesh MakeCylinder(double Radius, double Height, double Tolerance, double HardAngleDeg, double& OutChord)
 {
-	const int32 N = SegmentsFor(Radius, Tolerance);
+	const int32 N = RoundSides(Radius, Tolerance, HardAngleDeg);
 	const double H = Height * 0.5;
 	FHsBuilder Build;
 	TArray<int32> Bottom, Top;
@@ -156,10 +166,10 @@ namespace
 {
 // A sphere band: rings of a sphere of Radius centred at Z0 (upper half) or Z1 (lower half), joined by a cylinder wall
 // when the centres differ (a capsule), all in one builder.
-McpSpatial::FMesh SphereLike(double Radius, double HalfCylinder, double Tolerance)
+McpSpatial::FMesh SphereLike(double Radius, double HalfCylinder, double Tolerance, double HardAngleDeg)
 {
-	const int32 N = SegmentsFor(Radius, Tolerance);
-	const int32 Rings = FMath::Max(2, N / 4); // rings per hemisphere
+	const int32 N = RoundSides(Radius, Tolerance, HardAngleDeg);
+	const int32 Rings = RoundRings(N); // rings per hemisphere
 	FHsBuilder Build;
 	TArray<TArray<int32>> Loops;
 	// From the top pole down: the upper hemisphere's rings, then the lower one's.
@@ -195,9 +205,9 @@ McpSpatial::FMesh SphereLike(double Radius, double HalfCylinder, double Toleranc
 }
 } // namespace
 
-McpSpatial::FMesh MakeSphere(double Radius, double Tolerance, double& OutChord)
+McpSpatial::FMesh MakeSphere(double Radius, double Tolerance, double HardAngleDeg, double& OutChord)
 {
-	McpSpatial::FMesh Mesh = SphereLike(Radius, 0.0, Tolerance);
+	McpSpatial::FMesh Mesh = SphereLike(Radius, 0.0, Tolerance, HardAngleDeg);
 	FPart Part;
 	Part.Shape = EShape::Sphere;
 	Part.Radius = Radius;
@@ -205,10 +215,10 @@ McpSpatial::FMesh MakeSphere(double Radius, double Tolerance, double& OutChord)
 	return Mesh;
 }
 
-McpSpatial::FMesh MakeCapsule(double Radius, double Height, double Tolerance, double& OutChord)
+McpSpatial::FMesh MakeCapsule(double Radius, double Height, double Tolerance, double HardAngleDeg, double& OutChord)
 {
 	const double HalfCylinder = FMath::Max(0.0, Height * 0.5 - Radius);
-	McpSpatial::FMesh Mesh = SphereLike(Radius, HalfCylinder, Tolerance);
+	McpSpatial::FMesh Mesh = SphereLike(Radius, HalfCylinder, Tolerance, HardAngleDeg);
 	FPart Part;
 	Part.Shape = EShape::Capsule;
 	Part.Radius = Radius;

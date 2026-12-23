@@ -121,7 +121,7 @@ bool LoadMeshPart(FPart& Part, int32 Index, FString& OutError, FString& OutCode)
 bool ReadMeshParts(FProgram& Program, TFunctionRef<bool(int64 Bytes)> Hold, FString& OutError, FString& OutCode);
 
 /** The triangles a part's own mesh has, by the same segment rule the shapes are tessellated with. */
-int64 PartTriangles(const FPart& Part, double Tolerance);
+int64 PartTriangles(const FPart& Part, double Tolerance, double HardAngleDeg);
 
 /** The triangles the program's copies hand the booleans (mesh parts count once read). */
 int64 ProgramTriangles(const FProgram& Program);
@@ -139,12 +139,17 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 
 /** Circle segments that keep a circle of Radius within Tolerance of its polygon (the sagitta). */
 int32 SegmentsFor(double Radius, double Tolerance);
+/** The sides of a cylinder, capsule or sphere: those segments, and at least so many that each turns less than the hard angle, so
+ *  a round part shades round: a rod of 8 sides turned 45 degrees at each, and every one was a hard edge. */
+int32 RoundSides(double Radius, double Tolerance, double HardAngleDeg);
+/** The rings of a hemisphere with that many sides: none turns further than a side does. */
+int32 RoundRings(int32 Sides);
 
 /** Primitive meshes (right-hand outward, 9 corner props: normal, colour, one UV channel), in the part's own space. */
 McpSpatial::FMesh MakeBox(const FVector3d& Size, double Bevel, double Tolerance, double& OutChord);
-McpSpatial::FMesh MakeCylinder(double Radius, double Height, double Tolerance, double& OutChord);
-McpSpatial::FMesh MakeSphere(double Radius, double Tolerance, double& OutChord);
-McpSpatial::FMesh MakeCapsule(double Radius, double Height, double Tolerance, double& OutChord);
+McpSpatial::FMesh MakeCylinder(double Radius, double Height, double Tolerance, double HardAngleDeg, double& OutChord);
+McpSpatial::FMesh MakeSphere(double Radius, double Tolerance, double HardAngleDeg, double& OutChord);
+McpSpatial::FMesh MakeCapsule(double Radius, double Height, double Tolerance, double HardAngleDeg, double& OutChord);
 McpSpatial::FMesh MakePrism(const TArray<FVector2d>& Profile, double Height, FString& OutError);
 
 /** A polygon cage (faces counter-clockwise seen from outside). */

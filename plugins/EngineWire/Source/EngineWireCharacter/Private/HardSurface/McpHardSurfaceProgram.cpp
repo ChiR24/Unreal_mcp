@@ -46,7 +46,7 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 	for (int32 I = Program.Parts.Num() - 1; I >= 0; --I)
 	{
 		const FPart& Part = Program.Parts[I];
-		Rest[I] = Rest[I + 1] + int64(Part.Count) * Part.RadialCount * PartTriangles(Part, Program.Tolerance);
+		Rest[I] = Rest[I + 1] + int64(Part.Count) * Part.RadialCount * PartTriangles(Part, Program.Tolerance, Program.HardAngleDeg);
 	}
 	// More than MaxProgramTriangles handed to the booleans by the parts up to one (its mesh parts as repaired): refused.
 	auto OverBudget = [&OutError, &OutCode](int64 Count, const FPart& Part)
@@ -72,9 +72,9 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 		switch (Part.Shape)
 		{
 		case EShape::Box: Local = MakeBox(Part.Size, Part.Bevel, Program.Tolerance, Chord); break;
-		case EShape::Cylinder: Local = MakeCylinder(Part.Radius, Part.Height, Program.Tolerance, Chord); break;
-		case EShape::Sphere: Local = MakeSphere(Part.Radius, Program.Tolerance, Chord); break;
-		case EShape::Capsule: Local = MakeCapsule(Part.Radius, Part.Height, Program.Tolerance, Chord); break;
+		case EShape::Cylinder: Local = MakeCylinder(Part.Radius, Part.Height, Program.Tolerance, Program.HardAngleDeg, Chord); break;
+		case EShape::Sphere: Local = MakeSphere(Part.Radius, Program.Tolerance, Program.HardAngleDeg, Chord); break;
+		case EShape::Capsule: Local = MakeCapsule(Part.Radius, Part.Height, Program.Tolerance, Program.HardAngleDeg, Chord); break;
 		case EShape::Prism:
 		{
 			FString Why;

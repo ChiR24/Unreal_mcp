@@ -51,7 +51,7 @@ bool ReadMeshParts(FProgram& Program, TFunctionRef<bool(int64 Bytes)> Hold, FStr
 	for (const FPart& Part : Program.Parts)
 	{
 		Copies += CopiesOf(Part);
-		if (Part.Shape != EShape::Mesh) Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance);
+		if (Part.Shape != EShape::Mesh) Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance, Program.HardAngleDeg);
 	}
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 	// Each asset is converted once and shared by every part that names it, and the reads stop as soon as the triangles
@@ -82,7 +82,7 @@ bool ReadMeshParts(FProgram& Program, TFunctionRef<bool(int64 Bytes)> Hold, FStr
 			Shared = Mesh;
 		}
 		Part.MeshData = Shared;
-		Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance);
+		Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance, Program.HardAngleDeg);
 		if (OverTriangles(Copies, Triangles, TEXT(" in the parts read so far"), OutError, OutCode)) return false;
 	}
 	return CheckBudget(Program, OutError, OutCode);
@@ -98,7 +98,7 @@ bool ReadMeshParts(FProgram& Program, TFunctionRef<bool(int64 Bytes)> Hold, FStr
 #endif
 }
 
-int64 PartTriangles(const FPart& Part, double Tolerance)
+int64 PartTriangles(const FPart& Part, double Tolerance, double HardAngleDeg)
 {
 	switch (Part.Shape)
 	{
@@ -113,14 +113,14 @@ int64 PartTriangles(const FPart& Part, double Tolerance)
 		for (int32 A = 0; A < 3; ++A) Lines[A] = 2 * K + 1 + (B[A] - R > 0.0 ? 1 : 0);
 		return 4 * ((Lines[1] - 1) * (Lines[2] - 1) + (Lines[2] - 1) * (Lines[0] - 1) + (Lines[0] - 1) * (Lines[1] - 1));
 	}
-	case EShape::Cylinder: return 4 * int64(SegmentsFor(Part.Radius, Tolerance));
+	case EShape::Cylinder: return 4 * int64(RoundSides(Part.Radius, Tolerance, HardAngleDeg));
 	case EShape::Sphere:
 	case EShape::Capsule:
 	{
 		// SphereLike: a fan at each pole and a band of quads between each pair of rings, the equator shared on a sphere
 		// and on a capsule with no wall between its halves (height at most twice the radius).
-		const int64 N = SegmentsFor(Part.Radius, Tolerance);
-		const int64 Rings = FMath::Max<int64>(2, N / 4);
+		const int32 N = RoundSides(Part.Radius, Tolerance, HardAngleDeg);
+		const int64 Rings = RoundRings(N);
 		const bool bSharedEquator = Part.Shape == EShape::Sphere || Part.Height * 0.5 - Part.Radius <= 0.0;
 		const int64 Loops = bSharedEquator ? 2 * Rings - 1 : 2 * Rings;
 		return 2 * N + 2 * N * (Loops - 1);
@@ -146,7 +146,7 @@ int64 PartTriangles(const FPart& Part, double Tolerance)
 int64 ProgramTriangles(const FProgram& Program)
 {
 	int64 Triangles = 0;
-	for (const FPart& Part : Program.Parts) Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance);
+	for (const FPart& Part : Program.Parts) Triangles += CopiesOf(Part) * PartTriangles(Part, Program.Tolerance, Program.HardAngleDeg);
 	return Triangles;
 }
 

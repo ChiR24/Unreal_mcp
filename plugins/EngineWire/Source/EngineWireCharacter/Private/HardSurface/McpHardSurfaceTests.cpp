@@ -110,8 +110,20 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 
 	// Tessellation within its tolerance.
 	double Chord = 0.0;
-	const McpSpatial::FMesh Cylinder = MakeCylinder(20.0, 50.0, 0.05, Chord);
+	const McpSpatial::FMesh Cylinder = MakeCylinder(20.0, 50.0, 0.05, 30.0, Chord);
 	TestTrue(TEXT("cylinder chord error within tolerance"), Chord <= 0.05 + 1e-9);
+	TestEqual(TEXT("a thin rod gets as many sides as let it shade round"), RoundSides(2.0, 0.3, 30.0), 13);
+	TestEqual(TEXT("and a wide one what its tolerance asks for"), RoundSides(20.0, 0.05, 30.0), SegmentsFor(20.0, 0.05));
+	for (const EShape Round : {EShape::Cylinder, EShape::Sphere, EShape::Capsule})
+	{
+		FPart Thin;
+		Thin.Shape = Round;
+		Thin.Radius = 2.0;
+		Thin.Height = 30.0;
+		double Off = 0.0;
+		const McpSpatial::FMesh Made = Round == EShape::Cylinder ? MakeCylinder(2.0, 30.0, 0.3, 30.0, Off) : Round == EShape::Sphere ? MakeSphere(2.0, 0.3, 30.0, Off) : MakeCapsule(2.0, 30.0, 0.3, 30.0, Off);
+		TestEqual(TEXT("the budget counts what is built"), PartTriangles(Thin, 0.3, 30.0), static_cast<int64>(Made.NumTriangles()));
+	}
 	const McpSpatial::FTopology CylinderTopology = McpSpatial::Analyze(Cylinder, 1e-9, true);
 	TestTrue(TEXT("the cylinder is a closed manifold"), CylinderTopology.bManifold);
 	double BevelChord = 0.0;
@@ -163,20 +175,19 @@ bool FMcpHardSurfaceTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("the drilled block fails against an undrilled program"), Wrong->GetStringField(TEXT("verdict")), FString(TEXT("fail")));
 	TestTrue(TEXT("and the solid rule names it"), Wrong->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("program_solid"))->GetNumberField(TEXT("failed")) > 0);
 	TestTrue(TEXT("in words too, with its tally"), FMcpRuleJudge::InWords(Wrong->GetArrayField(TEXT("violations"))).Contains(TEXT("probes are solid in one and empty in the other")));
-	// A rod of 12 sides turns exactly the default hard angle at each: rounding made one or two of its edges hard, and the proof
-	// of the asset, whose corners are stored as floats, failed on it.
+	// A profile of 12 sides turns exactly the default hard angle at each: rounding made one or two of its edges hard, and the
+	// proof of the asset, whose corners are stored as floats, failed on it.
 	{
 		FProgram Rod;
 		Rod.Tolerance = 0.45;
 		FPart& Side = Rod.Parts.AddDefaulted_GetRef();
-		Side.Shape = EShape::Cylinder;
-		Side.Radius = 13.0;
+		Side.Shape = EShape::Prism;
+		for (int32 I = 0; I < 12; ++I) Side.Profile.Add(FVector2d(13.0 * FMath::Cos(I * UE_DOUBLE_PI / 6.0), 13.0 * FMath::Sin(I * UE_DOUBLE_PI / 6.0)));
 		Side.Height = 40.0;
 		Side.Placement = FTransform(FRotator(17.0, 31.0, 0.0), FVector(120.3, -47.7, 239.5));
-		TestEqual(TEXT("a rod of 12 sides"), SegmentsFor(Side.Radius, Rod.Tolerance), 12);
 		TArray<FInstance> Rods;
 		McpSpatial::FMesh Stored;
-		TestTrue(TEXT("is built"), Expand(Rod, Rods, Why, Code, nullptr, Admit) && Evaluate(Rod, Rods, false, Stored, Stats, Why, Code));
+		TestTrue(TEXT("a rod of 12 sides is built"), Expand(Rod, Rods, Why, Code, nullptr, Admit) && Evaluate(Rod, Rods, false, Stored, Stats, Why, Code));
 		for (FVector3d& V : Stored.Positions) V = FVector3d(FVector3f(V));
 		const TSharedPtr<FJsonObject> Round = Audit(Stored, &Rod, Rods, FAuditOptions());
 		TestEqual(TEXT("round all the way"), FMcpRuleJudge::InWords(Round->GetArrayField(TEXT("violations"))), FString());
