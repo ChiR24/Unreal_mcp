@@ -19,6 +19,10 @@ namespace McpReplay
 UWorld* PlayWorld();
 UReplaySubsystem* ReplayOf(UWorld* World);
 
+// The actor of World that plays Track's part in the replay: a level actor by its name, one spawned in Play by its class,
+// the nearest within 2 m of Where that is not Taken. Picked as Caller (null: the owner), whoever the code that asks runs as.
+AActor* CounterpartOf(UWorld& World, const FTrack& Track, const FVector& Where, const TArray<TWeakObjectPtr<AActor>>& Taken, const FMcpCapabilityPrincipal* Caller);
+
 class FProbe : public TSharedFromThis<FProbe>
 {
 public:
@@ -58,7 +62,6 @@ private:
 	void Finish(bool bOk, const FString& Message, const TCHAR* Code, const TSharedPtr<FJsonObject>& Result = nullptr);
 	// The REPLAY_TIMEOUT text: the stage that ran out of time, and what it had reached.
 	FString Stalled(const UWorld& World) const;
-	AActor* Counterpart(UWorld& World, int32 Index, int32 Sample);
 	void SampleReplay(UWorld& World, int32 Sample, double Total);
 	void Report(double Total);
 };

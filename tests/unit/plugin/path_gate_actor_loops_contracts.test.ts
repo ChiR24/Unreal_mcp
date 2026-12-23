@@ -110,9 +110,9 @@ describe('actor loops that pick an actor by name keep a held caller inside its p
   it('verify_replay picks replay actors as its caller, from the ticker that runs with none', () => {
     const probe = code(join(pluginsRoot, 'EngineWire/Source/EngineWireCinematics/Private/Replay/McpReplayProbe.cpp'));
     expect(probe).toMatch(/Caller = Asking \? MakeShared<FMcpCapabilityPrincipal>\(\*Asking\)/u);
-    const scoped = probe.search(/McpCapabilityPrincipal::FActiveRequestScope \w+\(Caller\.Get\(\)\);/u);
-    expect(scoped).toBeGreaterThan(-1);
-    expect(scoped).toBeLessThan(probe.search(/\bSampleReplay\(\*World/u));
+    const sample = code(join(pluginsRoot, 'EngineWire/Source/EngineWireCinematics/Private/Replay/McpReplaySample.cpp'));
+    expect(sample).toMatch(/AActor\* CounterpartOf\([^)]*\bCaller\)\s*\{\s*const McpCapabilityPrincipal::FActiveRequestScope \w+\(Caller\);/u);
+    expect(sample).toMatch(/CounterpartOf\(World, Track, [^;]*Caller\.Get\(\)\);/u);
   });
 
   it('a run over a world tells a held caller that the actors of a level outside its paths were left out', () => {

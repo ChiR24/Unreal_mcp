@@ -41,13 +41,9 @@ FString FProbe::Stalled(const UWorld& World) const
 		Driver ? Driver->GetDemoCurrentTime() : 0.0, Driver ? Driver->GetDemoTotalTime() : 0.0, Next, Samples);
 }
 
-AActor* FProbe::Counterpart(UWorld& World, int32 Index, int32 Sample)
+AActor* CounterpartOf(UWorld& World, const FTrack& Track, const FVector& Where, const TArray<TWeakObjectPtr<AActor>>& Taken, const FMcpCapabilityPrincipal* Caller)
 {
-	if (AActor* Known = Actors[Index].Get())
-	{
-		return Known;
-	}
-	const FTrack& Track = Tracks[Index];
+	const McpCapabilityPrincipal::FActiveRequestScope AsCaller(Caller);
 	AActor* Best = nullptr;
 	double BestCm = 200.0;
 	for (TActorIterator<AActor> It(&World); It; ++It)
@@ -61,14 +57,13 @@ AActor* FProbe::Counterpart(UWorld& World, int32 Index, int32 Sample)
 			Best = *It;
 			break;
 		}
-		const double Cm = FVector::Dist(It->GetActorLocation(), Track.Live[Sample]);
-		if (Track.bSpawned && It->GetClass()->GetName() == Track.Class && Cm < BestCm && !Actors.Contains(*It))
+		const double Cm = FVector::Dist(It->GetActorLocation(), Where);
+		if (Track.bSpawned && It->GetClass()->GetName() == Track.Class && Cm < BestCm && !Taken.Contains(*It))
 		{
 			Best = *It;
 			BestCm = Cm;
 		}
 	}
-	Actors[Index] = Best;
 	return Best;
 }
 
@@ -78,7 +73,11 @@ void FProbe::SampleReplay(UWorld& World, int32 Sample, double Total)
 	{
 		FTrack& Track = Tracks[Index];
 		Track.Replay.SetNum(Samples);
-		if (const AActor* Actor = Counterpart(World, Index, Sample))
+		if (!Actors[Index].IsValid())
+		{
+			Actors[Index] = CounterpartOf(World, Track, Track.Live[Sample], Actors, Caller.Get());
+		}
+		if (const AActor* Actor = Actors[Index].Get())
 		{
 			Track.Replay[Sample] = Actor->GetActorLocation();
 			FirstReplay[Index] = FirstReplay[Index] == INDEX_NONE ? Sample : FirstReplay[Index];

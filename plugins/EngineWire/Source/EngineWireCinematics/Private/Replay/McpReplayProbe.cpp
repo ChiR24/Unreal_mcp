@@ -150,7 +150,6 @@ bool FProbe::Tick(float)
 		const UDemoNetDriver* Driver = World->GetDemoNetDriver();
 		const double Time = Driver ? Driver->GetDemoCurrentTime() : 0.0;
 		const double Total = Driver ? Driver->GetDemoTotalTime() : 0.0;
-		const McpCapabilityPrincipal::FActiveRequestScope AsCaller(Caller.Get());
 		while (Next < Samples && Time >= Next * Interval)
 		{
 			SampleReplay(*World, Next++, Total);
