@@ -219,6 +219,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       executableName: { type: 'string', description: 'With executableName: the game target that is built and names the package.' },
       targetFile: { type: 'string', description: 'With executableName: the target file of that name.' },
       targetCreated: { type: 'boolean', description: 'With executableName: true when this call wrote that target file (it stays in the project).' },
+      warnings: { type: 'array', items: { type: 'string' }, description: 'Each level the game opens by its name alone, which this cook leaves out: the files that name it and the fix. The progress message at the start says them too, while a cancel still saves the run.' },
     },
     required: [],
     effect: 'write',

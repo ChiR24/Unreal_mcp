@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Domains/Performance/ShipReadiness/McpShipReadiness.h"
 #include "Domains/SystemControl/McpSystemPrivate.h"
 
 #include "Dom/JsonObject.h"
@@ -15,21 +16,13 @@
 namespace
 {
 // One of Project Settings > Packaging's folder lists (DirectoriesToAlwaysCook, DirectoriesToNeverCook), each folder
-// ending in '/'. Read by reflection: the settings class lives in a module this plugin does not link.
+// ending in '/'.
 TArray<FString> McpPackagingFolders(const TCHAR* ListName)
 {
-	TArray<FString> Folders;
-	const UClass* Settings = McpFindTypeQuiet(TEXT("ProjectPackagingSettings"));
-	const FArrayProperty* List = Settings ? FindFProperty<FArrayProperty>(Settings, ListName) : nullptr;
-	const FStructProperty* Entry = List ? CastField<FStructProperty>(List->Inner) : nullptr;
-	const FStrProperty* PathField = Entry ? FindFProperty<FStrProperty>(Entry->Struct, TEXT("Path")) : nullptr;
-	if (PathField)
+	TArray<FString> Folders = McpShipReadiness::PackagingList(ListName);
+	for (FString& Folder : Folders)
 	{
-		FScriptArrayHelper Paths(List, List->ContainerPtrToValuePtr<void>(Settings->GetDefaultObject()));
-		for (int32 Index = 0; Index < Paths.Num(); ++Index)
-		{
-			Folders.Add(*PathField->ContainerPtrToValuePtr<FString>(Paths.GetRawPtr(Index)) + TEXT("/"));
-		}
+		Folder += TEXT("/");
 	}
 	return Folders;
 }

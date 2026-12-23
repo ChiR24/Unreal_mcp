@@ -42,6 +42,7 @@ FString Sentence(const FString& Platform, const FString& Check, int64 K, const F
     if (Check == TEXT("material_textures")) return FString::Printf(TEXT("%s samples %d textures, over WebGPU's %lld per shader stage (maxSampledTexturesPerShaderStage)."), *Read.Materials[K], Read.MaterialTextures[K], WebGpuTextures);
     if (Check == TEXT("buffer_too_large")) return FString::Printf(TEXT("%s has a %.1f MiB buffer at its first LOD, over WebGPU's %lld MiB (maxBufferSize): split it."), *Read.Meshes[K], Read.MeshBytes[K] / 1048576.0, WebGpuBuffer / 1048576);
     if (Check == TEXT("nanite_atomics")) return FString::Printf(TEXT("%s draws with Nanite, whose rasterizer needs 64-bit atomics, which WebGPU's core features lack: give it a non-Nanite mesh for the web."), *Read.Meshes[K]);
+    if (Check == TEXT("level_left_out")) return Read.Levels[K];
     // A check the rule set gained without a sentence here is still named, never told as another's.
     return FString::Printf(TEXT("The rule set's '%s' check flagged this for %s."), *Check, *Platform);
 }
@@ -61,6 +62,7 @@ TSharedPtr<FJsonObject> Audit(UWorld* World, const TArray<FString>& Asked, FStri
     }
     ReadSettings(Read);
     ReadInput(Read);
+    ReadLevels(Read);
     ReadContent(World, Read);
     McpDatalog::FEngine Rules;
     if (!McpRuleSets::Run(TEXT("ship_readiness"), Read.Facts, Rules, OutError))

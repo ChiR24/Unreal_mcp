@@ -28,6 +28,7 @@ struct FShipRead
     TArray<FString> Meshes;
     TArray<int64> MeshBytes;
     TArray<FString> Actions;
+    TArray<FString> Levels; // each level a package leaves out, as the sentence that says so
     TMap<FString, FString> Settings; // scope.key: the value read, for the sentences
 };
 
@@ -42,6 +43,37 @@ void ReadInput(FShipRead& Read);
 /** What World draws: each texture's side as mobile and WebGPU cook it, each material's textures, each mesh's largest buffer, the Nanite
  *  meshes (McpShipReadinessContent.cpp). */
 void ReadContent(UWorld* World, FShipRead& Read);
+
+/** One of Project Settings > Packaging's lists of maps or folders (MapsToCook, DirectoriesToAlwaysCook), read by
+ *  reflection: the settings class lives in a module this plugin does not link. */
+TArray<FString> PackagingList(const TCHAR* ListName);
+
+/** A level the game goes to by its name alone, which the cook leaves out, and the packages that name it. */
+struct FLevelLeftOut
+{
+    FString Level;
+    TArray<FString> NamedIn;
+};
+/** Those levels of a package told to take Maps, or without any the project's own Maps to cook (McpShipLevels.cpp). */
+TArray<FLevelLeftOut> LevelsLeftOut(const TArray<FString>& Maps = TArray<FString>());
+/** What to tell of one: where it is named, what the packaged game does, and the fix. */
+FString Describe(const FLevelLeftOut& Level);
+/** The levels LevelsLeftOut finds for the project's own list. */
+void ReadLevels(FShipRead& Read);
+
+/** The texts that name one of some levels: its short name, or the part of it before its number, which a graph puts the
+ *  number behind. A name that is a plain word (Arena) counts only in a file that opens or streams levels. */
+class FLevelTexts
+{
+public:
+    explicit FLevelTexts(const TArray<FName>& Levels);
+    /** Adds the levels File, a saved package's bytes, holds a text of: the name whole, or a path that ends in it. */
+    void Find(const TArray<uint8>& File, TSet<FName>& OutLevels) const;
+
+private:
+    TMap<FString, TArray<FName>> Names;
+    TMap<FString, TArray<FName>> Words;
+};
 
 /** The longest side Texture cooks to under Settings, a platform's device profile's texture LOD settings: its source
  *  held to its maximum texture size, less the mips the cook strips. Null Settings strips none. */

@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Button and component events from code**: `write_graph_from_code` makes a widget's or a component's event from the line the reader prints for it, `(event OnClicked(PlayButton) ...)` or `(event OnComponentBeginOverlap(Zone) ...)`; it could only fill one that was already there.
 - **What the game's ticks cost**: `run_benchmark` during Play lists the Blueprints whose Event Tick takes the most of a frame, on how many actors, and how much of it goes to actors outside the player's picture.
 - **Edits that wait for Play** (`options.afterPlay: true`): a change sent while Play runs waits and runs the moment Play has ended, before the next one starts and in the order sent, instead of being refused, for an editor several sessions or a player share. Its access and other agents' leases are checked again before it runs.
+- **Levels missing from the package**: `package_project` says before it cooks, and `audit_ship_readiness` for every platform, which levels the game opens by name only: no cook takes those, and only the packaged game showed it.
 
 </details>
 

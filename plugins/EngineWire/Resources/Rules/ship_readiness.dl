@@ -13,6 +13,7 @@
 .decl buffer(k: number, bytes: number)            // a mesh's largest vertex or index buffer at its first LOD
 .decl nanite(k: number)                           // a mesh drawn with Nanite
 .decl action(k: number, gamepad: number)          // an input action mapped in a context, 1 when a gamepad key maps it
+.decl level_left_out(k: number)                   // a level the game opens by its name alone, which the cook leaves out
 .decl setting(name: symbol, v: number)
 .functor lower(s: symbol): symbol
 
@@ -27,6 +28,10 @@ on(s, k) :- cfg_num(s, k, v), v != 0.0.
 .decl off(scope: symbol, key: symbol)
 off(s, k) :- cfg(s, k, v), @lower(v) = "false".
 off(s, k) :- cfg_num(s, k, 0.0).
+
+// Every platform. A cook takes the maps it is told to and what they reference; Open Level (by Name) takes text, so a level
+// named only there opens in the editor and is missing from the package.
+finding(p, "level_left_out", "warning", k) :- target(p), level_left_out(k).
 
 // Mobile. Google Play takes only apps targeting API level 36 since 31 August 2026, built for 64-bit ARM; both stores
 // refuse the template's package name and bundle identifier.
