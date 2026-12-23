@@ -13,7 +13,7 @@ export const P = {
   actorNames: {
     type: 'array',
     items: str('Actor name.'),
-    description: 'Actor names to act on (batch delete).',
+    description: 'Several actors to delete in one call, in place of actorName.',
   },
   classPath: str('Unreal class path (e.g. /Script/Engine.PointLight) for the actor to spawn.'),
   actorClass: str('Same as classPath.'),

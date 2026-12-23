@@ -85,7 +85,7 @@ export const P = {
   assetPath: str('Canonical /Game static mesh path (one asset; assetPaths takes several).'),
   assetPaths: arr('Asset paths for LOD generation.', str('Asset path.')),
   assets: arr('Asset paths for LOD generation.', str('Asset path.')),
-  names: arr('Actor names to delete.', str('Actor name.')),
+  names: arr('Several actors to delete in one call, in place of name.', str('Actor name.')),
   time: num('Time of day in hours (0-24).'),
   hour: num('Hour of day (0-23).'),
   intensity: num('Light intensity.'),

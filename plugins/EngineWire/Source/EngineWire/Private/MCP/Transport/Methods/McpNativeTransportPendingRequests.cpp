@@ -5,6 +5,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "MCP/Execute/Guidance/McpActorNotFoundGuidance.h"
 #include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
+#include "MCP/Execute/Guidance/McpRepeatedCallHint.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
 #include "MCP/Ledger/McpReceiptLedger.h"
@@ -175,6 +176,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		McpSettleIdempotency(Conn->IdempotencySlot, bReportedSuccess, ReportedResult);
 		McpLoopGuardNote(Conn->PageOwner, bReportedSuccess, ReportedErrorCode);
 		McpRecipeInduce::Note(Conn->PageOwner, bReportedSuccess, ReportedResult); // what propose_recipe reads
+		McpRepeatedCallHint::Add(Conn->Principal + TEXT("|") + Conn->SessionId, Conn->CapabilityId, CallParams, bReportedSuccess, ReportedResult);
 	}
 	else
 	{
