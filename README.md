@@ -15,7 +15,7 @@
 
 **Say what you want. Your AI builds it inside your running Unreal Editor.**
 
-EngineWire is a free, open-source editor plugin and [MCP](https://modelcontextprotocol.io) server. It gives Claude, ChatGPT, Cursor, VS Code or any other MCP client one tool, and through it the whole editor: levels, Blueprints, materials, animation, sound, cameras, tests and builds. Unreal Engine 5.0 to 5.9, on Windows, macOS and Linux.
+EngineWire is a free, open-source Unreal Engine [MCP](https://modelcontextprotocol.io) server and editor plugin. It gives Claude, ChatGPT, Cursor, VS Code or any other MCP client one tool, and through it the whole editor: levels, Blueprints, materials, animation, sound, cameras, tests and builds. Unreal Engine 5.0 to 5.9, on Windows, macOS and Linux.
 
 <p>
   <a href="#quick-start"><img src="Public/readme/key-start.svg" alt="Get started" height="46"></a>
