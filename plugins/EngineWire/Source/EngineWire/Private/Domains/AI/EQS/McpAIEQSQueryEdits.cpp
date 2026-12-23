@@ -152,9 +152,14 @@ bool HandleAddEQSTest(UEngineWireSubsystem* Self, const FString& RequestId, cons
 
     Query->Modify();
     auto& Options = Query->GetOptionsMutable();
-    if (Options.Num() == 0 || !Options[0])
+    // The test goes into the first option, so an empty first place is filled: an option added after it left that one null.
+    if (Options.Num() == 0)
     {
-        Options.Add(NewObject<UEnvQueryOption>(Query));
+        Options.AddZeroed();
+    }
+    if (!Options[0])
+    {
+        Options[0] = NewObject<UEnvQueryOption>(Query);
     }
     UEnvQueryTest* NewTest = CastChecked<UEnvQueryTest>(NewObject<UObject>(Query, TestClass));
     NewTest->TestOrder = Options[0]->Tests.Num();

@@ -98,6 +98,7 @@ Plugin-side changes since the `v0.6.1-beta-c` tag. The server-side view, with ev
 - **Output files** (`Domains/SystemControl/McpSystemOutputFiles.cpp`): `OutputRoots` holds `Saved/Profiling`, where CSV captures, stats files and Insights traces go.
 - **Reply ceiling, script remainder, refused steps**: `McpExecuteBudget::Of` holds the ceiling to its bounds; `McpScript::Apply` has `%` (from 0 up to the divisor); `McpRefusalMessageForReply` reads a pointer that stands beside `typedError`.
 - **Undo beside a save** (`EngineWireWorld` `Domains/Environment/Weather/McpWeatherCycleCompile.cpp`, `Domains/Audio/Soundscape/McpSweetenerPlace.cpp`): a compiler that saves its asset inside its undo step writes the `undo` block before the save, after which the step counts as broken. Test `EngineWire.Environment.WeatherCycleUndo`.
+- **Environment queries** (`Domains/AI/EQS/McpAIEQSQueryEdits.cpp`): `add_eqs_test` fills an empty first option in its place. Test `EngineWire.AI.EQS.EmptyOption`.
 
 ## [0.6.1-beta-c] - 2026-12-18
 
