@@ -545,6 +545,10 @@ ended, before anything else, the next Play included. It is answered at once with
 task: `manage_tools get_task_result` reads the result, `cancel_task` takes the call
 back while it waits. With no Play running the option changes nothing.
 
+- **Waiting calls take no one's place:** they are not counted among the calls a session may have open (a remote app's are, within its share), so they never keep `stop` out.
+- **Two things are asked again before one runs:** whether the access settings are still those it came in under (`REAUTHENTICATION_REQUIRED`), and whether another agent has leased what it names since (`LEASE_HELD`).
+- **A call about the Play that runs now cannot wait for its end:** `control_editor stop`, a pause, a frame step or anything that needs a running game is refused with the option (`INVALID_OPTIONS`).
+
 ### Many calls in one: `run_script`
 
 `system_control run_script` runs a script of capability calls in one request, in the S-expression grammar `read_graph_as_code` prints:

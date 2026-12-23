@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Materials read whole**: `get_material_info` gives each parameter's default (`defaultValue`) and the usages a material draws with (`usages`).
 - **Outlined text**: `set_style` `outlineColor` and `outlineWidth` outline a text block, and `audit_widget` says when an outline is too thin or faint to count.
 - **Button and component events from code**: `write_graph_from_code` makes a widget's or a component's event from the line the reader prints for it, `(event OnClicked(PlayButton) ...)` or `(event OnComponentBeginOverlap(Zone) ...)`; it could only fill one that was already there.
-- **Edits that wait for Play** (`options.afterPlay: true`): a change sent while Play runs waits and runs the moment Play has ended, before the next one starts, instead of being refused, for an editor several sessions or a player share.
+- **Edits that wait for Play** (`options.afterPlay: true`): a change sent while Play runs waits and runs the moment Play has ended, before the next one starts, instead of being refused, for an editor several sessions or a player share. Its access and other agents' leases are checked again before it runs.
 
 </details>
 
@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Folder deletes**: `delete` keeps a folder while something outside it uses an asset in it, and names who uses what, as it does for a single asset; `force: true` deletes it anyway.
 - **Shorter replies**: a search row is the capability, its summary, its effect and the next call; an execute reply names each thing once, a screenshot's too; the receipt ledger's block travels in `_meta`, for the client. A describe of a family past 12,000 characters answers an index of its members, each with the call that describes it (`maxBytes` sets the limit).
 - **Quicker answers**: the first search after a start is prepared in the background, and `slice_variable`, `slice_function` and the `explain_` actions load only the Blueprints that can name the member.
-- **Scripts** (`run_script`): `+` joins two lists, a step's field is read wherever its reply holds it, and a refused step names the parameter.
+- **Scripts** (`run_script`): `+` joins two lists, a text doubled over and over is stopped at a size instead of ending the editor, a step's field is read wherever its reply holds it, and a refused step names the parameter.
 
 </details>
 

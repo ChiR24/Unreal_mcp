@@ -488,6 +488,7 @@ Elsewhere:
 
 | Code | Refused by |
 | --- | --- |
+| `REAUTHENTICATION_REQUIRED` | the queue, as a call that waited for Play to end (`options.afterPlay`) starts: the access settings changed since it came in (`McpPrequeueGate::StillAllowed`, which asks for leases again too) |
 | `REPEATED_FAILURE` | native execute, before the gate: the same call, by capability and params, failed three times in a row, each within a minute of the one before (`MCP/Execute/Request/McpNativeGatewayLoopGuard.cpp`) |
 | `PATH_NOT_PERMITTED` | also the game-thread value stage and the write barrier described under [Path gating](#path-gating) |
 | `REMOTE_NOT_PERMITTED` | the handler of a call that runs code (Python, a build or packaging, a C++ class edit, the console's `LiveCoding` and `Module` commands), when it came from an app signed in through remote access |
