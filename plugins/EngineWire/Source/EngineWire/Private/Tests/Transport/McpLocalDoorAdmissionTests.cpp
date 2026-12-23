@@ -10,16 +10,13 @@
 #include "EngineWireSettings.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Security/McpCapToken.h"
-#include "HAL/PlatformTime.h"
-#include "IPAddress.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/Transport/McpNativeTransport.h"
 #include "MCP/Transport/McpNativeTransportConnectionTypes.h"
 #include "MCP/Transport/McpNativeTransportHttpBody.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/OutputDeviceRedirector.h"
-#include "SocketSubsystem.h"
-#include "Sockets.h"
+#include "Tests/Transport/McpLoopbackRequest.h"
 
 namespace McpLocalDoorTest
 {
@@ -36,63 +33,12 @@ bool DoorRefuses(const TCHAR* HostHeader, bool bForwarded, bool bTokenPresented)
 	return bRefused && Answer.Status == 421;
 }
 
-/** A POST to /mcp as a client writes it: the Host named, the extra header lines given, the body counted. */
-FString PostTo(const FString& HostHeader, const TArray<FString>& HeaderLines, const FString& Body)
-{
-	FString Text = FString::Printf(TEXT("POST /mcp HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n")
-		TEXT("Accept: application/json, text/event-stream\r\n"), *HostHeader);
-	for (const FString& Line : HeaderLines)
-	{
-		Text += Line + TEXT("\r\n");
-	}
-	return Text + FString::Printf(TEXT("Content-Length: %d\r\n\r\n%s"), FTCHARToUTF8(*Body).Length(), *Body);
-}
-
-/** Sends one request to 127.0.0.1:DoorPort over a real connection and answers the reply's status code (0 when nothing
- *  answered in five seconds). The door ends the connection after its reply. */
+/** The status code of the reply to one request (0 when nothing answered in five seconds). */
 int32 StatusOf(int32 DoorPort, const FString& RequestText)
 {
-	ISocketSubsystem* Subsystem = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
-	TSharedPtr<FInternetAddr> Where = Subsystem ? Subsystem->CreateInternetAddr() : TSharedPtr<FInternetAddr>();
-	bool bValid = false;
-	if (Where.IsValid())
-	{
-		Where->SetIp(TEXT("127.0.0.1"), bValid);
-		Where->SetPort(DoorPort);
-	}
-	FSocket* Line = bValid ? Subsystem->CreateSocket(NAME_Stream, TEXT("McpLocalDoorTest"), Where->GetProtocolType()) : nullptr;
-	if (!Line)
-	{
-		return 0;
-	}
-	TArray<uint8> Got;
-	if (Line->Connect(*Where))
-	{
-		const FTCHARToUTF8 Bytes(*RequestText);
-		int32 Sent = 0;
-		Line->Send(reinterpret_cast<const uint8*>(Bytes.Get()), Bytes.Length(), Sent);
-		const double GiveUp = FPlatformTime::Seconds() + 5.0;
-		uint8 Chunk[1024];
-		while (FPlatformTime::Seconds() < GiveUp)
-		{
-			if (!Line->Wait(ESocketWaitConditions::WaitForRead, FTimespan::FromMilliseconds(200)))
-			{
-				continue;
-			}
-			int32 Count = 0;
-			if (!Line->Recv(Chunk, sizeof(Chunk), Count) || Count <= 0)
-			{
-				break;   // the door ended the connection
-			}
-			Got.Append(Chunk, Count);
-		}
-	}
-	Line->Close();
-	Subsystem->DestroySocket(Line);
 	// "HTTP/1.1 421 Misdirected Request": the second word.
-	const FUTF8ToTCHAR Head(reinterpret_cast<const ANSICHAR*>(Got.GetData()), FMath::Min(Got.Num(), 48));
 	TArray<FString> Words;
-	FString(Head.Length(), Head.Get()).ParseIntoArrayWS(Words);
+	McpLoopbackRequest::ReplyTo(DoorPort, RequestText).Left(48).ParseIntoArrayWS(Words);
 	return Words.Num() >= 2 ? FCString::Atoi(*Words[1]) : 0;
 }
 }
@@ -166,6 +112,7 @@ bool FMcpLocalDoorLiveTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
 	using namespace McpLocalDoorTest;
+	using McpLoopbackRequest::PostTo;
 	const UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	const int32 DoorPort = Bridge && Bridge->NativeTransport && Bridge->NativeTransport->IsRunning()
 		? Bridge->NativeTransport->GetListenPort() : 0;
