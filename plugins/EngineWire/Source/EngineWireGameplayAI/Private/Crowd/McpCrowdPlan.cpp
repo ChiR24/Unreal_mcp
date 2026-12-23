@@ -29,12 +29,6 @@
 
 namespace McpCrowd
 {
-namespace
-{
-const FName AgentTag(TEXT("McpCrowdAgent"));
-
-} // namespace
-
 bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
@@ -228,18 +222,7 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 		{
 			// A rerun replaces this crowd's agents.
 			const FString Prefix = TEXT("Crowd_") + Name + TEXT("_");
-			TArray<AActor*> Old;
-			for (TActorIterator<AActor> It(World); It; ++It)
-			{
-				if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && It->ActorHasTag(AgentTag) && It->GetActorLabel().StartsWith(Prefix))
-				{
-					Old.Add(*It);
-				}
-			}
-			for (AActor* Each : Old)
-			{
-				World->EditorDestroyActor(Each, true);
-			}
+			RemoveAgents(*World, Prefix, Result);
 			const ACharacter* Default = Cast<ACharacter>(Agent->GeneratedClass->GetDefaultObject());
 			const double Lift = Default && Default->GetCapsuleComponent() ? Default->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0 : 90.0;
 			for (int32 A = 0; A < Homes.Num(); ++A)

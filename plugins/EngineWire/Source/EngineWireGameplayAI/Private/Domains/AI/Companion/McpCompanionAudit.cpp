@@ -98,6 +98,9 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   TArray<TPair<FString, FSpec>> Placed;
   TArray<FVector> Sites;
   for (TActorIterator<AActor> It(&World, Class); It; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue; // one another team placed in its level is neither judged nor named for a caller held to paths
+    }
     FSpec Spec;
     Judge(TEXT("data"), ReadObject(*Class, *It, Spec), FString::Printf(TEXT("%s does not hold the companion's variables"), *It->GetActorLabel()));
     FString Why;

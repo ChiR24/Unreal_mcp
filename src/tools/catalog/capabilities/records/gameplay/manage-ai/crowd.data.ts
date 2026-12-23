@@ -145,6 +145,7 @@ export const AI_CROWD_RECORDS: readonly CapabilityRecordSource[] = [
       plan: { type: 'string', description: 'The plan actor.' }, blueprint: { type: 'string', description: 'The plan Blueprint.' },
       compiled: { type: 'boolean', description: 'The plan Blueprint compiled with the CrowdSchedule behaviour.' }, saved: { type: 'boolean', description: 'It was saved.' },
       agents: NUM('Agents.'), periods: NUM('Periods of the day.'), spawned: NUM('Agents placed in the level.'),
+      leftOut: { type: 'string', description: 'For a caller held to paths, present when a level outside them is loaded: agents an earlier run placed there were not replaced.' },
       agent: OBJ('The agent Blueprint\'s behaviour report: blueprint, compiled, saved, obstacle (the obstacle Blueprint), navmesh (each navmesh\'s runtime generation, and any switched from Static).'),
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'verify_crowd_schedule\'s verdict.' },
       verify: OBJ('verify_crowd_schedule\'s full reply on the placed plan.'),

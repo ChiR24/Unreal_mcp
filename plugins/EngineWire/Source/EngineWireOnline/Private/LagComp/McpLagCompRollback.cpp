@@ -197,7 +197,7 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	}
 	bTesting = true;
 	const double Deadline = FPlatformTime::Seconds() + FMath::Clamp(GetJsonNumberField(Payload, TEXT("timeoutSeconds"), 20.0), 1.0, 120.0);
-	FRbProbe* Probe = Solver->CreateAndRegisterSimCallbackObject_External<FRbProbe>(MoveTemp(Bodies), Record, Back, Rounds, Tolerance);
+	FRbProbe* Probe = Solver->CreateAndRegisterSimCallbackObject_External<FRbProbe>(MoveTemp(Bodies), Record, Back, Rounds, Tolerance, McpHandlerUtils::HasLevelOutsideCaller(World));
 	if (LateIndex != INDEX_NONE)
 	{
 		FScopeLock Guard(&Probe->Lock);

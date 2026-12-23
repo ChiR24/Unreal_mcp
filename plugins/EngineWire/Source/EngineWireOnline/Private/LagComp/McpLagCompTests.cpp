@@ -81,6 +81,9 @@ bool FMcpLagCompTest::RunTest(const FString& Parameters)
 	Run.Resimulated = Run.ResimCompared = Run.HistoryChecked = 10;
 	Run.TravelCm = 120.0;
 	TestEqual(TEXT("a sound rollback"), McpLagComp::VerifyRollback(Run)->GetStringField(TEXT("verdict")), FString(TEXT("ok")));
+	TestFalse(TEXT("that left no body out says so of none"), McpLagComp::VerifyRollback(Run)->HasField(TEXT("leftOut")));
+	Run.bLeftOut = true;
+	TestTrue(TEXT("and one beside another team's level says its bodies were left out"), McpLagComp::VerifyRollback(Run)->HasField(TEXT("leftOut")));
 	Run.ResimErrorCm = 3.0;
 	Run.HistoryErrorCm = 2.0;
 	Run.RewoundTo = 24;

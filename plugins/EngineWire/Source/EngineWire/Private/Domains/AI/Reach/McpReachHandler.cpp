@@ -13,6 +13,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Solvers/Anytime/McpWorldWatch.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerStart.h"
@@ -82,7 +83,12 @@ bool StartReach(UEngineWireSubsystem* Bridge, const FString& RequestId, const TS
     TSharedPtr<FJsonValue> From = Payload->TryGetField(TEXT("from"));
     if (!From.IsValid())
     {
+        // The first the caller may reach (PointOf finds no other).
         TActorIterator<APlayerStart> First(World);
+        while (First && !McpCapabilityPrincipal::ActiveRequestPermitsObject(*First))
+        {
+            ++First;
+        }
         if (First)
         {
             From = MakeShared<FJsonValueString>(First->GetActorLabel());

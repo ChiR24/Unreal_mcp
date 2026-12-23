@@ -25,9 +25,10 @@ struct FRbBody
 class FRbProbe final : public Chaos::TSimCallbackObject<Chaos::FSimCallbackNoInput, Chaos::FSimCallbackNoOutput, Chaos::ESimCallbackOptions::Presimulate | Chaos::ESimCallbackOptions::Rewind>
 {
 public:
-	FRbProbe(TArray<FRbBody> InBodies, int32 InSteps, int32 InBack, int32 InRounds, double InTolerance) : Bodies(MoveTemp(InBodies)), Steps(InSteps), Back(InBack), Rounds(InRounds)
+	FRbProbe(TArray<FRbBody> InBodies, int32 InSteps, int32 InBack, int32 InRounds, double InTolerance, bool bInLeftOut) : Bodies(MoveTemp(InBodies)), Steps(InSteps), Back(InBack), Rounds(InRounds)
 	{
 		Run.ToleranceCm = InTolerance;
+		Run.bLeftOut = bInLeftOut;
 		for (const FRbBody& Body : Bodies)
 		{
 			Rec.Names.Add(Body.Name);

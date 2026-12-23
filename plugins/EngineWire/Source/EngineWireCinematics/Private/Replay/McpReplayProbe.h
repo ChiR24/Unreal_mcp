@@ -10,6 +10,7 @@ class INetworkReplayStreamer;
 class UGameInstance;
 class UReplaySubsystem;
 class UWorld;
+struct FMcpCapabilityPrincipal;
 
 // The verify_replay probe across frames: McpReplayProbe.cpp records the session and plays the recording back,
 // McpReplaySample.cpp samples the replay and answers.
@@ -38,6 +39,7 @@ private:
 	enum class EStage : uint8 { Recording, Finalising, Loading, Replaying };
 	EStage Stage = EStage::Recording;
 	TWeakObjectPtr<UGameInstance> Game;     // the session judged for the caller at the start; it plays the replay too
+	TSharedPtr<const FMcpCapabilityPrincipal> Caller;  // who asked: the ticker, which runs with no caller, picks actors as it
 	TArray<FTrack> Tracks;
 	TArray<TWeakObjectPtr<AActor>> Actors;  // per track: the live actor, then its replay counterpart
 	TArray<int32> FirstReplay;              // per track: the first replay sample it was found in

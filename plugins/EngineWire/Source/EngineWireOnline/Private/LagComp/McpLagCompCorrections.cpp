@@ -22,6 +22,7 @@
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -138,6 +139,7 @@ bool HandleTestCorrections(UEngineWireSubsystem& Bridge, const FString& RequestI
 	FCorrections& Run = State->Run;
 	Run.Clients = Clients.Num() + Remote;
 	Run.RemoteClients = Remote;
+	Run.bLeftOut = McpHandlerUtils::HasLevelOutsideCaller(Server);
 	Run.LatencyMs = FMath::Clamp(GetJsonNumberField(Payload, TEXT("latencyMs"), 150.0), 0.0, 2000.0);
 	Run.JitterMs = FMath::Clamp(GetJsonNumberField(Payload, TEXT("jitterMs"), 0.0), 0.0, 500.0);
 	Run.LossPercent = FMath::Clamp(GetJsonNumberField(Payload, TEXT("lossPercent"), 0.0), 0.0, 50.0);
@@ -205,7 +207,7 @@ bool HandleTestCorrections(UEngineWireSubsystem& Bridge, const FString& RequestI
 	for (UWorld* Client : Clients)
 	{
 		const APlayerController* Player = Client->GetFirstPlayerController();
-		if (Run.bDriven && Player && Player->GetPawn())
+		if (Run.bDriven && Player && Player->GetPawn() && McpCapabilityPrincipal::ActiveRequestPermitsObject(Player->GetPawn()))
 		{
 			State->Driven.Add(Player->GetPawn());
 		}

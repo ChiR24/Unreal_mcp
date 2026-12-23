@@ -36,6 +36,11 @@ ENGINEWIRE_API extern const TCHAR* const WithheldEditorMessage;
 // compares it before and after.
 ENGINEWIRE_API uint32 WorldsWithheld();
 
+// Whether World holds a loaded level this caller may not reach (another team's, streamed in). A handler that goes over a
+// world's actors passes over that level's, and its reply says so (leftOut: LeftOutMessage) with no name or count of them.
+ENGINEWIRE_API bool HasLevelOutsideCaller(const UWorld* World);
+ENGINEWIRE_API extern const TCHAR* const LeftOutMessage;
+
 // The editor world (not PIE); null without an editor.
 ENGINEWIRE_API UWorld* GetEditorWorld();
 
