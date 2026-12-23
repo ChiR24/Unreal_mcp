@@ -167,10 +167,7 @@ bool HandleMeasureActions(UEngineWireSubsystem *Self, const FString &RequestId, 
   double Volume = 1.0, MaxSeconds = 5.0;
   Payload->TryGetNumberField(TEXT("volume"), Volume);
   Payload->TryGetNumberField(TEXT("maxSeconds"), MaxSeconds);
-  UAudioComponent *Comp = Device.IsValid()
-                              ? UGameplayStatics::CreateSound2D(World, Sound, static_cast<float>(Volume), 1.f, 0.f,
-                                                                nullptr, false, true)
-                              : nullptr;
+  UAudioComponent *Comp = Device.IsValid() ? McpCreateSound2D(World, Sound, static_cast<float>(Volume), 1.f, 0.f) : nullptr;
   if (!Comp)
   {
     Self->SendAutomationError(RequestingSocket, RequestId,

@@ -119,7 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Widgets at their place**: `add_panel_widget` with a `tree` and `add_content_widget` by class put the widget where `index` says; both put it last.
 - **Slices of an inherited member** count what its parents and its interfaces do with it, where they answered that nothing writes it.
 - **MetaSounds**: `add_metasound_node` `gain` scales a signal, a number on an audio input is refused instead of played as silence, so is an input's default that does not fit its type, `get_metasound_graph` reads that default back, and an undo is heard.
-- **`play_sound` `playback: measure`** answers `NOT_MEASURED` when the editor stood still while the sound played; it called such a sound silent.
+- **`play_sound` `playback: measure`** answers `NOT_MEASURED` when the editor stood still while the sound played; it called such a sound silent. A sound played in the editor is no change of the open level any more: the journal named it as the level's last change, and its end as the user's.
 - **Refusals that point the way**: a refused call to a family names the member it meant, one held up by another call says which, one sent while the editor starts waits for its first frame, and a `select` or `omit` path that matched nothing names the fields there.
 - **`audit_widget`** leaves text in a retainer box, layered widgets and big headlines alone.
 - **Test runs** wait until the editor has read the project's assets, and a test that only ran past its limit is not called stopped.

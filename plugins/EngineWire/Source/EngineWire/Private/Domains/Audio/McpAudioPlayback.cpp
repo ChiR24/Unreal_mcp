@@ -15,6 +15,17 @@ TArray<TWeakObjectPtr<UAudioComponent>> &McpPreviewSounds()
   return Sounds;
 }
 
+UAudioComponent *McpCreateSound2D(UWorld *World, USoundBase *Sound, float Volume, float Pitch, float StartTime)
+{
+  const bool bEditor = !World->IsGameWorld();
+  UAudioComponent *Component = UGameplayStatics::CreateSound2D(World, Sound, Volume, Pitch, StartTime, nullptr,
+                                                               /*bPersistAcrossLevelTransition=*/bEditor, /*bAutoDestroy=*/true);
+  if (Component && bEditor) {
+    Component->SetFlags(RF_Standalone); // nothing refers to it: the editor's garbage collector leaves it until it has ended
+  }
+  return Component;
+}
+
 bool HandlePlaybackActions(
     UEngineWireSubsystem* Self,
     const FString& RequestId,
@@ -98,14 +109,14 @@ bool HandlePlaybackActions(
 
     // A component, not a fire-and-forget PlaySound2D, so stop_sound can stop it:
     // a looping preview (the stage music) could not be stopped at all.
-    UAudioComponent *Preview = UGameplayStatics::SpawnSound2D(
-        World, Sound, (float)Volume, (float)Pitch, (float)StartTime);
+    UAudioComponent *Preview = McpCreateSound2D(World, Sound, (float)Volume, (float)Pitch, (float)StartTime);
     // It answered "Sound played 2D" when the engine started nothing.
     if (!Preview) {
       Self->SendAutomationError(RequestingSocket, RequestId,
                           NothingPlayed, TEXT("NOT_PLAYED"));
       return true;
     }
+    Preview->Play((float)StartTime);
     McpPreviewSounds().Add(Preview);
 
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

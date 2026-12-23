@@ -86,6 +86,10 @@ TFuture<void> McpAudioOnWorkerThenGame(const TSharedRef<TRun, ESPMode::ThreadSaf
         AsyncTask(ENamedThreads::GameThread, [Held = MoveTemp(Held), Then = MoveTemp(Then)]() mutable { Then(Held.ToSharedRef()); });
     });
 }
+// A 2D sound's component, not playing yet; it destroys itself when it ends. In the editor it belongs to no world: the engine
+// hangs one with a world on the level's WorldSettings, and making it, and its end, read as changes of the open level (the
+// journal named a measured sound as the last change, and the end of the sound as the user's).
+UAudioComponent* McpCreateSound2D(UWorld* World, USoundBase* Sound, float Volume, float Pitch, float StartTime);
 // The world whose sound is heard: a running game's while one plays (its audio device is the active one and the
 // editor world's is muted), else the editor's.
 inline UWorld* McpAudibleWorld()
