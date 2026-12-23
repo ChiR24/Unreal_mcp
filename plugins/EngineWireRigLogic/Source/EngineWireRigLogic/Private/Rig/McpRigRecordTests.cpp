@@ -190,7 +190,9 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		TestFalse(TEXT("the record is not acted on again"), FPaths::FileExists(Copy / RecordName));
 		IFileManager::Get().DeleteDirectory(*Copy, false, true);
 	}
-	// A failed compile that could not put a file back leaves a note of it, where none of its files was there before too.
+	// A failed compile that could not put a file back leaves a note of it, where none of its files was there before too;
+	// one that failed before it was recorded has no folder to tell.
+	TestEqual(TEXT("no compile begun, no folder"), McpRig::FCompileRecord().Keep({TEXT("a mesh")}), FString());
 	for (const int32 Outputs : {1, 2})
 	{
 		const FString Dir = Root / TEXT("Failed"), Made = Dir / TEXT("Made.dna");

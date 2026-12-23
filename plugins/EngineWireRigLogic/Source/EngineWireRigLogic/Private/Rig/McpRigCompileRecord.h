@@ -52,7 +52,7 @@ public:
 	/** Kept for recovery by hand instead (Left: what could not be put back, and why): a note of that stays, with the
 	 *  copies and whose each is, and the record goes so no start acts on it (it stays when that note cannot be written:
 	 *  it alone says whose they are). Returns the folder, from the project's (a reply shows no full path), or empty when
-	 *  no compile was begun. */
+	 *  no compile was begun or the folder could not be made. */
 	FString Keep(const TArray<FString>& Left);
 	~FCompileRecord() { End(); }
 

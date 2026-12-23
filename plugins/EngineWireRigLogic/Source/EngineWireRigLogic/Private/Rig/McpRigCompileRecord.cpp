@@ -214,12 +214,15 @@ bool FCompileRecord::Write(FString& OutWhy) const
 
 FString FCompileRecord::Keep(const TArray<FString>& Left)
 {
+	if (Folder.IsEmpty()) return FString();
 	TArray<TPair<FString, FString>> Copies;
 	for (int32 Index = 0; Index < Files.Num(); ++Index)
 		if (Files[Index]->bHad) Copies.Emplace(FString::Printf(TEXT("kept-%d"), Index), Files[Index]->Path);
+	WriteLeftNote(Folder, Left, Copies);
 	FString Kept = Folder;
-	if (!Kept.IsEmpty()) WriteLeftNote(Folder, Left, Copies);
-	FPaths::MakePathRelativeTo(Kept, *FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
+	// Neither made nor written to where the project's Saved folder takes nothing: then there is none to tell.
+	if (!FPaths::DirectoryExists(Folder)) Kept.Reset();
+	else FPaths::MakePathRelativeTo(Kept, *FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
 	Hold.LetGo();
 	Folder.Reset();
 	return Kept;
