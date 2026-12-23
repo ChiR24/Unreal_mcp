@@ -3,6 +3,7 @@
 #include "Core/Swarm/McpLeases.h"
 
 #include "Foundation/McpCapabilityAuthorization.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/Guid.h"
 #include "Misc/ScopeLock.h"
@@ -195,12 +196,18 @@ bool Blocking(const FString& Holder, const FNamed& Named, FLease& Out)
 	return false;
 }
 
-FString Refusal(const FString& Holder, const TSharedPtr<FJsonObject>& Payload)
+FString Refusal(const FMcpCapabilityPrincipal& Caller, const TSharedPtr<FJsonObject>& Payload)
 {
 	FLease Held;
-	if (!Blocking(Holder, NamedBy(Payload), Held))
+	if (!Blocking(Caller.Identity, NamedBy(Payload), Held))
 	{
 		return FString();
+	}
+	// The lease's other targets, holder and note may name or describe work outside a held caller's paths.
+	if (Caller.IsPathRestricted())
+	{
+		return FString::Printf(TEXT("Another caller holds a lease on what this write names (lease %s, %.0f s left). Wait for its release, or work elsewhere."),
+			*Held.Id, FMath::Max(0.0, Held.ExpiresAt - FPlatformTime::Seconds()));
 	}
 	return FString::Printf(TEXT("%s holds a lease on %s (lease %s, %.0f s left%s): this write names it. Wait for its release, or work elsewhere."),
 		*Held.Holder, *FString::Join(Held.Targets, TEXT(", ")), *Held.Id, FMath::Max(0.0, Held.ExpiresAt - FPlatformTime::Seconds()),
@@ -223,6 +230,45 @@ TSharedPtr<FJsonObject> ToJson(const FLease& Lease)
 		Out->SetStringField(TEXT("note"), Lease.Note);
 	}
 	Out->SetNumberField(TEXT("secondsLeft"), FMath::Max(0.0, FMath::RoundToDouble(Lease.ExpiresAt - FPlatformTime::Seconds())));
+	return Out;
+}
+
+TSharedPtr<FJsonObject> ToJsonFor(const FLease& Lease, const FMcpCapabilityPrincipal& Viewer)
+{
+	if (!Viewer.IsPathRestricted() || Lease.Holder == Viewer.Identity)
+	{
+		return ToJson(Lease);
+	}
+	FLease Shown = Lease;
+	Shown.Holder = TEXT("another caller");
+	Shown.Note.Reset();
+	// A path inside one of its prefixes, or a folder above one (such a lease holds its writes too), judged by its package
+	// as a write is held to it. An actor label may name an actor in any level, so it is never shown.
+	Shown.Targets.RemoveAll([&Viewer](const FString& Target)
+	{
+		return IsActor(Target) || !Viewer.AllowedPathPrefixes.ContainsByPredicate([Leased = Normal(Target)](const FString& Prefix)
+		{
+			return McpCapabilityAuthorization::IsPathWithinPrefix(Leased, Prefix) ||
+				McpCapabilityAuthorization::IsPathWithinPrefix(Prefix, Leased);
+		});
+	});
+	if (Shown.Targets.IsEmpty())
+	{
+		return nullptr;
+	}
+	return ToJson(Shown);
+}
+
+TArray<TSharedPtr<FJsonValue>> ShownTo(const TArray<FLease>& Leases, const FMcpCapabilityPrincipal& Viewer)
+{
+	TArray<TSharedPtr<FJsonValue>> Out;
+	for (const FLease& Lease : Leases)
+	{
+		if (const TSharedPtr<FJsonObject> Shown = ToJsonFor(Lease, Viewer))
+		{
+			Out.Add(MakeShared<FJsonValueObject>(Shown));
+		}
+	}
 	return Out;
 }
 } // namespace McpLeases

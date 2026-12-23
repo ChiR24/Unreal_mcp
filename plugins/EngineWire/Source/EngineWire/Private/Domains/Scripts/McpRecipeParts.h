@@ -52,5 +52,10 @@ struct FSaveTrials
 
 /** Runs the next trial, or ends with the one reply: the recipe stored and verified, or RECIPE_TEST_FAILED. */
 void NextTrial(const TSharedRef<FSaveTrials>& Trials);
+
+/** What run_recipe does once Name's script RanScript ran: when every step held, the recipe as it is then is stamped
+ *  verified, if it still holds that script. Read when the run starts: for a caller held to paths it does nothing, as
+ *  the recipe file is every caller's (save_recipe is refused it) and its run reached only its own paths. */
+TFunction<void(bool)> StampWhenRun(const FString& Name, const FString& RanScript);
 } // namespace RecipeParts
 } // namespace McpRecipes

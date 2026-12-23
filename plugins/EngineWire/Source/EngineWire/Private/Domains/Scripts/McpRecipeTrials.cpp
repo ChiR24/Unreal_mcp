@@ -4,7 +4,9 @@
 
 #include "Domains/Scripts/McpScript.h"
 #include "EngineWireSubsystem.h"
+#include "Domains/Scripts/McpRecipes.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "Misc/DateTime.h"
 #include "Misc/EngineVersion.h"
@@ -150,6 +152,28 @@ void EndTrials(const TSharedRef<FSaveTrials>& Trials, const bool bPassed, const 
     Result->SetObjectField(TEXT("verified"), Verified);
     Bridge.SendAutomationResponse(Trials->Socket, Trials->RequestId, true, FString::Printf(
         TEXT("Recipe %s passed %d test(s) and is saved; run_recipe runs it."), *Trials->Name, Trials->Tests.Num()) + Restored, Result);
+}
+
+// Loaded again once the run ended: a save over the recipe or its removal in between was undone by storing the object
+// loaded before the run, the older text under a verified stamp or a removed recipe back.
+TFunction<void(bool)> StampWhenRun(const FString& Name, const FString& RanScript)
+{
+    if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+    {
+        return [](bool) {};
+    }
+    return [Name, RanScript](const bool bRan)
+    {
+        const TSharedPtr<FJsonObject> Current = bRan ? Load(Name) : nullptr;
+        if (Current.IsValid() && GetJsonStringField(Current, TEXT("script")).Equals(RanScript, ESearchCase::CaseSensitive))
+        {
+            TSharedPtr<FJsonObject> Verified = MakeShared<FJsonObject>();
+            Verified->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
+            Verified->SetStringField(TEXT("at"), FDateTime::UtcNow().ToIso8601());
+            Current->SetObjectField(TEXT("verified"), Verified);
+            Store(Name, Current);
+        }
+    };
 }
 
 void NextTrial(const TSharedRef<FSaveTrials>& Trials)

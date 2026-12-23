@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/Security/Names/McpForeignNames.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 
@@ -50,28 +51,41 @@ struct FCut
 // count that may be of another list) is withheld. Object is the rebuilt copy, never the handler's.
 void Recount(const TSharedPtr<FJsonObject>& Object, const TArray<FCut>& Cuts);
 
+// The field a string stands in: its key, what the object that holds it says of itself (its class, and whether it says an
+// actor: actorName or actorPath), and the key that object stands at. Empty for running text.
+struct FField
+{
+	FString Key;
+	FString Class;
+	bool bOfActor = false;
+	FString Of;
+};
+
 class FJudge
 {
 public:
-	// Named: the packages the request itself named, which its reply may say back.
+	// Named: the packages the request itself named and the words it said, which its reply may say back.
 	FJudge(const FMcpCapabilityPrincipal& InPrincipal, const TSet<FString>& InNamed);
 
 	// Where the content a rooted path names lies for the caller (cached per path).
 	uint8 Judge(const FString& Path);
 
-	// Text with each path outside the caller's paths replaced; Reach gains what every path in it reaches.
-	FString Text(const FString& In, uint8& Reach, int32& Replaced);
+	// Text with each path outside the caller's paths replaced, and each name of McpForeignNames as it is spelled that the request
+	// did not say itself (an ordinary word only as the whole of a Field that says an actor); the whole text when it is one
+	// such name. Reach gains what every path and name in it reaches.
+	FString Text(const FString& In, uint8& Reach, int32& Replaced, const FField& Field = FField());
 
 	// A list entry that names content outside the caller's paths goes whole, and so does one that named only such
 	// content (a list or object left empty); a string keeps its other paths. An object entry with an identifying path
 	// (IdentityOf) is decided by it alone: the caller's own entry stays, what it says of other content replaced.
-	FOut Value(const TSharedPtr<FJsonValue>& In, int32 Depth);
+	// Field is the one In is the value of, or a string of the list it is.
+	FOut Value(const TSharedPtr<FJsonValue>& In, int32 Depth, const FField& Field = FField());
 
 	// A field keyed by content outside the caller's paths goes whole; any other field is read as a value. A count beside
 	// a list that lost entries (<list>Count, <one>Count, and count, total or totalCount beside one such list) is set to
 	// what is left when it counted the whole list, else withheld: it counts past what the reply holds. The object is
-	// rebuilt where anything goes, never changed in place.
-	FOut Object(const TSharedPtr<FJsonObject>& In, int32 Depth);
+	// rebuilt where anything goes, never changed in place. Of is the key it stands at.
+	FOut Object(const TSharedPtr<FJsonObject>& In, int32 Depth, const FString& Of = FString());
 
 private:
 	enum class EIdentity : uint8
@@ -91,8 +105,15 @@ private:
 
 	bool IsAbovePrefix(const FString& Package) const;
 
+	// The names withheld from the caller (Names/McpForeignNames.h), read once per reply.
+	const McpForeignNames::FNames& ForeignNames();
+	bool IsForeign(const FString& Word, const FField& Field);
+	// In[From, To) with each foreign name that is no ordinary word replaced, appended to Out.
+	void Words(const FString& In, int32 From, int32 To, FString& Out, uint8& Reach, int32& Replaced);
+
 	const FMcpCapabilityPrincipal& Principal;
 	const TSet<FString>& Named;
 	TMap<FString, uint8> Verdicts;
+	TSharedPtr<const McpForeignNames::FNames> Foreign;
 };
 } // namespace McpReplyJudge

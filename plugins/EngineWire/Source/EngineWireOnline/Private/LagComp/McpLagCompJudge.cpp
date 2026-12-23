@@ -6,6 +6,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLagComp
 {
@@ -158,6 +159,10 @@ TSharedPtr<FJsonObject> VerifyRollback(const FRollback& Run)
 	Out->SetNumberField(TEXT("syncErrorCm"), McpFindings::Round(Run.SyncErrorCm, 0.001));
 	Out->SetNumberField(TEXT("toleranceCm"), Run.ToleranceCm);
 	Out->SetNumberField(TEXT("travelCm"), McpFindings::Round(Run.TravelCm, 0.01));
+	if (Run.bLeftOut)
+	{
+		Out->SetStringField(TEXT("leftOut"), McpHandlerUtils::LeftOutMessage);
+	}
 	if (Run.bLate)
 	{
 		const TSharedPtr<FJsonObject> Late = MakeShared<FJsonObject>();

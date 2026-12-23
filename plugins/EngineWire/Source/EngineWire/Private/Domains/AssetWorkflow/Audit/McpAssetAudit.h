@@ -50,7 +50,8 @@ TSet<FName> ExportedPackages(IAssetRegistry& Registry, const FScope& Scope);
 bool UnderExportedRoots(const FScope& Scope, const FString& Package);
 /** One package's facts: exists, asset (in scope), cls, map, redirector, parent, dep and soft; none when the registry
  *  no longer has it. Its dep and soft facts and Targets hold only the packages it refers to that the caller may be told
- *  of (and native ones): a reference to another team's package is no fact for a caller held to paths. */
+ *  of (and native ones): a reference to another team's package is no fact for a caller held to paths, and nor is a
+ *  class or Blueprint parent in one (cls, parent). */
 void PackageFacts(IAssetRegistry& Registry, FName Package, const FScope& Scope, TArray<McpDatalog::FAtomText>& Out, TArray<FName>& Targets);
 /** A referred package outside the exported roots: script(T) when native, exists(T) when the registry knows it. */
 void TargetFacts(IAssetRegistry& Registry, FName Target, TArray<McpDatalog::FAtomText>& Out);
@@ -60,7 +61,9 @@ void ConfigFacts(TArray<McpDatalog::FAtomText>& Out);
 void ChangedFacts(const FScope& Scope, TArray<McpDatalog::FAtomText>& Out);
 /** chunk(P,C) for each package under the scope's roots and each chunk the asset manager assigns it ("0" when none). */
 void ChunkFacts(const FScope& Scope, TArray<McpDatalog::FAtomText>& Out);
-/** actor(L,C), tag(L,T) and uses(L,P) for World's actors. */
+/** actor(L,C), tag(L,T) and uses(L,P) for World's actors the caller may reach. For a caller held to paths, uses names
+ *  only packages it may be told of, and C for a class in another team's package is the nearest class above it that the
+ *  caller may be told of: no fact names that team's package or moves when that team changes it. */
 void LevelFacts(UWorld* World, TArray<McpDatalog::FAtomText>& Out);
 
 /** The audits evaluated by the incremental Datalog engine (Foundation/Datalog), its facts kept between calls and

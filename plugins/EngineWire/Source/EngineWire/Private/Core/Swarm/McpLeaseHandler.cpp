@@ -16,16 +16,6 @@ namespace
 {
 constexpr double DefaultSeconds = 300.0;
 constexpr double MaxSeconds = 3600.0;
-
-TArray<TSharedPtr<FJsonValue>> LeasesJson(const TArray<McpLeases::FLease>& Leases)
-{
-	TArray<TSharedPtr<FJsonValue>> Out;
-	for (const McpLeases::FLease& Lease : Leases)
-	{
-		Out.Add(MakeShared<FJsonValueObject>(McpLeases::ToJson(Lease)));
-	}
-	return Out;
-}
 } // namespace
 
 bool CallerOf(UEngineWireSubsystem& Subsystem, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FString& OutIdentity)
@@ -47,6 +37,9 @@ bool HandleLease(UEngineWireSubsystem& Subsystem, const FString& RequestId, cons
 	{
 		return true;
 	}
+	// What the caller is shown of other callers' leases depends on the paths it is held to (McpLeases::ToJsonFor).
+	FMcpCapabilityPrincipal Viewer;
+	McpPrequeueGate::FindRequestPrincipal(RequestId, Viewer);
 	FString Op = TEXT("list"), Id, Note;
 	Payload->TryGetStringField(TEXT("op"), Op);
 	Payload->TryGetStringField(TEXT("id"), Id);
@@ -68,6 +61,12 @@ bool HandleLease(UEngineWireSubsystem& Subsystem, const FString& RequestId, cons
 				}
 			}
 		}
+		// A label names an actor in any level, another team's too, so a caller held to paths leases folders and assets.
+		if (Viewer.IsPathRestricted() && Targets.ContainsByPredicate([](const FString& Target) { return Target.StartsWith(TEXT("actor:")); }))
+		{
+			Subsystem.SendAutomationError(Socket, RequestId, TEXT("An actor:<label> lease covers that label in every level, outside this caller's paths too; lease its level or assets by path instead."), TEXT("PATH_NOT_PERMITTED"));
+			return true;
+		}
 		if (Targets.IsEmpty())
 		{
 			Subsystem.SendAutomationError(Socket, RequestId, TEXT("acquire needs targets: folders or assets (/Game/...) and actors as actor:<label or name>."), TEXT("INVALID_ARGUMENT"));
@@ -79,8 +78,9 @@ bool HandleLease(UEngineWireSubsystem& Subsystem, const FString& RequestId, cons
 		TArray<McpLeases::FLease> Conflicts;
 		if (!McpLeases::Acquire(Holder, Targets, FMath::Clamp(Seconds, 1.0, MaxSeconds), Note, Lease, Conflicts))
 		{
-			Out->SetArrayField(TEXT("conflicts"), LeasesJson(Conflicts));
-			Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%d lease(s) of other callers cover these targets; nothing was taken."), Conflicts.Num()), Out, TEXT("LEASE_HELD"));
+			const TArray<TSharedPtr<FJsonValue>> InTheWay = McpLeases::ShownTo(Conflicts, Viewer);
+			Out->SetArrayField(TEXT("conflicts"), InTheWay);
+			Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%d lease(s) of other callers cover these targets; nothing was taken."), InTheWay.Num()), Out, TEXT("LEASE_HELD"));
 			return true;
 		}
 		Out->SetObjectField(TEXT("lease"), McpLeases::ToJson(Lease));
@@ -99,9 +99,10 @@ bool HandleLease(UEngineWireSubsystem& Subsystem, const FString& RequestId, cons
 		Subsystem.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Unknown op %s: acquire, release or list."), *Op), TEXT("INVALID_ARGUMENT"));
 		return true;
 	}
-	const TArray<McpLeases::FLease> All = McpLeases::List();
-	Out->SetArrayField(TEXT("leases"), LeasesJson(All));
-	Subsystem.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d lease(s) in force."), All.Num()), Out);
+	// Counted as shown, so a held caller's count stays the same when a lease outside its paths is taken or ends.
+	const TArray<TSharedPtr<FJsonValue>> Shown = McpLeases::ShownTo(McpLeases::List(), Viewer);
+	Out->SetArrayField(TEXT("leases"), Shown);
+	Subsystem.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d lease(s) in force."), Shown.Num()), Out);
 	return true;
 }
 } // namespace McpSwarm

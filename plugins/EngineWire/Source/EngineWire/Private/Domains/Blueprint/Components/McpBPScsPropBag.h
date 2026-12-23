@@ -4,7 +4,6 @@
 
 #include "Components/PrimitiveComponent.h"
 #include "Dom/JsonObject.h"
-#include "Domains/SCS/McpSCSPropagate.h"
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropPath.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 
@@ -21,8 +20,7 @@
 namespace McpScsPropertyBag
 {
 /** Applies Props to Template. Returns the keys that did not land, as "name: reason". */
-inline TArray<FString> Apply(UActorComponent *Template, const TSharedPtr<FJsonObject> &Props,
-                             McpScsPropagate::FDefaults &Defaults, bool &bAnyApplied)
+inline TArray<FString> Apply(UActorComponent *Template, const TSharedPtr<FJsonObject> &Props, bool &bAnyApplied)
 {
   TArray<FString> Rejected;
   // Iterate Values directly: UE 5.8 keys the map by UE::FSharedString, 5.7 by
@@ -35,7 +33,6 @@ inline TArray<FString> Apply(UActorComponent *Template, const TSharedPtr<FJsonOb
     FString Error;
     if (McpIsCollisionSetterKey(Template, Name))
     {
-      Defaults.CaptureCollision();
       if (McpApplyCollisionSetterKey(Template, Name, Pair.Value, Error))
         bAnyApplied = true;
       else
@@ -51,7 +48,6 @@ inline TArray<FString> Apply(UActorComponent *Template, const TSharedPtr<FJsonOb
                                    Error.IsEmpty() ? TEXT("no such property on this component") : *Error));
       continue;
     }
-    Defaults.Capture(ResolvedPath);
     FString Failure;
     if (ApplyJsonValueToProperty(Container, Property, Pair.Value, Failure))
     {

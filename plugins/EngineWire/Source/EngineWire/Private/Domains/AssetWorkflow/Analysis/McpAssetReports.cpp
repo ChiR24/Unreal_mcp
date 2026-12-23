@@ -1,12 +1,14 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/AssetWorkflow/Analysis/McpAssetConfigRefs.h"
+#include "Core/Security/McpReplyJudge.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
@@ -73,7 +75,11 @@ bool UEngineWireSubsystem::HandleGenerateReport(
   const bool bUnreferenced = ReportType.Equals(TEXT("unreferenced"), ESearchCase::IgnoreCase);
   TArray<TSharedPtr<FJsonValue>> ConfigRows;
   // unreferenced: only the assets no other package uses, hard or soft, as the packages on disk record it. A level is
-  // where play starts and a redirector stands in for a moved asset, so neither is listed.
+  // where play starts and a redirector stands in for a moved asset, so neither is listed. A caller held to paths counts
+  // only the referencers it may be told of (an actor's own file beside a level by that level's map), as audit_project
+  // does: whether another team's package uses its asset is not its to learn, so its list never moves when that team
+  // adds, saves or deletes such a use. Its delete refuses an asset that content outside its paths still uses, force or
+  // not, so a listed asset another team uses is never taken from them.
   if (bUnreferenced) {
     IAssetRegistry &Registry = AssetRegistryModule.Get();
     AssetList.RemoveAll([&Registry](const FAssetData &Asset) {
@@ -82,8 +88,9 @@ bool UEngineWireSubsystem::HandleGenerateReport(
       }
       TArray<FName> Referencers;
       Registry.GetReferencers(Asset.PackageName, Referencers);
-      Referencers.Remove(Asset.PackageName);
-      return Referencers.Num() > 0;
+      return Referencers.ContainsByPredicate([&Asset](const FName &Referencer) {
+        return Referencer != Asset.PackageName && McpHandlerUtils::HeldPackage(McpReplyJudge::AnswersTo(Referencer.ToString()));
+      });
     });
     // Nor one a config file names (a default map or game mode, the parent materials an importer copies from): the
     // registry never sees that reference, and deleting such an asset breaks the setting. It is listed apart, with the
@@ -141,11 +148,14 @@ bool UEngineWireSubsystem::HandleGenerateReport(
     Resp->SetBoolField(TEXT("fileWritten"), bFileWritten);
   }
 
+  const bool bHeld = McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
   const FString Message = !bUnreferenced ? FString(TEXT("Asset report generated"))
-      : FString::Printf(TEXT("%d of %d asset(s) under %s are unreferenced: no saved package refers to them and no project config "
+      : FString::Printf(TEXT("%d of %d asset(s) under %s are unreferenced: no saved package%s refers to them and no project config "
                              "file names them. %d more are named only in config files (configReferenced, with the files that name "
                              "them): not candidates to delete. A primary asset the asset manager cooks, or one code loads by path, "
-                             "can still be in use."), AssetList.Num(), Scanned, *Directory, ConfigRows.Num());
+                             "can still be in use.%s"), AssetList.Num(), Scanned, *Directory,
+                        bHeld ? TEXT(" in the paths this caller may use") : TEXT(""), ConfigRows.Num(),
+                        bHeld ? TEXT(" Content outside those paths is not read, and a delete keeps an asset it still uses.") : TEXT(""));
   SendAutomationResponse(Socket, RequestId, true, Message, Resp, FString());
   return true;
 }

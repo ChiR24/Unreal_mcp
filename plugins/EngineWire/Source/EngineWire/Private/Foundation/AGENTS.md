@@ -26,6 +26,7 @@ domain-local copy of reflection, path, JSON, or response helpers.
 | `Spatial/` | 4 files | planar geometry with a known-answer test: `McpPlanarRegions` (a triangle soup grouped into planes by a normal-and-offset hash, largest first; the exact overlap area of two coplanar triangle sets by polygon clipping, gridded past 1024 pairs) |
 | `Viewport/` | 10 files | the level viewport and the editor windows: the active viewport client, frame reads and settling, the window list and restore, screenshot receipts; `McpViewPin.h`, a viewport client latent work keeps across ticks with the world it was judged in (`Still()` is false once a level load replaced it) |
 | `BridgeHelpers/` | umbrella, the editor include set + 7 groups | asset/actor/BP/property/response/security facade |
+| `Authority/` | 2 files | `McpAuthorityTable`: the tokens a caller may present, built from the settings and the token file, and the revision counting each rebuild (read per request, by a stat of the file per log line) |
 | root | 24 files | `McpSecureTokenCompare.h` (constant-time token equality), capability authorization predicates and the path scan, the request principal and its quota, the idempotency ledger, compensation receipts, live-state revisions, readiness, the scoped editor transaction (`McpOwnTransaction.h`), the telemetry registry (screenshot resampling is in `Viewport/`) |
 
 `Foundation` is split finely (<=25 files/folder, 250 pure-line ceiling) so
@@ -115,8 +116,11 @@ Every domain that touches properties funnels through it.
   value), `McpLoadAsset`, `McpLoadCanonicalAsset`, `ResolveAssetPath`,
   `LoadBlueprintAsset` and the class, struct and enum lookups of `McpClassResolve.h` pass over the rest as absent.
   A connection's principal is stale once `AuthorityRevision` moves (a settings edit, a token file replaced); a request
-  compares with it, which reads the token file each call. A path that asks per log line uses `RecentAuthorityRevision`,
-  which reads the file at most once per `RecentAuthorityWindowSeconds` (0.25 s) and sees a settings edit at once.
+  compares with it, which reads the token file each call. A path that asks per log line uses `StatAuthorityRevision`,
+  which stats the file and reads it only when the stat changed since the last read or lay within two seconds of it, or
+  that read is two seconds old,
+  so a replaced file is seen at the next line, and sees a settings edit at once. Both come from `Authority/`
+  `McpAuthorityTable` (the token candidates and their revision; a test builds one on a token file of its own).
 - `BridgeHelpers/Security/McpContentReference.h`: one string read as content (export text unwrapped, the paths a
   type spec, list or command holds, where each is written, list pieces), shared by the pre-queue scan,
   `Core/Security/McpResolvedPaths` and the reply confinement (`Core/Security/McpReplyJudge`).
@@ -125,9 +129,10 @@ Every domain that touches properties funnels through it.
   engine's own (a struct's export text or JSON, a container element, a soft path), following a redirector's chain;
   references are counted per slot, so a second slot taking one the value already held is judged.
 - `HandlerUtils/McpHandlerUtilsWorlds.h`: the editor's worlds as the active caller may see them (`HeldWorld` judges a
-  world by its map through `ActiveRequestPermitsObject` and counts a level it withholds, never a preview world;
-  `GetEditorWorldUnheld` and `GetAllLevelActorsUnheld` are for bookkeeping and safety checks only, their users listed
-  in a contract test); a handler that only asks whether a game runs uses `IsPlaySessionRunning`, never the worlds;
+  world by its map through `ActiveRequestPermitsObject` and counts a level it withholds, never a preview or a
+  probe's world; `GetEditorWorldUnheld` and `GetAllLevelActorsUnheld` are for bookkeeping and safety checks only,
+  their users listed in a contract test); a handler that only asks whether a game runs uses `IsPlaySessionRunning`,
+  never the worlds;
   an actor is judged by its own level, not its world (a sublevel's actors live in the persistent world);
   `EditorWindowsWithheld` keeps the editor's own windows from a path-restricted caller. `Core/Security/McpWriteBarrier`
   notes a request that was not given one and its reply says why (`ExplainWithheld`).

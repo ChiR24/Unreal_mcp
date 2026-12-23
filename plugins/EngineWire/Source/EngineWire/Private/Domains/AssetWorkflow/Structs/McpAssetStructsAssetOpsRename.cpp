@@ -267,6 +267,12 @@ bool HandleStructAssetAction_Rename(UEngineWireSubsystem& Bridge, const FString&
                 TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
+        // The rename points every user of the struct at its new path and rebuilds them: refused, naming no user, while one
+        // lies outside a held caller's paths.
+        if (RefuseStructEditReachingOutside(Bridge, RequestId, RequestingSocket, S))
+        {
+            return true;
+        }
 
         // The editor's own rename: it moves the asset, leaves a UObjectRedirector at the old path when the struct is
         // referenced, fixes up soft references and saves the affected packages. Through the shared rename, as

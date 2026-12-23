@@ -39,9 +39,9 @@ TArray<TSharedPtr<FMcpBridgeWebSocket>> FMcpConnectionManager::LogRecipients(
   // AuthSocketsMutex is taken alone). One whose authority changed since it authenticated (a narrowed profile, a
   // replaced token file) is sent nothing either, as its request is refused (AuthorizeAutomationRequest), and its
   // subscription ends as that refusal ends it: it was heard under the old prefixes until it next sent a request. The
-  // recent revision, not a request's: a request's reads the token file, and this runs once per log line. A file
-  // replaced more than RecentAuthorityWindowSeconds before this line is seen all the same.
-  const uint32 Current = McpCapabilityPrincipal::RecentAuthorityRevision(*GetDefault<UEngineWireSettings>());
+  // revision a stat of the token file tells, not a request's: a request's reads the file, and this runs once per log
+  // line. A file replaced before this line is seen by it all the same, since the stat then differs.
+  const uint32 Current = McpCapabilityPrincipal::StatAuthorityRevision(*GetDefault<UEngineWireSettings>());
   TArray<FMcpBridgeWebSocket *> Stale;
   Subscribers.RemoveAll([this, MayRead, Current, &Stale](const TSharedPtr<FMcpBridgeWebSocket> &Sock) {
     FMcpCapabilityPrincipal Principal;

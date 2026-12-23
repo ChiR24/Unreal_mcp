@@ -6,6 +6,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpLagComp
 {
@@ -117,6 +118,10 @@ TSharedPtr<FJsonObject> VerifyCorrections(const FCorrections& Run)
 	Out->SetNumberField(TEXT("corrections"), Corrections);
 	Out->SetNumberField(TEXT("serverErrors"), Run.ServerErrors);
 	Out->SetArrayField(TEXT("tracks"), Tracks);
+	if (Run.bLeftOut)
+	{
+		Out->SetStringField(TEXT("leftOut"), McpHandlerUtils::LeftOutMessage);
+	}
 	return Out;
 }
 } // namespace McpLagComp

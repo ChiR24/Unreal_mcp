@@ -22,6 +22,7 @@
 
 #include "LagComp/McpLagCompProbe.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpLagComp
 {
@@ -149,7 +150,7 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
 		UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(It->GetRootComponent());
-		const bool bAsked = Names.IsEmpty() ? It->GetIsReplicated() : (Names.Contains(It->GetActorNameOrLabel()) || Names.Contains(It->GetName()));
+		const bool bAsked = McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && (Names.IsEmpty() ? It->GetIsReplicated() : (Names.Contains(It->GetActorNameOrLabel()) || Names.Contains(It->GetName())));
 		Chaos::FSingleParticlePhysicsProxy* Proxy = Root && Root->IsSimulatingPhysics() && bAsked ? Root->GetBodyInstance()->GetPhysicsActor() : nullptr;
 		if (Proxy)
 		{
@@ -196,7 +197,7 @@ bool HandleTestRollback(UEngineWireSubsystem& Bridge, const FString& RequestId, 
 	}
 	bTesting = true;
 	const double Deadline = FPlatformTime::Seconds() + FMath::Clamp(GetJsonNumberField(Payload, TEXT("timeoutSeconds"), 20.0), 1.0, 120.0);
-	FRbProbe* Probe = Solver->CreateAndRegisterSimCallbackObject_External<FRbProbe>(MoveTemp(Bodies), Record, Back, Rounds, Tolerance);
+	FRbProbe* Probe = Solver->CreateAndRegisterSimCallbackObject_External<FRbProbe>(MoveTemp(Bodies), Record, Back, Rounds, Tolerance, McpHandlerUtils::HasLevelOutsideCaller(World));
 	if (LateIndex != INDEX_NONE)
 	{
 		FScopeLock Guard(&Probe->Lock);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Safety/McpSafeOperationsFolderDeleteAssets.h"
 #include "Safety/McpSafeOperationsFolderDeleteVerify.h"
 
@@ -74,6 +75,13 @@ inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutR
     const FMcpDeleteProgress& OnProgress = nullptr, const TArray<FString>& AlsoDeleted = TArray<FString>())
 {
     UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: Starting deletion of '%s'"), *FolderPath);
+    // A caller held to paths never deletes a folder holding an asset that content outside them still uses, whatever route
+    // asked: that content would break, and this caller may not change it. Nothing is deleted.
+    if (McpFolderUsedOutsideCaller(FolderPath, AlsoDeleted))
+    {
+        UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpSafeDeleteFolder: '%s' holds an asset still used by content outside the caller's allowed paths; nothing was deleted."), *FolderPath);
+        return false;
+    }
     const FMcpDeleteProgress Progress = OnProgress ? OnProgress : FMcpDeleteProgress([](const FString&, float) {});
 
     FAssetRegistryModule& AssetRegistryModule =

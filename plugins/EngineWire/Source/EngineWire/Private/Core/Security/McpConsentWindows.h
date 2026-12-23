@@ -61,8 +61,9 @@ public:
     FMcpConsentWindowUse TakeFor(const FMcpCapabilityPrincipal& Principal, const FMcpCapabilityDemand& Demand,
                                  const TSharedPtr<FJsonObject>& Payload, bool bNativeDoor);
 
-    /** Closes the window with this id, or every window when Id is empty; how many closed. */
-    int32 Revoke(const FString& Id);
+    /** Closes the window with this id, or every window when Id is empty; how many closed. With Identity, only windows
+     *  opened for that caller. */
+    int32 Revoke(const FString& Id, const FString& Identity = FString());
 
     /** The live windows, pending ones included. */
     TArray<FMcpConsentWindow> List();
@@ -73,5 +74,7 @@ private:
     TArray<FMcpConsentWindow> Windows;
 };
 
-/** manage_tools list_consent_windows and revoke_consent_window. */
-TSharedPtr<FJsonObject> McpConsentWindowsReply(const FString& Action, const TSharedPtr<FJsonObject>& Args);
+/** manage_tools list_consent_windows and revoke_consent_window. A caller held to paths (Caller) lists and closes only the
+ *  windows opened for it: another caller's capability and folder are not its to read, nor its window to close. */
+TSharedPtr<FJsonObject> McpConsentWindowsReply(const FString& Action, const TSharedPtr<FJsonObject>& Args,
+                                               const FMcpCapabilityPrincipal* Caller);

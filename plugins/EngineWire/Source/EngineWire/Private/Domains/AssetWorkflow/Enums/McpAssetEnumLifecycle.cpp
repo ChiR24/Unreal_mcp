@@ -153,11 +153,14 @@ bool HandleEnumLifecycleActions(
         const FString EnumPackage = Enum->GetOutermost()->GetName();
         const TArray<FString> Users = McpOutsideReferencers(EnumPackage, {EnumPackage});
         const bool bForce = GetJsonBoolField(Params, TEXT("force"), false);
-        if ((Users.Num() > 0 && !bForce) || !McpSafeOperations::McpDeleteAssetAndFile(EnumPath))
+        // A caller held to paths never deletes an enum content outside them uses, force or not: it would break them.
+        const bool bKept = Users.Num() > 0 && (!bForce || McpUsedOutsideCaller(Users));
+        if (bKept || !McpSafeOperations::McpDeleteAssetAndFile(EnumPath))
         {
-            SetEnumResultFields(OutResult, false, Users.Num() > 0 && !bForce
-                ? FString::Printf(TEXT("Enum %s was not deleted: assets still use it (referencedBy); change or delete them first, or pass force true to delete it anyway, breaking them."), *EnumPath)
-                : FString::Printf(TEXT("Enum %s was not deleted: the asset or its file is still there."), *EnumPath),
+            SetEnumResultFields(OutResult, false, !bKept
+                ? FString::Printf(TEXT("Enum %s was not deleted: the asset or its file is still there."), *EnumPath)
+                : McpUsedOutsideCaller(Users) ? FString::Printf(TEXT("Enum %s was not deleted: assets still use it (referencedBy). %s"), *EnumPath, McpUsedOutsideCallerNote)
+                : FString::Printf(TEXT("Enum %s was not deleted: assets still use it (referencedBy); change or delete them first, or pass force true to delete it anyway, breaking them."), *EnumPath),
                 TEXT("DELETE_FAILED"));
             OutResult->SetStringField(TEXT("enumPath"), EnumPath);
             OutResult->SetBoolField(TEXT("deleted"), false);

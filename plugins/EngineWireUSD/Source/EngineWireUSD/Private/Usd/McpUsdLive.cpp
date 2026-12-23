@@ -21,6 +21,7 @@
 #include "pxr/usd/usdGeom/xformable.h"
 #include "USDIncludesEnd.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpUsd
 {
@@ -114,6 +115,10 @@ AActor* FindStageActor(const FString& Name)
 	}
 	for (TActorIterator<AActor> It(World, Bridge->ActorClass()); It; ++It)
 	{
+		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+		{
+			continue;
+		}
 		if (It->GetActorLabel() == Name || It->GetName() == Name)
 		{
 			return *It;

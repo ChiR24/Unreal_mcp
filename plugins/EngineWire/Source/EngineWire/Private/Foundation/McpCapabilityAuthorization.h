@@ -53,6 +53,11 @@ struct FMcpCapabilityDemand
 	// caller who omits it gets a SERVER-SIDE default folder the payload never
 	// mentions. Defaults true: an unresolved capability fails closed.
 	bool bDeclaresPathParameter = true;
+
+	// What refuses the call to a caller held to content paths (policy.heldCallers): the capability id, "<id> action
+	// <name>" or "<id> with <param>"; empty when nothing does (Core/Security/Records/McpPrequeueRecordPolicy.h). An
+	// unresolved capability leaves it empty: it demands Admin, which no caller held to paths holds.
+	FString HeldRefusedBy;
 };
 
 // What the caller presented. Consent arrives as an automation_request envelope
@@ -186,4 +191,11 @@ FMcpAuthorizationDecision CheckPathCoverage(
 	const FMcpCapabilityPrincipal& Principal,
 	const FMcpCapabilityDemand& Demand,
 	const FMcpPayloadPathScan& Scan);
+
+// What a capability changes beside content has no path for CheckPaths and CheckPathCoverage to hold: settings and
+// config the project keeps, plugins, code, tests, builds, the editor itself, files and records every caller shares. A
+// path-restricted principal is refused a call its demand marks (HeldRefusedBy) with PATH_NOT_PERMITTED; an
+// unrestricted one passes.
+FMcpAuthorizationDecision CheckHeldCallers(
+	const FMcpCapabilityPrincipal& Principal, const FMcpCapabilityDemand& Demand);
 } // namespace McpCapabilityAuthorization

@@ -110,6 +110,7 @@ bool HandleEnsureSingleSkyLight(
 
     FString TargetName;
     Payload->TryGetStringField(TEXT("name"), TargetName);
+    const bool bNameAsked = !TargetName.IsEmpty();
     if (TargetName.IsEmpty())
     {
         TargetName = TEXT("SkyLight");
@@ -178,10 +179,26 @@ bool HandleEnsureSingleSkyLight(
     }
 
     AActor* Kept = SkyLights.Num() == 1 ? SkyLights[0] : nullptr;
+    bool bRecapture = false;
+    Payload->TryGetBoolField(TEXT("recapture"), bRecapture);
     if (Kept && Seen.IsEmpty())
     {
-        Subsystem.SendAutomationError(RequestingSocket, RequestId,
-            TEXT("The level's one sky light lies in a level outside the caller's allowed paths; nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
+        // The level has its one sky light, in a level outside the caller's paths: counted, never named, and never
+        // written. A recapture would write to it, and so would a name asked for; whether it already bears that name is
+        // not the caller's to learn (each guess would answer it), so a name asked for is refused whatever its label is.
+        if (bRecapture || bNameAsked)
+        {
+            Subsystem.SendAutomationError(RequestingSocket, RequestId,
+                TEXT("The level's one sky light lies in a level outside the caller's allowed paths, so it cannot be renamed or "
+                     "recaptured; nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
+            return true;
+        }
+        TSharedPtr<FJsonObject> Counted = McpHandlerUtils::CreateResultObject();
+        Counted->SetBoolField(TEXT("spawned"), false);
+        Counted->SetBoolField(TEXT("relabelled"), false);
+        Counted->SetNumberField(TEXT("outsideCallerPaths"), 1);
+        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true,
+            TEXT("The level has one sky light, in a level outside this caller's paths: counted and not named; nothing was changed."), Counted);
         return true;
     }
     const bool bSpawned = Kept == nullptr;
@@ -207,8 +224,7 @@ bool HandleEnsureSingleSkyLight(
         Kept->SetActorLabel(TargetName);
     }
 
-    bool bRecapture;
-    if (Payload->TryGetBoolField(TEXT("recapture"), bRecapture) && bRecapture)
+    if (bRecapture)
     {
         if (USkyLightComponent* Comp = Kept->FindComponentByClass<USkyLightComponent>())
         {

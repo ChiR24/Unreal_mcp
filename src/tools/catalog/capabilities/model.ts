@@ -4,6 +4,7 @@ import type {
   DATA_ACCESS_CLASSES,
   EDITOR_STATES,
   HASH_ALGORITHM,
+  HELD_CALLER_STANCES,
   IntentFamily,
   IDEMPOTENCY_CLASSES,
   LATENCY_CLASSES,
@@ -144,6 +145,19 @@ export type CapabilityPolicy = {
    *  calls run functions as call_actor_function does, so they need its elevated grant (describe with that param mints
    *  one). */
   readonly consentRaisedBy?: Readonly<Record<string, (typeof CONSENT_MODES)[number]>>;
+  /** What a caller held to content paths may do with this capability (records/held-callers.ts): `refused` when it acts
+   *  on the whole editor or project (its settings, plugins, preferences, files outside content, processes, other
+   *  callers' work), which no path check sees; `confined` when what it changes stays within the caller's paths. Every
+   *  record that changes something and names no content path declares it; the pre-queue gate refuses a `refused` one
+   *  (PATH_NOT_PERMITTED) before it is queued. */
+  readonly heldCallers?: (typeof HELD_CALLER_STANCES)[number];
+  /** For a `confined` record: the folded handler actions a held caller is still refused, as they act on the whole
+   *  editor or project while the others do not (configure_editor's set_preferences saves the editor's preferences). */
+  readonly heldRefusedActions?: readonly string[];
+  /** For a `confined` record: input parameters that, when a call sends them (as policy.raisedBy counts sending), make it
+   *  act on the whole editor or project, so a held caller sending one is refused (configure_upscaler's persist writes
+   *  DefaultEngine.ini). */
+  readonly heldRefusedParams?: readonly string[];
 };
 
 export type CapabilityCost = {

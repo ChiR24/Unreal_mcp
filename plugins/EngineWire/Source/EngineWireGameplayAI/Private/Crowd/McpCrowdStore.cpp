@@ -6,7 +6,10 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 
 namespace McpCrowd
@@ -139,5 +142,27 @@ bool Point(UWorld* World, const TSharedPtr<FJsonValue>& Value, FVector& Out, FSt
 	}
 	Out = Actor->GetActorLocation();
 	return true;
+}
+
+const FName AgentTag(TEXT("McpCrowdAgent"));
+
+void RemoveAgents(UWorld& World, const FString& Prefix, const TSharedPtr<FJsonObject>& Out)
+{
+	TArray<AActor*> Old;
+	for (TActorIterator<AActor> It(&World); It; ++It)
+	{
+		if (McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && It->ActorHasTag(AgentTag) && It->GetActorLabel().StartsWith(Prefix))
+		{
+			Old.Add(*It);
+		}
+	}
+	for (AActor* Each : Old)
+	{
+		World.EditorDestroyActor(Each, true);
+	}
+	if (McpHandlerUtils::HasLevelOutsideCaller(&World))
+	{
+		Out->SetStringField(TEXT("leftOut"), McpHandlerUtils::LeftOutMessage);
+	}
 }
 } // namespace McpCrowd

@@ -218,9 +218,11 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
     if (GetJsonBoolField(LocalPayload, TEXT("exposeToCinematics"))) {
       NewVar.PropertyFlags |= CPF_Interp;
     }
-    // Every default is written, and checked, after the first compile: an object
-    // or array ({x,y,z}, a color, a list) has no string form until the property
-    // exists, and the compiler only warns on scalar text it cannot parse.
+    // Every default is checked after the first compile, which only warns on scalar text it cannot parse. A scalar's
+    // text goes in with the variable; an object or array ({x,y,z}, a color, a list) has its text once the skeleton
+    // class has the variable, and goes in then. Either way that compile builds every placed copy and every Blueprint
+    // made from this one with it as it rebuilds them, and nothing is written to them after it: written to each after
+    // the compile, a copy in a level outside a held caller's paths had the call refused once the variable was made.
     const bool bHasDefault = DefaultVal.IsValid() && DefaultVal->Type != EJson::Null;
     McpJsonScalarToString(DefaultVal, NewVar.DefaultValue);
 
@@ -231,6 +233,12 @@ bool HandleBlueprintAddVariable(const FBlueprintActionContext &Context) {
                                               EMcpMutationDurability::EditorStateOnly, {Blueprint});
       Blueprint->NewVariables.Add(NewVar);
       FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+      FBPVariableDescription *Entry = Blueprint->NewVariables.FindByPredicate(
+          [&NewVar](const FBPVariableDescription &Var) { return Var.VarGuid == NewVar.VarGuid; });
+      const FString ObjectText = bHasDefault && Entry ? McpNewVariableDefaultText(Blueprint, NewVar.VarName, DefaultVal) : FString();
+      if (!ObjectText.IsEmpty()) {
+        Entry->DefaultValue = ObjectText;
+      }
       Transaction.DescribeInto(Response);
     }
     McpSafeCompileBlueprint(Blueprint);

@@ -41,9 +41,10 @@ TArray<double> CompiledWeights(UBlueprint *Blueprint) {
 }
 } // namespace
 
-// An array default goes in by a compile, and that compile rebuilds the class: the property the old default was kept
-// through is gone by then. The kept copy used to be freed through it after the compile, and the editor crashed on the
-// first array, map, set or struct default add_variable wrote (a guard's patrol points, a behaviour's surface table).
+// McpApplyVariableDefault compiles after an array default, and that compile rebuilds the class: the property the old
+// default was kept through is gone by then. The kept copy used to be freed through it after the compile, and the editor
+// crashed on the first array, map, set or struct default add_variable wrote (a guard's patrol points, a behaviour's
+// surface table).
 // Written twice, so the second write runs on the class the first one's compile made.
 bool FMcpVariableArrayDefaultTest::RunTest(const FString &Parameters) {
   (void)Parameters;
@@ -73,6 +74,18 @@ bool FMcpVariableArrayDefaultTest::RunTest(const FString &Parameters) {
            McpBlueprintHandlers::McpApplyVariableDefault(Blueprint, TEXT("Weights"), Numbers({0.25, 0.5, 0.125}), Error));
   Weights = CompiledWeights(Blueprint);
   TestTrue(TEXT("and replaces the first"), Weights.Num() == 3 && Weights[0] == 0.25 && Weights[2] == 0.125);
+
+  // A behaviour run again writes every default, then compiles once: a compile per array default took most of its time.
+  const UObject *Default = Blueprint->GeneratedClass->GetDefaultObject();
+  TestTrue(TEXT("a default written without a compile is taken"),
+           McpBlueprintHandlers::McpWriteVariableDefault(Blueprint, TEXT("Weights"), Numbers({4.0}), Error));
+  TestTrue(TEXT("and the class is not rebuilt"), Blueprint->GeneratedClass->GetDefaultObject() == Default);
+  Weights = CompiledWeights(Blueprint);
+  TestTrue(TEXT("the class default holds it at once"), Weights.Num() == 1 && Weights[0] == 4.0);
+  McpSafeCompileBlueprint(Blueprint);
+  TestTrue(TEXT("a compile rebuilds the class"), Blueprint->GeneratedClass->GetDefaultObject() != Default);
+  Weights = CompiledWeights(Blueprint);
+  TestTrue(TEXT("and keeps the default"), Weights.Num() == 1 && Weights[0] == 4.0);
 
   Blueprint->ClearFlags(RF_Public | RF_Standalone);
   Blueprint->MarkAsGarbage();

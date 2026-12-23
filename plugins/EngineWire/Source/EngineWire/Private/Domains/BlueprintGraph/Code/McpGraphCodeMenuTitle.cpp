@@ -1,9 +1,10 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// The menu title a snapshot names a node by (McpGraphCode.h, MenuTitleOf), the event entry a name finds
-// (EntryOfEventFunction), and the forms of code an entry keeps (KeepEntry).
+// The menu title a snapshot names a node by (McpGraphCode.h, MenuTitleOf), the title part of a menu id (MenuTitleKey),
+// the event entry a name finds (EntryOfEventFunction), and the forms of code an entry keeps (KeepEntry).
 
 #include "Domains/BlueprintGraph/Code/McpGraphCode.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 
 #include "BlueprintActionDatabase.h"
 #include "BlueprintActionFilter.h"
@@ -51,6 +52,12 @@ FString HeadName(const FString& Line)
 }
 } // namespace
 
+FString MenuTitleKey(const FString& MenuId)
+{
+    int32 Bar = INDEX_NONE;
+    return McpPlainKey(MenuId.FindLastChar(TEXT('|'), Bar) ? MenuId.Mid(Bar + 1) : MenuId);
+}
+
 // The title of the menu entry that makes the node, where the node's own list title is another: a node made from a class
 // names it (SpawnActor BP_Enemy), its entry does not (Spawn Actor from Class); a variable's node names the variable as
 // declared (Set bShowMouseCursor), its entry as the editor shows it (Set Show Mouse Cursor), found among its owner's
@@ -58,6 +65,7 @@ FString HeadName(const FString& Line)
 // makes it back.
 FString MenuTitleOf(const UK2Node* Node)
 {
+    const FMenuRead Reading;
     const ENodeTitleType::Type ListOrMenu = Node->IsA<UK2Node_ConstructObjectFromClass>() ? ENodeTitleType::MenuTitle : ENodeTitleType::ListView;
     const FString Listed = Node->GetNodeTitle(ListOrMenu).BuildSourceString();
     const UK2Node_Variable* Variable = (Node->IsA<UK2Node_VariableGet>() || Node->IsA<UK2Node_VariableSet>()) ? Cast<UK2Node_Variable>(Node) : nullptr;

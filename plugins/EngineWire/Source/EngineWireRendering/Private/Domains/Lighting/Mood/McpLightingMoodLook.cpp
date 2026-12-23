@@ -15,11 +15,16 @@
 namespace McpLightingMood {
 FString LookName(const FMood &Mood) { return TEXT("Mood_") + Mood.Name; }
 
-TSharedPtr<FJsonObject> KeepLook(UWorld &World, const FView &Lit, const TSharedPtr<FJsonObject> &Payload, const FString &DefaultName, FString &OutWhy, FString &OutCode) {
+bool AsksToKeepLook(const TSharedPtr<FJsonObject> &Payload) {
   const TSharedPtr<FJsonValue> Asked = Payload.IsValid() ? Payload->TryGetField(TEXT("keepLook")) : nullptr;
-  if (!Asked.IsValid() || (Asked->Type == EJson::Boolean && !Asked->AsBool())) {
+  return Asked.IsValid() && (Asked->Type == EJson::String || (Asked->Type == EJson::Boolean && Asked->AsBool()));
+}
+
+TSharedPtr<FJsonObject> KeepLook(UWorld &World, const FView &Lit, const TSharedPtr<FJsonObject> &Payload, const FString &DefaultName, FString &OutWhy, FString &OutCode) {
+  if (!AsksToKeepLook(Payload)) {
     return nullptr;
   }
+  const TSharedPtr<FJsonValue> Asked = Payload->TryGetField(TEXT("keepLook"));
   const FString Name = Asked->Type == EJson::String ? Asked->AsString() : DefaultName;
   McpLook::FView View;
   View.Location = Lit.Location;

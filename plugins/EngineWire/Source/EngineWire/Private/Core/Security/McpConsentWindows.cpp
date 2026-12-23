@@ -199,10 +199,13 @@ FMcpConsentWindowUse FMcpConsentWindows::TakeFor(const FMcpCapabilityPrincipal& 
                                                                              : FMcpConsentWindowUse();
 }
 
-int32 FMcpConsentWindows::Revoke(const FString& Id)
+int32 FMcpConsentWindows::Revoke(const FString& Id, const FString& Identity)
 {
     FScopeLock Lock(&Mutex);
-    return Windows.RemoveAll([&Id](const FMcpConsentWindow& Window) { return Id.IsEmpty() || Window.Id == Id; });
+    return Windows.RemoveAll([&Id, &Identity](const FMcpConsentWindow& Window)
+    {
+        return (Id.IsEmpty() || Window.Id == Id) && (Identity.IsEmpty() || Window.Identity == Identity);
+    });
 }
 
 TArray<FMcpConsentWindow> FMcpConsentWindows::List()
@@ -218,14 +221,16 @@ void FMcpConsentWindows::DropDeadLocked()
     Windows.RemoveAll([Now](const FMcpConsentWindow& Window) { return Window.UsesLeft <= 0 || Window.ExpiresAtSeconds <= Now; });
 }
 
-TSharedPtr<FJsonObject> McpConsentWindowsReply(const FString& Action, const TSharedPtr<FJsonObject>& Args)
+TSharedPtr<FJsonObject> McpConsentWindowsReply(const FString& Action, const TSharedPtr<FJsonObject>& Args,
+                                               const FMcpCapabilityPrincipal* Caller)
 {
     const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    const FString Own = Caller && Caller->IsPathRestricted() ? Caller->Identity : FString();
     if (Action == TEXT("revoke_consent_window"))
     {
         FString Id;
         if (Args.IsValid()) Args->TryGetStringField(TEXT("id"), Id);
-        const int32 Closed = FMcpConsentWindows::Get().Revoke(Id);
+        const int32 Closed = FMcpConsentWindows::Get().Revoke(Id, Own);
         if (!Id.IsEmpty() && Closed == 0)
         {
             Out->SetBoolField(TEXT("success"), false);
@@ -242,6 +247,7 @@ TSharedPtr<FJsonObject> McpConsentWindowsReply(const FString& Action, const TSha
     TArray<TSharedPtr<FJsonValue>> Rows;
     for (const FMcpConsentWindow& Window : FMcpConsentWindows::Get().List())
     {
+        if (!Own.IsEmpty() && Window.Identity != Own) continue;
         const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
         Row->SetStringField(TEXT("id"), Window.Id);
         Row->SetStringField(TEXT("capability"), Window.CapabilityId);

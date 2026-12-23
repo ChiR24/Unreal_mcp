@@ -12,6 +12,7 @@
 #include "Domains/Blueprint/Components/McpBPScsTransform.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Components/ActorComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -26,7 +27,17 @@
 
 namespace McpBlueprintHandlers {
 namespace {
-void ApplyModifyScsModifyComponent(UBlueprint *LocalBP, USimpleConstructionScript *LocalSCS, const TSharedPtr<FJsonObject> &Op, TSharedPtr<FJsonObject> OpSummary) {
+// The mesh and material an add set on its new template before the compile that added it: whether either landed, and
+// what did not ("part: reason").
+struct FScsAssetsSetBefore {
+  bool bApplied = false;
+  TArray<FString> Misses;
+};
+
+// Before: the add already set Op's mesh and material on the template, so they are reported here and neither written
+// nor pushed to placed copies again.
+void ApplyModifyScsModifyComponent(UBlueprint *LocalBP, USimpleConstructionScript *LocalSCS, const TSharedPtr<FJsonObject> &Op,
+                                   TSharedPtr<FJsonObject> OpSummary, const FScsAssetsSetBefore *Before = nullptr) {
 FString ComponentName;
 Op->TryGetStringField(TEXT("componentName"), ComponentName);
 const TSharedPtr<FJsonValue> PropertiesVal = Op->TryGetField(TEXT("properties"));
@@ -58,10 +69,23 @@ if (!Template) {
 }
 bool bAnySuccess = false;
 McpScsPropagate::FDefaults Defaults{Template, LocalBP, FName(*ComponentName)};
+// Every old value is read before the first write: two writes to one value (a location and RelativeLocation) change it
+// once for the copies, and what is refused here is what the writes would reach.
+CaptureScsOpEdits(Defaults, Template, Op);
+if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted() && McpPropertyCdoComponents::ReachesOutsideCaller(Defaults.Followers())) {
+  Created.Rollback();
+  OpSummary->SetBoolField(TEXT("success"), false);
+  OpSummary->SetStringField(TEXT("warning"), McpPropertyCdoComponents::OutsidePlacedCopiesRefusal);
+  return;
+}
+// Read as well, so that an edit which leaves a component as it was still answers how many copies it changed (0).
+for (const TCHAR *Path : {TEXT("RelativeLocation"), TEXT("RelativeRotation"), TEXT("RelativeScale3D"), TEXT("StaticMesh"), TEXT("OverrideMaterials")}) {
+  Defaults.Capture(Path);
+}
 // What did not land - transform parts, properties, mesh and material alike - is named in the batch's warnings.
-TArray<FString> Rejected = McpScsTransform::Apply(Template, Op, Defaults, bAnySuccess);
+TArray<FString> Rejected = McpScsTransform::Apply(Template, Op, bAnySuccess);
 if (PropertiesObj.IsValid()) {
-  const TArray<FString> Refused = McpScsPropertyBag::Apply(Template, PropertiesObj, Defaults, bAnySuccess);
+  const TArray<FString> Refused = McpScsPropertyBag::Apply(Template, PropertiesObj, bAnySuccess);
   // The names that took their value ("Name: reason" is how a refused one reads), as add_scs_component answers them.
   TArray<FString> Applied;
   for (const auto &Pair : PropertiesObj->Values) {
@@ -73,9 +97,12 @@ if (PropertiesObj.IsValid()) {
   OpSummary->SetArrayField(TEXT("appliedProperties"), McpHandlerUtils::ToJsonStringArray(Applied));
   Rejected.Append(Refused);
 }
-for (const TCHAR *Path : {TEXT("StaticMesh"), TEXT("OverrideMaterials")}) Defaults.Capture(Path);
-bool bAssetsApplied = false;
-Rejected.Append(ApplyScsTemplateAssets(Template, Op, bAssetsApplied));
+bool bAssetsApplied = Before && Before->bApplied;
+if (Before) {
+  Rejected.Append(Before->Misses);
+} else {
+  Rejected.Append(ApplyScsTemplateAssets(Template, Op, bAssetsApplied));
+}
 bAnySuccess = bAssetsApplied || bAnySuccess;
 if (Rejected.Num() > 0) {
   TArray<TSharedPtr<FJsonValue>> Values = McpHandlerUtils::ToJsonStringArray(Rejected);
@@ -142,6 +169,8 @@ if (!ComponentClass) {
     }
   } else {
     bool bAddedViaSubsystem = false;
+    bool bAssetsSetBefore = false;
+    FScsAssetsSetBefore AssetsBefore;
     USubobjectDataSubsystem *Subsystem = nullptr;
     if (GEngine)
       Subsystem =
@@ -181,6 +210,12 @@ if (!ComponentClass) {
           OpSummary->SetStringField(TEXT("renamedTo"), UniqueName);
         }
         Subsystem->RenameSubobjectMemberVariable(LocalBP, NewHandle, TargetVarName);
+        // A mesh or material goes on the new template before the compile, as add_scs_component sets them: every placed
+        // copy takes them as it is rebuilt, and none is written to a copy afterwards (ScsAddSetsPlacedValues).
+        if (const USCS_Node *Added = FindScsNodeByName(LocalBP->SimpleConstructionScript, UniqueName)) {
+          AssetsBefore.Misses = ApplyScsTemplateAssets(Added->ComponentTemplate, Op, AssetsBefore.bApplied);
+          bAssetsSetBefore = true;
+        }
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(LocalBP);
         // Compiled for the operations after it; saving is the batch's own step (save, applyAndSave): a save here
         // wrote the Blueprint to disk under save:false while the reply said saved:false.
@@ -208,9 +243,10 @@ if (!ComponentClass) {
       // out as a pile of empty components at the origin. Reuse the modify path
       // on the node just added, whichever of them the operation names.
       if (ScsOpHasEdits(Op)) {
-        TSharedPtr<FJsonObject> Applied = MakeShared<FJsonObject>(*Op);
+        const TSharedPtr<FJsonObject> Applied = bAssetsSetBefore ? ScsOpWithoutAssets(Op) : MakeShared<FJsonObject>(*Op);
         Applied->SetStringField(TEXT("componentName"), AddedName);
-        ApplyModifyScsModifyComponent(LocalBP, LocalBP->SimpleConstructionScript, Applied, OpSummary);
+        ApplyModifyScsModifyComponent(LocalBP, LocalBP->SimpleConstructionScript, Applied, OpSummary,
+                                      bAssetsSetBefore ? &AssetsBefore : nullptr);
       }
       // The edits after a failed attach answered success over it: a part left on the root read as placed.
       if (!AttachFailure.IsEmpty()) {

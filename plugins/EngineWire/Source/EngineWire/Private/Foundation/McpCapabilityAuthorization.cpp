@@ -238,6 +238,19 @@ FMcpAuthorizationDecision CheckPathCoverage(
 			 "principal. Supply the path parameter explicitly."));
 }
 
+FMcpAuthorizationDecision CheckHeldCallers(
+	const FMcpCapabilityPrincipal& Principal, const FMcpCapabilityDemand& Demand)
+{
+	if (!Principal.IsPathRestricted() || Demand.HeldRefusedBy.IsEmpty())
+	{
+		return FMcpAuthorizationDecision::Allow();
+	}
+	return FMcpAuthorizationDecision::Deny(McpAuthorizationCodes::PathNotPermitted, FString::Printf(
+		TEXT("%s acts on the whole editor or project, not on content inside the paths this principal is held to, so "
+			 "it is not permitted to this principal. A caller not held to paths can run it."),
+		*Demand.HeldRefusedBy));
+}
+
 FMcpAuthorizationDecision CheckProject(
 	const FMcpCapabilityPrincipal& Principal, const FString& ProjectName)
 {

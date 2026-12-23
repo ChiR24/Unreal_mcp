@@ -22,6 +22,7 @@
 #include "Math/RandomStream.h"
 #include "UObject/Package.h"
 #include "UObject/Script.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpCompanion {
 bool JudgeConformance(UWorld &World, AActor &Probe, const FSpec &Spec, const TArray<FVector> &Sites, FMcpRuleJudge &Judge, int32 &Runs, int32 &Steps, int32 &Checks);
@@ -43,6 +44,9 @@ bool StartOf(UWorld &World, const TSharedPtr<FJsonObject> &Payload, FVector &Out
   }
   const FString Name = Value.IsValid() && Value->Type == EJson::String ? Value->AsString() : FString();
   for (TActorIterator<AActor> It(&World); It && !Name.IsEmpty(); ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue;
+    }
     if (It->GetName() == Name || It->GetActorLabel() == Name) {
       Out = It->GetActorLocation();
       return true;
@@ -94,6 +98,9 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, const TShare
   TArray<TPair<FString, FSpec>> Placed;
   TArray<FVector> Sites;
   for (TActorIterator<AActor> It(&World, Class); It; ++It) {
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
+      continue; // one another team placed in its level is neither judged nor named for a caller held to paths
+    }
     FSpec Spec;
     Judge(TEXT("data"), ReadObject(*Class, *It, Spec), FString::Printf(TEXT("%s does not hold the companion's variables"), *It->GetActorLabel()));
     FString Why;

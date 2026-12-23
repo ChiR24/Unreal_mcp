@@ -239,7 +239,8 @@ void FMcpNativeTransport::HandleGatewayCall(
 				return;
 			}
 		}
-		TSharedPtr<FJsonObject> Result = ToolManager.HandleAction(Action, ManageArgs);
+		const FMcpCapabilityPrincipal Caller = GetSessionPrincipal(SessionId);
+		TSharedPtr<FJsonObject> Result = ToolManager.HandleAction(Action, ManageArgs, &Caller);
 		bool bOk = false;
 		if (Result.IsValid()) Result->TryGetBoolField(TEXT("success"), bOk);
 

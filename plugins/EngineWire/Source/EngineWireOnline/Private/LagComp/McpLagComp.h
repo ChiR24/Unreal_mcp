@@ -83,6 +83,7 @@ struct FRollback
 	// With a late input, the other bodies are compared only on the steps before this one (-1: on every step): from the
 	// step the late body starts off its original path by more than the tolerance, it can touch them where it did not.
 	int32 OthersComparedBefore = -1;
+	bool bLeftOut = false; // a level outside the caller's paths was loaded: its bodies are not in the test
 	// A body that left the simulation during the test (destroyed, streamed out, its physics recreated, made kinematic).
 	FString LostBody;
 	// GGPO SyncTest rounds before the last rewind: one rollback of RewindFrames steps on each of SyncRounds consecutive
@@ -148,6 +149,7 @@ struct FCorrections
 	double SettleSeconds = 1.0, DisturbAt = -1.0;
 	int32 Clients = 0, ServerErrors = 0, RemoteClients = 0;
 	bool bDriven = false, bDisturbApplied = false;
+	bool bLeftOut = false; // a level outside the caller's paths was loaded: its actors are not in the run
 	FString Disturbed;
 	TArray<FCorrectionTrack> Tracks;
 };

@@ -1,6 +1,7 @@
 #include "Domains/AssetWorkflow/DataTables/McpAssetDataTableShared.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Domains/AssetWorkflow/Structs/McpAssetStructsShared.h"
+#include "Foundation/McpCapabilityAuthorization.h"
 
 
 namespace
@@ -38,7 +39,15 @@ namespace
                 OutResult = McpDataTableMakeError(TEXT("INVALID_OPERATION"), *FString::Printf(TEXT("Struct '%s' is not valid as a row struct: %s"), *RowStructPath, *ValidityMsg));
                 return;
             }
-            if (UserStruct->Status != EUserDefinedStructureStatus::UDSS_UpToDate) { FStructureEditorUtils::CompileStructure(UserStruct); }
+            // That compile rebuilds what uses the struct, so it is refused first, naming no user, when one lies outside a
+            // held caller's paths.
+            const bool bCompile = UserStruct->Status != EUserDefinedStructureStatus::UDSS_UpToDate;
+            if (bCompile && StructEditReachesOutsideCaller(UserStruct))
+            {
+                OutResult = McpDataTableMakeError(McpAuthorizationCodes::PathNotPermitted, StructUsersOutsideRefusal);
+                return;
+            }
+            if (bCompile) { FStructureEditorUtils::CompileStructure(UserStruct); }
         }
 
         // A populated table whose rows are neither migrated nor cleared would

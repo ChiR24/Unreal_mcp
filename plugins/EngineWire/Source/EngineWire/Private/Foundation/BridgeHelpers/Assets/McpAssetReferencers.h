@@ -5,6 +5,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "ObjectTools.h"
 #include "UObject/Package.h"
@@ -29,9 +30,27 @@ inline const UPackage* McpReferencerPackage(const UObject* Referencer)
     return Level ? Level->GetOutermost() : Referencer ? Referencer->GetOutermost() : nullptr;
 }
 
-// The packages that reference PackageName and are not themselves being deleted: DeleteSet holds the
-// package names of the delete, and a folder in it covers everything under it. Deleting an asset these
-// still use breaks them, so delete keeps it (unless force) and bulk_delete keeps it.
+// Whether a referencer a delete would break lies outside the active caller's paths: an actor's own file beside a level by
+// that level's map, as the reply judge reads it. Never for a caller held to no paths.
+ENGINEWIRE_API bool McpReferencerOutsideCaller(const FString& RefPackage);
+
+// Users as the active caller may be told of them: a caller held to paths keeps its own by name, and gets one
+// McpReplyScope::Placeholder in place of every one outside its paths, so a refusal says that content there still uses
+// the asset without naming or counting it. A caller held to no paths keeps every name.
+ENGINEWIRE_API void McpTellUsers(TArray<FString>& Users);
+
+// Whether told users (McpTellUsers) hold content outside the caller's paths. A caller held to paths may not change that
+// content, so it never deletes what that content uses, force or not: the delete would break it.
+ENGINEWIRE_API bool McpUsedOutsideCaller(const TArray<FString>& Users);
+
+// What a refusal tells a caller held to paths when content outside them uses what it would delete.
+inline constexpr const TCHAR* McpUsedOutsideCallerNote = TEXT("An asset that content outside the paths this caller may use "
+    "still uses is never deleted by this caller, force or not: the delete would break that content.");
+
+// The packages that reference PackageName and are not themselves being deleted, as the caller may be told of them
+// (McpTellUsers): DeleteSet holds the package names of the delete, and a folder in it covers everything under it.
+// Deleting an asset these still use breaks them, so delete keeps it (unless force, and always when McpUsedOutsideCaller)
+// and bulk_delete keeps it.
 // The registry knows a referencer only from its file as last scanned; an asset made or changed in this session (a
 // material instance made over the asset a moment ago) references it in memory first, so the loaded asset's memory
 // referencers are gathered too, the way the editor's own delete finds them.
@@ -48,9 +67,9 @@ inline TArray<FString> McpOutsideReferencers(const FString& PackageName, const T
     }
     // Only when loaded: an asset not in memory has no memory referencers (loading one would have loaded it).
     UPackage* Package = FindPackage(nullptr, *PackageName);
-    if (UObject* Asset = Package ? FindObject<UObject>(Package, *FPackageName::GetShortName(PackageName)) : nullptr)
+    UObject* Asset = Package ? FindObject<UObject>(Package, *FPackageName::GetShortName(PackageName)) : nullptr;
+    if (IsValid(Asset) && Asset->IsAsset())
     {
-        if (!IsValid(Asset) || !Asset->IsAsset()) return Outside;
         bool bReferenced = false, bReferencedByUndo = false;
         FReferencerInformationList Memory;
         ObjectTools::GatherObjectReferencersForDeletion(Asset, bReferenced, bReferencedByUndo, &Memory);
@@ -64,18 +83,25 @@ inline TArray<FString> McpOutsideReferencers(const FString& PackageName, const T
             if (McpReferencerOutside(RefName, PackageName, DeleteSet)) Outside.AddUnique(RefName);
         }
     }
+    McpTellUsers(Outside);
     return Outside;
 }
 
-// The packages outside DeleteSet that reference each asset under Folder, keyed by that asset's package: a folder delete
-// removes them all, and one that stops partway has still broken the users of what it removed. Each asset's registry
-// referencers count, and the memory referencers of the loaded ones (an actor placed in the open level from a Blueprint
-// in the folder, a material instance made over one of its materials).
+// The packages outside DeleteSet that reference each asset under Folder, keyed by that asset's package and told as the
+// caller may be told of them (McpTellUsers): a folder delete removes them all, and one that stops partway has still
+// broken the users of what it removed. Each asset's registry referencers count, and the memory referencers of the loaded
+// ones (an actor placed in the open level from a Blueprint in the folder, a material instance made over one of its
+// materials).
 inline TMap<FString, TArray<FString>> McpOutsideReferencersOfFolder(const FString& Folder, const TArray<FString>& DeleteSet)
 {
     TArray<FAssetData> Assets;
     FAssetRegistryModule::GetRegistry().GetAssetsByPath(FName(*Folder), Assets, /*bRecursive=*/true);
     TMap<FString, TArray<FString>> Outside;
+    const auto Told = [&Outside]()
+    {
+        for (TPair<FString, TArray<FString>>& Each : Outside) McpTellUsers(Each.Value);
+        return Outside;
+    };
     TArray<UObject*> Loaded;
     for (const FAssetData& Asset : Assets)
     {
@@ -92,7 +118,7 @@ inline TMap<FString, TArray<FString>> McpOutsideReferencersOfFolder(const FStrin
             if (UObject* Object = FindObject<UObject>(Found, *FPackageName::GetShortName(Package)); IsValid(Object)) Loaded.Add(Object);
         }
     }
-    if (Loaded.Num() == 0) return Outside;
+    if (Loaded.Num() == 0) return Told();
     const auto OutsideName = [&Folder, &DeleteSet](const UObject* Referencer) {
         const UPackage* RefPackage = IsValid(Referencer) ? McpReferencerPackage(Referencer) : nullptr;
         if (!RefPackage || RefPackage == GetTransientPackage() || RefPackage->HasAnyFlags(RF_Transient)) return FString();
@@ -123,32 +149,62 @@ inline TMap<FString, TArray<FString>> McpOutsideReferencersOfFolder(const FStrin
     // One search over every loaded asset finds whether anything outside uses them in memory; only then is each searched
     // alone, to name the asset it uses.
     const TArray<UObject*> Users = FReferencerFinder::GetAllReferencers(All, nullptr);
-    if (!Users.ContainsByPredicate([&OutsideName](const UObject* User) { return !OutsideName(User).IsEmpty(); })) return Outside;
+    if (!Users.ContainsByPredicate([&OutsideName](const UObject* User) { return !OutsideName(User).IsEmpty(); })) return Told();
     for (UObject* Object : Loaded)
     {
         for (const UObject* User : FReferencerFinder::GetAllReferencers(Referencees(Object), nullptr)) AddOutside(Object, User);
     }
-    return Outside;
+    return Told();
 }
 
-// Takes out of DeleteSet every package something outside it still references, handing each to Kept(Index, Users)
-// first. Until nothing changes: an asset used only by one this keeps is outside-referenced in turn, and one pass
-// deleted it and left the kept asset pointing at nothing.
-template <typename TKept>
-void McpKeepOutsideReferenced(TArray<FString>& DeleteSet, TKept&& Kept)
+// Whether content outside the active caller's paths uses an asset under Folder (DeleteSet as above). A caller held to
+// paths never deletes such a folder, whatever named it: that content would break. False for a caller held to no paths,
+// and for a path no asset lies under.
+inline bool McpFolderUsedOutsideCaller(const FString& Folder, const TArray<FString>& DeleteSet)
 {
-    for (bool bKeptOne = true; bKeptOne;)
+    if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) return false;
+    for (const TPair<FString, TArray<FString>>& Each : McpOutsideReferencersOfFolder(Folder, DeleteSet))
+    {
+        if (McpUsedOutsideCaller(Each.Value)) return true;
+    }
+    return false;
+}
+
+// Takes out of DeleteSet every package something outside it still references (with bOnlyOutsideCaller, only one content
+// outside the caller's paths uses: a forced delete), handing each to Kept(Index, Users) first. Until nothing changes: an
+// asset used only by one this keeps is outside-referenced in turn, and one pass deleted it and left the kept asset
+// pointing at nothing.
+template <typename TKept>
+void McpKeepOutsideReferenced(TArray<FString>& DeleteSet, TKept&& Kept, const bool bOnlyOutsideCaller = false)
+{
+    // A caller held to no paths has nothing outside them: a forced delete keeps nothing.
+    for (bool bKeptOne = !bOnlyOutsideCaller || McpCapabilityPrincipal::ActiveRequestIsPathRestricted(); bKeptOne;)
     {
         bKeptOne = false;
         for (int32 Index = DeleteSet.Num() - 1; Index >= 0; --Index)
         {
             TArray<FString> Users = McpOutsideReferencers(DeleteSet[Index], DeleteSet);
-            if (Users.Num() > 0)
+            if (bOnlyOutsideCaller ? McpUsedOutsideCaller(Users) : Users.Num() > 0)
             {
                 Kept(Index, MoveTemp(Users));
                 DeleteSet.RemoveAt(Index);
                 bKeptOne = true;
             }
+        }
+    }
+}
+
+// For a caller held to paths, takes out of DeleteSet each folder holding an asset that content outside its paths uses
+// (McpFolderUsedOutsideCaller), handing it to Kept(Folder) first: a folder is otherwise deleted whole, force or not.
+template <typename TKept>
+void McpKeepFoldersUsedOutsideCaller(TArray<FString>& DeleteSet, TKept&& Kept)
+{
+    for (int32 Index = DeleteSet.Num() - 1; Index >= 0 && McpCapabilityPrincipal::ActiveRequestIsPathRestricted(); --Index)
+    {
+        if (McpFolderUsedOutsideCaller(DeleteSet[Index], DeleteSet))
+        {
+            Kept(DeleteSet[Index]);
+            DeleteSet.RemoveAt(Index);
         }
     }
 }
