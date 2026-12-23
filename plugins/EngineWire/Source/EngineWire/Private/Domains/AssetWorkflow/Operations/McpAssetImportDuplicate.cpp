@@ -92,6 +92,12 @@ bool UEngineWireSubsystem::HandleImportAsset(
   // Sanitize DestName: UE asset names cannot contain spaces or dots
   DestName.ReplaceInline(TEXT(" "), TEXT("_"));
   DestName.ReplaceInline(TEXT("."), TEXT("_"));
+  // An animation take alone is one asset, so /Game/Anims/A_Run for A_Run.fbx names it; taken for a folder it made
+  // A_Run/A_Run. A folder that is there stays one.
+  if (!FbxOptions.SkeletonPath.IsEmpty() && !FbxOptions.bImportMesh && FPaths::GetCleanFilename(DestPath).Equals(DestName, ESearchCase::IgnoreCase) &&
+      !UEditorAssetLibrary::DoesDirectoryExist(DestPath)) {
+    DestPath = FPaths::GetPath(DestPath);
+  }
 
   // Defer the import to the next tick to avoid TaskGraph recursion issues with
   // UE 5.7+ Interchange Framework. See issue #137.
