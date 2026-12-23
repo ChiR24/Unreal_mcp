@@ -175,7 +175,7 @@ Nothing happens? `npx unreal-engine-mcp-server@beta doctor` checks the token, th
   </picture></a>
 </p>
 
-**[Slow Time](https://enginewire.dev/slow-time)** is a 52-second short, rendered in Unreal Engine 5.8. An AI agent built it shot by shot through EngineWire: the city, the cast, the animation, twelve cameras and the render. A person directed it in plain words.
+**[Slow Time](https://enginewire.dev/slow-time)** is a 52-second short, rendered in Unreal Engine 5.8. An AI agent built it shot by shot through EngineWire: the rooftop, the animation, the effects, twelve cameras and the render. A person directed it in plain words.
 
 <p align="center">
   <a href="https://chir24.itch.io/nario-rider"><picture>
