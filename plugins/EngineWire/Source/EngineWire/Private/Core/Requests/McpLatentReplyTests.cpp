@@ -6,6 +6,7 @@
 #include "Editor.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopedSlowTask.h"
 #include "Tests/AutomationCommon.h"
 
 namespace
@@ -60,6 +61,31 @@ bool FMcpLatentReplyCallerTest::RunTest(const FString&)
         TestEqual(TEXT("and so does the lookalike's"), Seen->Lookalike, FString(TEXT("latent-open#step3")));
         return true;
     }));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpNoProgressWindowTest, "EngineWire.Core.Requests.NoProgressWindow",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// What a call does puts no progress window up, dispatched or answering later; the editor's own work does again after it.
+bool FMcpNoProgressWindowTest::RunTest(const FString&)
+{
+    bool bAtOnce = true, bLater = true;
+    const auto SlowTask = [](bool& bOutShown)
+    {
+        FScopedSlowTask Task(1.0f, FText::GetEmpty());
+        Task.MakeDialog();
+        bOutShown = GIsSlowTask;
+    };
+    UEngineWireSubsystem* Subsystem = NewObject<UEngineWireSubsystem>();
+    Subsystem->RegisterHandler(TEXT("progress_window_fixture"),
+        [&](const FString&, const FString&, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket>) { SlowTask(bAtOnce); return true; });
+    Subsystem->QueueAutomationRequest(TEXT("progress-window-test"), TEXT("progress_window_fixture"), MakeShared<FJsonObject>(), nullptr);
+    Subsystem->ProcessPendingAutomationRequests();
+    Subsystem->RunLatentReply(TEXT("progress-window-later"), TEXT("progress window test"), [&]() { SlowTask(bLater); });
+    TestFalse(TEXT("none while a call is dispatched"), bAtOnce);
+    TestFalse(TEXT("none while it answers later"), bLater);
+    TestFalse(TEXT("and the editor may show one again"), GIsSilent);
     return true;
 }
 #endif

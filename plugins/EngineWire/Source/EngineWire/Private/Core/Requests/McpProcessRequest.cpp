@@ -182,7 +182,9 @@ void UEngineWireSubsystem::ProcessAutomationRequest(
   // confirmation prompt AUTO-ANSWERS its default instead of opening a BLOCKING modal that freezes the game thread
   // (the witnessed force-kill / data-loss class). RAII-restored on every function-scope exit (incl. the early
   // returns and the exception paths below). Non-differential stability fix.
-  TGuardValue<bool> UnattendedScriptGuard(GIsRunningUnattendedScript, true);
+  // Nor a progress window (GIsSilent, which nothing but those reads): the engine puts one up for every asset it saves, a
+  // tenth of a second each and longer than most writes take, and it comes to the front while the editor has the focus.
+  TGuardValue<bool> UnattendedScriptGuard(GIsRunningUnattendedScript, true), NoProgressWindows(GIsSilent, true);
   // Record which action is now executing (cleared in the ON_SCOPE_EXIT below) so the off-thread watchdog
   // can name it if this handler freezes the game thread.
   {

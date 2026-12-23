@@ -55,8 +55,9 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   const McpCapabilityPrincipal::FActiveRequestScope CallerScope(bKnownCaller ? &Caller : nullptr);
   const McpLogWords::FScope SuppliedWords(RequestId); // the words its request supplied, by which no line is judged
   const FMcpSaveValidationScope SaveValidation;
-  // As for a dispatch: a dialog the edit raises answers its default instead of blocking the game thread.
-  TGuardValue<bool> UnattendedScriptGuard(GIsRunningUnattendedScript, true);
+  // As for a dispatch: a dialog the edit raises answers its default instead of blocking the game thread, and no progress
+  // window is put up.
+  TGuardValue<bool> UnattendedScriptGuard(GIsRunningUnattendedScript, true), NoProgressWindows(GIsSilent, true);
   bProcessingAutomationRequest = true;
   BeginErrorCapture();
   ReturnHeldWarnings(RequestId);
