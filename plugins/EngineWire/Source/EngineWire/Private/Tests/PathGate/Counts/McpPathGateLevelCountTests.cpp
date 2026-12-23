@@ -30,10 +30,11 @@ FMcpCapturedResponse Ask(UEngineWireSubsystem& Bridge, const FMcpCapabilityPrinc
 	return McpCaptureResponse(Id, [&Bridge, &Id, Tool, &Body]() { Bridge.RunHandlerInProcess(Id, Tool, Body, nullptr); }, false);
 }
 
-// The reply whole: its code, message and every field, as one string to compare.
+// The reply whole: whether it succeeded, its code, message and every field, as one string to compare.
+const TCHAR* const NotAnswered = TEXT("NOT ANSWERED");
 FString Whole(const FMcpCapturedResponse& Reply)
 {
-	FString Out = Reply.ErrorCode + TEXT("\n") + Reply.Message + TEXT("\n");
+	FString Out = (Reply.bCaptured && Reply.bSuccess ? TEXT("answered") : NotAnswered) + FString(TEXT("\n")) + Reply.ErrorCode + TEXT("\n") + Reply.Message + TEXT("\n");
 	if (Reply.Result.IsValid())
 	{
 		FString Json; // the writer replaces what its string held
@@ -134,7 +135,7 @@ bool FMcpPathGateLevelCountTest::RunTest(const FString& Parameters)
 	const FString Two = Readers(*Bridge, &Own, TEXT("two"));
 	const FMcpCapturedResponse OwnerTwo = Ask(*Bridge, nullptr, TEXT("manage_level_structure"), TEXT("get_level_structure_info"), TEXT("path-gate-level-count-owner-two"));
 	const double OwnerActors = Number(Ask(*Bridge, nullptr, TEXT("inspect"), TEXT("get_level_details"), TEXT("path-gate-level-count-owner-actors")), TEXT("actorCount"));
-	TestFalse(TEXT("Team A's readers answer"), None.Contains(TEXT("NO_WORLD")) || None.Contains(TEXT("WORLD_NOT_FOUND")));
+	TestFalse(TEXT("Team A's readers answer"), (None + One + Two).Contains(NotAnswered));
 	TestEqual(TEXT("the same with one of Team B's levels streamed in"), One, None);
 	TestEqual(TEXT("and with two"), Two, None);
 	TestFalse(TEXT("naming nothing of Team B's"), NamesTheirs(Two));
@@ -155,6 +156,7 @@ bool FMcpPathGateLevelCountTest::RunTest(const FString& Parameters)
 		Whole(Ask(*Bridge, &Own, TEXT("manage_level"), TEXT("get_summary"), TEXT("path-gate-level-count-summary-two")));
 	TheirsTwo->GetOutermost()->SetDirtyFlag(false);
 	Open->SetCurrentLevel(Previous);
+	TestFalse(TEXT("Team A is answered with Team B's level current"), (CurrentOne + CurrentTwo).Contains(NotAnswered));
 	TestFalse(TEXT("no actor count of Team B's current level"), CurrentOne.Contains(TEXT("\"actorCount\"")));
 	TestFalse(TEXT("nor whether it is saved"), CurrentOne.Contains(TEXT("\"unsaved\"")));
 	TestEqual(TEXT("the same for Team B's level of two actors, unsaved, but for its path"),
