@@ -59,7 +59,8 @@ UFactory *CreateBlueprintFactory(const FRequestContext &Context, FString &OutErr
   if (!ResolvedParent && bFunctionLibraryByParent) {
     ResolvedParent = UBlueprintFunctionLibrary::StaticClass();
   }
-  if (!ResolvedParent && !Context.BlueprintTypeSpec.IsEmpty()) {
+  // The type stands in for a parent that was not named, never for one that was named wrong.
+  if (!ResolvedParent && Context.ParentClassSpec.IsEmpty()) {
     if (LowerType == TEXT("actor")) {
       ResolvedParent = AActor::StaticClass();
     } else if (LowerType == TEXT("pawn")) {

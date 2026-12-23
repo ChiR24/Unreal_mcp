@@ -54,10 +54,15 @@ bool RespondIfBlueprintExists(UEngineWireSubsystem *Self,
 
   NormalizedPath = NormalizeBlueprintPath(Blueprint, NormalizedPath);
   // Whatever parent it had, the Blueprint already there answered success: asked for a Character, a caller got the
-  // Actor Blueprint at that path and built on it.
-  FString Unused;
+  // Actor Blueprint at that path and built on it. So does a parent that is no class: whether this is the Blueprint
+  // asked for cannot be told.
+  FString ParentError;
   const UBlueprintFactory *Wanted = Context.ParentClassSpec.IsEmpty() && Context.BlueprintTypeSpec.IsEmpty()
-      ? nullptr : Cast<UBlueprintFactory>(CreateBlueprintFactory(Context, Unused));
+      ? nullptr : Cast<UBlueprintFactory>(CreateBlueprintFactory(Context, ParentError));
+  if (!ParentError.IsEmpty()) {
+    Self->SendAutomationError(Context.RequestingSocket, Context.RequestId, ParentError, TEXT("CLASS_NOT_FOUND"));
+    return true;
+  }
   if (Wanted && Wanted->ParentClass && Blueprint->ParentClass != Wanted->ParentClass) {
     Self->SendAutomationError(Context.RequestingSocket, Context.RequestId,
         FString::Printf(TEXT("%s already exists with parent class %s, not %s; give the new Blueprint another name. Nothing "

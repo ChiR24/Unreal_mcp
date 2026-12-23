@@ -10,17 +10,27 @@ import { UPLOAD_MAX_LENGTH } from '../../constants.js';
 const SOURCE_PATH = str('File to import, inside the project folder: relative to it (Saved/Imports/Crate.fbx) or absolute under it; any other path is refused.');
 const DEST_PATH = str('Destination /Game asset path.');
 
-const PAGINATED_OUTPUT = schema({
-  success: bool('Operation succeeded.'),
-  assets: arrObj('Matched assets on this page.'),
-  folders: arr('The folders directly under path (down to depth levels with depth; every one below whose name holds filter with a filter), on the first page only and at most limit of them.'),
-  folderCount: num('How many folders matched, on every page; more than folders lists when limit cut them or the page is not the first (list a subfolder to see the rest).'),
+const PAGE_OUTPUT = {
   totalCount: num('Total matched count before pagination.'),
   count: num('Asset count on this page.'),
   limit: num('Applied page size.'),
   offset: num('Applied zero-based offset.'),
   hasMore: bool('True when more results exist beyond the current page.'),
   nextOffset: num('Next-page offset.'),
+};
+
+const SEARCH_OUTPUT = schema({
+  success: bool('Operation succeeded.'),
+  assets: arrObj('Matched assets on this page, each {assetName, assetPath, classPath}.'),
+  ...PAGE_OUTPUT
+}, ['success']);
+
+const PAGINATED_OUTPUT = schema({
+  success: bool('Operation succeeded.'),
+  assets: arrObj('Matched assets on this page, each {name, path, class, packagePath}, with tags (includeTags), diskSizeBytes and modifiedAt (includeMetadata).'),
+  folders: arr('The folders directly under path (down to depth levels with depth; every one below whose name holds filter with a filter), on the first page only and at most limit of them.'),
+  folderCount: num('How many folders matched, on every page; more than folders lists when limit cut them or the page is not the first (list a subfolder to see the rest).'),
+  ...PAGE_OUTPUT,
   // handleListAssets resolves both to `... : (cursor ?? null)` / `... : null`, so
   // null is a produced value on the last page, not merely an absent field.
   cursor: { type: ['string', 'null'], description: 'Opaque cursor for the current page, or null when the page was requested without one.' },
@@ -69,8 +79,8 @@ export const ASSET_LIFECYCLE_RECORDS: readonly RecordSpec[] = [
       recursive: bool('Include the assets of every subfolder (default true); false lists only this folder\'s own assets, its subfolders still named under folders.'),
       depth: num('Maximum recursion depth.'),
       includeTags: bool('When true, include asset tags in the listing response.'),
-      includeMetadata: bool('When true, include the file size and modification date of each asset.'),
-      filter: str('Substring filter. Listing assets: a case-insensitive match on the asset name, and on the own name of each folder listed. Listing content sources: a case-insensitive match on the source id and, for plugins, the category.')
+      includeMetadata: bool('When true, include the file size and modification date of each asset (diskSizeBytes, modifiedAt).'),
+      filter: str('Substring filter. Listing assets: a case-insensitive match on the asset name, and on the own name of each folder listed. Listing content sources: a case-insensitive match on the source id, which for an engine plugin begins with the folder it lies in (Animation/, Runtime/).')
     }, []),
     PAGINATED_OUTPUT, READ, READ_POLICY, MEDIUM,
     { topics: ['list assets', 'browse folder', 'content browser', 'assets in folder', 'directory listing', 'folder contents'], dispatchAction: 'list', examples: [ex('List first page', { path: '/Game' }, { success: true, assets: [], hasMore: false, nextCursor: null })] }
@@ -223,13 +233,13 @@ export const ASSET_LIFECYCLE_RECORDS: readonly RecordSpec[] = [
       limit: boundedLimit(500, 50),
       offset: num('Zero-based offset into the full result set.')
     }, []),
-    PAGINATED_OUTPUT, READ, READ_POLICY, MEDIUM,
+    SEARCH_OUTPUT, READ, READ_POLICY, MEDIUM,
     { aliases: ['asset.find_assets'], topics: ['find assets', 'search assets', 'assets by class', 'filter assets', 'query assets', 'assets of type', 'list sounds', 'list sound cues', 'list materials', 'list textures', 'list images', 'list meshes', 'list blueprints', 'list widget blueprints', 'list animations'],
       whenToUse: ['Assets must be found across the project by name, class, folder or asset-registry tag.'],
       whenNotToUse: ['Actors placed in the open level must be found (use control_actor.find).'],
       examples: [ex('Search materials by name',
         { searchText: 'M_Rock', classNames: ['Material'], packagePaths: ['/Game/Materials'], recursivePaths: true, limit: 25 },
-        { success: true, assets: [{ name: 'M_Rock', path: '/Game/Materials/M_Rock.M_Rock', class: 'Material', packagePath: '/Game/Materials' }], folders: [], totalCount: 1, count: 1, limit: 25, offset: 0, hasMore: false, nextOffset: 1, cursor: null, nextCursor: null })] }
+        { success: true, assets: [{ assetName: 'M_Rock', assetPath: '/Game/Materials/M_Rock.M_Rock', classPath: '/Script/Engine.Material' }], totalCount: 1, count: 1, limit: 25, offset: 0, hasMore: false, nextOffset: 1 })] }
   ),
 
   // search_assets matches asset names only; this reads what the assets and the open level contain.

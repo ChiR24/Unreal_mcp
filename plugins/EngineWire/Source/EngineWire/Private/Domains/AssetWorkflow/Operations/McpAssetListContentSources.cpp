@@ -134,7 +134,11 @@ void CollectPluginEntries(const FString& Root, const FString& RootDir, const FSt
 	IFileManager::Get().FindFiles(UPlugins, *(Dir / TEXT("*.uplugin")), true, false);
 	if (UPlugins.Num() > 0)
 	{
-		Out.Add({Root, Name, TEXT("plugin"), Dir, false});
+		// The filter was read for nested plugins only, so every plugin of the project answered any filter.
+		if (NameFilter.IsEmpty() || Name.Contains(NameFilter))
+		{
+			Out.Add({Root, Name, TEXT("plugin"), Dir, false});
+		}
 		return;
 	}
 	TArray<FString> Nested;

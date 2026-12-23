@@ -169,14 +169,6 @@ bool UEngineWireSubsystem::HandleListAssets(
   bool bIncludeTags = false;
   Payload->TryGetBoolField(TEXT("includeTags"), bIncludeTags);
 
-  // File stats below are synchronous game-thread IO. Bound how many assets we
-  // stat so an unbounded recursive listing (no pagination limit) cannot stall
-  // the editor. Assets past the cap are still listed, just without disk
-  // metadata; the caller is told via metadataTruncated.
-  const int32 MetadataStatCap = 256;
-  int32 MetadataStatBudget = bIncludeMetadata ? MetadataStatCap : 0;
-  bool bMetadataTruncated = false;
-
   TArray<TSharedPtr<FJsonValue>> AssetsArray;
   for (const FAssetData &Asset : Page) {
     TSharedPtr<FJsonObject> AssetObj = McpHandlerUtils::CreateResultObject();
@@ -194,25 +186,17 @@ bool UEngineWireSubsystem::HandleListAssets(
       AssetObj->SetArrayField(TEXT("tags"), Tags);
     }
 
-    if (bIncludeMetadata) {
-      if (MetadataStatBudget > 0) {
-        --MetadataStatBudget;
-        FString PackageFilename;
-        if (FPackageName::DoesPackageExist(Asset.PackageName.ToString(),
-                                           &PackageFilename)) {
-          IFileManager &FileManager = IFileManager::Get();
-          const int64 FileSize = FileManager.FileSize(*PackageFilename);
-          if (FileSize >= 0) {
-            AssetObj->SetNumberField(TEXT("diskSizeBytes"),
-                                     static_cast<double>(FileSize));
-          }
-          const FDateTime Stamp = FileManager.GetTimeStamp(*PackageFilename);
-          if (Stamp != FDateTime::MinValue()) {
-            AssetObj->SetStringField(TEXT("modifiedAt"), Stamp.ToIso8601());
-          }
-        }
-      } else {
-        bMetadataTruncated = true;
+    // Two file reads an asset on the game thread; a page holds at most 500.
+    FString PackageFilename;
+    if (bIncludeMetadata && FPackageName::DoesPackageExist(Asset.PackageName.ToString(), &PackageFilename)) {
+      IFileManager &FileManager = IFileManager::Get();
+      const int64 FileSize = FileManager.FileSize(*PackageFilename);
+      if (FileSize >= 0) {
+        AssetObj->SetNumberField(TEXT("diskSizeBytes"), static_cast<double>(FileSize));
+      }
+      const FDateTime Stamp = FileManager.GetTimeStamp(*PackageFilename);
+      if (Stamp != FDateTime::MinValue()) {
+        AssetObj->SetStringField(TEXT("modifiedAt"), Stamp.ToIso8601());
       }
     }
 
@@ -249,9 +233,6 @@ bool UEngineWireSubsystem::HandleListAssets(
   Resp->SetNumberField(TEXT("nextOffset"), NextOffset);
   Resp->SetStringField(TEXT("cursor"), CurrentCursor);
   Resp->SetStringField(TEXT("nextCursor"), NextCursor);
-  if (bIncludeMetadata) {
-    Resp->SetBoolField(TEXT("metadataTruncated"), bMetadataTruncated);
-  }
 
   SendAutomationResponse(Socket, RequestId, true, TEXT("Assets listed"), Resp,
                          FString());

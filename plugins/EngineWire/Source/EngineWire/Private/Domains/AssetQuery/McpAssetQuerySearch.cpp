@@ -256,6 +256,9 @@ bool HandleSearchAssets(
     Result->SetNumberField(TEXT("totalCount"), TotalCount);
     Result->SetNumberField(TEXT("offset"), Offset);
     Result->SetNumberField(TEXT("limit"), Limit);
+    // Promised and never sent: a caller that pages by hasMore stopped after the first page.
+    Result->SetBoolField(TEXT("hasMore"), Offset + AssetsArray.Num() < TotalCount);
+    Result->SetNumberField(TEXT("nextOffset"), Offset + AssetsArray.Num());
 
     // "Assets found." also answered a search that matched nothing.
     Bridge->SendAutomationResponse(Socket, RequestId, true,
