@@ -127,13 +127,22 @@ void ChangesSince(uint64 Seq, FChangeSet& Out, const TArray<FString>& Prefixes)
 	const FJournalState& State = JournalState();
 	Out.ToSeq = State.Seq;
 	Out.Prefixes = Prefixes;
-	// A held caller's own rows dropped, not every caller's: that other teams changed thousands of objects is theirs.
+	// A held caller's own rows dropped, not every caller's: that other teams changed thousands of objects is theirs. Their
+	// dropped packages are followed as the rows kept are, since the caller's content may use one.
 	Out.bLost = DroppedFor(Prefixes) > Seq;
+	if (!Prefixes.IsEmpty())
+	{
+		for (const TPair<FName, uint64>& Dropped : State.DroppedPackages)
+		{
+			if (Dropped.Value > Seq)
+			{
+				Out.Changes.Add({false, Dropped.Key.ToString(), FString(), false});
+			}
+		}
+	}
 	for (const FJournalEntry& Entry : State.Entries)
 	{
-		// A save or an open with no edit leaves what an audit reads as it was; an opened level is new actors.
-		const bool bOnlySaved = (Entry.Events & ~(JournalSaved | JournalOpened)) == 0 && !(Entry.bLevel && (Entry.Events & JournalOpened));
-		if (Entry.LastSeq <= Seq || bOnlySaved)
+		if (Entry.LastSeq <= Seq || IsOnlySaved(Entry))
 		{
 			continue;
 		}

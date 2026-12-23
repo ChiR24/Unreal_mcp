@@ -55,6 +55,8 @@ bool FMcpConnectionManager::AuthenticateSocketPrincipal(
 	{
 		FScopeLock Lock(&AuthSocketsMutex);
 		SocketPrincipals.Add(SocketPtr, Principal);
+		// Its changes are heard anew: another set of prefixes counts its own moves (FlushChangesUpdate).
+		HeldChangesHeard.Remove(SocketPtr);
 	}
 	return true;
 }

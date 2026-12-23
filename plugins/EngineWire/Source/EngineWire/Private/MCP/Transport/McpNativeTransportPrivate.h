@@ -74,6 +74,10 @@ inline FString McpRemoteClientRateKey(const FMcpCapabilityPrincipal& Principal)
 // piece of its session id's hash (the id itself is the session's key), else nothing.
 FString McpClientLabel(const FParsedHttpRequest& Request);
 
+/** A notification as a listen stream carries it: the listen request's id, verbatim, in params._meta (none for a GET
+ *  stream's). */
+FString McpStreamNotification(const TCHAR* Method, const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonValue>& ListenId);
+
 // Whose a call's task, idempotency slot and result pages are: the principal's identity, marked with the remote door for
 // an app signed in from outside. A scoped token sent through both doors is two callers, so neither lists, reads, cancels
 // or replays what the other started. A local caller's key is its identity, as before.

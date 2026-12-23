@@ -3,9 +3,7 @@
 
 #include "Foundation/McpLiveStateRevisions.h"
 
-#include "Async/Async.h"
 #include "Foundation/McpCapabilityPrincipal.h"
-
 
 FMcpLiveStateRevisions::FReach& FMcpLiveStateRevisions::ReachFor(const TArray<FString>& Prefixes)
 {
@@ -16,31 +14,22 @@ FMcpLiveStateRevisions::FReach& FMcpLiveStateRevisions::ReachFor(const TArray<FS
 	}
 	FReach& Made = Reaches.Add(Key);
 	Made.Prefixes = Prefixes;
-	// Its share of the selection as it stands now, so the first change after is judged against it: here on the game
-	// thread, else on the game thread's next turn (a selection change before then moves nothing for it).
-	if (SelectionPrinter && IsInGameThread())
-	{
-		Made.SelectionPrint = SelectionPrinter(Made.Prefixes);
-		Made.bPrinted = true;
-	}
-	else if (SelectionPrinter)
-	{
-		AsyncTask(ENamedThreads::GameThread, []() { FMcpLiveStateRevisions::Get().PrintNewReaches(); });
-	}
+	Made.SelectionShare = SelectionShareOf(Prefixes);
 	return Made;
 }
 
-void FMcpLiveStateRevisions::PrintNewReaches()
+uint32 FMcpLiveStateRevisions::SelectionShareOf(const TArray<FString>& Prefixes) const
 {
-	FScopeLock Lock(&Mutex);
-	for (TPair<FString, FReach>& Each : Reaches)
+	// A sum, so the order the map gives its packages in does not matter.
+	uint32 Share = 0;
+	for (const TPair<FString, uint32>& Each : Selection)
 	{
-		if (!Each.Value.bPrinted && SelectionPrinter)
+		if (McpCapabilityPrincipal::PathWithinAny(Prefixes, Each.Key))
 		{
-			Each.Value.SelectionPrint = SelectionPrinter(Each.Value.Prefixes);
-			Each.Value.bPrinted = true;
+			Share += HashCombine(GetTypeHash(Each.Key), Each.Value);
 		}
 	}
+	return Share;
 }
 
 void FMcpLiveStateRevisions::Advance(EMcpStateKind Kind)
@@ -61,28 +50,27 @@ void FMcpLiveStateRevisions::AdvanceWithin(EMcpStateKind Kind, TFunctionRef<bool
 	}
 }
 
-void FMcpLiveStateRevisions::AdvanceSelection(TFunctionRef<uint32(const TArray<FString>& Prefixes)> Print)
+void FMcpLiveStateRevisions::AdvanceSelection(FMcpSelectedPackages Selected)
 {
 	FScopeLock Lock(&Mutex);
+	Selection = MoveTemp(Selected);
 	++Revisions.FindOrAdd(EMcpStateKind::Selection, McpInitialStateRevision);
 	for (TPair<FString, FReach>& Each : Reaches)
 	{
 		FReach& Reach = Each.Value;
-		const uint32 Now = Print(Reach.Prefixes);
-		// A reach not yet read has nothing to compare with: it is read now, and moves from the next change on.
-		if (Reach.bPrinted && Now != Reach.SelectionPrint)
+		const uint32 Share = SelectionShareOf(Reach.Prefixes);
+		if (Share != Reach.SelectionShare)
 		{
 			++Reach.Revisions.FindOrAdd(EMcpStateKind::Selection, McpInitialStateRevision);
+			Reach.SelectionShare = Share;
 		}
-		Reach.SelectionPrint = Now;
-		Reach.bPrinted = true;
 	}
 }
 
-void FMcpLiveStateRevisions::SetSelectionPrinter(TFunction<uint32(const TArray<FString>& Prefixes)> Printer)
+void FMcpLiveStateRevisions::SetSelection(FMcpSelectedPackages Selected)
 {
 	FScopeLock Lock(&Mutex);
-	SelectionPrinter = MoveTemp(Printer);
+	Selection = MoveTemp(Selected);
 }
 
 FMcpLiveStateRevisionSnapshot FMcpLiveStateRevisions::SnapshotFor(const TArray<FString>& Prefixes)

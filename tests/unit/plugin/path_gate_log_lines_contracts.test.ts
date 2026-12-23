@@ -252,7 +252,8 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
     const stampAt = read.search(/\bStampNow\s*\(/u);
     expect(stampAt).toBeGreaterThan(-1);
     expect(stampAt).toBeLessThan(read.search(/McpCapabilityTokenStore::ResolveEffectiveToken\s*\(\s*&\s*Settings\s*,\s*true\s*,\s*TokenFile\s*\)/u));
-    // A request's revision and Resolve read the file every time; only the two routes take the stat revision.
+    // A request's revision and Resolve read the file every time; only what is sent outside a request takes the stat
+    // revision: a log line and an update of ue://changes, on each route.
     const principal = code('Foundation/McpCapabilityPrincipal.cpp');
     const projectRead = /FMcpAuthorityTable::Project\s*\(\s*\)\s*\.\s*Read\s*\(\s*Settings\s*,/u;
     expect(sliceBetween(principal, 'uint32 AuthorityRevision(', '\n}\n')).toMatch(projectRead);
@@ -264,9 +265,17 @@ describe('a path-restricted caller reads only its own lines of the editor log', 
       .filter((file) => /\.(cpp|h)$/u.test(file) && !isTestSource(file) && !/^Foundation\/(McpCapabilityPrincipal\.|Authority\/)/u.test(file))
       .filter((file) => /StatAuthorityRevision\(|\.StatRevision\(/u.test(code(file)));
     expect(askers.sort()).toEqual([
+      'MCP/Transport/Methods/McpNativeTransportChangeUpdates.cpp',
       'MCP/Transport/Methods/McpNativeTransportNotifications.cpp',
+      'Transport/Connection/McpConnectionManagerChanges.cpp',
       'Transport/Connection/McpConnectionManagerResponses.cpp',
     ]);
+    // Every bridge client an update goes to, held to paths or not, is current; one that signs in again hears anew.
+    const updates = code('Transport/Connection/McpConnectionManagerChanges.cpp');
+    expect(updates).toMatch(/if \(bEveryDue && IsCurrent\(\*Principal\)\)\s*\{\s*Targets\.Add\(Sock\);/u);
+    expect(updates).toMatch(/if \(IsCurrent\(\*Principal\)\)\s*\{\s*Heard\.Moves = Moves;\s*HeldTargets\.Emplace\(/u);
+    expect(sliceBetween(code('Transport/Connection/McpConnectionManagerAuthority.cpp'), 'SocketPrincipals.Add(SocketPtr, Principal);', '}'))
+      .toContain('HeldChangesHeard.Remove(SocketPtr);');
     const authorize = sliceBetween(code('Transport/Connection/McpConnectionManagerAuthority.cpp'), 'bool FMcpConnectionManager::AuthorizeAutomationRequest(', 'REAUTHENTICATION_REQUIRED');
     expect(authorize).toContain('!= McpCapabilityPrincipal::AuthorityRevision(*GetDefault<UEngineWireSettings>())');
   });

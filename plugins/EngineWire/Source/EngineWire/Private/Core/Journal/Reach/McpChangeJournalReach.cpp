@@ -212,6 +212,11 @@ void NoteDropped(TArrayView<const FJournalEntry> Dropped)
     for (const FJournalEntry& Entry : Dropped)
     {
         Last = FMath::Max(Last, Entry.LastSeq);
+        if (!Entry.bActor && !IsOnlySaved(Entry))
+        {
+            uint64& Latest = JournalState().DroppedPackages.FindOrAdd(FName(*Entry.Path));
+            Latest = FMath::Max(Latest, Entry.LastSeq);
+        }
     }
     GJournalDropped = Last;
     FScopeLock Lock(&GReachLock);

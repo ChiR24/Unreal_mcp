@@ -1,8 +1,7 @@
 // Subscriptions on the native door: subscriptions/listen (2026-07-28), one long-lived SSE answer that is acknowledged
 // first and then carries notifications/resources/updated, and resources/subscribe (earlier versions), whose updates
 // ride the session's GET stream. The only resource that changes while the server runs is ue://changes, so updates
-// come from the keepalive thread when the change journal moves as the subscriber sees it (a caller held to paths, only
-// with changes inside them): at most one per stream a second.
+// come from the keepalive thread (McpNativeTransportChangeUpdates.cpp).
 
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -46,9 +45,9 @@ bool IsValidFilter(const TSharedPtr<FJsonObject>& Filter, TArray<FString>& OutUr
 	}
 	return true;
 }
+} // namespace
 
-// A notification as a listen stream carries it: the listen request's id, verbatim, in params._meta.
-FString StreamNotification(const TCHAR* Method, const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonValue>& ListenId)
+FString McpStreamNotification(const TCHAR* Method, const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonValue>& ListenId)
 {
 	if (ListenId.IsValid())
 	{
@@ -58,26 +57,6 @@ FString StreamNotification(const TCHAR* Method, const TSharedPtr<FJsonObject>& P
 	}
 	return FMcpJsonRpc::BuildNotification(Method, Params);
 }
-
-// Whether the journal moved for this subscriber since it last heard (then it hears of it now).
-bool HeardMove(FMcpChangesHeard& Heard)
-{
-	const int64 Moves = McpChangeJournal::MovesFor(Heard.Prefixes);
-	if (Moves == Heard.Moves)
-	{
-		return false;
-	}
-	Heard.Moves = Moves;
-	return true;
-}
-
-FString ChangesUpdated(const TSharedPtr<FJsonValue>& ListenId)
-{
-	const TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
-	Params->SetStringField(TEXT("uri"), McpResourceCatalog::ChangesUri());
-	return StreamNotification(TEXT("notifications/resources/updated"), Params, ListenId);
-}
-} // namespace
 
 void FMcpNativeTransport::HandleSubscriptionsListen(FSocket* ClientSocket, const FParsedHttpRequest& HttpReq,
 	const FMcpJsonRpcRequest& Rpc, const FString& SessionId)
@@ -158,7 +137,7 @@ void FMcpNativeTransport::HandleSubscriptionsListen(FSocket* ClientSocket, const
 	}
 	const TSharedPtr<FJsonObject> AckParams = MakeShared<FJsonObject>();
 	AckParams->SetObjectField(TEXT("notifications"), Honored);
-	const FString Ack = StreamNotification(TEXT("notifications/subscriptions/acknowledged"), AckParams, Rpc.Id);
+	const FString Ack = McpStreamNotification(TEXT("notifications/subscriptions/acknowledged"), AckParams, Rpc.Id);
 	bool bOpened = false;
 	{
 		FScopeLock WriteLock(&Stream->WriteMutex);
@@ -203,55 +182,6 @@ FString FMcpNativeTransport::HandleResourceSubscription(
 		}
 	}
 	return FMcpJsonRpc::BuildResponse(Id, MakeShared<FJsonObject>());
-}
-
-void FMcpNativeTransport::SweepChangeNotifications()
-{
-	// Each subscriber hears of its own journal: one held to paths only of changes inside them (HeardMove).
-	TSet<FString> DueSessions;
-	{
-		FScopeLock Lock(&LogEventSubscriptionsMutex);
-		for (TPair<FString, FMcpChangesHeard>& Heard : ChangesSubscribedSessions)
-		{
-			if (HeardMove(Heard.Value))
-			{
-				DueSessions.Add(Heard.Key);
-			}
-		}
-	}
-	TArray<TPair<TSharedPtr<FNotificationStream>, FString>> Sends;
-	{
-		FScopeLock Lock(&NotificationStreamsMutex);
-		for (const auto& [StreamId, Stream] : NotificationStreams)
-		{
-			if (!Stream.IsValid() || !Stream->bReady.load() || Stream->bMarkedForRemoval.load())
-			{
-				continue;
-			}
-			if (Stream->ListenId.IsValid())
-			{
-				if (Stream->bListenChanges && HeardMove(Stream->Changes))
-				{
-					Sends.Emplace(Stream, ChangesUpdated(Stream->ListenId));
-				}
-			}
-			else if (DueSessions.Contains(Stream->SessionId))
-			{
-				Sends.Emplace(Stream, ChangesUpdated(nullptr));
-			}
-		}
-	}
-	for (const TPair<TSharedPtr<FNotificationStream>, FString>& Send : Sends)
-	{
-		if (WriteNotificationEvent(*Send.Key, Send.Value))
-		{
-			TouchSession(Send.Key->SessionId);
-		}
-		else
-		{
-			Send.Key->bMarkedForRemoval.store(true);
-		}
-	}
 }
 
 FString FMcpNativeTransport::ListenEndFrame(const TSharedPtr<FJsonValue>& ListenId) const

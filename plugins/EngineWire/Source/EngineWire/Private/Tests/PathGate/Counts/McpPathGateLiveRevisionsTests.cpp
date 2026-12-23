@@ -1,6 +1,7 @@
 #include "Tests/PathGate/McpPathGateFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Async/Async.h"
 #include "Curves/CurveFloat.h"
 #include "Editor.h"
 #include "Foundation/McpLiveStateRevisions.h"
@@ -116,6 +117,16 @@ bool FMcpPathGateLiveRevisionsTest::RunTest(const FString& Parameters)
 		Revisions.CheckPreconditionsFor(Own, Pinned(OwnBefore), Kind, Expected, Current));
 	TestEqual(TEXT("Team B's revisions do not move with Team A's edits"), Text(Revisions.SnapshotFor(TheirPaths)),
 		Text(TheirsDeselected));
+
+	// A caller's revisions may first be read off the game thread (a resource read, a receipt): the next change of its
+	// selection counts for it all the same, so a pin taken there is stale after it.
+	const TArray<FString> Fresh = {Mine->GetOutermost()->GetName()};
+	const FMcpLiveStateRevisionSnapshot First = Async(EAsyncExecution::Thread, [&Revisions, &Fresh]() { return Revisions.SnapshotFor(Fresh); }).Get();
+	Objects->Deselect(Mine);
+	Objects->NoteSelectionChanged();
+	TestTrue(TEXT("a selection change right after a first read elsewhere counts"), Revisions.SnapshotFor(Fresh).Selection > First.Selection);
+	TestFalse(TEXT("and the pin taken there no longer holds"),
+		Revisions.CheckPreconditionsFor(Fresh, Pinned(First), Kind, Expected, Current));
 
 	Objects->DeselectAll();
 	for (UObject* Object : WasSelected)

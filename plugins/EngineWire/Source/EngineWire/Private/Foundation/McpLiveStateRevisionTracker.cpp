@@ -3,6 +3,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpLiveStateRevisions.h"
+#include "Core/Security/McpReplyJudge.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -37,70 +38,48 @@ void Advance(EMcpStateKind Kind)
 	FMcpLiveStateRevisions::Get().Advance(Kind);
 }
 
-// The map a package counts as, as the path gate counts an actor by its level's map: a file of one actor or object
-// (<mount>/__ExternalActors__/<map path>/<x>/<yy>/<hash>) is its map's, and a Play copy (UEDPIE_<n>_) its source's.
-FString CountedPackage(const FString& PackageName)
-{
-	for (const TCHAR* Folder : { TEXT("/__ExternalActors__/"), TEXT("/__ExternalObjects__/") })
-	{
-		const int32 At = PackageName.Find(Folder, ESearchCase::CaseSensitive);
-		if (At != INDEX_NONE)
-		{
-			FString Map = PackageName.Left(At) + TEXT("/") + PackageName.Mid(At + FCString::Strlen(Folder));
-			for (int32 Level = 0; Level < 3; ++Level)
-			{
-				int32 Slash = INDEX_NONE;
-				if (Map.FindLastChar(TEXT('/'), Slash) && Slash > 0)
-				{
-					Map.LeftInline(Slash);
-				}
-			}
-			return Map;
-		}
-	}
-	return UWorld::RemovePIEPrefix(PackageName);
-}
-
-// A change to one package moves the whole editor's revision and that of each reach the package lies inside.
+// A change to one package moves the whole editor's revision and that of each reach the package lies inside, a file of one
+// actor or object and a Play copy counted as their map.
 void AdvanceFor(EMcpStateKind Kind, const FString& PackageName)
 {
-	const FString Counted = CountedPackage(PackageName);
+	const FString Counted = McpReplyJudge::AnswersTo(PackageName);
 	FMcpLiveStateRevisions::Get().AdvanceWithin(Kind, [&Counted](const TArray<FString>& Prefixes)
 	{
 		return McpCapabilityPrincipal::PathWithinAny(Prefixes, Counted);
 	});
 }
 
-// A reach's share of the editor's selection: what of the selected actors, components and objects lies inside its
-// prefixes, by name (an actor by its level's map). The selection is the editor's, one for every caller.
-uint32 SelectionPrint(const TArray<FString>& Prefixes)
+// The editor's selected actors, components and objects by the package each counts as (an actor its level's map), with a
+// print of their names per package: the names up each one's outers, summed, so the order they were selected in is no change.
+FMcpSelectedPackages SelectedPackages()
 {
-	TArray<FString> Names;
-	if (GEditor)
+	FMcpSelectedPackages Out;
+	if (!GEditor)
 	{
-		for (USelection* Set : { GEditor->GetSelectedActors(), GEditor->GetSelectedComponents(), GEditor->GetSelectedObjects() })
+		return Out;
+	}
+	for (USelection* Set : { GEditor->GetSelectedActors(), GEditor->GetSelectedComponents(), GEditor->GetSelectedObjects() })
+	{
+		if (!Set)
 		{
-			if (!Set)
+			continue;
+		}
+		for (FSelectionIterator It(*Set); It; ++It)
+		{
+			const UObject* Selected = *It;
+			if (!Selected)
 			{
 				continue;
 			}
-			for (FSelectionIterator It(*Set); It; ++It)
+			uint32 Print = 0;
+			for (const UObject* Each = Selected; Each; Each = Each->GetOuter())
 			{
-				const UObject* Object = *It;
-				if (Object && McpCapabilityPrincipal::PathWithinAny(Prefixes, McpCapabilityPrincipal::PackageCountedFor(Object)))
-				{
-					Names.Add(Object->GetPathName());
-				}
+				Print = HashCombine(Print, GetTypeHash(Each->GetFName()));
 			}
+			Out.FindOrAdd(McpCapabilityPrincipal::PackageCountedFor(Selected)) += Print;
 		}
 	}
-	Names.Sort();
-	uint32 Print = GetTypeHash(Names.Num());
-	for (const FString& Name : Names)
-	{
-		Print = HashCombine(Print, GetTypeHash(Name));
-	}
-	return Print;
+	return Out;
 }
 
 // The editor world's current level's map, which new actors go to: a caller's level revision moves when it becomes
@@ -109,7 +88,7 @@ FString CurrentLevelPackage()
 {
 	const UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
 	const ULevel* Current = World ? World->GetCurrentLevel() : nullptr;
-	return Current ? CountedPackage(Current->GetOutermost()->GetName()) : FString();
+	return Current ? McpReplyJudge::AnswersTo(Current->GetOutermost()->GetName()) : FString();
 }
 
 FString& LastCurrentLevel()
@@ -132,10 +111,10 @@ void McpStartLiveStateTracking()
 	// share of the selection, its packages and assets, its levels becoming or leaving current. A new map replaces the
 	// world every caller works in, so it moves every caller's level revision.
 	// The tracker may start before the editor has a world (then none is current until the first map change).
-	FMcpLiveStateRevisions::Get().SetSelectionPrinter(&SelectionPrint);
+	FMcpLiveStateRevisions::Get().SetSelection(SelectedPackages());
 	LastCurrentLevel() = CurrentLevelPackage();
 	State.Selection = USelection::SelectionChangedEvent.AddLambda(
-		[](UObject*) { FMcpLiveStateRevisions::Get().AdvanceSelection(&SelectionPrint); });
+		[](UObject*) { FMcpLiveStateRevisions::Get().AdvanceSelection(SelectedPackages()); });
 	State.MapChange = FEditorDelegates::MapChange.AddLambda([](uint32 Flags)
 	{
 		LastCurrentLevel() = CurrentLevelPackage();
@@ -192,6 +171,5 @@ void McpStopLiveStateTracking()
 		Registry.OnAssetRemoved().Remove(State.AssetRemoved);
 	}
 
-	FMcpLiveStateRevisions::Get().SetSelectionPrinter(nullptr);
 	State = FMcpLiveStateDelegateHandles();
 }

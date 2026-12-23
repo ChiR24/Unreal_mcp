@@ -85,6 +85,12 @@ struct FJournalEntry
     FName Package;
 };
 
+/** Whether Entry holds no edit: a save or an open leaves what is read of it as it was; an opened level has new actors. */
+inline bool IsOnlySaved(const FJournalEntry& Entry)
+{
+    return (Entry.Events & ~(JournalSaved | JournalOpened)) == 0 && !(Entry.bLevel && (Entry.Events & JournalOpened));
+}
+
 /** One row a request touched, kept apart from Entries: a full journal drops its oldest entries, a request's rows stay. */
 struct FRequestRow
 {
@@ -99,6 +105,9 @@ struct FJournalState
     uint64 Seq = 0;
     /** Cursors below this lost changes when the oldest entries were dropped. */
     uint64 DroppedThrough = 0;
+    /** The packages whose edits were among the entries dropped, each with its latest: a held caller's audit still follows
+     *  another team's dropped change to what its own content uses (McpReprove::ChangesSince). */
+    TMap<FName, uint64> DroppedPackages;
     TArray<FJournalEntry> Entries;
     /** Level actors, and every package already judged (INDEX_NONE: not journalled), by object. */
     TMap<FObjectKey, int32> ByObject;

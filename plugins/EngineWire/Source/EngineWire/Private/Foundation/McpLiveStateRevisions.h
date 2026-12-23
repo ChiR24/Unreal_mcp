@@ -29,6 +29,9 @@ enum class EMcpStateKind : uint8
 
 using FMcpExpectedRevisions = TMap<EMcpStateKind, int64>;
 
+/** The editor's selection: each package with something selected in it, and a print of what, by name in any order. */
+using FMcpSelectedPackages = TMap<FString, uint32>;
+
 struct FMcpLiveStateRevisionSnapshot
 {
 	int64 Selection = 1;
@@ -65,12 +68,13 @@ public:
 	 *  team's edits neither move what it reads nor refuse its pinned calls. */
 	void AdvanceWithin(EMcpStateKind Kind, TFunctionRef<bool(const TArray<FString>& Prefixes)> Sees);
 
-	/** The selection changed: the whole editor's revision moves, and a reach's only when Print, its own share of the
-	 *  selection, reads differently than at the last change. Game thread. */
-	void AdvanceSelection(TFunctionRef<uint32(const TArray<FString>& Prefixes)> Print);
+	/** The selection changed to Selected: the whole editor's revision moves, and a reach's only when what of it lies inside
+	 *  its prefixes, its share, is not what it was. */
+	void AdvanceSelection(FMcpSelectedPackages Selected);
 
-	/** How a new reach reads its share of the selection (the tracker's); called on the game thread only. */
-	void SetSelectionPrinter(TFunction<uint32(const TArray<FString>& Prefixes)> Printer);
+	/** What is selected as the tracker starts: no revision moves. The selection is kept, so a reach first read on any
+	 *  thread starts from its share of it, and the next change after counts for it. */
+	void SetSelection(FMcpSelectedPackages Selected);
 
 	/** The revisions a caller held to Prefixes reads and pins: its reach's, counted from the first time a caller holding
 	 *  them read or pinned (from McpInitialStateRevision). Empty Prefixes: the whole editor's, as Snapshot. */
@@ -127,15 +131,14 @@ private:
 	{
 		TArray<FString> Prefixes;
 		TMap<EMcpStateKind, int64> Revisions;
-		uint32 SelectionPrint = 0;
-		bool bPrinted = false;
+		uint32 SelectionShare = 0;
 	};
 
 	/** The reach for Prefixes, made on first use. Mutex held. */
 	FReach& ReachFor(const TArray<FString>& Prefixes);
 
-	/** Reads the selection share of every reach made off the game thread since. Game thread. */
-	void PrintNewReaches();
+	/** A print of what is selected inside Prefixes. Mutex held. */
+	uint32 SelectionShareOf(const TArray<FString>& Prefixes) const;
 
 	static int64 Read(const TMap<EMcpStateKind, int64>& From, EMcpStateKind Kind);
 	static FMcpLiveStateRevisionSnapshot SnapshotOf(const TMap<EMcpStateKind, int64>& From);
@@ -149,5 +152,5 @@ private:
 	mutable FCriticalSection Mutex;
 	TMap<EMcpStateKind, int64> Revisions;
 	TMap<FString, FReach> Reaches;
-	TFunction<uint32(const TArray<FString>& Prefixes)> SelectionPrinter;
+	FMcpSelectedPackages Selection;
 };
