@@ -26,7 +26,7 @@ const PART: JsonObject = {
     bevel: { type: 'number', minimum: 0, description: 'box: radius of its rounded edges in cm (default 0, sharp), at most just under half its smallest side (a larger one is held there).' },
     radius: { type: 'number', minimum: 0, description: 'cylinder, sphere, capsule: radius in cm (default 50).' },
     height: { type: 'number', minimum: 0, description: 'cylinder, capsule, prism: length along local Z in cm (default 100).' },
-    profile: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'prism: a simple polygon [[x, y], ...] in local XY (either winding).' },
+    profile: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'prism: a simple polygon [[x, y], ...] in local XY (either winding), extruded along Z, so it lies flat. rotation {roll: -90} stands it up with its y pointing up (roll 90 points it down).' },
     cageVertices: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'cage: vertices [[x, y, z], ...] in cm.' },
     cageFaces: { type: 'array', items: { type: 'array', items: { type: 'integer' } }, description: 'cage: faces as vertex index loops, counter-clockwise seen from outside (all the other way round, they are turned); together a closed surface.' },
     creases: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'cage: [a, b, sharpness] per creased edge. Sharpness s keeps the edge sharp for s levels and blends a fraction (DeRose 1998); 10 or more is sharp at every level.' },
