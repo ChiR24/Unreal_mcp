@@ -1,0 +1,96 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Core/Requests/McpVisitAssets.h"
+
+#include "Containers/Ticker.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Editor.h"
+#include "EngineWireSubsystem.h"
+#include "HAL/PlatformTime.h"
+
+namespace VisitAssetsParts // named: a unity blob merges files, and anonymous helper names collide
+{
+struct FVisit
+{
+    TArray<FSoftObjectPath> Assets;
+    TFunction<void(int32, UObject*)> Each;
+    TFunction<void(UEngineWireSubsystem&)> Then;
+    int32 Next = 0;
+    double SaidAt = 0.0;
+    bool bCancelled = false;
+
+    // At least one asset, then more until Seconds are over; true once none is left.
+    bool Turn(double Seconds)
+    {
+        const double Until = FPlatformTime::Seconds() + Seconds;
+        while (Next < Assets.Num())
+        {
+            const int32 Index = Next++;
+            Each(Index, Assets[Index].TryLoad());
+            if (FPlatformTime::Seconds() >= Until)
+            {
+                break;
+            }
+        }
+        return Next >= Assets.Num();
+    }
+};
+
+// One frame's turn. False once the request is answered.
+bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, FVisit& Visit)
+{
+    const bool bDone = !Visit.bCancelled && Visit.Turn(GEditor && GEditor->PlayWorld ? 0.02 : 0.1); // a running game keeps its frames
+    if (Visit.bCancelled || (bDone && !Bridge.CommitAutomationRequest(RequestId)))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Cancelled after %d of %d assets; nothing was changed."),
+                                                                      Visit.Next, Visit.Assets.Num()), TEXT("CANCELLED"));
+        return false;
+    }
+    if (bDone)
+    {
+        Visit.Then(Bridge);
+        return false;
+    }
+    if (FPlatformTime::Seconds() - Visit.SaidAt >= 1.0)
+    {
+        Visit.SaidAt = FPlatformTime::Seconds();
+        Bridge.SendProgressUpdate(RequestId, 100.0f * Visit.Next / Visit.Assets.Num(),
+                                  FString::Printf(TEXT("%d of %d assets read"), Visit.Next, Visit.Assets.Num()));
+    }
+    return true;
+}
+} // namespace VisitAssetsParts
+
+void McpVisitAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Action,
+                    TSharedPtr<FMcpBridgeWebSocket> Socket, TArray<FSoftObjectPath> Assets,
+                    TFunction<void(int32, UObject*)> Each, TFunction<void(UEngineWireSubsystem&)> Then, double FirstSeconds)
+{
+    using namespace VisitAssetsParts;
+    const TSharedRef<FVisit> Visit = MakeShared<FVisit>();
+    Visit->Assets = MoveTemp(Assets);
+    Visit->Each = MoveTemp(Each);
+    Visit->Then = MoveTemp(Then);
+    if (Visit->Turn(FMcpResponseCaptureRegistry::Get().IsBatchStep(RequestId) ? TNumericLimits<double>::Max() : FirstSeconds))
+    {
+        Visit->Then(Bridge);
+        return;
+    }
+    Bridge.RegisterAutomationRequestCancellation(RequestId, [Weak = TWeakPtr<FVisit>(Visit)]() {
+        if (const TSharedPtr<FVisit> Live = Weak.Pin())
+        {
+            Live->bCancelled = true;
+        }
+    });
+    const TWeakObjectPtr<UEngineWireSubsystem> Owner(&Bridge);
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Owner, RequestId, Action, Socket, Visit](float) {
+        UEngineWireSubsystem* Self = Owner.Get();
+        if (!Self || Self->IsProcessingAutomationRequest()) // an engine wait inside another call ticked this: the next frame then
+        {
+            return Self != nullptr;
+        }
+        // In the request's own brackets each time: what a load logs comes back with the reply.
+        bool bGoesOn = false;
+        Self->RunLatentReply(RequestId, Action, [&]() { bGoesOn = GoOn(*Self, RequestId, Socket, *Visit); });
+        return bGoesOn;
+    }));
+}

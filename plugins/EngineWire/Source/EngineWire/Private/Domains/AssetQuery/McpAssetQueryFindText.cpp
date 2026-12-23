@@ -5,6 +5,7 @@
 // every actor and component of the open level (TextRender text, strings set on a placed instance)
 // when that level lies under packagePaths, or as includeLevel says.
 #include "Domains/AssetQuery/McpAssetQueryPrivate.h"
+#include "Core/Requests/McpVisitAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
@@ -239,15 +240,16 @@ bool HandleFindText(
     const TSharedPtr<FJsonObject>& Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
-    FMcpFindTextScan Scan;
-    Payload->TryGetStringField(TEXT("searchText"), Scan.Query);
-    if (Scan.Query.IsEmpty())
+    // Shared by the assets' turns (McpVisitAssets) and the answer.
+    const TSharedRef<FMcpFindTextScan> Scan = MakeShared<FMcpFindTextScan>();
+    Payload->TryGetStringField(TEXT("searchText"), Scan->Query);
+    if (Scan->Query.IsEmpty())
     {
         Bridge->SendAutomationError(Socket, RequestId, TEXT("find_text needs searchText, the text to look for."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    Scan.Case = GetJsonBoolField(Payload, TEXT("caseSensitive"), false) ? ESearchCase::CaseSensitive : ESearchCase::IgnoreCase;
-    Scan.Limit = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("limit"), 50)), 1, 500);
+    Scan->Case = GetJsonBoolField(Payload, TEXT("caseSensitive"), false) ? ESearchCase::CaseSensitive : ESearchCase::IgnoreCase;
+    Scan->Limit = FMath::Clamp(static_cast<int32>(GetJsonNumberField(Payload, TEXT("limit"), 50)), 1, 500);
 
     FARFilter Filter;
     const TArray<TSharedPtr<FJsonValue>>* Paths = nullptr;
@@ -276,26 +278,28 @@ bool HandleFindText(
     TArray<FAssetData> Assets;
     McpHandlerUtils::GetHeldAssets(FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get(), Filter, Assets);
 
-    for (const FAssetData& AssetData : Assets)
-    {
-        UObject* Asset = AssetData.GetAsset();
-        if (const UBlueprint* Blueprint = Cast<UBlueprint>(Asset)) { Scan.Blueprint(Blueprint); }
-        else if (const UDataTable* Table = Cast<UDataTable>(Asset)) { Scan.Table(Table); }
-        else if (const UStringTable* Strings = Cast<UStringTable>(Asset)) { Scan.Strings(Strings); }
-    }
-    UWorld* World = McpHandlerUtils::GetEditorWorld();
-    if (World && FindTextIncludesLevel(Payload, Filter.PackagePaths, World))
-    {
-        Scan.Level(World);
-    }
-
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetArrayField(TEXT("matches"), Scan.Matches);
-    Result->SetNumberField(TEXT("matchCount"), Scan.Total);
-    Result->SetNumberField(TEXT("scannedAssets"), Assets.Num());
-    Result->SetBoolField(TEXT("truncated"), Scan.Total > Scan.Matches.Num());
-    Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d match(es) for '%s' in %d asset(s)%s"),
-        Scan.Total, *Scan.Query, Assets.Num(), Scan.Total > Scan.Matches.Num() ? TEXT("; raise limit for the rest") : TEXT("")), Result);
+    TArray<FSoftObjectPath> ToRead;
+    for (const FAssetData& AssetData : Assets) { ToRead.Emplace(MCP_ASSET_DATA_GET_SOFT_PATH(AssetData)); }
+    McpVisitAssets(*Bridge, RequestId, TEXT("manage_asset find_text"), Socket, MoveTemp(ToRead),
+        [Scan](int32, UObject* Asset)
+        {
+            if (const UBlueprint* Blueprint = Cast<UBlueprint>(Asset)) { Scan->Blueprint(Blueprint); }
+            else if (const UDataTable* Table = Cast<UDataTable>(Asset)) { Scan->Table(Table); }
+            else if (const UStringTable* Strings = Cast<UStringTable>(Asset)) { Scan->Strings(Strings); }
+        },
+        [Scan, Count = Assets.Num(), Payload, Paths = Filter.PackagePaths, RequestId, Socket](UEngineWireSubsystem& Live)
+        {
+            UWorld* World = McpHandlerUtils::GetEditorWorld();
+            if (World && FindTextIncludesLevel(Payload, Paths, World)) { Scan->Level(World); }
+            const bool bMore = Scan->Total > Scan->Matches.Num();
+            TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+            Result->SetArrayField(TEXT("matches"), Scan->Matches);
+            Result->SetNumberField(TEXT("matchCount"), Scan->Total);
+            Result->SetNumberField(TEXT("scannedAssets"), Count);
+            Result->SetBoolField(TEXT("truncated"), bMore);
+            Live.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("%d match(es) for '%s' in %d asset(s)%s"),
+                Scan->Total, *Scan->Query, Count, bMore ? TEXT("; raise limit for the rest") : TEXT("")), Result);
+        });
     return true;
 }
 }

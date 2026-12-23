@@ -35,6 +35,7 @@ Plugin-side changes since the `v0.6.1-beta-c` tag. The server-side view, with ev
 - **Replies**: a value has one name in every reply, the old names kept as aliases (`npm run names:check`), and every cap that drops entries reports how many (`npm run caps:check`, in CI) (#808).
 - **Search** (`McpSearchWordCache`): a summary's names are split once with its words; the catalog's generic words are looked up once per search (#848).
 - **Connect AI apps** (`SMcpConnectAppsPanel`) is the first section of the EngineWire and EngineWire Remote Access settings pages, placed by `EngineWireModule.cpp`; its button works from off, a link goes once an app has used it, and the settings search finds it. `SMcpStatusBarWidget` reads `remote on` while remote access is.
+- **Assets read in turns** (`Core/Requests/McpVisitAssets.cpp`): a handler that must load many assets gets each as it is loaded, a tenth of a second a frame (a fiftieth while a game plays), as the request's latent reply; `find_text` and `validate_assets` use it. Test `EngineWire.Requests.VisitAssets`.
 
 ### Fixed
 - **UE 5.0**: mesh reads compile where the source model keeps no triangle count, found through `FeatureDetection.json` (#834); modal and convolution audio compile only where the engine has Eigen's headers and the convolution reverb classes, and their actions refuse elsewhere (`FEATURE_UNAVAILABLE`) (#807).
