@@ -77,7 +77,8 @@ public:
 	void SetSelection(FMcpSelectedPackages Selected);
 
 	/** The revisions a caller held to Prefixes reads and pins: its reach's, counted from the first time a caller holding
-	 *  them read or pinned (from McpInitialStateRevision). Empty Prefixes: the whole editor's, as Snapshot. */
+	 *  them read or pinned, up from a number of the reach's own: a pin read under other prefixes is stale, never equal by
+	 *  chance. Empty Prefixes: the whole editor's, as Snapshot. */
 	FMcpLiveStateRevisionSnapshot SnapshotFor(const TArray<FString>& Prefixes);
 
 	/** CheckPreconditions against the revisions SnapshotFor gives Prefixes. */

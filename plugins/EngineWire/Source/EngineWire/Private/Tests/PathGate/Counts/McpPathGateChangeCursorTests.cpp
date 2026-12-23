@@ -134,6 +134,12 @@ bool FMcpPathGateChangeCursorTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a plain change number is refused"), Refused(State.Session + TEXT(".") + LexToString(OwnerFirst), TEXT("path-gate-change-cursor-plain")));
 	TestTrue(TEXT("so is Team B's cursor"), Refused(LatestCursorFor(Fixture.B.AllowedPathPrefixes), TEXT("path-gate-change-cursor-theirs")));
 	TestTrue(TEXT("and a made-up sealed one"), Refused(State.Session + TEXT(".h0000000000000000"), TEXT("path-gate-change-cursor-made")));
+	// One of an earlier editor run has expired, in either form: a held caller's plain one is from before it was held.
+	const FString Expired = TEXT("CHANGE_CURSOR_EXPIRED");
+	TestEqual(TEXT("a plain cursor of an earlier run has expired"),
+		Since(*Bridge, &Fixture.A, TEXT("earlier0.12"), TEXT("path-gate-change-cursor-earlier")).ErrorCode, Expired);
+	TestEqual(TEXT("so has a sealed one, for the owner too"),
+		Since(*Bridge, nullptr, TEXT("earlier0.h0123456789abcdef"), TEXT("path-gate-change-cursor-earlier-owner")).ErrorCode, Expired);
 
 	// Team A's own change: listed, its cursor moves, and ue://changes moves with it (one revision on).
 	Change(Fixture.A, Mine);

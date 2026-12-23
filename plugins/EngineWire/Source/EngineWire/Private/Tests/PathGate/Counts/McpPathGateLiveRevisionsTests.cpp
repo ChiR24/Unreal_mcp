@@ -128,6 +128,17 @@ bool FMcpPathGateLiveRevisionsTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("and the pin taken there no longer holds"),
 		Revisions.CheckPreconditionsFor(Fresh, Pinned(First), Kind, Expected, Current));
 
+	// A token's paths change while its caller keeps a pin: read under both folders, it is stale once the caller is held to
+	// one of them alone, whether or not anything changed there.
+	const TArray<FString> Wide = {Fixture.TeamA, Fixture.TeamB, Mine->GetOutermost()->GetName()};
+	const TArray<FString> Narrow = {Fixture.TeamA, Mine->GetOutermost()->GetName()};
+	const FMcpLiveStateRevisionSnapshot UnderBoth = Revisions.SnapshotFor(Wide);
+	TestTrue(TEXT("a pin holds while the caller's paths are the ones it was read under"),
+		Revisions.CheckPreconditionsFor(Wide, Pinned(UnderBoth), Kind, Expected, Current));
+	TestFalse(TEXT("and not once they are others, first read then"),
+		Revisions.CheckPreconditionsFor(Narrow, Pinned(UnderBoth), Kind, Expected, Current));
+	TestFalse(TEXT("nor does a pin of the whole editor's"), Revisions.CheckPreconditionsFor(Narrow, Pinned(Revisions.Snapshot()), Kind, Expected, Current));
+
 	Objects->DeselectAll();
 	for (UObject* Object : WasSelected)
 	{

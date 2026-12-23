@@ -1,5 +1,6 @@
 // Live state revisions per reach: a caller held to content paths reads, and pins its calls against, counters that
-// move only for changes inside its paths (FMcpLiveStateRevisions::AdvanceWithin), never for another team's edits.
+// move only for changes inside its paths (FMcpLiveStateRevisions::AdvanceWithin), never for another team's edits. Each
+// reach counts from a number of its own, so a pin read under other paths (before a token's changed) matches none of it.
 
 #include "Foundation/McpLiveStateRevisions.h"
 
@@ -15,6 +16,12 @@ FMcpLiveStateRevisions::FReach& FMcpLiveStateRevisions::ReachFor(const TArray<FS
 	FReach& Made = Reaches.Add(Key);
 	Made.Prefixes = Prefixes;
 	Made.SelectionShare = SelectionShareOf(Prefixes);
+	// Starts lie 65,536 apart and above any count of the whole editor's; a JSON number holds them exactly.
+	const int64 Start = (static_cast<int64>(GetTypeHash(FGuid::NewGuid())) + 0x10000) << 16;
+	for (const EMcpStateKind Kind : {EMcpStateKind::Selection, EMcpStateKind::Level, EMcpStateKind::AssetRegistry, EMcpStateKind::Package})
+	{
+		Made.Revisions.Add(Kind, Start);
+	}
 	return Made;
 }
 
@@ -45,7 +52,7 @@ void FMcpLiveStateRevisions::AdvanceWithin(EMcpStateKind Kind, TFunctionRef<bool
 	{
 		if (Sees(Each.Value.Prefixes))
 		{
-			++Each.Value.Revisions.FindOrAdd(Kind, McpInitialStateRevision);
+			++Each.Value.Revisions[Kind];
 		}
 	}
 }
@@ -61,7 +68,7 @@ void FMcpLiveStateRevisions::AdvanceSelection(FMcpSelectedPackages Selected)
 		const uint32 Share = SelectionShareOf(Reach.Prefixes);
 		if (Share != Reach.SelectionShare)
 		{
-			++Reach.Revisions.FindOrAdd(EMcpStateKind::Selection, McpInitialStateRevision);
+			++Reach.Revisions[EMcpStateKind::Selection];
 			Reach.SelectionShare = Share;
 		}
 	}

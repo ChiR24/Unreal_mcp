@@ -111,10 +111,14 @@ bool OpenCallerCursor(const FString& Since, uint64& OutSeq, FString& OutCode, FS
     FString SeqText;
     // A held caller's cursor is sealed: a plain number (another caller's cursor, or one it made up to probe how far the
     // journal has gone) is not a cursor it was given, nor is a sealed one that opens as no number of this run.
-    bool bCursor = Since.Split(TEXT("."), &Session, &SeqText) && (bHeld ? SeqText.StartsWith(TEXT("h")) : SeqText.IsNumeric());
+    // One of an earlier run, in either form (a plain one from before the caller was held), is a cursor that has expired.
+    const bool bParts = Since.Split(TEXT("."), &Session, &SeqText);
+    const bool bSealed = SeqText.StartsWith(TEXT("h"));
+    const bool bEarlierRun = Session != State.Session;
+    bool bCursor = bParts && (bSealed || SeqText.IsNumeric()) && (bEarlierRun || bSealed == bHeld);
     uint64 Dropped = State.DroppedThrough;
     OutSeq = 0;
-    if (bCursor && bHeld && Session == State.Session)
+    if (bCursor && bHeld && !bEarlierRun)
     {
         NoteReaches();
         FScopeLock Lock(&ReachLock());
@@ -122,7 +126,7 @@ bool OpenCallerCursor(const FString& Since, uint64& OutSeq, FString& OutCode, FS
         bCursor = OpenSealed(Reach, SeqText, OutSeq) && OutSeq <= State.Seq;
         Dropped = Reach.Dropped;
     }
-    else if (bCursor && !bHeld)
+    else if (bCursor && !bEarlierRun)
     {
         OutSeq = FCString::Strtoui64(*SeqText, nullptr, 10);
     }
@@ -132,10 +136,10 @@ bool OpenCallerCursor(const FString& Since, uint64& OutSeq, FString& OutCode, FS
         OutMessage = FString::Printf(TEXT("since '%s' is not a cursor changes_since returned."), *Since);
         return false;
     }
-    if (Session != State.Session || OutSeq > State.Seq || OutSeq < Dropped)
+    if (bEarlierRun || OutSeq > State.Seq || OutSeq < Dropped)
     {
         OutCode = TEXT("CHANGE_CURSOR_EXPIRED");
-        OutMessage = Session != State.Session || OutSeq > State.Seq
+        OutMessage = bEarlierRun || OutSeq > State.Seq
             ? FString(TEXT("That cursor is from before the editor restarted: read what you need again, then use the cursor this reply gives."))
             : FString(TEXT("More objects changed since that cursor than the journal keeps (4096): read what you need again, then use the cursor this reply gives."));
         return false;
