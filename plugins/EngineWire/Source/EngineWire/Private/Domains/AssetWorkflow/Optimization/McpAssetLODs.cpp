@@ -4,6 +4,8 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsLods.h"
+#include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
 #include "Dom/JsonObject.h"
@@ -18,25 +20,32 @@
 #include "LODUtilities.h"
 #include "Rendering/SkeletalMeshModel.h"
 
+// An LOD imported from its own file, or modelled, is the artist's work, not a reduction: it is replaced only when asked.
+static FString OwnLodRefusal(int32 LODIndex) {
+  return FString::Printf(TEXT("LOD %d has geometry of its own (imported or modelled, not generated), and generating LODs would replace "
+                              "it: leave this mesh out, or send replaceImportedLods true"), LODIndex);
+}
+
 // A skeletal mesh gets the same chain as a static one: LOD i keeps 1/2^i of LOD 0's triangles, reduced from LOD 0 by
 // the engine's skeletal mesh reduction, and is drawn below a screen size that halves at each step. LODs past the count
 // and earlier generated LODs are replaced; the reduction keeps the skin weights, so the mesh animates the same.
-static bool ApplySkeletalLodsForMcp(USkeletalMesh *Mesh, int32 NumLODs, FString &OutError) {
+static bool ApplySkeletalLodsForMcp(USkeletalMesh *Mesh, int32 NumLODs, bool bReplaceImported, FString &OutError) {
   if (!Mesh->GetImportedModel() || Mesh->GetImportedModel()->LODModels.Num() == 0) {
     OutError = TEXT("has no source geometry to reduce");
     return false;
   }
-  // An LOD imported from its own file is the artist's work, not a reduction: replacing or removing it is refused.
-  for (int32 LODIndex = 1; LODIndex < Mesh->GetLODNum(); ++LODIndex) {
+  for (int32 LODIndex = 1; LODIndex < Mesh->GetLODNum() && !bReplaceImported; ++LODIndex) {
     const FSkeletalMeshLODInfo *Info = Mesh->GetLODInfo(LODIndex);
     if (Info && !Info->bHasBeenSimplified) {
-      OutError = FString::Printf(TEXT("LOD %d was imported, not generated, and generating LODs would replace it: leave this mesh out, "
-                                      "or remove its imported LODs first"), LODIndex);
+      OutError = OwnLodRefusal(LODIndex);
       return false;
     }
   }
   const ITargetPlatform *Platform = GetTargetPlatformManagerRef().GetRunningTargetPlatform();
   Mesh->Modify();
+#if MCP_SKIN_SOURCE_IS_MESH_DESCRIPTION // an object of its own for each LOD, which Modify() on the mesh does not record
+  for (int32 LODIndex = 1; LODIndex < Mesh->GetLODNum(); ++LODIndex) Mesh->ModifyMeshDescription(LODIndex);
+#endif
   FSkeletalMeshUpdateContext Context;
   Context.SkeletalMesh = Mesh;
   for (int32 LODIndex = Mesh->GetLODNum() - 1; LODIndex >= FMath::Max(NumLODs, 1); --LODIndex) {
@@ -99,6 +108,7 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
     Payload->TryGetNumberField(TEXT("numLODs"), NumLODs);
   }
   NumLODs = FMath::Clamp(NumLODs, 1, 50);
+  const bool bReplaceImported = GetJsonBoolField(Payload, TEXT("replaceImportedLods"), false);
 
   // Build list of paths to process
   TArray<FString> Paths;
@@ -176,7 +186,8 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
       if (!Permits(Path, Skeletal)) {
         continue;
       }
-      if (ApplySkeletalLodsForMcp(Skeletal, NumLODs, Error)) {
+      const FMcpMeshHandOver Step(Skeletal, TEXT("generate LODs"));
+      if (ApplySkeletalLodsForMcp(Skeletal, NumLODs, bReplaceImported, Error)) {
         ++SuccessCount;
         MeshDetails.Add(MakeShared<FJsonValueObject>(LodsOf(Path, Skeletal->GetClass()->GetName(), Skeletal->GetLODNum())));
       } else {
@@ -198,8 +209,14 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
     if (!Permits(Path, Mesh)) {
       continue;
     }
+    const int32 Own = bReplaceImported ? INDEX_NONE : McpHandlerUtils::FirstLodWithOwnGeometry(*Mesh);
+    if (Own != INDEX_NONE) {
+      FailedPaths.Add(Path + TEXT(": ") + OwnLodRefusal(Own));
+      continue;
+    }
     SendProgressUpdate(RequestId, -1.0f,
         FString::Printf(TEXT("Processing LOD generation for: %s"), *Path), true);
+    const FMcpMeshHandOver Step(Mesh, TEXT("generate LODs"));
     if (!McpHandlerUtils::ApplyProgressiveLods(Mesh, NumLODs)) {
       FailedPaths.Add(Path + TEXT(": has its LODs generated, but the save failed, so they are only in memory"));
       continue;

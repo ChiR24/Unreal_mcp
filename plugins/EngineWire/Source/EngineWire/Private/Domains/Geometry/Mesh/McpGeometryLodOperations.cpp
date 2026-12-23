@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsLods.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "ScopedTransaction.h"
 
@@ -65,6 +66,12 @@ bool HandleGenerateLODsGeometry(UEngineWireSubsystem* Self, const FString& Reque
     {
         UStaticMesh* Drawn = ResolveLodMesh(Self, RequestId, Payload, Socket);
         if (!Drawn) return true;
+        if (const int32 Own = McpHandlerUtils::FirstLodWithOwnGeometry(*Drawn); Own != INDEX_NONE)
+        {
+            Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s has an LOD %d with geometry of its own (imported or modelled, not generated), and generating LODs would replace it. Nothing was changed; to replace it, call manage_asset generate_lods on %s with replaceImportedLods true."),
+                *ActorName, Own, *Drawn->GetPathName()), TEXT("LODS_NOT_GENERATED"));
+            return true;
+        }
         {
             // One undo step: the asset is shared by every actor that draws it.
             const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "GenerateLodsOnMesh", "Generate LODs"));

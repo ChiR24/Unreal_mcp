@@ -8,58 +8,17 @@
 
 #include "EditorAssetLibrary.h"
 
+// A tag is a metadata entry whose value is true: set_metadata writes them, as its one undo step.
 bool UEngineWireSubsystem::HandleSetTags(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  FString SafeAssetPath;
-  if (!McpReadAssetPathOrReply(this, Socket, RequestId, Payload, SafeAssetPath, /*bMustExist=*/false))
-    return true;
-
-  const TArray<FString> Tags = McpHandlerUtils::GetStringArrayField(Payload, TEXT("tags"));
-
-  // Edge-case: empty or missing tags array should be treated as a no-op
-  // success.
-  if (Tags.Num() == 0) {
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetStringField(TEXT("assetPath"), SafeAssetPath);
-    Resp->SetNumberField(TEXT("appliedTags"), 0);
-    SendAutomationResponse(Socket, RequestId, true,
-                           TEXT("No tags provided; no-op"), Resp, FString());
-    return true;
+  const TSharedPtr<FJsonObject> Metadata = MakeShared<FJsonObject>();
+  for (const FString &Tag : McpHandlerUtils::GetStringArrayField(Payload, TEXT("tags"))) {
+    Metadata->SetStringField(Tag, TEXT("true"));
   }
-
-  if (!McpAssetExists(SafeAssetPath)) {
-    SendAutomationError(Socket, RequestId, TEXT("Asset not found"),
-                        TEXT("ASSET_NOT_FOUND"));
-    return true;
-  }
-
-  UObject *Asset = McpLoadAsset(SafeAssetPath);
-  if (!Asset) {
-    SendAutomationError(Socket, RequestId,
-                        TEXT("Failed to load asset"),
-                        TEXT("LOAD_FAILED"));
-    return true;
-  }
-
-  // Implement set_tags by mapping them to Package Metadata (Tag=true)
-  int32 AppliedCount = 0;
-  for (const FString &Tag : Tags) {
-    UEditorAssetLibrary::SetMetadataTag(Asset, FName(*Tag), TEXT("true"));
-    AppliedCount++;
-  }
-
-  // Mark dirty so the asset can be saved later
-  Asset->MarkPackageDirty();
-
-  TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-  Resp->SetBoolField(TEXT("markedDirty"), true);
-  Resp->SetStringField(TEXT("assetPath"), SafeAssetPath);
-  Resp->SetNumberField(TEXT("appliedTags"), AppliedCount);
-  SendAutomationResponse(Socket, RequestId, true,
-                         TEXT("Tags applied as metadata"), Resp, FString());
-
-  return true;
+  const TSharedPtr<FJsonObject> AsMetadata = MakeShared<FJsonObject>(*Payload);
+  AsMetadata->SetObjectField(TEXT("metadata"), Metadata);
+  return HandleSetMetadata(RequestId, AsMetadata, Socket);
 }
 
 /**

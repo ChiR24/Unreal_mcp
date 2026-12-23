@@ -18,6 +18,8 @@ describe('the undo step of an asset edit', () => {
       ['AssetWorkflow/Optimization/McpAssetMeshCollision.cpp', 'const FMcpMeshHandOver Step(Mesh, TEXT("set collision"));', 'BodySetup->AggGeom.EmptyElements();'],
       ['AssetWorkflow/Optimization/McpAssetMeshBuild.cpp', 'const FMcpMeshHandOver Step(Mesh, TEXT("set build settings"));', 'Mesh->GetSourceModel(Lod).BuildSettings = Next;'],
       ['AssetWorkflow/Optimization/McpAssetNanite.cpp', 'const FMcpMeshHandOver Step(StaticMesh, TEXT("set Nanite"));', 'Settings.bEnabled = bEnable;'],
+      ['AssetWorkflow/Optimization/McpAssetLODs.cpp', 'const FMcpMeshHandOver Step(Mesh, TEXT("generate LODs"));', 'McpHandlerUtils::ApplyProgressiveLods(Mesh, NumLODs)'],
+      ['AssetWorkflow/Optimization/McpAssetLODs.cpp', 'const FMcpMeshHandOver Step(Skeletal, TEXT("generate LODs"));', 'ApplySkeletalLodsForMcp(Skeletal,'],
       ['AssetWorkflow/Materials/McpAssetMeshMats.cpp', 'const FMcpMeshHandOver Step(Asset, TEXT("set materials"));', 'ApplySlotStructure(Slots, Payload, Refused, RefusalLines);'],
       ['AssetWorkflow/Materials/McpAssetMeshMatsMany.cpp', 'const FMcpMeshHandOver Step(Asset, TEXT("set materials"));', 'Usage = ApplyAssignments(Slots, Assignments);'],
     ];

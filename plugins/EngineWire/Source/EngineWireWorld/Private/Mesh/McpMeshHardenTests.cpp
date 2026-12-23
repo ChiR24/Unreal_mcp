@@ -3,12 +3,25 @@
 #include "Mesh/McpMeshHarden.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/MeshNormals.h"
+#include "DynamicMeshToMeshDescription.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
+#include "Engine/StaticMesh.h"
+#include "EngineWireSubsystem.h"
+#include "MeshDescription.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Misc/ScopeExit.h"
+#include "StaticMeshAttributes.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMeshHardenTest, "EngineWire.World.MeshHarden",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMeshHardenUndoTest, "EngineWire.World.MeshHardenUndo",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
@@ -130,6 +143,46 @@ bool FMcpMeshHardenTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("orient off: nothing turned"), Stats.TrianglesTurned, 0);
 		TestTrue(TEXT("orient off: the flipped face's seams stay open"), OpenEdges(Mesh) > 0);
 	}
+	return true;
+}
+
+// The action on a mesh asset: the unwelded cube's 24 corners become 8, and one undo gives the 24 back.
+bool FMcpMeshHardenUndoTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const FString Path = TEXT("/Temp/McpHarden_") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT("/SM_McpHarden");
+	UStaticMesh* Mesh = NewObject<UStaticMesh>(CreatePackage(*Path), TEXT("SM_McpHarden"), RF_Public | RF_Standalone | RF_Transactional);
+	ON_SCOPE_EXIT
+	{
+		GEditor->Trans->Reset(FText::FromString(TEXT("Mcp harden test")));
+		Mesh->ClearFlags(RF_Public | RF_Standalone);
+		Mesh->GetPackage()->SetDirtyFlag(false);
+		Mesh->MarkAsGarbage();
+	};
+	const UE::Geometry::FDynamicMesh3 Unwelded = Cube({});
+	FMeshDescription Source;
+	FStaticMeshAttributes(Source).Register();
+	FDynamicMeshToMeshDescription Converter;
+	Converter.Convert(&Unwelded, Source);
+	Mesh->GetStaticMaterials().Add(FStaticMaterial());
+	Mesh->SetNumSourceModels(1);
+	Mesh->CreateMeshDescription(0, MoveTemp(Source));
+	Mesh->CommitMeshDescription(0);
+	Mesh->Build(true);
+	const auto Corners = [Mesh]
+	{
+		const FMeshDescription* Now = Mesh->GetMeshDescription(0);
+		return Now ? Now->Vertices().Num() : 0;
+	};
+	TestEqual(TEXT("each face has corners of its own"), Corners(), 24);
+	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+	Payload->SetStringField(TEXT("meshPath"), Mesh->GetPathName());
+	Payload->SetBoolField(TEXT("save"), false);
+	const FString Id = TEXT("mesh-harden-undo-test");
+	const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&] { McpMeshHarden::HandleHardenMesh(*GEditor->GetEditorSubsystem<UEngineWireSubsystem>(), Id, Payload, nullptr); }, false);
+	TestTrue(FString::Printf(TEXT("hardened (%s)"), *Reply.Message), Reply.bSuccess && Corners() == 8);
+	TestTrue(TEXT("one undo"), GEditor->UndoTransaction());
+	TestEqual(TEXT("gives the geometry back"), Corners(), 24);
 	return true;
 }
 #endif

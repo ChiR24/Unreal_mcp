@@ -143,6 +143,7 @@ bool HandleHardenMesh(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 	{
 		const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "HardenMesh", "Harden mesh"));
 		Mesh->Modify();
+		Mesh->ModifyMeshDescription(0); // the geometry is an object of its own: without this, undo brought nothing back
 		Mesh->CreateMeshDescription(0, MoveTemp(Repaired));
 		Mesh->CommitMeshDescription(0);
 		Mesh->Build();

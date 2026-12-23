@@ -40,6 +40,7 @@ bool HandleFunctionInputsOutputs(UEngineWireSubsystem* Bridge, const FString& Re
     if (McpRefuseEngineMaterialEdit(Bridge, RequestId, Socket, Func)) {
       return true;
     }
+    const FMcpMaterialEditStep EditStep(Func, Payload);
 
     const bool bInput = SubAction == TEXT("add_function_input");
     // A name the function already has fails its compile ("used more than once"), so it is refused here.

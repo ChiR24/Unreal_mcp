@@ -111,13 +111,21 @@ bool HandleCreateParameterCollection(UEngineWireSubsystem* Bridge, const FString
     Collection = NewObject<UMaterialParameterCollection>(Package, FName(*Name), RF_Public | RF_Standalone | RF_Transactional);
     FAssetRegistryModule::AssetCreated(Collection);
   }
-  Collection->Modify();
-  // Records the counts PostEditChange compares with: unset, it compared with whatever collection the Details panel
-  // last edited, so a default-only change recompiled every material reading this one, and a new parameter could skip
-  // the layout rebuild it needs.
-  Collection->PreEditChange(nullptr);
-  Collection->ScalarParameters = MoveTemp(Scalars);
-  Collection->VectorParameters = MoveTemp(Vectors);
+  {
+    // What a collection that was there held comes back with undo; one just made is only added, and leaves no step. The
+    // step ends before the recompile, which would record every material that reads the collection in it.
+    TUniquePtr<FMcpMaterialEditStep> EditStep;
+    if (!bCreated)
+    {
+      EditStep = MakeUnique<FMcpMaterialEditStep>(Collection, Payload);
+    }
+    // Records the counts PostEditChange compares with: unset, it compared with whatever collection the Details panel
+    // last edited, so a default-only change recompiled every material reading this one, and a new parameter could skip
+    // the layout rebuild it needs.
+    Collection->PreEditChange(nullptr);
+    Collection->ScalarParameters = MoveTemp(Scalars);
+    Collection->VectorParameters = MoveTemp(Vectors);
+  }
   // Rebuilds the collection's uniform buffer and recompiles the materials that read it.
   Collection->PostEditChange();
   Collection->MarkPackageDirty();

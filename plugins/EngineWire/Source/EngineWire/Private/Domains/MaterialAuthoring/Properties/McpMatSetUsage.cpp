@@ -197,18 +197,16 @@ bool HandleSetMaterialUsage(UEngineWireSubsystem* Bridge, const FString& Request
     FString Path;
     UMaterialInterface* Target = LoadPropertyTarget(Bridge, RequestId, Payload, Socket, Path);
     UMaterialInterface* Owner = Target ? FlagOwner(Target) : nullptr;
-    if (!Owner)
+    if (!Owner || (Owner != Target && McpRefuseEngineMaterialEdit(Bridge, RequestId, Socket, Owner)))
     {
         return true;
     }
-    if (Owner != Target && McpRefuseEngineMaterialEdit(Bridge, RequestId, Socket, Owner))
-    {
-        return true;
-    }
-    bool bValue = true;
-    Payload->TryGetBoolField(TEXT("value"), bValue);
+    const bool bValue = GetJsonBoolField(Payload, TEXT("value"), true);
     const bool bWas = UsageFlag(Owner, Usage);
-    SetFlag(Owner, Usage, bValue);
+    {
+        const FMcpMaterialEditStep EditStep(Owner, Payload); // ended before the recompile and the save
+        SetFlag(Owner, Usage, bValue);
+    }
     TSharedPtr<FJsonObject> Result = FinishPropertyEdit(RequestId, Payload, Owner);
     const bool bNow = UsageFlag(Owner, Usage);
     const int32 Refreshed = bWas != bNow ? RefreshLoadedInstances(Owner) : 0;
