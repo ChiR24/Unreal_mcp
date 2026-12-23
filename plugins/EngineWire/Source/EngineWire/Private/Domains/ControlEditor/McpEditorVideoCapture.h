@@ -2,7 +2,7 @@
 #pragma once
 
 // The state of control_editor video capture (McpEditorVideoCapture.cpp) and the frame, list and encode steps it uses
-// (McpEditorVideoCaptureFrames.cpp).
+// (McpEditorVideoCaptureFrames.cpp; the sound in Video/McpEditorVideoAudio.cpp).
 
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
@@ -44,7 +44,12 @@ struct FMcpVideoCapture {
   double AudioClock = 0.0;
   int32 PrevRenderEveryTick = 1;
   FString AudioPath, AudioError;
-  double AudioSeconds = 0.0;
+  double AudioSeconds = 0.0, AudioPeakDb = 0.0;
+  // While the editor silences itself (RecordSilencedForMcp): the two console variables as they were; bSoundLost where the
+  // engine lacks one of them and the sound of that time is gone.
+  enum class ESilenced : uint8 { No, Yes, Ending } Silenced = ESilenced::No;
+  bool bSoundLost = false;
+  int32 PrevMute = 0, PrevNoAppVolume = 0;
   // After stop: the last frames still being written on workers (until WritesDeadline), then the encode.
   bool bWriting = false;
   double WritesDeadline = 0.0;
@@ -65,7 +70,13 @@ void ShutdownGrabberForMcp(FMcpVideoCapture &C, bool bFlush);
 bool WriteConcatListForMcp(FMcpVideoCapture &C, int32 &OutFrames, double &OutSeconds);
 /** Start recording the main submix of the play world's audio device; false (with OutError) if it has none. */
 bool StartAudioForMcp(FMcpVideoCapture &C, UWorld *PlayWorld, double Now, FString &OutError);
-/** Render the sound up to Now on the capture clock (non-realtime devices only). */
+/** The editor turns every sound down to nothing while its window is not in front, and does it before the main submix, so
+ *  the sound track came out silent. While bSilenced the mixer leaves that volume out and the finished output is muted
+ *  instead, past the recording: it has its sound, and nobody hears a game from the background. Called every tick; false
+ *  puts the volume back, and the output a call later, once the mixer has taken it. */
+void RecordSilencedForMcp(FMcpVideoCapture &C, bool bSilenced);
+/** Render the sound up to Now on the capture clock (non-realtime devices only), and follow the editor's window as it comes
+ *  to the front or leaves it. */
 void TickAudioForMcp(FMcpVideoCapture &C, double Now);
 /** Stop the sound recording and write it next to the video as <name>.wav. */
 void FinishAudioForMcp(FMcpVideoCapture &C);

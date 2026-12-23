@@ -89,9 +89,10 @@ export const P = {
   videoTargetFps: num('The frame rate asked for.'),
   videoStopReason: str('Why the capture stopped: stop_video_capture, durationSeconds reached, or play ended.'),
   videoEncodeError: str('Why the mp4 was not written (no ffmpeg found, or its error), when it was not.'),
-  videoAudio: { type: 'boolean', description: 'Also record the game sound (the main submix of the play world audio device) from the first frame to the stop, write it as <filename>.wav next to the video and mux it into the mp4. Default false.' },
+  videoAudio: { type: 'boolean', description: 'Also record the game sound (the main submix of the play world audio device) from the first frame to the stop, write it as <filename>.wav next to the video and mux it into the mp4. An editor window that is not in front plays nothing, but its game is recorded all the same. Default false.' },
   videoAudioClock: { type: 'string', enum: ['wall', 'game'], description: 'Clock the sound was rendered on: game when the audio device renders on the game steps (editor started with -DeterministicAudio), so it stays in sync with clock game frames; wall for a realtime device.' },
   videoAudioPath: str('The recorded WAV file, when audio was asked for and written.'),
   videoAudioSeconds: num('Length of the recorded sound in seconds.'),
+  videoAudioPeakDb: num('Loudest sample of the recorded sound in dB below full scale: near 0 is loud, -120 is no sound at all (then a warning says so).'),
   videoAudioError: str('Why no sound was recorded, when audio was asked for and none was written.'),
 };

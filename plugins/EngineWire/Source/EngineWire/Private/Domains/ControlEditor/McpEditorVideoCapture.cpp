@@ -94,6 +94,7 @@ bool TickCaptureForMcp(float) {
   using namespace McpVideoCapture;
   FMcpVideoCapture &C = Capture();
   if (!C.bActive) {
+    RecordSilencedForMcp(C, false);
     ListAndEncodeWhenWrittenForMcp(C);
     PollEncodeForMcp(C);
     if (!C.bEncoding && !C.bWriting) {
@@ -234,6 +235,7 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
 
   // The ticker of the last capture may still be registered (it unregisters on its next tick): keep it as this one's.
   const FTSTicker::FDelegateHandle Ticker = C.Tick;
+  RecordSilencedForMcp(C, false);
   C = FMcpVideoCapture();
   C.Tick = Ticker;
   C.Name = Name;
