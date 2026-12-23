@@ -280,6 +280,8 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
         // read, as read_log gives them (FMcpLogCapture).
         TUniquePtr<FMcpLogCapture> LogCapture = MakeUnique<FMcpLogCapture>();
 
+        // The engine toggles these two and answers "not handled", so each door after the first toggled them back.
+        const bool bToggledUnsaid = Command.MatchesWildcard(TEXT("stat *NamedEvents"), ESearchCase::IgnoreCase);
         bool bHandled = false;
         // While a game runs, its own commands (slomo, a cheat, an exec on its pawn, HUD or game mode) reach it only
         // through its player, as the in-game console sends them: run against the editor world, slomo came back
@@ -288,11 +290,11 @@ bool UEngineWireSubsystem::HandleConsoleCommandAction(
         APlayerController* GamePlayer = PlayWorld ? PlayWorld->GetFirstPlayerController() : nullptr;
         if (GamePlayer && GamePlayer->Player)
         {
-            bHandled = GamePlayer->Player->Exec(PlayWorld, *Command, OutputCapture);
+            bHandled = GamePlayer->Player->Exec(PlayWorld, *Command, OutputCapture) || bToggledUnsaid;
         }
         if (!bHandled && GEditor)
         {
-            bHandled = GEditor->Exec(World, *Command, OutputCapture);
+            bHandled = GEditor->Exec(World, *Command, OutputCapture) || bToggledUnsaid;
         }
 
         if (!bHandled && GEngine)
