@@ -5,6 +5,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
+#include "Algo/AllOf.h"
 #include "CoreGlobals.h"
 #include "Editor.h"
 #include "Engine/Engine.h"
@@ -75,22 +76,30 @@ bool IsOrdinary(const FString& Name)
 	return true;
 }
 
-// The names an actor goes by in replies: its object name unless an engine class gave it (PointLight_2), and its label
-// unless that is the engine's own for an engine class (PointLight2).
+// Whether the engine gave an actor of the native class ClassName the name: the class, a number after it (PointLight_2,
+// PointLight2), or the id a level saved as one file per actor gives (StaticMeshActor_UAID_<hex>_<number>).
+bool IsEngineGiven(const FString& Name, const FString& ClassName)
+{
+	FString Rest = Name;
+	if (!Rest.RemoveFromStart(ClassName, ESearchCase::CaseSensitive))
+	{
+		return false;
+	}
+	const bool bId = Rest.RemoveFromStart(TEXT("_UAID_"), ESearchCase::CaseSensitive);
+	return Algo::AllOf(Rest, [bId](const TCHAR Char) { return Char == TEXT('_') || (bId ? FChar::IsHexDigit(Char) : FChar::IsDigit(Char)); });
+}
+
+// The names an actor goes by in replies: its object name and its label, unless the engine gave it to an engine class.
 void AddNames(const AActor& Actor, FNames& Into)
 {
-	const bool bNative = Actor.GetClass()->HasAnyClassFlags(CLASS_Native);
-	TArray<FString> Names;
-	if (!bNative)
-	{
-		Names.Add(Actor.GetName());
-	}
+	TArray<FString> Names = {Actor.GetName()};
 #if WITH_EDITOR
-	if (!bNative || !Actor.GetActorLabel().StartsWith(Actor.GetClass()->GetName()))
-	{
-		Names.Add(Actor.GetActorLabel().TrimStartAndEnd());
-	}
+	Names.AddUnique(Actor.GetActorLabel().TrimStartAndEnd());
 #endif
+	if (Actor.GetClass()->HasAnyClassFlags(CLASS_Native))
+	{
+		Names.RemoveAll([&Actor](const FString& Name) { return IsEngineGiven(Name, Actor.GetClass()->GetName()); });
+	}
 	for (const FString& Name : Names)
 	{
 		const int32 FirstEnd = WordEnd(Name, 0, Name.Len());

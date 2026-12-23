@@ -258,12 +258,13 @@ canonical form cannot be trusted (`..`) counts as outside. An actor's name or
 label is judged by its level: in a world the caller is given, the names and
 labels of actors in a level outside its prefixes (one streamed in from another
 team's folder) become the same placeholder, unless an actor inside its prefixes
-has that name too, an engine class gave it, or the request itself said it. A log
-line that names one is not shown to the caller. A name is matched as the actor
-spells it. A label that is an ordinary word (`Camera`, `Cube`: letters, with no
+has that name too, the engine gave it (its own class and a number:
+`PointLight2`), or the request itself said it. A log line that names one is not
+shown to the caller. A name is matched as the actor spells it. A label that is an ordinary word (`Camera`, `Cube`: letters, with no
 capital inside) is also a field, a component's name or a word of a warning, so it
 is taken for the actor only where a field says an actor (`actorName`, a list of
-`actors`, or `name` and `label` beside that actor's `class`).
+`actors`, `mountedOn`, `usedBy`, `camera` and the like, `parent` in a reply about
+an actor, or `name` and `label` beside that actor's `class`).
 
 A list entry that says which content it is (its `path`, `objectPath`,
 `package`, `packagePath`, `assetPath`, `levelPath` or `actorPath`) is decided by

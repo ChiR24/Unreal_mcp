@@ -102,7 +102,8 @@ FString Said(const TSharedPtr<FJsonObject>& In, const TCHAR* List)
 
 // Team B's level streamed into Team A's: the names its actors go by leave Team A's replies and log lines. A label of one
 // word, of several, a reply that is the label alone and a listing's label field become the placeholder; a label an actor
-// of Team A's level shares, the engine's own label of an engine class, and a label Team A's request said itself stay.
+// of Team A's level shares, a name the engine itself gave an engine class's actor (its class and a number, no more), and a
+// label Team A's request said itself stay.
 // Off the game thread the last read stands. Team B is not given Team A's level, so nothing is withheld from it there.
 bool FMcpPathGateActorNamesTest::RunTest(const FString& Parameters)
 {
@@ -123,6 +124,10 @@ bool FMcpPathGateActorNamesTest::RunTest(const FString& Parameters)
 	Place(*Theirs, Door);
 	Place(*Theirs, Vault);
 	Place(*Theirs, Lamp);
+	const FString Private = TEXT("StaticMeshActor_PrivateDoor_") + Id;
+	const FString Saved = TEXT("StaticMeshActor_UAID_F02F7480C9E3B40802_1234567890");
+	Place(*Theirs, Private);
+	Place(*Theirs, Saved);
 	const AActor* Plain = Place(*Theirs, FString());
 	Place(*Ours, Lamp);
 	Place(*Ours, Crate);
@@ -139,6 +144,8 @@ bool FMcpPathGateActorNamesTest::RunTest(const FString& Parameters)
 	const FString Own = Lamp + TEXT(" and ") + Crate + TEXT(" beside ") + (Plain ? Plain->GetActorLabel() : FString());
 	TestEqual(TEXT("a shared label, Team A's own and an engine label stay"), Judged(Fixture.A, None, Own, Reach), Own);
 	TestTrue(TEXT("and reach nothing outside"), (Reach & McpReplyJudge::ReachOutside) == 0);
+	TestEqual(TEXT("a label Team B gave stays out though it starts as the engine's own do"), Judged(Fixture.A, None, Private, Reach), Hidden);
+	TestEqual(TEXT("the name the engine gives an actor saved in a file of its own is none"), Judged(Fixture.A, None, Saved, Reach), Saved);
 	TestEqual(TEXT("a label the request said is said back"), Judged(Fixture.A, TSet<FString>{Door}, Door, Reach), Door);
 	TestEqual(TEXT("Team B is told its own names"), Judged(Fixture.B, None, Door, Reach), Door);
 	{
