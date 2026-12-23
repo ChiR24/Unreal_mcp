@@ -2,6 +2,7 @@
 
 #include "Core/Module/McpOwnPlugin.h"
 #include "MCP/Transport/McpNativeTransport.h"
+#include "Transport/McpListenPort.h"
 #include "EngineWireSettings.h"
 #include "Transport/WebSocket/McpBridgeWebSocket.h"
 #include "McpConnectionManager.h"
@@ -224,9 +225,6 @@ void UEngineWireSubsystem::StartNativeTransport()
         return;
     }
 
-    const TSharedPtr<IPlugin> Plugin = McpOwnPlugin();
-    const FString PluginDir = Plugin.IsValid() ? Plugin->GetBaseDir() : FString();
-
     // MCP_NATIVE_PORT picks a per-instance port (several editors at once on distinct ports) without editing committed
     // ini; McpNativePort::Requested is the one rule, shared with the remote door's check of its own port.
     int32 NativePort = McpNativePort::Requested(*Settings);
@@ -243,28 +241,71 @@ void UEngineWireSubsystem::StartNativeTransport()
             *EnvNativePort, Settings->NativeMCPPort);
     }
 
-    // Port 0: this project's own port, so editors of several projects never meet on one; a taken one moves up.
-    const bool bProjectPort = NativePort == 0;
-    const int32 FirstPort = bProjectPort ? McpEndpointFile::ProjectPort() : NativePort;
+    if (ListenNative(NativePort))
+    {
+        return;
+    }
+    const bool bTaken = NativePort > 0 && McpPortTaken(TEXT("127.0.0.1"), NativePort);
+    UE_LOG(LogEngineWireSubsystem, Error, TEXT("Failed to start Native MCP server on port %d%s"), NativePort,
+        bTaken ? TEXT(": another program listens there, most likely another editor. Give this project a port of its own (Project Settings > "
+                      "Plugins > EngineWire > Native MCP Port; 0 picks one), or start it with MCP_NATIVE_PORT set. It is tried again for half a minute.")
+               : TEXT(""));
+    if (bTaken)
+    {
+        RetryNative(NativePort, 6);
+    }
+}
+
+// Listens on Port, or for 0 on this project's own port, so editors of several projects never meet on one; a taken one moves
+// up. Port is left at the last one tried.
+bool UEngineWireSubsystem::ListenNative(int32& Port)
+{
+    const auto* Settings = GetDefault<UEngineWireSettings>();
+    const TSharedPtr<IPlugin> Plugin = McpOwnPlugin();
+    const FString PluginDir = Plugin.IsValid() ? Plugin->GetBaseDir() : FString();
+    const bool bProjectPort = Port == 0;
+    const int32 FirstPort = bProjectPort ? McpEndpointFile::ProjectPort() : Port;
     for (int32 Try = 0; Try < (bProjectPort ? 16 : 1); ++Try)
     {
-        NativePort = bProjectPort ? 49152 + (FirstPort - 49152 + Try) % 16384 : FirstPort;
+        Port = bProjectPort ? 49152 + (FirstPort - 49152 + Try) % 16384 : FirstPort;
         NativeTransport = MakeShared<FMcpNativeTransport>(this);
-        if (NativeTransport->Start(NativePort, PluginDir, Settings->bLoadAllToolsOnStart, Settings->NativeMCPInstructions,
+        if (NativeTransport->Start(Port, PluginDir, Settings->bLoadAllToolsOnStart, Settings->NativeMCPInstructions,
                 Settings->ListenHost, Settings->bAllowNonLoopback))
         {
             FMcpReadinessState::Get().SetTransportReady(true);
             // Where the stdio proxy finds this server (Saved/MCP/endpoint.json).
-            McpEndpointFile::WriteListening(NativePort);
-            McpNativePort::SetListening(NativePort);
-            return;
+            McpEndpointFile::WriteListening(Port);
+            McpNativePort::SetListening(Port);
+            return true;
         }
     }
-
-    UE_LOG(
-        LogEngineWireSubsystem,
-        Error,
-        TEXT("Failed to start Native MCP server on port %d"),
-        NativePort);
     NativeTransport.Reset();
+    return false;
+}
+
+// An editor that is closing may hold the port a moment longer (restart_editor starts the next one first), so a taken port is
+// tried for half a minute. Not longer: taken over once the other editor closes, it would bring that project's clients here.
+void UEngineWireSubsystem::RetryNative(const int32 Port, const int32 Left)
+{
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this, Port, Left](float)
+    {
+        int32 Tried = Port;
+        if (!TickHandle.IsValid()) // shut down meanwhile
+        {
+            return false;
+        }
+        if (ListenNative(Tried))
+        {
+            UE_LOG(LogEngineWireSubsystem, Log, TEXT("Port %d is free now: the Native MCP server listens there."), Port);
+        }
+        else if (Left > 1)
+        {
+            RetryNative(Port, Left - 1);
+        }
+        else
+        {
+            UE_LOG(LogEngineWireSubsystem, Display, TEXT("Port %d is still taken: this editor serves no MCP client until it is started again."), Port);
+        }
+        return false;
+    }), 5.0f);
 }

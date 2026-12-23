@@ -284,6 +284,8 @@ private:
   void StartAcceptingAutomationRequests();
   void StopAcceptingAutomationRequests();
   void StartNativeTransport();
+  bool ListenNative(int32& Port);
+  void RetryNative(int32 Port, int32 Left);
   void ReconcileLogCaptureDevice();
   // Bound to FSlateApplication's modal-loop tick, which runs on the game thread while a dialog is up.
   void OnModalLoopTick(float DeltaTime);

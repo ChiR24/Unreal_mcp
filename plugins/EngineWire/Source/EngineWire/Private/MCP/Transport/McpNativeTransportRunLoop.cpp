@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "Transport/McpListenPort.h"
 
 bool FMcpNativeTransport::SendAllBytes(FSocket* Socket, const uint8* Data, int32 Length)
 {
@@ -57,10 +58,11 @@ void FMcpNativeTransport::CloseSocket(FSocket*& Socket)
 uint32 FMcpNativeTransport::Run()
 {
 	ISocketSubsystem* SocketSub = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
-	// Every bind-phase failure: drop the socket, tell Start() and end the thread.
+	// Every bind-phase failure: drop the socket, tell Start() and end the thread. Whether the editor is left without a server
+	// is StartNativeTransport's to say, which may try another port, or this one again.
 	const auto FailBind = [this, SocketSub](const FString& Why) -> uint32
 	{
-		UE_LOG(LogMcpNativeTransport, Error, TEXT("%s"), *Why);
+		UE_LOG(LogMcpNativeTransport, Log, TEXT("%s"), *Why);
 		if (SocketSub && ListenSocket)
 		{
 			SocketSub->DestroySocket(ListenSocket);
@@ -82,7 +84,6 @@ uint32 FMcpNativeTransport::Run()
 		return FailBind(TEXT("Failed to create listen socket"));
 	}
 
-	ListenSocket->SetReuseAddr(true);
 	ListenSocket->SetNonBlocking(false);
 
 	TSharedRef<FInternetAddr> BindAddr = SocketSub->CreateInternetAddr();
@@ -97,7 +98,7 @@ uint32 FMcpNativeTransport::Run()
 		BindAddr->SetIp(TEXT("127.0.0.1"), bIsValid);
 	}
 
-	if (!ListenSocket->Bind(*BindAddr))
+	if (!McpBindAlone(*SocketSub, *ListenSocket, *BindAddr))
 	{
 		return FailBind(FString::Printf(TEXT("Failed to bind to %s:%d"), *ListenHost, ListenPort));
 	}

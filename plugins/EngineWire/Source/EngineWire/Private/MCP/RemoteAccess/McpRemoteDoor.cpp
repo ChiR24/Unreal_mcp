@@ -11,6 +11,7 @@
 #include "Misc/ScopeLock.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
+#include "Transport/McpListenPort.h"
 
 /** Ends a tunnel on a thread of its own. Its destructor joins the tunnel's worker, which may be in a TLS handshake or a
  *  call to the tunnel server that runs out only at its own deadline; the keepalive loop goes on meanwhile. */
@@ -42,31 +43,6 @@ constexpr double DoorRetrySeconds = 10.0;
 FCriticalSection GDoorStatusMutex;
 FMcpRemoteDoorStatus GDoorStatus;
 
-#if !PLATFORM_WINDOWS
-	/** True when a program already listens on Address. The door reuses its address (which on Linux and Mac also lets a
-	 *  second listener with the same option share the port), so it asks first: a second editor's door must not split
-	 *  the tunnel's requests with this one. Nothing listening answers at once on loopback; a listener too busy to answer
-	 *  within the wait is still a listener. */
-	bool McpRemotePortHasListener(ISocketSubsystem& Sockets, const FInternetAddr& Address)
-	{
-		FSocket* Probe = Sockets.CreateSocket(NAME_Stream, TEXT("McpRemoteDoorProbe"), Address.GetProtocolType());
-		if (!Probe)
-		{
-			return false;
-		}
-		Probe->SetNonBlocking(true);
-		bool bListens = Probe->Connect(Address);
-		if (bListens && Probe->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromMilliseconds(500)))
-		{
-			uint8 Byte = 0;
-			int32 Read = 0;
-			bListens = Probe->Recv(&Byte, 1, Read);   // refused: an error; connected: nothing to read yet
-		}
-		Probe->Close();
-		Sockets.DestroySocket(Probe);
-		return bListens;
-	}
-#endif
 }
 
 FMcpRemoteDoor::FMcpRemoteDoor(TFunction<void(FSocket*)> InOnClient)
@@ -193,19 +169,8 @@ void FMcpRemoteDoor::Sync()
 		Address->SetIp(TEXT("127.0.0.1"), bValidIp);
 		Address->SetPort(Want);
 	}
-	bool bTaken = false;
 	ListenSocket = bValidIp ? Sockets->CreateSocket(NAME_Stream, TEXT("McpRemoteDoor"), Address->GetProtocolType()) : nullptr;
-#if !PLATFORM_WINDOWS
-	// The connections this door closed hold the port for about a minute after (TIME_WAIT): without reusing the address
-	// the door could not listen again when switched off and on, or right after an editor restart. Windows needs no
-	// reuse for that, and its SO_REUSEADDR would let a second program take a port in use.
-	bTaken = ListenSocket && McpRemotePortHasListener(*Sockets, *Address);
-	if (ListenSocket && !bTaken)
-	{
-		ListenSocket->SetReuseAddr(true);
-	}
-#endif
-	if (!ListenSocket || bTaken || !ListenSocket->Bind(*Address) || !ListenSocket->Listen(16))
+	if (!ListenSocket || !McpBindAlone(*Sockets, *ListenSocket, *Address) || !ListenSocket->Listen(16))
 	{
 		FailLocked(Want, Config.Edits,
 			FString::Printf(TEXT("Could not listen on 127.0.0.1:%d (Remote Access Port); is another program using it?"), Want));

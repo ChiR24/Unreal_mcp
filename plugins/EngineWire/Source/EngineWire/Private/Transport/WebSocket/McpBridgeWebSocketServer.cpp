@@ -10,6 +10,7 @@
 #include "Misc/ScopeExit.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
+#include "Transport/McpListenPort.h"
 
 uint32 FMcpBridgeWebSocket::RunServer() {
   const bool bIsIpv6Host = ListenHost.Contains(TEXT(":"));
@@ -31,7 +32,7 @@ uint32 FMcpBridgeWebSocket::RunServer() {
     });
     return 0;
   };
-  // (Re)creates the blocking, reuse-addr listen socket for a family (NAME_None = IPv4).
+  // (Re)creates the blocking listen socket for a family (NAME_None = IPv4).
   const auto OpenListenSocket = [this, SocketSubsystem](const FName Protocol) {
     if (ListenSocket) {
       SocketSubsystem->DestroySocket(ListenSocket);
@@ -39,7 +40,6 @@ uint32 FMcpBridgeWebSocket::RunServer() {
     ListenSocket = SocketSubsystem->CreateSocket(
         NAME_Stream, TEXT("EngineWireListenSocket"), Protocol);
     if (ListenSocket) {
-      ListenSocket->SetReuseAddr(true);
       ListenSocket->SetNonBlocking(false);
     }
     return ListenSocket != nullptr;
@@ -178,8 +178,8 @@ uint32 FMcpBridgeWebSocket::RunServer() {
   // Only the middle branch above binds off loopback; its DNS fallback to 127.0.0.1 counts as LAN (fail closed).
   bListenerLoopback = bIsLoopback || !bAllowNonLoopback;
 
-  if (!ListenSocket->Bind(*ListenAddr)) {
-    return Fail(TEXT("Failed to bind listen socket"));
+  if (!McpBindAlone(*SocketSubsystem, *ListenSocket, *ListenAddr)) {
+    return Fail(TEXT("Failed to bind listen socket (is another editor listening on its port?)"));
   }
   UE_LOG(LogEngineWireSubsystem, Log, TEXT("Listen socket bound to %s."),
          *ListenAddr->ToString(false));
