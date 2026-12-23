@@ -89,6 +89,10 @@ jobs:
       - name: No silent caps
         run: npm run caps:check
 
+      # A value has one name in every reply: a retired name brought back fails.
+      - name: One name for a value
+        run: npm run names:check
+
       # The eval gate lives behind a separate Vitest config, so
       # `npm run test:unit` never reaches it.
       - name: Evaluation budget gate

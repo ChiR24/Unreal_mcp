@@ -163,7 +163,7 @@ What is in it first. CI runs on pushes and pull requests to `main` and `dev`:
 
 | Job | Runs |
 | --- | --- |
-| `lint`, in this order | `eslint --max-warnings=0`, `type-check`, `test:unit`, `registry:check`, `headers:check`, the OR-Tools pins for every platform, `tiers:check`, `caps:check`, `eval:check` |
+| `lint`, in this order | `eslint --max-warnings=0`, `type-check`, `test:unit`, `registry:check`, `headers:check`, the OR-Tools pins for every platform, `tiers:check`, `caps:check`, `names:check`, `eval:check` |
 | `dependency-audit` | `npm audit --omit=dev --audit-level=moderate` (blocking) and `npm audit --audit-level=moderate` (`continue-on-error`, informational) |
 | a matrix (Node 20.19 and 26) | adds `build` |
 
