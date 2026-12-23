@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `5771a831a93db841`
+Catalog revision: `b259e7373fdde92e`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -696,7 +696,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_effect.verify_vertex_animation` | `manage_effect` | `verify_vertex_animation` | read | read | none | `manage_effect.verify_vertex_animation` |
 | `manage_gas.audit_gas` | `manage_gas` | `audit_gas` | read | read | none | `manage_gas.audit_gas` |
 | `manage_gas.configure_ability` | `manage_gas` | `set_ability_tags` | write | write | none | `manage_gas.configure_ability` `manage_gas.set_ability_tags` `manage_gas.set_ability_cooldown` `manage_gas.set_ability_costs` `manage_gas.set_activation_policy` `manage_gas.set_instancing_policy` `manage_gas.add_ability` |
-| `manage_gas.configure_asc` | `manage_gas` | `configure_asc` | write | write | none | `manage_gas.configure_asc` `manage_gas.add_ability_system_component` |
+| `manage_gas.configure_asc` | `manage_gas` | `configure_asc` | write | write | none | `manage_gas.configure_asc` `manage_gas.add_ability_system_component` `manage_gas.add_asc_attribute_set` |
 | `manage_gas.configure_attribute_set` | `manage_gas` | `add_attribute` | write | write | none | `manage_gas.configure_attribute_set` `manage_gas.add_attribute` `manage_gas.set_attribute_base_value` |
 | `manage_gas.configure_gameplay_effect` | `manage_gas` | `set_effect_duration` | write | write | none | `manage_gas.configure_gameplay_effect` `manage_gas.set_effect_duration` `manage_gas.set_effect_stacking` `manage_gas.set_effect_tags` `manage_gas.add_effect_modifier` `manage_gas.set_modifier_magnitude` `manage_gas.add_effect_execution_calculation` `manage_gas.add_effect_cue` |
 | `manage_gas.create_gas_asset` | `manage_gas` | `create_gameplay_ability` | write | write | none | `manage_gas.create_gas_asset` `manage_gas.create_gameplay_ability` `manage_gas.create_gameplay_effect` `manage_gas.create_attribute_set` `manage_gas.create_gameplay_cue_notify` `manage_gas.create_execution_calculation` |
