@@ -221,8 +221,11 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
                   FString(TEXT("line 2 (asset.import): [ensure] the engine noted a failed assumption of its own and carried on: UVs.IsValidIndex")));
     }
 
-    // A deadline already past stops at the first statement, call or not.
-    Limits.DeadlineSeconds = FPlatformTime::Seconds() - 1.0;
+    // Just past the deadline the plain lines still run, so a script whose steps are done keeps them; long past it nothing does.
+    Limits.DeadlineSeconds = FPlatformTime::Seconds() - 0.5;
+    FRunner Ending(*Subsystem, TEXT("script-test-ending"), nullptr, FMcpCapabilityPrincipal(), None, Limits);
+    TestTrue(TEXT("a script past its steps ends"), Ending.Run(Forms));
+    Limits.DeadlineSeconds = FPlatformTime::Seconds() - 10.0;
     FRunner Late(*Subsystem, TEXT("script-test-late"), nullptr, FMcpCapabilityPrincipal(), None, Limits);
     TestFalse(TEXT("a past deadline stops the script"), Late.Run(Forms));
     TestEqual(TEXT("with SCRIPT_DEADLINE"), Late.ErrorCode, FString(TEXT("SCRIPT_DEADLINE")));

@@ -5,8 +5,6 @@
 
 #include "Domains/Scripts/McpScript.h"
 
-#include "HAL/PlatformTime.h"
-
 namespace McpScript
 {
 namespace ScriptListParts
@@ -29,7 +27,7 @@ bool FRunner::Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJs
     int64 Nodes = SizeOf(Args[0]);
     for (int32 At = 1; At < Args.Num() && Out.IsValid(); ++At)
     {
-        if (FPlatformTime::Seconds() > Limits.DeadlineSeconds)
+        if (PlainLinesOver())
         {
             return Fail(Expr.Line, TEXT("SCRIPT_DEADLINE"), TEXT("the script ran past its deadline (deadlineMs); nothing further ran."));
         }

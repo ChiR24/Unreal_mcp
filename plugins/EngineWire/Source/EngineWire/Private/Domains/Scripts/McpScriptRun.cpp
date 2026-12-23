@@ -11,6 +11,11 @@ bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
     return false;
 }
 
+bool FRunner::PlainLinesOver() const
+{
+    return FPlatformTime::Seconds() > Limits.DeadlineSeconds + 2.0;
+}
+
 bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
 {
     // A pass after a wait starts again from the first form: its values are made again, and Memo answers what it met.
@@ -26,7 +31,7 @@ bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames
     for (int32 At = From; At < Body.Num() && !bReturned; ++At)
     {
         // Every statement, not only every call: loops of plain statements must not hold the game thread past it either.
-        if (FPlatformTime::Seconds() > Limits.DeadlineSeconds)
+        if (PlainLinesOver())
         {
             return Fail(Body[At].Line, TEXT("SCRIPT_DEADLINE"), Next < Memo.Num()
                 ? TEXT("the script ran past its deadline (deadlineMs) going over the lines it ran before a step that answered later; nothing further ran.")

@@ -116,6 +116,9 @@ public:
      *  first); false when the run ends there. Run goes on from the first form. */
     bool ResumeFrame(bool bCame);
     double Deadline() const { return Limits.DeadlineSeconds; }
+    // No call starts past the deadline; the plain lines after the last one get two seconds more, and no longer: a script whose
+    // steps were all done was rolled back at its (return ...).
+    bool PlainLinesOver() const;
 
     TArray<FStep> Steps;
     TSharedPtr<FJsonValue> Returned;

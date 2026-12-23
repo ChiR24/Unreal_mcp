@@ -202,8 +202,7 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     {
         return false;
     }
-    return FPlatformTime::Seconds() <= Limits.DeadlineSeconds ||
-           Fail(Step.Line, TEXT("SCRIPT_DEADLINE"), FString::Printf(TEXT("the script ran past its deadline (deadlineMs) while %s worked; nothing further ran."), *Step.Capability));
+    return true; // past the deadline as well: the next call refuses to start, and with none left the script is done
 }
 
 bool FRunner::AwaitFrame(int32 Line)
