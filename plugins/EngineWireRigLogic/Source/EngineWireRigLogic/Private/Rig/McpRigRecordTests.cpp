@@ -104,7 +104,8 @@ struct FCompile
 // back, one that changed nothing needs nothing, and a file written twice goes back to as kept. Not at all, where another
 // writer changed one of its files, put one of the very bytes it was to write there while that write was under way, or the
 // file it saved could not be shown to be its own: every output stays as it is, named, with the kept bytes beside the
-// record and a note of whose they are; the record stays while that note cannot be written. The kept bytes are this user's
+// record and a note of whose they are; the record stays while that note cannot be written. A compile that failed and could
+// not put a file back leaves such a note too, also where it had no file to keep. The kept bytes are this user's
 // alone, and a record where others may write is not acted on. While the compile still runs, another editor's start leaves
 // it alone: a record is held by one editor at a time, and one whose hold cannot be made is refused.
 bool FMcpRigCompileRecordTest::RunTest(const FString&)
@@ -188,6 +189,27 @@ bool FMcpRigCompileRecordTest::RunTest(const FString&)
 		TestTrue(TEXT("the kept bytes stay"), Holds(Copy / TEXT("kept-1"), KeptBytes) && Holds(Copy / TEXT("kept-2"), KeptBytes));
 		TestFalse(TEXT("the record is not acted on again"), FPaths::FileExists(Copy / RecordName));
 		IFileManager::Get().DeleteDirectory(*Copy, false, true);
+	}
+	// A failed compile that could not put a file back leaves a note of it, where none of its files was there before too.
+	for (const int32 Outputs : {1, 2})
+	{
+		const FString Dir = Root / TEXT("Failed"), Made = Dir / TEXT("Made.dna");
+		FString Kept, Running;
+		{
+			FCompile Compile;
+			TArray<FString> Names = {TEXT("Made.dna"), TEXT("Over.dna")};
+			Names.SetNum(Outputs);
+			if (!Compile.Begin(*this, Dir, Names)) return false;
+			TestTrue(TEXT("a file made"), Compile.Write(0, Ours));
+			Running = Compile.Running;
+			Kept = Compile.Record.Keep({Made + TEXT(" (it could not be removed)")});
+		}
+		TestEqual(TEXT("its folder is told, from the project's"), Kept, TEXT("Saved/EngineWire/RigCompiles") / FPaths::GetCleanFilename(Running));
+		TestTrue(TEXT("the file is named in a note there"), FFileHelper::LoadFileToString(Note, *(Running / TEXT("left.txt"))) && Note.Contains(Made) &&
+			Note.Contains(Outputs == 1 ? TEXT("none is kept here") : TEXT("kept-1 -> ")) && FPaths::FileExists(Running / TEXT("kept-1")) == (Outputs == 2));
+		TestFalse(TEXT("no record is left to act on"), FPaths::FileExists(Running / RecordName));
+		TestTrue(TEXT("a start leaves the file and the note"), McpRig::PutBackUnfinishedCompiles() == 0 && Holds(Made, Ours) && FPaths::FileExists(Running / TEXT("left.txt")));
+		IFileManager::Get().DeleteDirectory(*Running, false, true);
 	}
 	{
 		const FString Folder = Root / TEXT("Hold");

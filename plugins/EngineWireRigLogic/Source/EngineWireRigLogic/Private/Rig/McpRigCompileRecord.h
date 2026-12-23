@@ -49,9 +49,10 @@ public:
 	bool Note(const FKeptFile& File, bool bUnderWay, FString& OutWhy, const FMcpProjectFileStamp& Staged = FMcpProjectFileStamp());
 	/** Removed: the compile finished, or its failure was put back. */
 	void End();
-	/** Kept for recovery by hand instead (Left: what could not be put back, and why): the copies stay with a note of
-	 *  whose each is, the record goes so no start acts on it (it stays when that note cannot be written: it alone says
-	 *  whose they are). Returns the folder, or empty when nothing was copied. */
+	/** Kept for recovery by hand instead (Left: what could not be put back, and why): a note of that stays, with the
+	 *  copies and whose each is, and the record goes so no start acts on it (it stays when that note cannot be written:
+	 *  it alone says whose they are). Returns the folder, from the project's (a reply shows no full path), or empty when
+	 *  no compile was begun. */
 	FString Keep(const TArray<FString>& Left);
 	~FCompileRecord() { End(); }
 

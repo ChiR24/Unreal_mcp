@@ -366,7 +366,7 @@ UDNA* WriteProfileOutputs(const FProfileOutputs& Out, const TSharedPtr<IDNAReade
 		FString FileWhy;
 		if (bFileTouched && !PutBackFile(DnaFile, FileWhy)) Left.Add(FileWhy.IsEmpty() ? Out.FilePath : FString::Printf(TEXT("%s (%s)"), *Out.FilePath, *FileWhy));
 		const FString KeptAt = Left.Num() ? Record.Keep(Left) : FString();
-		if (!KeptAt.IsEmpty()) Left.Add(FString::Printf(TEXT("the files as they were kept are in %s"), *KeptAt));
+		if (!KeptAt.IsEmpty()) Left.Add(FString::Printf(TEXT("noted in %s, with each file as it was kept"), *KeptAt));
 		Code = ErrorCode;
 		const bool bTouched = bFileTouched || Out.MeshPackages.Num() > 0;
 		Why = Left.Num() ? FString::Printf(TEXT("%s; these could not be put back as they were and need recovering: %s."), *Message, *FString::Join(Left, TEXT(", ")))

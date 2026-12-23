@@ -96,11 +96,12 @@ EOutput JudgeRecorded(const FString& Folder, const TSharedPtr<FJsonObject>& Entr
 	return EOutput::Other;
 }
 
-// The note left beside copies kept for recovery by hand: what could not be put back, then whose each copy is. The record
-// goes once the note is there, not before: it is all that says whose they are.
+// The note left for recovery by hand, beside the copies where any file was there before: what could not be put back,
+// then whose each copy is. The record goes once the note is there, not before: it is all that says so until then.
 void WriteLeftNote(const FString& Folder, const TArray<FString>& Left, const TArray<TPair<FString, FString>>& Copies)
 {
-	FString Note = TEXT("Not put back:\n") + FString::Join(Left, TEXT("\n")) + TEXT("\n\nEach file as it was before the compile wrote it:\n");
+	FString Note = TEXT("Not put back:\n") + FString::Join(Left, TEXT("\n")) +
+		(Copies.Num() ? TEXT("\n\nEach file as it was before the compile wrote it:\n") : TEXT("\n\nNone of the compile's files was there before it, so none is kept here.\n"));
 	for (const TPair<FString, FString>& Copy : Copies) Note += FString::Printf(TEXT("%s -> %s\n"), *Copy.Key, *Copy.Value);
 	FString Error;
 	if (McpWriteProjectText(Folder / TEXT("left.txt"), Note, Error)) IFileManager::Get().Delete(*(Folder / RecordName));
@@ -157,7 +158,7 @@ bool PutBackOne(const FString& Folder, FRecordHold& Hold)
 	if (Left.Num() == 0) RemoveRecord(Folder, Hold);
 	else
 	{
-		UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("A compile_rig_profile the editor did not finish was %s (the files as kept are in %s): %s"),
+		UE_LOG(LogMcpRigCompileRecord, Warning, TEXT("A compile_rig_profile the editor did not finish was %s (noted in %s, with each file as it was kept): %s"),
 			bPutBack ? TEXT("not put back in full") : TEXT("left as it is"), *Folder, *FString::Join(Left, TEXT(", ")));
 		WriteLeftNote(Folder, Left, Copies);
 	}
@@ -216,9 +217,9 @@ FString FCompileRecord::Keep(const TArray<FString>& Left)
 	TArray<TPair<FString, FString>> Copies;
 	for (int32 Index = 0; Index < Files.Num(); ++Index)
 		if (Files[Index]->bHad) Copies.Emplace(FString::Printf(TEXT("kept-%d"), Index), Files[Index]->Path);
-	const FString Kept = Copies.Num() ? Folder : FString();
+	FString Kept = Folder;
 	if (!Kept.IsEmpty()) WriteLeftNote(Folder, Left, Copies);
-	else End();
+	FPaths::MakePathRelativeTo(Kept, *FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
 	Hold.LetGo();
 	Folder.Reset();
 	return Kept;
