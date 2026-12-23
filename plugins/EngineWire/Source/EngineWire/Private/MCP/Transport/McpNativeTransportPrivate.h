@@ -112,6 +112,9 @@ struct FMcpNativeRequestScope
     static const FMcpCapabilityPrincipal* Find(const FString& SessionId);
 };
 
+// The reply to a call answered here (manage_tools), without the editor's queue: Result with its own verdict.
+FString McpLocalToolReply(const TSharedPtr<FJsonValue>& Id, const TSharedPtr<FJsonObject>& Result);
+
 // The receipt context of the call a pending connection carries: its caller, its join keys and timing, the gateway's
 // warnings and provenance, who may page its result and how it is aggregated.
 inline FMcpReceiptContext McpReceiptContextOf(const FSSEConnection& Conn)

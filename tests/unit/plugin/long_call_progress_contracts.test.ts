@@ -110,8 +110,8 @@ describe('an open call hears from the editor even while the game thread is held'
     expect(waiters).not.toContain('GetSessionPrincipal');
     expect(body(keepalive, 'void FMcpNativeTransport::AnswerStillRunning(')).toContain('TaskResults.Find(RequestId, Conn->Principal, Kept);');
     expect(body(keepalive, 'void FMcpNativeTransport::AnswerStillRunning(')).not.toContain('GetSessionPrincipal');
-    const tasks = code('Private/MCP/Transport/Methods/McpNativeTransportTasks.cpp');
-    expect(tasks.indexOf('Waiter->Principal = Principal;')).toBeLessThan(tasks.indexOf('TaskWaiters.Add(TaskId, Waiter);'));
+    expect(waiters.indexOf('Waiter->Principal = Principal;')).toBeGreaterThan(-1);
+    expect(waiters.indexOf('Waiter->Principal = Principal;')).toBeLessThan(waiters.indexOf('TaskWaiters.Add(TaskId, Waiter);'));
   });
 
   // A queued call that started between a separate check and the cancel was reported "cancelled before it started".

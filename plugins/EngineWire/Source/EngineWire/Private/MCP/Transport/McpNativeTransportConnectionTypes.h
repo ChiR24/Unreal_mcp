@@ -73,6 +73,8 @@ struct FSSEConnection
 	// Hard ceiling so an async handler that never calls back cannot hang on
 	// forever just because the editor keeps ticking.
 	double MaxLifetimeSeconds = 3600.0;
+	// A get_task_result held for its waitSeconds: when it is answered at the latest (0: a tasks/result, held to the end).
+	double AnswerBy = 0.0;
 	// Highest progress reported so far, so heartbeats and late writers can
 	// never send a lower value than the client has already seen.
 	float LastProgressPercent = 0.0f;

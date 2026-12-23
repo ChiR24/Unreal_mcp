@@ -1,5 +1,19 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
 #include "MCP/Protocol/McpJsonRpcReplyFields.h"
+#include "MCP/Protocol/McpModernRequest.h"
+
+FString McpLocalToolReply(const TSharedPtr<FJsonValue>& Id, const TSharedPtr<FJsonObject>& Result)
+{
+	bool bSuccess = false;
+	FString Message = TEXT("OK");
+	FString ErrorCode;
+	if (Result.IsValid() && (!Result->TryGetBoolField(TEXT("success"), bSuccess) || !bSuccess))
+	{
+		Result->TryGetStringField(TEXT("error"), Message);
+		Result->TryGetStringField(TEXT("errorCode"), ErrorCode);
+	}
+	return FMcpJsonRpc::BuildResponse(Id, FMcpJsonRpc::BuildToolResult(bSuccess, Message, Result, ErrorCode));
+}
 
 bool FMcpNativeTransport::TryHandleLocalToolCall(
 	const FString& ToolName, const TSharedPtr<FJsonObject>& Arguments,
@@ -33,7 +47,18 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 	{
 		FString TaskId;
 		Arguments->TryGetStringField(TEXT("taskId"), TaskId);
-		Result = DescribeTask(TaskId, SessionId, Action == TEXT("cancel_task") ? &CancelId : nullptr);
+		const FString Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
+		// waitSeconds: the answer comes when the task ends, that long after at the latest. Answered at once, 66 of 148 such
+		// questions found the task still open, and the next one came a minute later.
+		double HoldSeconds = 0.0;
+		Arguments->TryGetNumberField(TEXT("waitSeconds"), HoldSeconds);
+		FMcpTaskStore::FTask Task;
+		if (HoldSeconds > 0.0 && !McpModern::Current().bCreateTask && TaskResults.Find(TaskId, Principal, Task) && !Task.IsTerminal())
+		{
+			ParkTaskQuestion(TaskId, Principal, Id, ClientSocket, SessionId, CorsOrigin, FMath::Min(HoldSeconds, 25.0));
+			return true;
+		}
+		Result = DescribeTask(TaskId, Principal, Action == TEXT("cancel_task") ? &CancelId : nullptr);
 	}
 	else
 	{
@@ -41,23 +66,8 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 		Result = ToolManager.HandleAction(Action, Arguments, &Caller);
 	}
 
-	bool bActionSuccess = false;
-	if (Result.IsValid())
-	{
-		Result->TryGetBoolField(TEXT("success"), bActionSuccess);
-	}
-	FString ActionMessage = TEXT("OK");
-	FString ErrorCode;
-	if (!bActionSuccess && Result.IsValid())
-	{
-		Result->TryGetStringField(TEXT("error"), ActionMessage);
-		Result->TryGetStringField(TEXT("errorCode"), ErrorCode);
-	}
-	const TSharedPtr<FJsonObject> ToolResult =
-		FMcpJsonRpc::BuildToolResult(bActionSuccess, ActionMessage, Result, ErrorCode);
-	const FString Body = FMcpJsonRpc::BuildResponse(Id, ToolResult);
 	SendAndClose(
-		ClientSocket, 200, TEXT("application/json"), Body, {}, CorsOrigin);
+		ClientSocket, 200, TEXT("application/json"), McpLocalToolReply(Id, Result), {}, CorsOrigin);
 	// Only after the answer: cancelling waits on the request queue's execution barrier, then runs the work's stop.
 	if (!CancelId.IsEmpty() && Subsystem)
 	{
@@ -66,10 +76,9 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 	return true;
 }
 
-TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId, const FString& SessionId, FString* OutCancelId)
+TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId, const FString& Principal, FString* OutCancelId)
 {
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-	const FString Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
 	FMcpTaskStore::FTask Task;
 	if (!TaskResults.Find(TaskId, Principal, Task))
 	{

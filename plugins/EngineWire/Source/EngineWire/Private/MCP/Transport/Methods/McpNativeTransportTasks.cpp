@@ -181,24 +181,7 @@ bool FMcpNativeTransport::HandleTaskRequest(const FString& Method, const TShared
 		Reply(McpTaskWire::ResultBody(Id, TaskId, Task));
 		return true;
 	}
-	TSharedPtr<FSSEConnection> Waiter = MakeShared<FSSEConnection>();
-	Waiter->Socket = Socket;
-	Waiter->JsonRpcId = Id;
-	Waiter->SessionId = SessionId;
-	Waiter->Principal = Principal; // the task outlives the session, so its end is read with this, not the session's
-	Waiter->StartTime = FPlatformTime::Seconds();
-	Waiter->LastProgressTime = Waiter->StartTime;
-	if (!SendSSEHeaders(Socket, SessionId, Origin))
-	{
-		CloseSocket(Waiter->Socket);
-		return true;
-	}
-	{
-		FScopeLock Lock(&SSEConnectionsMutex);
-		TaskWaiters.Add(TaskId, Waiter);
-	}
-	// It may have ended between the read above and the park.
-	SettleTaskWaiters(TaskId);
+	ParkTaskQuestion(TaskId, Principal, Id, Socket, SessionId, Origin, 0.0);
 	return true;
 }
 

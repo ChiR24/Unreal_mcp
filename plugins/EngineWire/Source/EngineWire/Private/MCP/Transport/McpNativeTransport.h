@@ -107,7 +107,7 @@ public:
 	virtual void Stop() override;
 
 private:
-	friend class FMcpPathGateLogReachTest; friend class FMcpPathGateLateReplyTest; friend class FMcpCancelledWaitingCallTest;
+	friend class FMcpPathGateLogReachTest; friend class FMcpPathGateLateReplyTest; friend class FMcpCancelledWaitingCallTest; friend class FMcpHeldTaskQuestionTest;
 
 	// The subscribed sessions a log event goes to: each with a principal on record (GetSessionPrincipal) that MayRead
 	// allows. A session with none (one closing as the event is sent) is sent nothing, never read as one held to no path;
@@ -181,7 +181,11 @@ private:
 	// Stops a task's work, or drops it from the queue; OutCancelId is cancelled in the subsystem once the caller has
 	// answered. bAlwaysEnd: the task ends cancelled even when its running step cannot be interrupted (2025-11-25).
 	EMcpTaskCancel CancelTask(const FString& TaskId, const FString& Principal, bool bAlwaysEnd, FString& OutCancelId);
-	// Answers every tasks/result held open for a task that has ended; the keepalive pings the rest (bClose: shutdown).
+	// Holds a question about a task still working open until the task ends, or for HoldSeconds (0: a tasks/result, to the end).
+	void ParkTaskQuestion(const FString& TaskId, const FString& Principal, const TSharedPtr<FJsonValue>& Id, FSocket* Socket,
+		const FString& SessionId, const FString& Origin, double HoldSeconds);
+	// Answers every question held open for a task that has ended; the keepalive pings the rest and answers those whose
+	// time is over (bClose: shutdown).
 	void SettleTaskWaiters(const FString& TaskId);
 	void SweepTaskWaiters(bool bClose = false);
 	// What the editor is doing for this request: the handler in flight, else what its work last reported.
@@ -195,12 +199,10 @@ private:
 	void HandleToolsCall(const TSharedPtr<FJsonObject>& Params,
 		const TSharedPtr<FJsonValue>& Id, FSocket* ClientSocket,
 		const FString& SessionId, const FString& CorsOrigin);
-	bool TryHandleLocalToolCall(
-		const FString& ToolName, const TSharedPtr<FJsonObject>& Arguments,
-		const TSharedPtr<FJsonValue>& Id, FSocket* ClientSocket,
-		const FString& SessionId, const FString& CorsOrigin);
+	bool TryHandleLocalToolCall(const FString& ToolName, const TSharedPtr<FJsonObject>& Arguments,
+		const TSharedPtr<FJsonValue>& Id, FSocket* ClientSocket, const FString& SessionId, const FString& CorsOrigin);
 	// manage_tools get_task_result, and cancel_task when OutCancelId is given: a task, for the principal that sent it.
-	TSharedPtr<FJsonObject> DescribeTask(const FString& TaskId, const FString& SessionId, FString* OutCancelId = nullptr);
+	TSharedPtr<FJsonObject> DescribeTask(const FString& TaskId, const FString& Principal, FString* OutCancelId = nullptr);
 
 	// Route a tools/call whose name is the 'unreal' gateway tool.
 	void HandleGatewayCall(
@@ -312,7 +314,7 @@ private:
 	UEngineWireSubsystem* Subsystem;
 	FMcpDynamicToolManager ToolManager;
 	FMcpTaskStore TaskResults;
-	// tasks/result calls held open until their task ends (task id -> waiter), guarded by SSEConnectionsMutex.
+	// Questions about a task held open until it ends (task id -> waiter), guarded by SSEConnectionsMutex.
 	TMultiMap<FString, TSharedPtr<FSSEConnection>> TaskWaiters;
 	int32 ListenPort = 0;
 

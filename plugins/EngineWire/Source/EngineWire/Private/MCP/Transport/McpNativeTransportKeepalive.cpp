@@ -182,9 +182,9 @@ void FMcpNativeTransport::AnswerStillRunning(const FString& RequestId, bool bCre
 	const bool bWaiting = Subsystem && Subsystem->IsAutomationRequestWaiting(RequestId);
 	const FString Work = WorkOf(RequestId);
 	const FString Message = bWaiting
-		? FString::Printf(TEXT("Queued for %.0f s and not started: Unreal is %s. It runs by itself once the editor is free; do not send it again. Read its result with manage_tools get_task_result taskId %s, or stop it with manage_tools cancel_task."),
+		? FString::Printf(TEXT("Queued for %.0f s and not started: Unreal is %s. It runs by itself once the editor is free; do not send it again. Read its result with manage_tools get_task_result taskId %s (waitSeconds 25 answers the moment it ends), or stop it with manage_tools cancel_task."),
 			Elapsed, Work.IsEmpty() ? TEXT("busy") : *Work, *RequestId)
-		: FString::Printf(TEXT("Still running after %.0f s: %s. Unreal keeps going; this answer does not stop it. Read its result with manage_tools get_task_result taskId %s instead of sending this call again, or stop it with manage_tools cancel_task."),
+		: FString::Printf(TEXT("Still running after %.0f s: %s. Unreal keeps going; this answer does not stop it. Read its result with manage_tools get_task_result taskId %s (waitSeconds 25 answers the moment it ends) instead of sending this call again, or stop it with manage_tools cancel_task."),
 			Elapsed, Work.IsEmpty() ? TEXT("Unreal is still working on it") : *Work, *RequestId);
 
 	// A success receipt whose task is still running (the receipt algebra's own long-call shape); the idempotency
