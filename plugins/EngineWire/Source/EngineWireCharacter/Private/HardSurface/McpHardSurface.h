@@ -192,7 +192,10 @@ constexpr double HardEdgeMarginDeg = 0.1;
  */
 void HardEdgeWedges(const McpSpatial::FMesh& Mesh, double HardAngleDeg, TArray<int32>& OutWedge, TArray<FVector3d>& OutFaceNormal, TArray<int32>& OutWeldId);
 
-/** Corner normals: one per wedge (HardEdgeWedges), its faces' normals weighted by the angle each spans there. */
+/** Each wedge's normal, not of unit length: its faces' normals weighted by the angle each spans at the vertex. */
+TMap<int32, FVector3d> WedgeNormals(const McpSpatial::FMesh& Mesh, const TArray<int32>& Wedge, const TArray<FVector3d>& FaceNormal);
+
+/** Corner normals: one per wedge (HardEdgeWedges, WedgeNormals). */
 void SplitHardNormals(McpSpatial::FMesh& Mesh, double HardAngleDeg);
 
 /**

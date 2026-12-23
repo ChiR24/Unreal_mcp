@@ -70,7 +70,7 @@ TSharedPtr<FJsonObject> Audit(const McpSpatial::FMesh& Mesh, const FProgram* Pro
 	const McpSpatial::FTopology Topology = McpSpatial::Analyze(Mesh, 1e-6 * FMath::Max(Diagonal, 1e-9), true, Stop);
 	if (Stopped()) return nullptr;
 	Judge(TEXT("manifold"), Topology.BoundaryEdges == 0, FString::Printf(TEXT("%d open edges in %d holes"), Topology.BoundaryEdges, Topology.BoundaryLoops));
-	Judge(TEXT("manifold"), Topology.NonManifoldEdges == 0, FString::Printf(TEXT("%d edges shared by three or more faces"), Topology.NonManifoldEdges));
+	Judge(TEXT("manifold"), Topology.NonManifoldEdges == 0, FString::Printf(TEXT("%d edges shared by three or more faces (two parts, or two holes, that touch along a line and no more: let them overlap or leave a gap)"), Topology.NonManifoldEdges));
 	Judge(TEXT("manifold"), Topology.InconsistentEdges == 0, FString::Printf(TEXT("%d edges between faces turned opposite ways"), Topology.InconsistentEdges));
 	Judge(TEXT("manifold"), Topology.NonManifoldVertices == 0, FString::Printf(TEXT("%d vertices where separate fans touch"), Topology.NonManifoldVertices));
 	Judge(TEXT("manifold"), Topology.SelfIntersections == 0, FString::Printf(TEXT("%d crossing triangle pairs"), Topology.SelfIntersections));

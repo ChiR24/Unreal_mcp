@@ -34,7 +34,8 @@ void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options,
 	TArray<int32> Wedge, WeldId;
 	TArray<FVector3d> FaceNormal;
 	HardEdgeWedges(Mesh, Options.HardAngleDeg, Wedge, FaceNormal, WeldId);
-	const double CosSame = FMath::Cos(FMath::DegreesToRadians(1.0));
+	const double CosSame = FMath::Cos(FMath::DegreesToRadians(1.0)), CosAlike = FMath::Cos(FMath::DegreesToRadians(2.0));
+	TMap<int32, FVector3d> Own; // each wedge's normal as it should be, made once two look the same across a hard edge
 	int32 Smoothed = 0, Split = 0, Inward = 0, Checked = 0;
 	// A triangle with next to no area has no direction to judge its normals by (the slivers rule counts it). Any other may
 	// have turned a little since its normals were made: an asset keeps its corners as floats, and a narrow face along a seam
@@ -96,6 +97,10 @@ void AuditHardEdges(const McpSpatial::FMesh& Mesh, const FAuditOptions& Options,
 			}
 			else if (bHard && Wedge[C0] != Wedge[C1] && bSameAt[End])
 			{
+				// The faces on either side can lean alike on average, where a crease runs out among rounded faces: the two then
+				// have one normal and are right to.
+				if (Own.Num() == 0) Own = WedgeNormals(Mesh, Wedge, FaceNormal);
+				if ((Own[Wedge[C0]].GetSafeNormal() | Own[Wedge[C1]].GetSafeNormal()) >= CosAlike) continue;
 				if (Smoothed++ < 4) Judge(TEXT("hard_edges"), false, FString::Printf(TEXT("normals smoothed across a hard edge at %s (it shades as a blur)"), *AuditAt(Mesh.Positions[Mesh.Indices[C0]])));
 			}
 		}

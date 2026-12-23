@@ -69,13 +69,9 @@ void HardEdgeWedges(const McpSpatial::FMesh& Mesh, double HardAngleDeg, TArray<i
 	for (int32 C = 0; C < 3 * NT; ++C) OutWedge[C] = Sets.Find(C);
 }
 
-void SplitHardNormals(McpSpatial::FMesh& Mesh, double HardAngleDeg)
+TMap<int32, FVector3d> WedgeNormals(const McpSpatial::FMesh& Mesh, const TArray<int32>& Wedge, const TArray<FVector3d>& FaceNormal)
 {
-	if (Mesh.NumCornerProps < 3) return;
-	TArray<int32> Wedge, WeldId;
-	TArray<FVector3d> FaceNormal;
-	HardEdgeWedges(Mesh, HardAngleDeg, Wedge, FaceNormal, WeldId);
-	// A wedge's normal: its faces' normals weighted by the angle each spans at the vertex (Thurmer and Wuthrich).
+	// Weighted by the angle each face spans at the vertex (Thurmer and Wuthrich).
 	// FindOrAdd starts a sum at zero explicitly: a default FVector3d holds no set value before UE 5.2.
 	TMap<int32, FVector3d> Sum;
 	for (int32 C = 0; C < Wedge.Num(); ++C)
@@ -87,6 +83,16 @@ void SplitHardNormals(McpSpatial::FMesh& Mesh, double HardAngleDeg)
 		const double Angle = FMath::Acos(FMath::Clamp(E1 | E2, -1.0, 1.0));
 		Sum.FindOrAdd(Wedge[C], FVector3d::ZeroVector) += FaceNormal[T] * Angle;
 	}
+	return Sum;
+}
+
+void SplitHardNormals(McpSpatial::FMesh& Mesh, double HardAngleDeg)
+{
+	if (Mesh.NumCornerProps < 3) return;
+	TArray<int32> Wedge, WeldId;
+	TArray<FVector3d> FaceNormal;
+	HardEdgeWedges(Mesh, HardAngleDeg, Wedge, FaceNormal, WeldId);
+	const TMap<int32, FVector3d> Sum = WedgeNormals(Mesh, Wedge, FaceNormal);
 	for (int32 C = 0; C < Wedge.Num(); ++C)
 	{
 		const FVector3d* S = Sum.Find(Wedge[C]);

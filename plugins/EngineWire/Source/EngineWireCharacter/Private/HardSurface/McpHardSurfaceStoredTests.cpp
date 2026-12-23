@@ -75,6 +75,43 @@ bool FMcpHardSurfaceStoredTest::RunTest(const FString& Parameters)
 	Step.Parts[1].Placement = FTransform(FVector(0.0, 200.0, 0.02));
 	const FString Hairline = Faults(Step);
 	TestTrue(FString::Printf(TEXT("a hairline step is told (%s)"), *Hairline), Hairline.Contains(TEXT("slivers of hairline faces")));
+
+	// Two holes that touch in one line leave a wall of no thickness there.
+	FProgram Touching;
+	Touching.Tolerance = 0.6;
+	Touching.Parts.SetNum(3);
+	Touching.Parts[0].Size = FVector3d(286.0, 44.0, 190.0);
+	for (int32 At = 1; At < 3; ++At)
+	{
+		Touching.Parts[At].Shape = EShape::Cylinder;
+		Touching.Parts[At].Op = McpSpatial::EBoolOp::Difference;
+		Touching.Parts[At].Radius = 70.0;
+		Touching.Parts[At].Height = 30.0;
+		Touching.Parts[At].Placement = FTransform(FRotator(0.0, 0.0, 90.0), FVector(At == 1 ? -70.0 : 70.0, 18.0, 6.0));
+	}
+	const FString Line = Faults(Touching);
+	TestTrue(FString::Printf(TEXT("holes that touch along a line are told, with what helps (%s)"), *Line), Line.Contains(TEXT("let them overlap or leave a gap")));
+
+	// A solid with a crease of 37 degrees through the middle of its top, each side rising and falling again: at the middle both
+	// sides lean the same way on average, so their normals are one, and no other edge there turns by more than 22 degrees.
+	McpSpatial::FMesh Crease;
+	Crease.NumCornerProps = 3;
+	Crease.NormalProp = 0;
+	Crease.Positions = {FVector3d::ZeroVector, FVector3d(0.0, 0.0, -50.0)};
+	for (int32 At = 0; At < 16; ++At)
+	{
+		const double Phi = UE_DOUBLE_PI * At / 8.0;
+		Crease.Positions.Add(FVector3d(50.0 * FMath::Cos(Phi), 50.0 * FMath::Sin(Phi), -7.0 * FMath::Sin(3.0 * UE_DOUBLE_PI * (At % 8) / 8.0)));
+		Crease.Indices.Append({0, 2 + At, 2 + (At + 1) % 16, 1, 2 + (At + 1) % 16, 2 + At});
+	}
+	Crease.CornerProps.SetNumZeroed(3 * Crease.Indices.Num());
+	const auto Shading = [&Crease](double HardAngle)
+	{
+		SplitHardNormals(Crease, HardAngle);
+		return FMcpRuleJudge::InWords(Audit(Crease, nullptr, TArrayView<const FInstance>(), FAuditOptions())->GetArrayField(TEXT("violations")));
+	};
+	TestEqual(TEXT("sides that lean alike may share a normal"), Shading(30.0), FString());
+	TestTrue(TEXT("edges smoothed over are still told"), Shading(180.0).Contains(TEXT("smoothed")));
 	return true;
 }
 #endif
