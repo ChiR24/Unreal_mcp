@@ -205,7 +205,10 @@ bool FMcpHealthResourceTelemetryRedactionTest::RunTest(const FString& Parameters
 	const FString Served = ServeHealthResourceThroughReadPath(*this);
 	TestFalse(TEXT("a content path never reaches the served body"), Served.Contains(TEXT("/Game/")));
 	TestFalse(TEXT("a token never reaches the served body"), Served.Contains(TEXT("sk-live")));
-	TestFalse(TEXT("a capability id never reaches the served body"), Served.Contains(TEXT("manage_asset")));
+	TestFalse(TEXT("a capability id never reaches the served body"), Served.Contains(TEXT("manage_asset.import_asset")));
+	// The session summaries beside the metrics name the parent tool of this run's last request and of the last run's, which
+	// may be this one.
+	TestFalse(TEXT("nor its parent tool the metrics"), ExpositionFromServedBody(Served).Contains(TEXT("manage_asset")));
 	TestFalse(TEXT("a request id never reaches the served body"), Served.Contains(TEXT("req-3f1c")));
 
 	FString Offender;
