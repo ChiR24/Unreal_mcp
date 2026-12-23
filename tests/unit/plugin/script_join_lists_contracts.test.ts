@@ -1,6 +1,7 @@
 // run_script's (+ a b) added numbers and joined text. A script that tried (+ (list 1 2) (list 3)) was stopped with
 // "takes two numbers here", so what two reads found could not go to one loop or one call. + now joins two lists, and
-// the joined list is counted against the value limit like any list a script makes.
+// what it joins, text too, is counted against the value limit before it is made: thirty lines that each doubled a text
+// outgrew what a string holds, and the editor was gone.
 
 import { readFileSync } from 'node:fs';
 
@@ -19,11 +20,10 @@ describe('+ on two lists in a script', () => {
     expect(apply).toMatch(/Joined = A->AsArray\(\);\s*Joined\.Append\(B->AsArray\(\)\);/u);
   });
 
-  it('counts the joined list against the value limit, so doubling one cannot run away', () => {
-    const after = run.slice(run.indexOf('Out = Apply(Head, Args[0], Args[1]);'));
-    expect(after).toContain('const int64 Nodes = SizeOf(Args[0]) + SizeOf(Args[1]);');
-    expect(after).toMatch(/if \(Nodes > MaxValueNodes\)\s*\{\s*return Fail\(Expr\.Line, TEXT\("SCRIPT_BUDGET"\)/u);
-    expect(after).toContain('Sizes.Add(Out, Nodes);');
+  it('counts what it joins, text too, before it is made, so doubling one cannot run away', () => {
+    expect(run).toMatch(/HeadIs\(Expr, TEXT\("\+"\)\) \? SizeOf\(Args\[0\]\) \+ SizeOf\(Args\[1\]\) : 0;\s*if \(Nodes > MaxValueNodes\)\s*\{\s*return Fail\(Expr\.Line, TEXT\("SCRIPT_BUDGET"\), ValueTooBig\(\)\);\s*\}\s*Out = Apply\(Head, Args\[0\], Args\[1\]\);/u);
+    expect(run).toContain('Sizes.Add(Out, Nodes);');
+    expect(values).toContain('Type == EJson::String ? 1 + Value->AsString().Len() / 16 : 1;');
   });
 
   it('is described where the script parameter is', () => {

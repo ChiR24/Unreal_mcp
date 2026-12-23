@@ -242,8 +242,8 @@ int64 FRunner::SizeOf(const TSharedPtr<FJsonValue>& Value)
     {
         return *Known;
     }
-    int64 Nodes = 1;
     const EJson Type = Value.IsValid() ? Value->Type : EJson::Null;
+    int64 Nodes = Type == EJson::String ? 1 + Value->AsString().Len() / 16 : 1;
     if (Type == EJson::Array)
     {
         for (const TSharedPtr<FJsonValue>& Item : Value->AsArray())

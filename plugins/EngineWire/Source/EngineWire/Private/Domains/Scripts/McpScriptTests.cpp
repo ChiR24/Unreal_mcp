@@ -138,13 +138,18 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     // What two reads found goes to one loop: + joins two lists, in order.
     TestEqual(TEXT("+ joins two lists"), Picks(TEXT("(let xs (+ (list 1 2) (list 30)))\n(return (+ xs.0 xs.2))")), 31.0);
     TestEqual(TEXT("a list and a number do not add"), Picks(TEXT("(return (+ (list 1) 2))")), -1.0);
-    // A joined list is counted as a made one is: doubling a thousand items ten times is past what a value may hold.
-    FString Doubling = TEXT("(let a0 (range 1000))\n");
-    for (int32 Step = 1; Step <= 11; ++Step)
+    // What is joined is counted first, as a made list is: a thousand items, a long text and a list that holds one, each
+    // doubled sixteen times, are past what a value may hold.
+    const FString Long = TEXT("\"") + FString::ChrN(1000, TEXT('x')) + TEXT("\"");
+    for (const FString& Seed : {FString(TEXT("(range 1000)")), Long, TEXT("(list ") + Long + TEXT(")")})
     {
-        Doubling += FString::Printf(TEXT("(let a%d (+ a%d a%d))\n"), Step, Step - 1, Step - 1);
+        FString Doubling = TEXT("(let a0 ") + Seed + TEXT(")\n");
+        for (int32 Step = 1; Step <= 16; ++Step)
+        {
+            Doubling += FString::Printf(TEXT("(let a%d (+ a%d a%d))\n"), Step, Step - 1, Step - 1);
+        }
+        TestEqual(Seed.Left(12) + TEXT(" doubled past the limit stops the script"), Picks(*(Doubling + TEXT("(return 1)"))), -1.0);
     }
-    TestEqual(TEXT("a list doubled past the limit stops the script"), Picks(*(Doubling + TEXT("(return 1)"))), -1.0);
 
     // What a rollback does not reach: the assets a step changed with no undo step, less those the run created (those
     // are the cleanupCall's). A step that leaves an undo step moves the stack's top, which is how it is told apart.

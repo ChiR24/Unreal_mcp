@@ -8,6 +8,11 @@ namespace ScriptRunParts
 {
 constexpr int32 MaxRange = 1000;
 constexpr int32 MaxValueNodes = 1000000;
+
+FString ValueTooBig()
+{
+    return FString::Printf(TEXT("the value would hold over %d items, 16 characters of text counting as one and a value used twice counting twice."), MaxValueNodes);
+}
 } // namespace ScriptRunParts
 
 bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
@@ -160,7 +165,7 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
             }
             if ((Nodes += SizeOf(Made.Last())) > MaxValueNodes)
             {
-                return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), FString::Printf(TEXT("the value would hold over %d items, a value used twice counting twice."), MaxValueNodes));
+                return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
             }
         }
         Out = MakeShared<FJsonValueArray>(Made);
@@ -198,7 +203,7 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         }
         if (Nodes > MaxValueNodes)
         {
-            return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), FString::Printf(TEXT("the value would hold over %d items, a value used twice counting twice."), MaxValueNodes));
+            return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
         }
         if (HeadIs(Expr, TEXT("list")))
         {
@@ -240,15 +245,16 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     {
         return Fail(Expr.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s ...) is not an expression."), *Head));
     }
+    // What + joins is counted as (list ...) is, and before it is made: a few lines doubling a list built one no walk of it
+    // finishes, and thirty doubling a text one that no string holds, which ended the editor.
+    const int64 Nodes = HeadIs(Expr, TEXT("+")) ? SizeOf(Args[0]) + SizeOf(Args[1]) : 0;
+    if (Nodes > MaxValueNodes)
+    {
+        return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
+    }
     Out = Apply(Head, Args[0], Args[1]);
     if (Out.IsValid() && Out->Type == EJson::Array)
     {
-        // Two lists joined: counted as (list ...) is, or a few lines doubling a list build one no walk of it finishes.
-        const int64 Nodes = SizeOf(Args[0]) + SizeOf(Args[1]);
-        if (Nodes > MaxValueNodes)
-        {
-            return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), FString::Printf(TEXT("the value would hold over %d items, a value used twice counting twice."), MaxValueNodes));
-        }
         Sizes.Add(Out, Nodes);
     }
     return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s a b) takes two numbers here (+ also joins text, or two lists; / never divides by 0)."), *Head));

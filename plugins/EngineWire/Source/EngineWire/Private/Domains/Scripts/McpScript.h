@@ -136,7 +136,8 @@ private:
     TSet<FString> Allowed;
     FRunLimits Limits;
     bool bReturned = false;
-    // Each list or object's node count, a value held twice counted twice (SizeOf): what a list or obj may hold.
+    // Each list or object's node count, a value held twice counted twice (SizeOf): what a value may hold. 16 characters of
+    // text count as one node.
     TMap<TSharedPtr<FJsonValue>, int64> Sizes;
     int64 SizeOf(const TSharedPtr<FJsonValue>& Value);
     // What each call and (expect ...) met so far returned, in order (an expectation that held keeps null): a pass after a
