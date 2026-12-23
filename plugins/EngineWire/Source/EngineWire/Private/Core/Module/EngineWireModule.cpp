@@ -8,6 +8,7 @@
 #include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
 #include "Foundation/HandlerUtils/McpOptionalModule.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 
 #include "CoreMinimal.h"
 #include "Misc/CoreDelegates.h"
@@ -64,6 +65,7 @@ public:
     virtual void StartupModule() override
     {
         UE_LOG(LogEngineWire, Log, TEXT("EngineWire module initialized."));
+        McpRecoverProjectWrites(); // what project-file writes the editor did not finish left, put right first
 
         // UDeveloperSettings (UEngineWireSettings) are auto-registered with the
         // Project Settings UI. Do not manually register them via ISettingsModule as this
