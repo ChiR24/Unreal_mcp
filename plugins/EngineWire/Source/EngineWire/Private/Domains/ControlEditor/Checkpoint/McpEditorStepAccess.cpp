@@ -7,13 +7,9 @@
 
 namespace McpEditorCheckpoint
 {
-EStepAccess StepAccess(const FTransaction* Step, int32* OutOutside)
+EStepAccess StepAccess(const FTransaction* Step)
 {
     const FMcpCapabilityPrincipal* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal();
-    if (OutOutside)
-    {
-        *OutOutside = 0;
-    }
     if (!Step || !Caller || !Caller->IsPathRestricted())
     {
         return EStepAccess::Allowed;
@@ -25,15 +21,11 @@ EStepAccess StepAccess(const FTransaction* Step, int32* OutOutside)
     }
     TArray<UObject*> Objects;
     Step->GetTransactionObjects(Objects);
-    int32 Outside = 0;
-    for (const UObject* Object : Objects)
+    // Whether any lies outside, never how many: that number counts another team's objects.
+    const bool bOutside = Objects.ContainsByPredicate([](const UObject* Object)
     {
-        Outside += Object && Object->GetOutermost() != GetTransientPackage() && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object) ? 1 : 0;
-    }
-    if (OutOutside)
-    {
-        *OutOutside = Outside;
-    }
-    return Outside > 0 ? EStepAccess::Outside : EStepAccess::Allowed;
+        return Object && Object->GetOutermost() != GetTransientPackage() && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object);
+    });
+    return bOutside ? EStepAccess::Outside : EStepAccess::Allowed;
 }
 } // namespace McpEditorCheckpoint

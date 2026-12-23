@@ -91,6 +91,12 @@ TSharedPtr<FJsonObject> FSession::Describe() const
     Out->SetStringField(TEXT("mode"), bFullRun ? TEXT("full") : TEXT("incremental"));
     Out->SetNumberField(TEXT("reused"), Reused);
     Out->SetNumberField(TEXT("recomputed"), Recomputed);
+    if (bHeld)
+    {
+        // The same words each time; how many actors changed counts every team's.
+        Out->SetStringField(TEXT("reason"), TEXT("a caller held to paths is checked in full each time"));
+        return Out;
+    }
     Out->SetNumberField(TEXT("changed"), Changed);
     if (!Reason.IsEmpty())
     {

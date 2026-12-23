@@ -5,7 +5,10 @@
 #include "Domains/Level/Lifecycle/McpLevelMapCheck.h"
 
 #include "Domains/Level/McpLevelActions.h"
+#include "Domains/Level/Lifecycle/McpLevelMapCheckReach.h"
+#include "EngineUtils.h"
 #include "Editor.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "IMessageLogListing.h"
 #include "Logging/MessageLog.h"
 #include "Logging/TokenizedMessage.h"
@@ -93,11 +96,30 @@ bool HandleRunMapCheckAction(UEngineWireSubsystem& Subsystem, const FString& Req
     {
         --Listed;
     }
-    TArray<TSharedPtr<FJsonValue>> Rows;
-    TMap<FString, int32> Counts;
+    // A caller held to paths is told only of messages on its own content that its own content alone gives, and what the
+    // check drew from other teams' content is worked out again among its own actors (McpMapCheckReach).
+    TArray<TSharedRef<FTokenizedMessage>> Told;
     for (int32 Index = 0; Index < Listed; ++Index)
     {
-        const TSharedPtr<FJsonObject> Row = MapCheckRow(*Messages[Index]);
+        if (McpMapCheckReach::Told(*Messages[Index]))
+        {
+            Told.Add(Messages[Index]);
+        }
+    }
+    if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+    {
+        TArray<AActor*> Checked;
+        for (FActorIterator It(World); It; ++It)
+        {
+            Checked.Add(*It);
+        }
+        Told.Append(McpMapCheckReach::OwnWorldWide(Checked, World, MakeArrayView(Messages).Left(Listed)));
+    }
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    TMap<FString, int32> Counts;
+    for (const TSharedRef<FTokenizedMessage>& Message : Told)
+    {
+        const TSharedPtr<FJsonObject> Row = MapCheckRow(*Message);
         ++Counts.FindOrAdd(Row->GetStringField(TEXT("severity")));
         if (Rows.Num() < MaxMapCheckRows)
         {
@@ -123,9 +145,10 @@ bool HandleRunMapCheckAction(UEngineWireSubsystem& Subsystem, const FString& Req
     {
         Result->SetBoolField(TEXT("truncated"), true);
     }
-    // The listing applies the Map Check tab's severity filters; the log itself counts every message, the summary too.
-    const int32 Hidden = FMessageLog(TEXT("MapCheck")).NumMessages(EMessageSeverity::Info) - 1 - Total;
-    if (Hidden > 0)
+    // The listing applies the Map Check tab's severity filters; the log itself counts every message, the summary too. A
+    // caller held to paths is not told how many it hides: they are any team's.
+    const int32 Hidden = FMessageLog(TEXT("MapCheck")).NumMessages(EMessageSeverity::Info) - 1 - Listed;
+    if (Hidden > 0 && !McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
     {
         Result->SetNumberField(TEXT("hiddenByLogFilters"), Hidden);
     }
@@ -159,9 +182,19 @@ void MapCheckActors(const TArray<AActor*>& Actors, TArray<FString>& OutIssues)
     }
     // ponytail: the listing applies the Map Check tab's severity filters, so a severity hidden there is not reported.
     const TArray<TSharedRef<FTokenizedMessage>>& Messages = Listing->GetFilteredMessages();
+    TArray<TSharedRef<FTokenizedMessage>> Found;
     for (int32 Index = Before; Index < Messages.Num(); ++Index)
     {
-        const FTokenizedMessage& Message = *Messages[Index];
+        if (McpMapCheckReach::Told(*Messages[Index]))
+        {
+            Found.Add(Messages[Index]);
+        }
+    }
+    // For a caller held to paths, what the checks drew from other teams' content, worked out among its own.
+    Found.Append(McpMapCheckReach::OwnWorldWide(Actors, nullptr, MakeArrayView(Messages).RightChop(Before)));
+    for (const TSharedRef<FTokenizedMessage>& Each : Found)
+    {
+        const FTokenizedMessage& Message = *Each;
         if (Message.GetSeverity() == EMessageSeverity::Info)
         {
             continue;

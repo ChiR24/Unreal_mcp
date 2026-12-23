@@ -102,12 +102,14 @@ bool HandleCreateLevel(
         }
         return bLoaded;
     };
-    // The load at the end would drop unsaved level work; refused here, nothing is created, unless discardUnsaved drops it.
-    if (bLoadAfterCreate && !GetJsonBoolField(Payload, TEXT("discardUnsaved"), false))
+    // The load at the end would drop unsaved level work; refused here, nothing is created, unless discardUnsaved drops it
+    // (a held caller's own only).
+    if (bLoadAfterCreate)
     {
         TSharedPtr<FJsonObject> LossDetails;
         const FString Loss = McpRefuseLoadOverUnsavedLevels(
-            FullPath, TEXT("Save them first (manage_level save), pass discardUnsaved true to drop them, or create the level without loadAfterCreate."), LossDetails);
+            FullPath, TEXT("Save them first (manage_level save), pass discardUnsaved true to drop them, or create the level without loadAfterCreate."), LossDetails,
+            GetJsonBoolField(Payload, TEXT("discardUnsaved"), false));
         if (!Loss.IsEmpty())
         {
             Subsystem->SendAutomationResponse(Socket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));

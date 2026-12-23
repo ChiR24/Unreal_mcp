@@ -103,8 +103,9 @@ bool HandleCreateNewLevelAction(UEngineWireSubsystem& Subsystem, const FString& 
     }
     // Both branches below end in a load; refused here, nothing is created.
     TSharedPtr<FJsonObject> LossDetails;
-    const FString Loss = bDiscardUnsaved ? FString() : McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
-        SavePath, TEXT("Pass saveDirtyPackages true to save them first, discardUnsaved true to drop them, or save them with manage_level save."), LossDetails);
+    const FString Loss = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
+        SavePath, TEXT("Pass saveDirtyPackages true to save them first, discardUnsaved true to drop them, or save them with manage_level save."), LossDetails,
+        bDiscardUnsaved);
     if (!Loss.IsEmpty()) {
       Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));
       return true;

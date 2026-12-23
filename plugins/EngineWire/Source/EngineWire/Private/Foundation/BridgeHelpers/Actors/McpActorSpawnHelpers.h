@@ -23,11 +23,11 @@ inline TUniquePtr<FMcpScopedEditorTransaction> McpBeginSpawnTransaction(const FS
 }
 
 // Spawn directly into TargetWorld to avoid viewport placement paths that are unsafe under null-renderer automation; in
-// the editor world the actor goes into its current level, which records the add for undo.
+// the editor world the actor goes into IntoLevel, or its current level when null, which records the add for undo.
 template <typename T = AActor>
 static inline T *
 McpSpawnActorInWorld(UWorld *TargetWorld, UClass *ActorClass, const FVector &Location,
-                     const FRotator &Rotation, const FString &OptionalLabel) {
+                     const FRotator &Rotation, const FString &OptionalLabel, ULevel *IntoLevel = nullptr) {
   static_assert(std::is_base_of<AActor, T>::value,
                 "T must be derived from AActor");
 
@@ -39,7 +39,7 @@ McpSpawnActorInWorld(UWorld *TargetWorld, UClass *ActorClass, const FVector &Loc
       ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
   SpawnParams.ObjectFlags |= RF_Transactional;
   if (!TargetWorld->IsPlayInEditor()) {
-    SpawnParams.OverrideLevel = TargetWorld->GetCurrentLevel();
+    SpawnParams.OverrideLevel = IntoLevel ? IntoLevel : TargetWorld->GetCurrentLevel();
     TargetWorld->Modify();
   }
 

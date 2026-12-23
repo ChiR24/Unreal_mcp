@@ -109,7 +109,10 @@ const AActor* FindTwin(const AActor* Actor)
     for (TActorIterator<AActor> It(World); It; ++It)
     {
         // The location first: building a key for every actor in the level, for each one a call changed, is the cost.
-        if (*It != Actor && !It->IsHidden() && FVector::DistSquared(It->GetActorLocation(), Location) < 1.0 && DrawnKey(*It) == Key)
+        // Another team's copy in the same place is not told of to a caller held to paths, as the level audit's
+        // duplicates are found among its own actors only (MergeContent).
+        if (*It != Actor && !It->IsHidden() && FVector::DistSquared(It->GetActorLocation(), Location) < 1.0 &&
+            McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) && DrawnKey(*It) == Key)
         {
             return *It;
         }

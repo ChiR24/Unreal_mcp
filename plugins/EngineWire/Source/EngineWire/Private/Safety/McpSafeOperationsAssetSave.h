@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Core/Security/McpReplyJudge.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
@@ -69,9 +70,35 @@ inline TArray<UPackage*> McpBlockingDirtyPackages(int32& OutWorldCount)
     return Blocking;
 }
 
+// Whether the running request's caller is told of a dirty package: a caller held to path prefixes only of one inside
+// them (an actor's own file by its level's map), so no list or count of unsaved work says anything of another team's.
+inline bool McpToldOfDirtyPackage(const UPackage* Package)
+{
+    return McpCapabilityPrincipal::ActiveRequestPermitsPath(McpReplyJudge::AnswersTo(Package->GetName()));
+}
+
+// McpBlockingDirtyPackages as the running request's caller is told of them, world packages first, OutWorldCount of them.
+inline TArray<UPackage*> McpToldBlockingDirtyPackages(int32& OutWorldCount)
+{
+    int32 WorldCount = 0;
+    const TArray<UPackage*> Blocking = McpBlockingDirtyPackages(WorldCount);
+    TArray<UPackage*> Told;
+    OutWorldCount = 0;
+    for (int32 Index = 0; Index < Blocking.Num(); ++Index)
+    {
+        if (McpToldOfDirtyPackage(Blocking[Index]))
+        {
+            Told.Add(Blocking[Index]);
+            OutWorldCount += Index < WorldCount ? 1 : 0;
+        }
+    }
+    return Told;
+}
+
+// How many of McpToldBlockingDirtyPackages are world packages and how many content packages.
 inline void McpCountBlockingDirtyPackages(int32& OutWorldPackages, int32& OutContentPackages)
 {
-    OutContentPackages = McpBlockingDirtyPackages(OutWorldPackages).Num() - OutWorldPackages;
+    OutContentPackages = McpToldBlockingDirtyPackages(OutWorldPackages).Num() - OutWorldPackages;
 }
 
 // An editor with no one to answer a save prompt: unattended, a commandlet, or no renderer (-nullrhi). A level load

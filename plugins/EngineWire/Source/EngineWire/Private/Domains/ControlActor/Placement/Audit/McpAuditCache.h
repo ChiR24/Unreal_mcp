@@ -42,7 +42,8 @@ public:
     void Batch(TArrayView<AActor* const> Actors);
     /** Actor's checks: cached when nothing it reads changed, else run now and kept. */
     TSharedRef<const FActorAudit> Of(AActor* Actor);
-    /** {mode: full|incremental, reused, recomputed, changed, reason?}: what this call reused and why. */
+    /** {mode: full|incremental, reused, recomputed, changed, reason?}: what this call reused and why; for a caller held to
+     *  paths, always full, with no count of what changed and the same reason. */
     TSharedPtr<FJsonObject> Describe() const;
 
 private:
@@ -53,6 +54,7 @@ private:
     int32 Reused = 0;
     int32 Recomputed = 0;
     bool bFullRun = false;
+    bool bHeld = false;
 };
 
 /** The box Actor's checks read other actors in, widened by Margin: its bounds, and the column under it. */

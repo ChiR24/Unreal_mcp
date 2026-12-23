@@ -91,13 +91,13 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
     for (const FTransaction* Step : Steps)
     {
         // Judged for the caller as it is now: none of its steps is another's, and none changes what lies outside its paths.
-        int32 Outside = 0;
-        const EStepAccess Access = StepAccess(Step, &Outside);
+        const EStepAccess Access = StepAccess(Step);
         if (Access != EStepAccess::Allowed)
         {
             Refuse(Self, Socket, RequestId, Access == EStepAccess::NotCallers ? TEXT("USER_STEP_SINCE_RESTORE_POINT") : TEXT("PATH_NOT_PERMITTED"),
                    Access == EStepAccess::NotCallers ? FString(TEXT("A step this caller did not make lies since the restore point. Nothing was undone."))
-                   : FString::Printf(TEXT("'%s' changes %d object(s) outside your allowed paths. Nothing was undone."), *Step->GetContext().Title.ToString(), Outside),
+                   : FString::Printf(TEXT("'%s' also changes objects outside your allowed paths, which are neither named nor counted. Nothing was undone."),
+                                     *Step->GetContext().Title.ToString()),
                    Result);
             return;
         }

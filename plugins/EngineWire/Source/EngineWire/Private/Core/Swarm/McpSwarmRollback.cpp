@@ -235,14 +235,17 @@ bool HandleRollback(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
 	{
 		const TSharedPtr<FJsonObject> Refused = MakeShared<FJsonObject>();
 		Refused->SetStringField(TEXT("agent"), Agent);
-		// A held caller's are counted, not named: an actor's label in another team's level is that team's.
+		// A held caller's are neither named nor counted: an actor's label in another team's level, and how many of that
+		// team's objects the caller's edits reached (a side effect can), are that team's.
 		if (!bHeld)
 		{
 			Refused->SetArrayField(TEXT("outside"), McpHandlerUtils::ToJsonStringArray(Outside));
+			Refused->SetNumberField(TEXT("outsideCount"), Outside.Num());
 		}
-		Refused->SetNumberField(TEXT("outsideCount"), Outside.Num());
-		Subsystem.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("%d of the objects %s changed are outside your allowed paths%s. Nothing was rolled back."),
-			Outside.Num(), *Agent, bHeld ? TEXT("") : TEXT(" (outside[] names them)")), Refused, TEXT("PATH_NOT_PERMITTED"));
+		const FString Message = bHeld
+			? FString::Printf(TEXT("Some of the objects %s changed are outside your allowed paths, neither named nor counted. Nothing was rolled back."), *Agent)
+			: FString::Printf(TEXT("%d of the objects %s changed are outside your allowed paths (outside[] names them). Nothing was rolled back."), Outside.Num(), *Agent);
+		Subsystem.SendAutomationResponse(Socket, RequestId, false, Message, Refused, TEXT("PATH_NOT_PERMITTED"));
 		return true;
 	}
 	bool bForce = false;

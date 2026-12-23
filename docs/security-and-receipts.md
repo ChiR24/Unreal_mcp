@@ -184,7 +184,7 @@ A [scoped token](#scoped-tokens-and-quota) or the link of a [remote app](remote-
 | `policy.heldCallers` | What it says of the capability |
 | --- | --- |
 | `refused` | It acts on the whole editor or project: the project's settings and config files, plugins and the `.uproject`, code, tests, builds and other processes, restarting the editor, the tools every caller sees, files outside content that every caller shares, or other callers' sessions, tasks and records. The pre-queue gate refuses it with `PATH_NOT_PERMITTED` before it is queued, on both routes and for a script's steps, before consent is asked |
-| `confined` | What it changes stays the caller's own (its content, a level open in the editor that is its own, console variables and the viewport, state kept per caller), except the folded actions and parameters its record still lists (`heldRefusedActions`, `heldRefusedParams`): `configure_editor`'s preferences save the editor's preferences, `configure_upscaler` with `persist` writes `DefaultEngine.ini` |
+| `confined` | What it changes stays the caller's own (its content, a level open in the editor that is its own, console variables and the viewport, state kept per caller), except the folded actions and parameters its record still lists (`heldRefusedActions`, `heldRefusedParams`): `configure_editor`'s preferences save the editor's preferences, `configure_upscaler` with `persist` writes `DefaultEngine.ini`, `play` with `separateProcesses` starts game processes that load from disk what every caller left unsaved (so whether it may start, and the count of what is left to save, would be other callers'), and `stop_sound`, `pause_sound` and `resume_sound` with `all` act on, and count, every sound the editor plays, other teams' actors' among them |
 
 <details>
 <summary><b>Folded actions, native code, SaveGames, leases, renders and recipes</b></summary>
@@ -192,6 +192,7 @@ A [scoped token](#scoped-tokens-and-quota) or the link of a [remote app](remote-
 - **A folded action** is looked up by the name the server resolved for the call, or the one the family's selector picks, never by a field the client controls.
 - **Native code.** Live Coding and Module console commands, which compile or load it, are refused to such a caller as they are to a remote app, and it lists and closes only the consent windows opened for it.
 - **`audit_save_games`** audits only its own SaveGame classes: the slots in `Saved/SaveGames` are every caller's, so asking for the `files` check is refused.
+- **Logpoints.** Every caller sets them in one list (`set_logpoints`, `read_logpoints`, `clear_logpoints`). It reads, clears and counts only those on Blueprints inside its paths, so a clear with no `blueprintPath` leaves another team's marks and no count says how many there are. The limit of marks counts its own.
 - **Leases.** It leases folders and assets by path, never an actor label, which names actors in every level. Of another caller's leases it is shown only the targets inside its paths or a folder above them, with no holder or note; a lease wholly outside its paths is neither listed nor counted, and a write refused under a lease is told only the lease's id and time left.
 - **Renders and recipes.** It stops only a Movie Render Queue render its own `start_render` began (asked while another caller's runs, it is answered as when none does), and its run of a recipe does not stamp the recipe file, which is every caller's.
 - **The render queue** is one for the editor, and it reaches only the jobs whose sequence and map both lie inside its paths:
@@ -243,7 +244,8 @@ A request that changed content outside them has the undo steps it left undone, a
 - **A `run_script` step** that changes content outside the prefixes stops the script there, and a watched `set_property` that did answers at once.
 - **An enum's saved state.** The undo stops before a step that holds one (from UE 5.7 applying one crashes the editor), and the refusal then says the change stays, unsaved. `split_enum` records its display names as one step undo can apply.
 - **`#` in a request id.** On the WebSocket bridge a `requestId` may not contain `#`, which joins a request's id to the ids of the steps the server runs for it (`INVALID_REQUEST_ID`, nothing runs).
-- **`save_all`** leaves another prefix's dirty packages unsaved, counted but not named.
+- **`save_all`** leaves another prefix's dirty packages unsaved, neither named nor counted: the count it gives is of the caller's own packages it left dirty (one `assetPaths` left out, an actor's file beside its own level), so it stays the same however many other callers leave unsaved.
+- **The unsaved packages a level read or load gives** (`unsavedPackages`, their count, the dirty package counts of `load` and `create_level`, a `saveDirtyPackages` that saves only the caller's own) are the caller's alone in the same way. A load over another team's unsaved level is still refused, since it would drop that work, in the same words however many there are. `discardUnsaved` drops only the caller's own (`load`, `create_level`, `create_level_structure` with `loadAfterCreate`, the lighting level bootstrap).
 - **A delete** cannot be undone, so it is judged before it runs: a path-restricted caller never deletes an asset, folder or level that content outside its prefixes still uses, `force` or not (`manage_asset` `delete`, `delete_enum`, `delete_struct`, `manage_level` `delete`, and the duplicate an import cleanup replaces; the delete wrappers `McpDeleteAssetAndFile` and `McpSafeDeleteFolder` refuse it too, whatever calls them). The asset is kept, and its users there are given as one `[outside this caller's paths]`, never named or counted (`delete_struct` lists none).
 
 </details>
@@ -261,7 +263,7 @@ An action whose effect spreads past what it names refuses before changing anythi
 What changes only the class spreads nowhere, and is allowed:
 
 - **Adding, attaching, reparenting and removing a component**: each copy takes it as it is rebuilt. The overlap setting such an edit gives the copies of a Blueprint that floats is left as it is on a copy outside the prefixes (and on the class default while such a copy follows it).
-- **A mesh or material given as a component is added** goes on its template before the compile, on both routes. An add that finds the component an earlier one of the batch made is refused by itself.
+- **A mesh or material given as a component is added** goes on its template before the compile, on both routes. With a copy placed outside the prefixes, a batch that adds one name twice, the second time with something to set, is refused whole before its first add, and an add that only finds an earlier one's component as the batch runs is refused by itself.
 - **A new variable's `defaultValue`**, an object or array (`{x,y,z}`, a list) as much as text, goes in with the variable before the compile that adds it, so nothing is written to a copy afterwards.
 
 </details>
@@ -369,13 +371,18 @@ The editor's own windows show every prefix's content (the Content Browser, the O
 <details>
 <summary><b>Other teams' actors in a level the caller is given</b></summary>
 
-- **Each actor is judged by its own level's map**: another team's streamed sublevel or Level Instance keeps its actors out of the actor list, the selection, `get_scene_stats` and `get_performance_stats`.
+- **Each actor is judged by its own level's map**: another team's streamed sublevel or Level Instance keeps its actors out of the actor list, the selection, `get_scene_stats` and `get_performance_stats`, and its sublevels out of the counts and lists of `get_level_details`, `get_world_settings` and `get_level_structure_info`.
+- **Unbuilt lighting** takes in every level loaded in the world, so those three never give such a caller its count. Asked why a static light lights nothing (`explain` lit), it is told only whether the built lighting of that light, and of the actor it asked about (`targetActor`), is there.
+- **Another team's level made the current one** is neither named, counted nor said to be unsaved by `get_current_level` or `get_summary`.
+- **`audit_placement`** sweeps such a caller's actors in full each time, with no count of what changed since its last sweep (every team's edits moved that count and what was reused), and looks for a copy of its actor standing in the same place among its own actors only.
+- **`set_nanite`** gives the Nanite usage flag to, saves and counts only materials the caller may change: those in the mesh's own slots and those its copies in the caller's own levels draw with, never one a copy in another team's streamed level puts on it.
+- **Map Check** (`run_map_check`, and the findings a write's reply gives) lists and counts only the messages on the caller's own actors that name nothing outside its paths, never a note on the whole world (texture streaming, BSP material references, lighting to rebuild), and not those the log's filters hide. A message the check draws from other content in the world (an actor in the same place, a light sharing a light GUID, another active sky light or sky atmosphere) is worked out again among the caller's own actors, as is the file name length of its own levels, unless the log's filters hide its severity.
 - **A preview world** (an asset editor's, the Blueprint editor's, a thumbnail's), or one the navigation probe keeps for itself, is never given to such a caller and is never given as the reason a call failed, so an SCS edit or a call made while an asset editor is open is answered as for any other caller.
 - **A `game_viewport` screenshot** captures only a running game the caller is given, never the engine's game viewport in its place.
 - **An edit made in the editor** (making a cloth, flesh, groom binding, Geometry Collection, sim cache or replay, opening a USD stage) answers `PIE_ACTIVE` only while Play runs. One that only makes assets runs while another team's level is open, and one that places actors in the level answers `NO_WORLD` for want of one.
 - **Clearing or replacing the selection** (`focus_actor`, `set_selected_actors` with replace, a swarm rollback's paste) leaves another team's selected actors selected, deselects BSP surfaces only in the levels inside the prefixes, and tells the editor of the change as the engine's own clear does.
 - **`get_editor_focus`** lists, counts and names only the open asset and Blueprint editors whose asset lies inside the prefixes or is the engine's own (`/Engine` content), as every held read gives it.
-- **`ensure_single_sky_light`** counts every sky light in the level, since their light adds up, but names and keeps only the caller's. When the level's one sky light lies outside, a call with no `name` and no `recapture` succeeds with it counted (`outsideCallerPaths: 1`) and not named; one that would write to it, a `name` asked for (whatever its label already is, so no guess learns it) or a `recapture`, is refused (`PATH_NOT_PERMITTED`) before anything changes.
+- **`ensure_single_sky_light`** counts, names and keeps only the caller's sky lights. How many another team's level streamed into its world holds moves when that team adds or deletes one, so nothing the call says or does depends on them (a caller with none of its own is given one in its own level), and its reply says in the same words every time that those outside its paths are neither counted nor changed. A caller not held to paths counts every sky light in the level, since their light adds up.
 
 </details>
 
@@ -445,6 +452,8 @@ Records of the whole editor, every caller's work at once, are refused to it with
 #### 8. The undo history
 
 The editor keeps one undo history for every caller, so its steps are held by whose they are (`McpUndoLedger` keeps the caller of the request that left each step). A path-restricted caller undoes and redoes only a step its own calls made that changes nothing outside its prefixes. Another caller's step, or the user's, is refused with `PATH_NOT_PERMITTED` and nothing of it is named, neither its title nor what it changed. With nothing to undo it is not told what cleared the history (the engine names the level another caller loaded).
+
+Its own step that also changed objects outside its prefixes (a side effect of its edit) is refused to its undo, redo and rollback without naming or counting them: how many there are is the other team's. So are `rollback_agent` and a branch's shelve and merge (`system_control branch`) that would write outside its prefixes.
 
 <details>
 <summary><b>Restore points and scripts</b></summary>

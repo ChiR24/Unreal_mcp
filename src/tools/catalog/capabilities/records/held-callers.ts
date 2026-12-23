@@ -71,6 +71,12 @@ const NARROWED: Readonly<Record<string, Narrowed>> = {
   'build_environment.configure_lightmass': { actions: ['build_lighting_quality'] },
   // The editor's preferences, and the window setting they are saved with.
   'control_editor.configure_editor': { actions: ['set_preferences', 'restore_editor_window'] },
+  // Players in processes of their own start game processes that load the level and content from disk, so every
+  // caller's unsaved package must be saved first: whether it may start, and what is left to save, are other teams'.
+  'control_editor.play': { params: ['separateProcesses'] },
+  // all pauses, resumes or stops every sound the editor and a running game play, other teams' actors' among them,
+  // and counts them; soundPath alone covers the sounds play_sound started of the caller's own sound.
+  'manage_audio.stop_sound': { params: ['all'] },
   // A saved scenario is a file every caller shares; join starts a game process.
   'manage_level_structure.generate_scenario': { params: ['saveAs', 'replaceSaved', 'scenarioFile'] },
   'manage_networking.test_matchmaking': { params: ['join'] },
@@ -99,7 +105,7 @@ const CONFINED: readonly string[] = [
   'control_actor.group_actors', 'control_actor.lock_actors', 'control_actor.randomize_transforms', 'control_actor.rename',
   'control_actor.set_actor_collision', 'control_actor.set_blueprint_variables', 'control_actor.set_transform',
   'control_actor.set_visibility', 'control_actor.settle_physics', 'control_actor.snap_to_grid',
-  'control_editor.console_command', 'control_editor.create_bookmark', 'control_editor.explore_level', 'control_editor.play',
+  'control_editor.console_command', 'control_editor.create_bookmark', 'control_editor.explore_level',
   'control_editor.playtest', 'control_editor.set_game_speed', 'control_editor.set_selected_actors',
   'control_editor.simulate_input', 'control_editor.undo',
   'inspect.add_tag', 'inspect.create_snapshot', 'inspect.delete_object', 'inspect.set_component_property',

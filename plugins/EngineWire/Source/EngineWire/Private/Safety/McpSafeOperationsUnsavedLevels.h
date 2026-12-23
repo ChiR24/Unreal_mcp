@@ -4,6 +4,8 @@
 // any load replaces them (McpSafeOperationsMapLoad.h loads).
 
 #include "Core/Journal/McpChangeJournal.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
@@ -70,8 +72,10 @@ inline bool McpUntitledLevelHasEdits(const UPackage* Package)
 
 // Loading another map over levels with unsaved changes drops that work without a word: FEditorFileUtils::LoadMap never
 // asks (only the editor's Open Level dialog does), so one session's load threw away another's edits. Empty when the
-// load loses nothing; otherwise the refusal text ending in WayOut, with the packages in OutDetails.
-inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHAR* WayOut, TSharedPtr<FJsonObject>& OutDetails)
+// load loses nothing; otherwise the refusal text ending in WayOut, with the packages in OutDetails. bDiscardUnsaved is the
+// caller's word that its own may go (discardUnsaved): a caller held to paths still never drops another team's.
+inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHAR* WayOut, TSharedPtr<FJsonObject>& OutDetails,
+                                              bool bDiscardUnsaved = false)
 {
     UWorld* OpenWorld = McpHandlerUtils::GetEditorWorldUnheld();
     FString Target;
@@ -85,6 +89,7 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
     TArray<TSharedPtr<FJsonValue>> Names;
     TArray<UPackage*> Lost;
     FString Untitled;
+    bool bOthersLost = false;
     for (UPackage* Package : Dirty)
     {
         // An untitled level (/Temp) with edits is work too: LoadMap asks about none of them, so a level built in the
@@ -95,6 +100,17 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
         {
             continue;
         }
+        // Another team's unsaved level refuses the load too, but a caller held to paths is not told which or how many:
+        // what the reply says is the same however many there are.
+        if (!McpToldOfDirtyPackage(Package))
+        {
+            bOthersLost = true;
+            continue;
+        }
+        if (bDiscardUnsaved)
+        {
+            continue;
+        }
         Names.Add(MakeShared<FJsonValueString>(Package->GetName()));
         Lost.Add(Package);
         if (Untitled.IsEmpty() && Package->GetName().StartsWith(TEXT("/Temp/")))
@@ -102,7 +118,7 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
             Untitled = Package->GetName();
         }
     }
-    if (Names.Num() == 0)
+    if (Names.Num() == 0 && !bOthersLost)
     {
         return FString();
     }
@@ -121,7 +137,15 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
     const FString KeepUntitled = Untitled.IsEmpty()
         ? FString()
         : FString::Printf(TEXT(" %s is untitled: manage_level save_as with a savePath keeps it, and discardUnsaved true drops it."), *Untitled);
-    return FString::Printf(TEXT("Loading %s would discard the unsaved changes of %d level package(s), %s first.%s %s"),
-                           *MapPath, Names.Num(), *Names[0]->AsString(), *KeepUntitled, WayOut);
+    if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+    {
+        return FString::Printf(TEXT("Loading %s would discard the unsaved changes of %d level package(s), %s first.%s %s"),
+                               *MapPath, Names.Num(), *Names[0]->AsString(), *KeepUntitled, WayOut);
+    }
+    const TCHAR* const Outside = TEXT("Level packages outside this caller's paths are neither named nor counted, and only their owners may save or drop them.");
+    return Names.Num() == 0
+        ? FString::Printf(TEXT("Loading %s would discard unsaved changes of level packages outside this caller's paths. %s"), *MapPath, Outside)
+        : FString::Printf(TEXT("Loading %s would discard the unsaved changes of %d of this caller's level package(s), %s first.%s %s %s"),
+                          *MapPath, Names.Num(), *Names[0]->AsString(), *KeepUntitled, WayOut, Outside);
 }
 }
