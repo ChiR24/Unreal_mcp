@@ -130,6 +130,17 @@ bool FMcpPathGateSharedLeasesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Team A's write under that lease is refused, naming neither holder nor note"),
 		!Why.IsEmpty() && !Why.Contains(Owner.Identity) && !Why.Contains(Note));
 	McpLeases::Release(Owner.Identity, FString());
+
+	// A lease blocks by package however its target is spelled, so a caller held to that one asset is shown it so too.
+	FMcpCapabilityPrincipal OneAsset = Fixture.A;
+	OneAsset.AllowedPathPrefixes = { Fixture.TeamA + TEXT("/M_One") };
+	McpLeases::FLease OnObject;
+	TestTrue(TEXT("the owner leases an asset by its object path"),
+		McpLeases::Acquire(Owner.Identity, { Fixture.TeamA + TEXT("/M_One.M_One") }, 60.0, Note, OnObject, Conflicts));
+	TestTrue(TEXT("a caller held to that asset is shown the lease"), McpLeases::ToJsonFor(OnObject, OneAsset).IsValid());
+	OneAsset.AllowedPathPrefixes = { Fixture.TeamA + TEXT("/M_Other") };
+	TestFalse(TEXT("and one held to another asset is not"), McpLeases::ToJsonFor(OnObject, OneAsset).IsValid());
+	McpLeases::Release(Owner.Identity, FString());
 	return true;
 }
 
@@ -144,7 +155,7 @@ bool FMcpPathGateSharedRecipesTest::RunTest(const FString& Parameters)
 	const FMcpCapabilityPrincipal Owner = Unheld(Fixture);
 
 	// The recipe file is every caller's: Team A's run of a recipe leaves it as it was, the owner's stamps it verified.
-	const FString RecipeName = TEXT("McpPathGateSharedRecipe");
+	const FString RecipeName = TEXT("McpPathGateSharedRecipe") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	const FString RecipeScript = TEXT("(return 1)");
 	if (TestTrue(TEXT("the test recipe is written"), McpRecipes::RecipeParts::Store(RecipeName,
 		McpTestFields({ { TEXT("name"), RecipeName }, { TEXT("script"), RecipeScript } }))))
@@ -246,10 +257,14 @@ bool FMcpPathGateSharedRenderTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("positive control: Team B may stop its own"), McpSequenceMovieRender::MayStopRender(&Fixture.B, Render));
 		TestTrue(TEXT("positive control: a caller not held to paths may stop it"),
 			McpSequenceMovieRender::MayStopRender(&Owner, Render));
+		// A cancellation that runs out of time ends the call's wait and leaves the render going.
 		McpSequenceMovieRender::DiscardPreparedRenderStart(Render, Wait);
+		TestTrue(TEXT("Team B may stop its render once its start_render has answered"),
+			McpSequenceMovieRender::MayStopRender(&Fixture.B, Render));
+		TestFalse(TEXT("and Team A still may not"), McpSequenceMovieRender::MayStopRender(&Fixture.A, Render));
 	}
 	TestFalse(TEXT("Team B may not stop a render start_render did not begin (the queue window's)"),
-		McpSequenceMovieRender::MayStopRender(&Fixture.B, Render));
+		McpSequenceMovieRender::MayStopRender(&Fixture.B, NewObject<UMoviePipelinePIEExecutor>()));
 	return true;
 }
 #endif

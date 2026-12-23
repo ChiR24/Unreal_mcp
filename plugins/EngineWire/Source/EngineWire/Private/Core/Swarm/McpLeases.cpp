@@ -242,14 +242,14 @@ TSharedPtr<FJsonObject> ToJsonFor(const FLease& Lease, const FMcpCapabilityPrinc
 	FLease Shown = Lease;
 	Shown.Holder = TEXT("another caller");
 	Shown.Note.Reset();
-	// A path inside one of its prefixes, or a folder above one (such a lease holds its writes too). An actor label may
-	// name an actor in any level, so it is never shown.
+	// A path inside one of its prefixes, or a folder above one (such a lease holds its writes too), judged by its package
+	// as a write is held to it. An actor label may name an actor in any level, so it is never shown.
 	Shown.Targets.RemoveAll([&Viewer](const FString& Target)
 	{
-		return IsActor(Target) || !Viewer.AllowedPathPrefixes.ContainsByPredicate([&Target](const FString& Prefix)
+		return IsActor(Target) || !Viewer.AllowedPathPrefixes.ContainsByPredicate([Leased = Normal(Target)](const FString& Prefix)
 		{
-			return McpCapabilityAuthorization::IsPathWithinPrefix(Target, Prefix) ||
-				McpCapabilityAuthorization::IsPathWithinPrefix(Prefix, Target);
+			return McpCapabilityAuthorization::IsPathWithinPrefix(Leased, Prefix) ||
+				McpCapabilityAuthorization::IsPathWithinPrefix(Prefix, Leased);
 		});
 	});
 	if (Shown.Targets.IsEmpty())

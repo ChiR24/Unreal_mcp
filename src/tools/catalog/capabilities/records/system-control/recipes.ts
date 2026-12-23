@@ -88,7 +88,7 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'system_control', action: 'list_recipes', domain: D, family: F, editorStates: ANY_EDITOR_STATE,
     topics: ['list recipes', 'saved workflows'],
-    summary: 'List the project\'s recipes: name, summary, paramNames, destructive, and verified (the engine version and time of the last run that succeeded) when a run has. query keeps those whose name or summary holds every word of it.',
+    summary: 'List the project\'s recipes: name, summary, paramNames, destructive, and verified (the engine version and time last recorded for a run that succeeded; a run by a caller held to paths records none) when there is one. query keeps those whose name or summary holds every word of it.',
     whenToUse: ['Before writing a multi-call script: a saved recipe may already do it.'],
     whenNotToUse: ['Reading what a recipe does step by step: its script is in its file under Saved/EngineWire/Recipes/.'],
     inputProps: { query: { type: 'string', description: 'Words every listed recipe\'s name or summary holds.' } },

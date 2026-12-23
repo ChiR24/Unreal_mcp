@@ -8,7 +8,8 @@
  * being wired: the check's place in the gate, the page cursor holding each page to it, the stance read fail closed, the
  * folded action looked up by the name the server resolved (never a client field), the record table reading content-path
  * keys as the gate does, the lease replies shown to a held caller through McpLeases::ShownTo, cancel_render judged by
- * who began the render, and run_recipe stamping the shared recipe file only for a caller not held to paths.
+ * who began the render, and run_recipe stamping the shared recipe file only for a caller not held to paths. A look is
+ * kept only for the keepLook values the gate refuses a held caller, by one rule in every compiler that keeps one.
  */
 
 import { readFileSync } from 'node:fs';
@@ -124,7 +125,10 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     expect(judgedAt).toBeLessThan(cancel.search(/CancelAllJobs\s*\(/u));
     const completion = code(`${render}McpSeqMRQCompletion.cpp`);
     expect(sliceBetween(completion, 'bool TryAcquireRenderStartOwnership(', '\n}\n')).toMatch(/McpCapabilityPrincipal::CallOwner\s*\(/u);
+    // Who began it outlives the call's wait: a render its cancellation did not stop in time is still its caller's.
+    expect(sliceBetween(completion, 'void ReleaseRenderStartOwnership(', '\n}\n')).not.toMatch(/\bStarted(?:Executor|By)\b/u);
     const may = sliceBetween(completion, 'bool MayStopRender(', '\n}\n');
+    expect(may).toMatch(/StartedExecutor\s*\.\s*Get\s*\(\s*\)\s*==\s*Executor/u);
     expect(may).toMatch(/IsPathRestricted\s*\(\s*\)/u);
     expect(may).toMatch(/McpCapabilityPrincipal::CallOwner\s*\(\s*\*\s*Caller\s*\)/u);
     const run = sliceBetween(code('Domains/Scripts/McpRecipes.cpp'), 'bool HandleRun(', '\n}\n');
@@ -134,6 +138,19 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     const heldAt = stamp.search(/ActiveRequestIsPathRestricted\s*\(\s*\)/u);
     expect(heldAt).toBeGreaterThan(-1);
     expect(heldAt).toBeLessThan(stamp.search(/\bStore\s*\(/u));
+  });
+
+  it('keeps a look only when keepLook is true or a name, in every compiler that takes it', () => {
+    const rendering = '../../EngineWireRendering/Private/Domains/';
+    const look = code(`${rendering}Lighting/Mood/McpLightingMoodLook.cpp`);
+    expect(sliceBetween(look, 'bool AsksToKeepLook(', '\n}\n')).toMatch(
+      /Asked->Type\s*==\s*EJson::String\s*\|\|\s*\(\s*Asked->Type\s*==\s*EJson::Boolean\s*&&\s*Asked->AsBool\s*\(\s*\)\s*\)/u);
+    expect(sliceBetween(look, 'TSharedPtr<FJsonObject> KeepLook(', '\n}\n')).toMatch(/^[^;]*\{\s*if\s*\(\s*!AsksToKeepLook\s*\(\s*Payload\s*\)\s*\)\s*\{\s*return nullptr;/u);
+    for (const file of ['Lighting/Mood/McpLightingMoodHandlers.cpp', 'Lighting/Volumetric/McpVolumetricLightingHandlers.cpp', 'Toon/McpToonLookHandlers.cpp', 'Glass/McpGlassHandlers.cpp']) {
+      const handlers = code(`${rendering}${file}`);
+      expect(handlers, file).toMatch(/if\s*\(\s*(?:McpLightingMood::)?AsksToKeepLook\s*\(\s*Payload\s*\)\s*\)/u);
+      expect(handlers, file).not.toMatch(/(?:HasField|TryGetField)\s*\(\s*TEXT\s*\(\s*"keepLook"/u);
+    }
   });
 
   it('the record table reads content-path keys exactly as the gate does', () => {
