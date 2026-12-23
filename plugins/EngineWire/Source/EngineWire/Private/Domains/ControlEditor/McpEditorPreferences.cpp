@@ -1,6 +1,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Core/Security/McpCodeRunningCalls.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
+#include "Domains/Play/McpPlaySession.h"
 
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/Render/McpConsoleVariableWrite.h"
@@ -252,18 +253,7 @@ bool UEngineWireSubsystem::HandleControlEditorSetFixedDeltaTime(
   // (UEngine::UpdateTimeAndHandleMaxTickRate). It is switched off again when
   // PIE ends, so the editor never keeps running on a fixed clock.
   const bool bFixed = DeltaTime > 0.0;
-  if (bFixed) {
-    FApp::SetFixedDeltaTime(DeltaTime);
-  }
-  FApp::SetUseFixedTimeStep(bFixed);
-  static FDelegateHandle ResetOnEndPie;
-  if (bFixed && !ResetOnEndPie.IsValid()) {
-    ResetOnEndPie = FEditorDelegates::EndPIE.AddLambda([](const bool) {
-      FApp::SetUseFixedTimeStep(false);
-      FEditorDelegates::EndPIE.Remove(ResetOnEndPie);
-      ResetOnEndPie.Reset();
-    });
-  }
+  McpPlaySession::HoldFixedStep(DeltaTime);
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetBoolField(TEXT("success"), true);

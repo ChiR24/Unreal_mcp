@@ -98,6 +98,11 @@ const testCases = [
   { scenario: 'PLAYBACK: stop the windowed session', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
   { scenario: 'PLAYBACK: play in a window of another size', toolName: 'control_editor', arguments: { action: 'play', windowSize: '800x600' }, expected: 'success' },
   { scenario: 'PLAYBACK: stop it too', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  // For a video: each frame is one picture of the game. The sound needs an editor that has one, so only the rate is asked for.
+  { scenario: 'PLAYBACK: play for a video, picture by picture', toolName: 'control_editor', arguments: { action: 'play', filmFrameRate: 30, windowSize: '640x360' }, expected: 'success', assertions: [{ path: 'structuredContent.result.filmFrameRate', equals: 30, label: 'the pictures a second' }] },
+  { scenario: 'ERROR: a video at another rate while it runs', toolName: 'control_editor', arguments: { action: 'play', filmFrameRate: 60 }, expected: 'error|PIE_ACTIVE' },
+  { scenario: 'PLAYBACK: stop the video session', toolName: 'control_editor', arguments: { action: 'stop' }, expected: 'success' },
+  { scenario: 'ERROR: a video of five pictures a second', toolName: 'control_editor', arguments: { action: 'play', filmFrameRate: 5 }, expected: 'error|INVALID_ARGUMENT' },
   { scenario: 'ERROR: a window size that is no size', toolName: 'control_editor', arguments: { action: 'play', windowSize: '12x' }, expected: 'error' },
   { scenario: 'ERROR: a standalone play with two players', toolName: 'control_editor', arguments: { action: 'play', clients: 2 }, expected: 'error|INVALID_ARGUMENT' },
 

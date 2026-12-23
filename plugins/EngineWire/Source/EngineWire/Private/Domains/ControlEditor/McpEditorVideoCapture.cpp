@@ -14,6 +14,7 @@
 #include "Misc/FileHelper.h"
 #include "Foundation/BridgeHelpers/Security/McpExternalCommandSettings.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -171,7 +172,9 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
                               Scene.IsValid() ? TEXT("CAPTURE_FAILED") : TEXT("NO_ACTIVE_SESSION"));
     return true;
   }
-  double Fps = 30.0, MaxSeconds = 0.0, Quality = 90.0;
+  // A Play made for a video (filmFrameRate) is taken picture by picture, on its own clock.
+  const double FilmFps = McpPlaySession::FilmFrameRate();
+  double Fps = FilmFps > 0.0 ? FilmFps : 30.0, MaxSeconds = 0.0, Quality = 90.0;
   Payload->TryGetNumberField(TEXT("frameRate"), Fps);
   Payload->TryGetNumberField(TEXT("durationSeconds"), MaxSeconds);
   Payload->TryGetNumberField(TEXT("quality"), Quality);
@@ -189,7 +192,7 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
     Self->SendAutomationError(Socket, RequestId, PathError, TEXT("SECURITY_VIOLATION"));
     return true;
   }
-  FString Clock = TEXT("wall");
+  FString Clock = FilmFps > 0.0 ? TEXT("game") : TEXT("wall");
   Payload->TryGetStringField(TEXT("clock"), Clock);
   Clock = Clock.ToLower();
   if (Clock != TEXT("wall") && Clock != TEXT("game")) {

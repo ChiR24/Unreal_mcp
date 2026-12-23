@@ -36,10 +36,12 @@ struct FMcpVideoCapture {
   TSharedRef<FThreadSafeCounter> WriteFailures = MakeShared<FThreadSafeCounter>();
   bool bActive = false;
   bool bGameClock = false;  // stamp frames with the play world's clock (a game on a fixed step plays back at game speed)
+  TWeakObjectPtr<UWorld> ClockWorld;  // the level that clock was read from last, its zero on the capture's clock, and what it said
+  double ClockZero = 0.0, ClockNow = 0.0;
   // Sound: the main submix of the play world's audio device, recorded from the first frame to the stop.
   bool bAudio = false, bAudioNonRealtime = false;
   uint32 AudioDeviceId = 0;
-  // A non-realtime device (-DeterministicAudio) is stepped by the capture: each tick renders exactly the capture clock's
+  // A non-realtime device (a Play with filmFrameRate, or -DeterministicAudio) is stepped by the capture: each tick renders exactly the capture clock's
   // advance, so sound and frames share one timeline however slowly the editor runs.
   double AudioClock = 0.0;
   int32 PrevRenderEveryTick = 1;
@@ -82,8 +84,9 @@ void TickAudioForMcp(FMcpVideoCapture &C, double Now);
 void FinishAudioForMcp(FMcpVideoCapture &C);
 void StartEncodeForMcp(FMcpVideoCapture &C);
 void PollEncodeForMcp(FMcpVideoCapture &C);
-/** Seconds on the capture's clock: wall time, or the play world's real-time clock, which a fixed step advances. */
-double ClockForMcp(const FMcpVideoCapture &C);
+/** Seconds on the capture's clock: wall time, or the play world's real-time clock, which a fixed step advances and which goes
+ *  on when the game changes level (each world counts from zero). */
+double ClockForMcp(FMcpVideoCapture &C);
 /** What video_capture_status answers: the state, the frames, the audio and the encode. */
 TSharedPtr<FJsonObject> StatusForMcp(FMcpVideoCapture &C);
 

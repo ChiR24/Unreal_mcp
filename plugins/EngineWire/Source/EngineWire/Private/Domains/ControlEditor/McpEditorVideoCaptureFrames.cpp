@@ -164,12 +164,18 @@ void PollEncodeForMcp(FMcpVideoCapture &C) {
   if (!C.bEncoded) C.EncodeError = FString::Printf(TEXT("ffmpeg exited with code %d"), C.EncoderExit);
 }
 
-/** Seconds on the capture's clock: wall time, or the play world's real-time clock, which a fixed step advances. */
-double ClockForMcp(const FMcpVideoCapture &C) {
-  if (C.bGameClock) {
-    if (UWorld *World = McpHandlerUtils::GetPlayWorld()) return World->GetRealTimeSeconds();
+double ClockForMcp(FMcpVideoCapture &C) {
+  if (!C.bGameClock) return FPlatformTime::Seconds();
+  // Between two levels, and after the last one, the clock stands. Read as wall time there, or from the next level's zero, it
+  // put hours into the video or left every frame out until the new level was as old as the last one.
+  if (UWorld *World = McpHandlerUtils::GetPlayWorld()) {
+    if (C.ClockWorld != World) {
+      C.ClockZero = C.ClockNow;
+      C.ClockWorld = World;
+    }
+    C.ClockNow = C.ClockZero + World->GetRealTimeSeconds();
   }
-  return FPlatformTime::Seconds();
+  return C.ClockNow;
 }
 
 TSharedPtr<FJsonObject> StatusForMcp(FMcpVideoCapture &C) {

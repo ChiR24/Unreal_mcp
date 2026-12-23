@@ -4,6 +4,7 @@
 
 class APawn;
 class FJsonObject;
+class ULevelEditorPlaySettings;
 class UPackage;
 class UWorld;
 struct FRequestPlaySessionParams;
@@ -24,7 +25,21 @@ void RequestSession(const FRequestPlaySessionParams& Params);
 ENGINEWIRE_API void RequestPlay();
 // RequestPlay, or with WindowSize ("WxH", 64 to 7680 a side) in a window of its own at that size: a game drawn and
 // pictured at the resolution it ships at rather than the level viewport's. False with OutError for a malformed size.
-bool RequestPlayInWindow(const FString& WindowSize, FString& OutError);
+// FilmFps above 0 plays it for a video (FilmNextPlay).
+bool RequestPlayInWindow(const FString& WindowSize, FString& OutError, double FilmFps = 0.0);
+// McpPlayFilm.cpp. The Play about to be requested with Settings is filmed at Fps pictures a second: every drawn frame moves
+// the game on by one picture and its sound is computed for just that time, unheard, until the Play ends. FilmFrameRate is
+// that Fps while such a Play runs or is about to begin, else 0; FilmHasSound whether it has a sound to record (an editor
+// started with -nosound has none).
+void FilmNextPlay(double Fps, ULevelEditorPlaySettings& Settings);
+double FilmFrameRate();
+bool FilmHasSound();
+// The filmFrameRate of a play call (0 when it sends none), or why it cannot be had; and what its answer says of it.
+FString ReadFilm(const FJsonObject& Payload, double& OutFps, FString& OutCode);
+void NoteFilm(const TSharedPtr<FJsonObject>& Answer);
+// Every frame advances the game by DeltaTime from now on, whatever it took, until the Play ends or is called off; 0 lets the
+// game follow real time again.
+void HoldFixedStep(double DeltaTime);
 // RequestPlay networked in this process: NetMode "listen_server" (the editor's world serves and plays) or "client" (a
 // dedicated server runs behind the clients), with Clients players. The editor's own Play settings are left as they are.
 // bSeparateProcesses: each other player is a game process of its own, joined over the network (listen_server).

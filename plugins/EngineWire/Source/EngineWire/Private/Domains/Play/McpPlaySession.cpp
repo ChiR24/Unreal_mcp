@@ -245,9 +245,9 @@ TArray<UWorld*> ClientWorlds()
     return Worlds;
 }
 
-bool RequestPlayInWindow(const FString& WindowSize, FString& OutError)
+bool RequestPlayInWindow(const FString& WindowSize, FString& OutError, double FilmFps)
 {
-    if (WindowSize.IsEmpty())
+    if (WindowSize.IsEmpty() && FilmFps <= 0.0)
     {
         RequestPlay();
         return true;
@@ -255,14 +255,23 @@ bool RequestPlayInWindow(const FString& WindowSize, FString& OutError)
     FString W, H;
     const int32 Width = WindowSize.Split(TEXT("x"), &W, &H, ESearchCase::IgnoreCase) && W.IsNumeric() ? FCString::Atoi(*W) : 0;
     const int32 Height = H.IsNumeric() ? FCString::Atoi(*H) : 0;
-    if (Width < 64 || Height < 64 || Width > 7680 || Height > 7680)
+    if (!WindowSize.IsEmpty() && (Width < 64 || Height < 64 || Width > 7680 || Height > 7680))
     {
         OutError = FString::Printf(TEXT("windowSize '%s' is not WxH with 64 to 7680 a side (\"1920x1080\")."), *WindowSize);
         return false;
     }
-    // A copy of the user's play settings with only the window changed: their own preferences are left as they were.
+    // A copy of the user's play settings with only what was asked for changed: their own preferences are left as they were.
     // RequestPlaySession copies the settings it is given, so this copy only has to live until then.
     ULevelEditorPlaySettings* Settings = DuplicateObject(GetDefault<ULevelEditorPlaySettings>(), GetTransientPackage());
+    if (FilmFps > 0.0)
+    {
+        FilmNextPlay(FilmFps, *Settings);
+    }
+    if (WindowSize.IsEmpty())
+    {
+        RequestPlayWith(Settings);
+        return true;
+    }
     Settings->NewWindowWidth = Width;
     Settings->NewWindowHeight = Height;
     Settings->CenterNewWindow = true;

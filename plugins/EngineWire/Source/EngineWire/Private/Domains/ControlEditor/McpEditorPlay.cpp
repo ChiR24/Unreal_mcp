@@ -10,6 +10,12 @@
 bool UEngineWireSubsystem::HandleControlEditorPlay(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
+  double FilmFps = 0.0;
+  FString FilmCode;
+  if (const FString Refused = McpPlaySession::ReadFilm(*Payload, FilmFps, FilmCode); !Refused.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, Refused, FilmCode);
+    return true;
+  }
   if (McpHandlerUtils::IsPlaySessionRunning()) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("alreadyPlaying"), true);
@@ -47,7 +53,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   const TArray<FString> EngineContentNotSaved = bSeparate ? McpPlaySession::DirtyEngineContentNames() : TArray<FString>();
   if (NetMode == TEXT("standalone")) {
     FString PlayError;
-    if (!McpPlaySession::RequestPlayInWindow(WindowSize, PlayError)) {
+    if (!McpPlaySession::RequestPlayInWindow(WindowSize, PlayError, FilmFps)) {
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"), PlayError, nullptr);
       return true;
     }
@@ -87,7 +93,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
       Resp->SetNumberField(TEXT("clientsJoined"), Joined);
       Resp->SetBoolField(TEXT("separateProcesses"), bSeparate);
       McpPlaySession::NoteEngineContentNotSaved(Resp, EngineContentNotSaved);
-      if (bRunning) { McpPlaySession::NoteMinimizedEditor(Resp); McpHandlerUtils::AppendWarning(Resp, McpPlaySession::BrokenBlueprints()); }
+      if (bRunning) { McpPlaySession::NoteFilm(Resp); McpPlaySession::NoteMinimizedEditor(Resp); McpHandlerUtils::AppendWarning(Resp, McpPlaySession::BrokenBlueprints()); }
       const FString Failure = bStarted ? FString(TEXT("Play in Editor started but its session ended before the reply")) : FString::Printf(TEXT("Play in Editor was requested but within %.0f s %s"), WaitSeconds, Started && Started->HasBegunPlay() ? *FString::Printf(TEXT("only %d of %d clients joined"), Joined, ClientsWanted) : TEXT("no play world began"));
       Self->SendAutomationResponse(Socket, RequestId, bRunning, bRunning ? FString(TEXT("Play in Editor started")) : Failure, Resp,
           bRunning ? FString() : bStarted ? TEXT("PIE_NOT_RUNNING") : TEXT("PIE_START_TIMEOUT"));
@@ -131,36 +137,7 @@ bool UEngineWireSubsystem::HandleControlEditorStop(
   return true;
 }
 
-// possess lives in Session/McpEditorEject.cpp, beside eject: one switch, two directions.
-bool UEngineWireSubsystem::HandleControlEditorSetGameSpeed(
-    const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
-    TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  double Speed = GetJsonNumberField(Payload, TEXT("speed"), 1.0);
-  if (Speed <= 0.0 || Speed > 20.0) {
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
-                              TEXT("speed must be greater than 0 and no more than 20"), nullptr);
-    return true;
-  }
-
-  // A running game only: in edit mode this wrote Time Dilation into the level's
-  // own World Settings, which changed nothing on screen and shipped with the
-  // next level save.
-  UWorld* World = McpHandlerUtils::GetPlayWorld();
-  if (!World || !World->GetWorldSettings()) {
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_ACTIVE_SESSION"),
-                              TEXT("set_game_speed changes a running game's clock; start Play In Editor first (control_editor play)."), nullptr);
-    return true;
-  }
-
-  World->GetWorldSettings()->SetTimeDilation(static_cast<float>(Speed));
-
-  TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-  // The dilation the world now holds (SetTimeDilation clamps to the game's limits), not the one asked for.
-  Resp->SetNumberField(TEXT("speed"), World->GetWorldSettings()->TimeDilation);
-  Resp->SetNumberField(TEXT("timeDilation"), World->GetWorldSettings()->GetEffectiveTimeDilation());
-  SendAutomationResponse(Socket, RequestId, true, TEXT("Game speed set"), Resp, FString());
-  return true;
-}
+// possess lives in Session/McpEditorEject.cpp, beside eject: one switch, two directions. set_game_speed is in Session/McpEditorGameSpeed.cpp.
 bool UEngineWireSubsystem::HandleControlEditorPause(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {

@@ -80,7 +80,8 @@ bool StartAudioForMcp(FMcpVideoCapture &C, UWorld *PlayWorld, double Now, FStrin
     return false;
   }
   C.AudioDeviceId = Device->DeviceID;
-  // A realtime device renders sound on wall time, a non-realtime one (-DeterministicAudio) on the game's own steps.
+  // A realtime device renders sound on wall time, a non-realtime one (a Play with filmFrameRate, or -DeterministicAudio) on
+  // the game's own steps.
   C.bAudioNonRealtime = NonRealtimeForMcp(C.AudioDeviceId) != nullptr;
   if (C.bAudioNonRealtime) {
     // By itself the non-realtime renderer renders a fixed slice every engine tick (the delta it saw when it opened),
