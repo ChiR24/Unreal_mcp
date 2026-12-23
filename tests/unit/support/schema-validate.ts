@@ -40,17 +40,6 @@ export type ViolationReason =
   | 'range'
   | 'unsupported-keyword';
 
-/** Named per rule so the two surfaces emit the same precise code, not a catch-all. */
-export const VIOLATION_GATEWAY_CODES: Readonly<Record<ViolationReason, string>> = {
-  'missing-required': 'MISSING_REQUIRED_PARAMETER',
-  'required-one-of': 'MISSING_REQUIRED_ONEOF',
-  undeclared: 'UNDECLARED_PARAMETER',
-  type: 'INVALID_PARAMETER_TYPE',
-  enum: 'INVALID_PARAMETER_VALUE',
-  range: 'OUT_OF_RANGE',
-  'unsupported-keyword': 'UNSUPPORTED_SCHEMA_KEYWORD'
-};
-
 const MAX_LISTED_PARAMETERS = 24;
 
 /** camelCase -> lowercase word tokens: 'propertyValue' -> ['property', 'value']. */

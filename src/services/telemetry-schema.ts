@@ -14,7 +14,6 @@
 
 /** Which transport produced the sample. */
 export const TELEMETRY_SURFACES = ['native', 'typescript'] as const;
-export type TelemetrySurface = (typeof TELEMETRY_SURFACES)[number];
 
 /**
  * The effect class of the work, mirroring the canonical capability effect
@@ -24,10 +23,8 @@ export type TelemetrySurface = (typeof TELEMETRY_SURFACES)[number];
  * naming what the operator was working on.
  */
 export const TELEMETRY_ACTION_CLASSES = ['admin', 'destructive', 'read', 'unknown', 'write'] as const;
-export type TelemetryActionClass = (typeof TELEMETRY_ACTION_CLASSES)[number];
 
 export const TELEMETRY_OUTCOMES = ['failure', 'success'] as const;
-export type TelemetryOutcome = (typeof TELEMETRY_OUTCOMES)[number];
 
 /**
  * Failure taxonomy. The first six mirror the shared cross-transport refusal
@@ -49,11 +46,9 @@ export const TELEMETRY_FAILURE_CLASSES = [
   'unknown',
   'validation',
 ] as const;
-export type TelemetryFailureClass = (typeof TELEMETRY_FAILURE_CLASSES)[number];
 
 /** Readiness is the conjunction of these three components. */
 export const TELEMETRY_READINESS_COMPONENTS = ['editor', 'registry', 'transport'] as const;
-export type TelemetryReadinessComponent = (typeof TELEMETRY_READINESS_COMPONENTS)[number];
 
 /** Histogram bucket upper bounds in seconds (cumulative, `+Inf` implied). */
 export const TELEMETRY_LATENCY_BUCKETS_SECONDS = [
@@ -83,39 +78,3 @@ export const TELEMETRY_LABEL_NAMES = {
   quantile: 'quantile',
   le: 'le',
 } as const;
-
-const surfaceSet: ReadonlySet<string> = new Set(TELEMETRY_SURFACES);
-const actionClassSet: ReadonlySet<string> = new Set(TELEMETRY_ACTION_CLASSES);
-const outcomeSet: ReadonlySet<string> = new Set(TELEMETRY_OUTCOMES);
-const failureClassSet: ReadonlySet<string> = new Set(TELEMETRY_FAILURE_CLASSES);
-
-function normalize(value: unknown): string {
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
-}
-
-/** Coerce to a declared surface; anything else becomes the local surface. */
-export function coerceSurface(value: unknown, fallback: TelemetrySurface = 'typescript'): TelemetrySurface {
-  const candidate = normalize(value);
-  return surfaceSet.has(candidate) ? (candidate as TelemetrySurface) : fallback;
-}
-
-/**
- * Coerce to a declared action class. An unresolved value becomes `unknown` — it
- * is NEVER passed through, which is what keeps a capability id or a content
- * path out of the exported label set.
- */
-export function coerceActionClass(value: unknown): TelemetryActionClass {
-  const candidate = normalize(value);
-  return actionClassSet.has(candidate) ? (candidate as TelemetryActionClass) : 'unknown';
-}
-
-export function coerceOutcome(value: unknown, fallback: TelemetryOutcome = 'success'): TelemetryOutcome {
-  const candidate = normalize(value);
-  return outcomeSet.has(candidate) ? (candidate as TelemetryOutcome) : fallback;
-}
-
-/** Coerce to a declared failure class; unresolved becomes `unknown`. */
-export function coerceFailureClass(value: unknown): TelemetryFailureClass {
-  const candidate = normalize(value).replace(/-/g, '_');
-  return failureClassSet.has(candidate) ? (candidate as TelemetryFailureClass) : 'unknown';
-}

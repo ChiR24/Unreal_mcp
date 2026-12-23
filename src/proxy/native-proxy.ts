@@ -19,7 +19,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 
 import { PACKAGE } from '../constants.js';
-import { projectRootFromEnv } from '../utils/config/ini-reader.js';
+import { projectRootFromEnv } from '../utils/config/project-root.js';
 import { chooseEndpoint, type EndpointChoice, notConnectedText, reportBehind } from './endpoint.js';
 import { Logger } from '../utils/logging/logger.js';
 

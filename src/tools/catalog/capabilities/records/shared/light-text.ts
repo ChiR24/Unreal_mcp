@@ -2,22 +2,8 @@
 // What the light-creating records say about their parameters, once.
 //
 // build_environment.create_light and manage_level.create_light run the same handler
-// (McpLightingHandlers::HandleSpawnLight), so a caller must read the same facts on either. The `properties` keys
-// below are exactly the ones ApplyLightProperties reads; tests/unit/plugin/light_create_contracts.test.ts fails when
-// the C++ and this list disagree.
-
-/** Every key of a light's `properties` object that the C++ reads. */
-export const LIGHT_PROPERTY_KEYS = [
-  'intensity',
-  'color',
-  'castShadows',
-  'useAsAtmosphereSunLight',
-  'attenuationRadius',
-  'innerConeAngle',
-  'outerConeAngle',
-  'sourceWidth',
-  'sourceHeight',
-] as const;
+// (McpLightingHandlers::HandleSpawnLight), so a caller must read the same facts on either. The keys
+// LIGHT_PROPERTIES_TEXT names are the ones ApplyLightProperties reads.
 
 /** What build_environment.create_light says it does, in search and in describe. */
 export const LIGHT_SUMMARY =

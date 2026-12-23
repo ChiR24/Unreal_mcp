@@ -1,6 +1,5 @@
 export const DRAFT_2020_12_SCHEMA_URI = 'https://json-schema.org/draft/2020-12/schema' as const;
 
-export const UNREAL_RELEASE_CHANNELS = ['stable', 'preview'] as const;
 export const EDITOR_STATES = ['edit', 'pie', 'simulate'] as const;
 export const BEHAVIOR_EFFECTS = ['read', 'write', 'destructive'] as const;
 export const IDEMPOTENCY_CLASSES = ['non-idempotent', 'idempotent', 'idempotency-key'] as const;

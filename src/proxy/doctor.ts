@@ -9,7 +9,7 @@ import { type IncomingHttpHeaders, request } from 'node:http';
 import { join } from 'node:path';
 
 import { PACKAGE } from '../constants.js';
-import { projectRootFromEnv } from '../utils/config/ini-reader.js';
+import { projectRootFromEnv } from '../utils/config/project-root.js';
 import { oneLine } from '../utils/logging/logger.js';
 import { chooseEndpoint, type EndpointChoice, fileReport, reportBehind, STALE_FILE_WAY_OUT } from './endpoint.js';
 import { readCapabilityToken, sendsTokenTo } from './native-proxy.js';

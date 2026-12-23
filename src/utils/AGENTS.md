@@ -8,7 +8,7 @@ Small shared helpers for the proxy and the record generators. The security gates
 | Console command policy | `commands/console-command-policy-rules.ts` | the rules; `npm run headers:generate` writes them into the plugin's `McpConsolePolicy.generated.h`, `headers:check` keeps it current |
 | Logging | `logging/logger.ts` | structured stderr logging (stdout carries only JSON-RPC) |
 | Ordering | `serialization/ordering.ts` | byte-order comparison for generated artifacts (never `localeCompare`) |
-| INI reads | `config/ini-reader.ts` | project config values; `projectRootFromEnv()` for the capability-token file |
+| Project folder | `config/project-root.ts` | `projectRootFromEnv()`, for the capability-token and endpoint files |
 | Type guards | `validation/type-guards.ts` | narrowing `unknown` |
 
 ## CONVENTIONS

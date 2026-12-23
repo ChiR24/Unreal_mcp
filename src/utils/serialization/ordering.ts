@@ -27,11 +27,3 @@ export function compareById<T extends { readonly id: string }>(left: T, right: T
 export function sortById<T extends { readonly id: string }>(items: readonly T[]): T[] {
   return [...items].sort(compareById);
 }
-
-/** Comparator over `[key, value]` entry tuples, ordered by key. */
-export function compareEntryKey(
-  left: readonly [string, unknown],
-  right: readonly [string, unknown]
-): number {
-  return compareAscii(left[0], right[0]);
-}
