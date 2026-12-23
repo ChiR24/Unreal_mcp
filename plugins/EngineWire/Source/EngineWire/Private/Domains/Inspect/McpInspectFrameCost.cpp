@@ -184,7 +184,7 @@ FString FrameCostVerdict(const FString& Thread, double Ms, const FFrameCostTimes
         : Thread == TEXT("rhi") ? TEXT(": it hands the render thread's draw calls to the graphics driver, so look at primitivesInView and heaviestMeshes.")
         : !bGame ? TEXT(": look at primitivesInView, heaviestMeshes and translucentPrimitives.")
         : !T.bPie ? TEXT(": look at tickingActorsByClass; outside Play the game thread also runs the editor.")
-        : TEXT(": look at tickingActorsByClass and worldTickMs.");
+        : TEXT(": look at tickingActorsByClass and worldTickMs; system_control run_benchmark says what each class's Event Tick costs.");
     // In Play the game thread also runs the editor's UI and viewports: say so when they, not the game, fill it.
     if (bGame && T.bPie && T.WorldTick >= 0.0 && T.WorldTick < Ms * 0.5)
     {

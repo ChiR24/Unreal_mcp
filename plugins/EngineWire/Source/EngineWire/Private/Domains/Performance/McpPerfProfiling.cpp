@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Domains/Performance/McpPerfPrivate.h"
+#include "Domains/Performance/Ticks/McpTickCosts.h"
 #include "Foundation/Render/McpConsoleVariableWrite.h"
 #include "Foundation/Render/McpViewportStats.h"
 
@@ -201,11 +202,13 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
         struct FSamples { double Elapsed = 0.0; int32 Frames = 0; double FrameMs = 0.0; double WorstMs = 0.0; double BestMs = TNumericLimits<double>::Max();
                           double GameMs = 0.0; double RenderMs = 0.0; double GpuMs = 0.0; };
         const TSharedRef<FSamples> Samples = MakeShared<FSamples>();
+        // In Play it also says which Blueprints' Event Ticks the frame went to.
+        const TSharedPtr<FMcpTickCosts> Ticks = bCpu && McpHandlerUtils::GetPlayWorld() ? MakeShared<FMcpTickCosts>() : TSharedPtr<FMcpTickCosts>();
         TWeakObjectPtr<UEngineWireSubsystem> WeakThis(&Context.Bridge);
         const FString RequestId = Context.RequestId;
         TSharedPtr<FMcpBridgeWebSocket> RequestingSocket = Context.RequestingSocket;
         FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
-            [WeakThis, RequestingSocket, RequestId, BenchmarkDuration, ResponseOrigin, Samples, bCpu, bGpu](float DeltaSeconds)
+            [WeakThis, RequestingSocket, RequestId, BenchmarkDuration, ResponseOrigin, Samples, Ticks, bCpu, bGpu](float DeltaSeconds)
             {
                 UEngineWireSubsystem* Subsystem = WeakThis.Get();
                 if (!Subsystem)
@@ -242,6 +245,7 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
                     Resp->SetNumberField(TEXT("gameThreadMs"), Samples->GameMs / Frames);
                     Resp->SetNumberField(TEXT("renderThreadMs"), Samples->RenderMs / Frames);
                 }
+                if (Ticks.IsValid()) { Ticks->DescribeInto(Resp.ToSharedRef(), McpHandlerUtils::GetPlayWorld(), Samples->Frames); }
                 if (bGpu)
                 {
                     Resp->SetNumberField(TEXT("gpuMs"), Samples->GpuMs / Frames);
