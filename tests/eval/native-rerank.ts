@@ -223,5 +223,18 @@ export function nativeScored(intent: string): readonly { readonly id: string; re
     .sort((left, right) => right.score - left.score || compareAscii(left.id, right.id));
 }
 
+/**
+ * HeldShare (Search/Unclear/McpSearchUnclear.cpp): the share of the request's content words a record
+ * holds, each weighted by its idf, a word no record holds as the rarest there is.
+ */
+export function nativeHeld(intent: string, id: string): number {
+  const { records, idf } = bm25Index();
+  const entry = records.find((each) => each.record.id === id);
+  const content = [...new Set(searchWords(nativeReadQuery(intent)).filter((word) => !RETRIEVAL_FUNCTION_WORDS.has(word)))];
+  const rarest = Math.max(...idf.values());
+  const weight = (words: readonly string[]): number => words.reduce((sum, word) => sum + (idf.get(word) ?? rarest), 0);
+  return entry === undefined || content.length === 0 ? 0 : weight(content.filter((word) => entry.words.has(word))) / weight(content);
+}
+
 export const nativeSearchRanker: GatewayRanker = (intent, limit) =>
   nativeScored(intent).slice(0, limit).map((entry) => entry.id);

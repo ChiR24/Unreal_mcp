@@ -763,8 +763,8 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'python',
     family: 'python',
     topics: ['capability gaps', 'what python was used for', 'missing capabilities', 'python runs'],
-    summary: 'The capability gaps Python runs showed: every execute_python run is kept with its purpose, the editor calls no capability covers (uncovered, most frequent first, with the purposes they served) and the capabilities that do what a script did instead (passedBy), read back from Saved/EngineWire/CapabilityGaps.jsonl.',
-    whenToUse: ['What Python is used for in this project must be known: which editor work has no capability yet, and which capabilities scripts passed by.'],
+    summary: 'The capability gaps Python runs showed: every execute_python run is kept with its purpose, the editor calls no capability covers (uncovered, most frequent first, with the purposes they served) and the capabilities that do what a script did instead (passedBy), read back from Saved/EngineWire/CapabilityGaps.jsonl, with the searches no capability clearly matched (searches, most asked first).',
+    whenToUse: ['What Python is used for in this project must be known: which editor work has no capability yet, and which capabilities scripts passed by.', 'What callers searched for and did not find must be known.'],
     whenNotToUse: ['The receipts of capability calls must be read (use read_ledger).'],
     inputProps: {
       recent: { type: 'integer', minimum: 0, maximum: 100, description: 'How many of the latest runs to list in full (default 10).' },
@@ -775,6 +775,8 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       uncovered: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each uncovered editor call as {call, runs, purposes}, most runs first.' },
       passedBy: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each capability that did what a script did as {capability, runs}, most runs first.' },
       recent: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The latest runs as {time, purpose, codeSha256, succeeded, coveredBy, uncovered}.' },
+      unclearSearches: { type: 'integer', description: 'Different searches kept because no capability clearly matched them (the search answered noClearMatch, or no row at all).' },
+      searches: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Those searches, most asked first, at most 50 (none for a caller held to path prefixes: they are other callers\' words): each as {query, times, nearest (the capabilities its first rows named), time (last asked)}.' },
       logPath: { type: 'string', description: 'The log file.' },
     },
     outputRequired: [],
@@ -782,7 +784,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     costLatency: 'interactive',
     costResources: 'low',
     exampleInput: { action: 'list_capability_gaps', recent: 2 },
-    exampleOutput: { success: true, message: '3 Python run(s), 1 with editor calls no capability covers (1 distinct)', runs: 3, runsWithGaps: 1, uncovered: [{ call: 'get_bounding_box', runs: 1, purposes: ['read every mesh\'s bounds'] }], passedBy: [{ capability: 'control_actor.spawn', runs: 2 }], recent: [], logPath: 'C:/Projects/MyGame/Saved/EngineWire/CapabilityGaps.jsonl' },
+    exampleOutput: { success: true, message: '3 Python run(s), 1 with editor calls no capability covers (1 distinct); 1 search(es) no capability clearly matched', runs: 3, runsWithGaps: 1, unclearSearches: 1, searches: [{ query: 'colorblind mode', nearest: ['control_editor.configure_viewport'], time: '2026-12-22T10:15:00.000Z', times: 2 }], uncovered: [{ call: 'get_bounding_box', runs: 1, purposes: ['read every mesh\'s bounds'] }], passedBy: [{ capability: 'control_actor.spawn', runs: 2 }], recent: [], logPath: 'C:/Projects/MyGame/Saved/EngineWire/CapabilityGaps.jsonl' },
   }),
   buildCoreRecord({
     parentTool: PT,

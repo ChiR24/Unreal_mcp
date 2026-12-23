@@ -72,12 +72,15 @@ public:
 	/** log(1 + (N - n + 0.5) / (n + 0.5)) for a word n of the N records hold (the statistics' N and n where given);
 	 *  0 for a word no indexed record holds. */
 	double Idf(const FString& Word) const;
+	/** The largest of them: the weight of a word only one record holds. */
+	double GetRarestIdf() const { return RarestIdf; }
 	/** The record's BM25 for the query words, each field weighted by Weights. */
 	double Score(const FMcpSearchBm25Record& Record, const TArray<FString>& Words, const double (&Weights)[McpSearchFieldCount]) const;
 
 private:
 	TArray<FMcpSearchBm25Record> Records;
 	TMap<FString, double> Idfs;
+	double RarestIdf = 0.0;
 	double AverageLengths[McpSearchFieldCount] = {};
 };
 

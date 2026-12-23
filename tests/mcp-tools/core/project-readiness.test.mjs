@@ -88,6 +88,8 @@ const testCases = [
     { path: `${R}.recent.0.purpose`, equals: PURPOSE, label: 'the run just made, with its purpose' },
     { path: `${R}.runs`, gte: 1, label: 'every run kept is counted' },
     { path: `${R}.logPath`, includes: 'CapabilityGaps', label: 'read back from its log' },
+    { path: `${R}.unclearSearches`, gte: 0, label: 'the searches nothing clearly matched are counted' },
+    { path: `${R}.searches`, exists: true, label: 'and listed' },
   ] },
   { scenario: 'READ: list_capability_gaps with no recent runs listed', toolName: 'system_control', arguments: { action: 'list_capability_gaps', recent: 0 }, expected: 'success', assertions: [
     { path: `${R}.recent`, length: 0, label: 'recent 0 lists none' },

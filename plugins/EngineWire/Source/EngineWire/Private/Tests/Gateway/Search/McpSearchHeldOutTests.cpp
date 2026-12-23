@@ -4,6 +4,8 @@
 // training requests. Measured: top-1, mean reciprocal rank over the first page, and the precision of the first rows
 // that carry an execute call (a caller may send those without describing them). The floors are measured counts; raise
 // them when a change gains cases, never lower them to make a change pass, and never fit or relabel on this set.
+// The same run holds "none of these clearly matches" (Search/Unclear/McpSearchUnclear.cpp) to both sides: how many of the
+// requests answered right are told so, and how many jobs nothing is made for are (Data/search-none.json).
 
 #include "Dom/JsonObject.h"
 #include "Interfaces/IPluginManager.h"
@@ -11,6 +13,7 @@
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
+#include "MCP/Gateway/Search/Unclear/McpSearchUnclear.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -32,6 +35,11 @@ namespace
 constexpr int32 HeldOutTop1Floor = 787;
 constexpr double HeldOutMrrFloor = 0.8755;
 constexpr int32 HeldOutConfidentPrecisionPerMille = 950;
+// Measured with the rule as chosen on other requests (5.8.3, warm, 2026-12-23): 9 of the 788 answered right are doubted,
+// and 37 of the 60 jobs are told so (25 of the 30 outside the editor, 12 of the 30 Unreal ones, which mostly have a near
+// relative in the catalogue). Neither may get worse.
+constexpr int32 HeldOutFalseAlarmsCeiling = 9;
+constexpr int32 NoneFoundFloor = 37;
 
 struct FHeldOutCase
 {
@@ -39,18 +47,18 @@ struct FHeldOutCase
 	TArray<FString> Accepted;
 };
 
-bool LoadHeldOut(TArray<FHeldOutCase>& Out, FString& OutError)
+bool LoadRequests(const TCHAR* File, TArray<FHeldOutCase>& Out, FString& OutError)
 {
 	const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("EngineWire"));
 	const FString Path = Plugin.IsValid() ? FPaths::Combine(Plugin->GetBaseDir(), TEXT("Source"), TEXT("EngineWire"), TEXT("Private"),
-		TEXT("Tests"), TEXT("Gateway"), TEXT("Search"), TEXT("Data"), TEXT("search-held-out.json")) : FString();
+		TEXT("Tests"), TEXT("Gateway"), TEXT("Search"), TEXT("Data"), File) : FString();
 	FString Text;
 	TSharedPtr<FJsonObject> Root;
 	const TArray<TSharedPtr<FJsonValue>>* Requests = nullptr;
 	if (Path.IsEmpty() || !FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) ||
 		!Root.IsValid() || !Root->TryGetArrayField(TEXT("requests"), Requests) || !Requests)
 	{
-		OutError = FString::Printf(TEXT("no held-out requests at %s"), *Path);
+		OutError = FString::Printf(TEXT("no requests at %s"), *Path);
 		return false;
 	}
 	for (const TSharedPtr<FJsonValue>& Each : *Requests)
@@ -61,7 +69,9 @@ bool LoadHeldOut(TArray<FHeldOutCase>& Out, FString& OutError)
 		// A label that has since become an alias (a duplicate folded into the record that does its job) names that record:
 		// the label is read as the catalog reads the id, never rewritten.
 		const FMcpCanonicalRecordIndex& Index = FMcpCanonicalRecordIndex::Get();
-		for (const TSharedPtr<FJsonValue>& Id : Case->GetArrayField(TEXT("accepted")))
+		const TArray<TSharedPtr<FJsonValue>>* Accepted = nullptr;
+		if (!Case->TryGetArrayField(TEXT("accepted"), Accepted)) Accepted = nullptr; // a job nothing is made for
+		for (const TSharedPtr<FJsonValue>& Id : Accepted ? *Accepted : TArray<TSharedPtr<FJsonValue>>())
 		{
 			const FString Label = Id->AsString();
 			FString Target;
@@ -85,12 +95,14 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 	const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
 	if (!TestTrue(TEXT("capability store is ready"), Store.IsReady())) return false;
 	TArray<FHeldOutCase> Cases;
+	TArray<FHeldOutCase> None;
 	FString Error;
-	if (!TestTrue(*FString::Printf(TEXT("the held-out requests load (%s)"), *Error), LoadHeldOut(Cases, Error))) return false;
+	const bool bLoaded = LoadRequests(TEXT("search-held-out.json"), Cases, Error) && LoadRequests(TEXT("search-none.json"), None, Error);
+	if (!TestTrue(*FString::Printf(TEXT("the held-out requests load (%s)"), *Error), bLoaded)) return false;
 	McpDenseSearch::Warm(Store);
 	// Waited for between frames, as McpDenseSearchTests does: a cold cache takes minutes to encode.
 	const double Until = FPlatformTime::Seconds() + 600.0;
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, &Store, Cases = MoveTemp(Cases)]()
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, &Store, Cases = MoveTemp(Cases), None = MoveTemp(None)]()
 	{
 		if (McpDenseSearch::GetState() == McpDenseSearch::EState::Warming && FPlatformTime::Seconds() < Until) return false;
 		FString Detail;
@@ -103,11 +115,21 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 		double ReciprocalRanks = 0.0;
 		int32 Confident = 0;
 		int32 ConfidentRight = 0;
-		for (const FHeldOutCase& Case : Cases)
+		int32 FalseAlarms = 0;
+		const auto Search = [&Store](const FString& Query, bool& bOutUnclear)
 		{
 			FMcpDiscoveryQuery Input;
-			Input.Query = Case.Query;
-			const TSharedPtr<FJsonObject> Reply = McpGatewaySearchCapabilities(Input, Store, [](const FString&) { return true; });
+			Input.Query = Query;
+			const TSharedPtr<FJsonObject> Found = McpGatewaySearchCapabilities(Input, Store, [](const FString&) { return true; });
+			const TSharedPtr<FJsonObject> Judged = McpSearchUnclear::Judge(Found, Input, Store, false);
+			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+			bOutUnclear = Judged.IsValid() && (Judged->HasField(TEXT("noClearMatch")) || (Judged->TryGetArrayField(TEXT("results"), Rows) && Rows->Num() == 0));
+			return Found;
+		};
+		for (const FHeldOutCase& Case : Cases)
+		{
+			bool bUnclear = false;
+			const TSharedPtr<FJsonObject> Reply = Search(Case.Query, bUnclear);
 			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 			if (!Reply.IsValid() || !Reply->TryGetArrayField(TEXT("results"), Rows) || !Rows) continue;
 			for (int32 Rank = 0; Rank < Rows->Num(); ++Rank)
@@ -121,10 +143,22 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 				}
 				if (!bRight) continue;
 				Top1 += Rank == 0 ? 1 : 0;
+				FalseAlarms += Rank == 0 && bUnclear ? 1 : 0;
 				ReciprocalRanks += 1.0 / (Rank + 1);
 				break;
 			}
 		}
+		int32 NoneFound = 0;
+		for (const FHeldOutCase& Case : None)
+		{
+			bool bUnclear = false;
+			Search(Case.Query, bUnclear);
+			NoneFound += bUnclear ? 1 : 0;
+		}
+		UE_LOG(LogMcpSearchHeldOut, Display, TEXT("%s"), *FString::Printf(TEXT("held-out: told that nothing clearly matches: %d of %d answered right, %d of %d nothing is made for"),
+			FalseAlarms, Top1, NoneFound, None.Num()));
+		TestTrue(*FString::Printf(TEXT("%d right first rows are doubted, at most %d"), FalseAlarms, HeldOutFalseAlarmsCeiling), FalseAlarms <= HeldOutFalseAlarmsCeiling);
+		TestTrue(*FString::Printf(TEXT("%d jobs nothing is made for are told so, at least %d"), NoneFound, NoneFoundFloor), NoneFound >= NoneFoundFloor);
 		const double Mrr = ReciprocalRanks / Cases.Num();
 		const int32 PerMille = Confident > 0 ? ConfidentRight * 1000 / Confident : 1000;
 		UE_LOG(LogMcpSearchHeldOut, Display, TEXT("%s"), *FString::Printf(TEXT("held-out: top-1 %d / %d, MRR %.4f, confident rows %d of which %d right (%d per 1,000)"),

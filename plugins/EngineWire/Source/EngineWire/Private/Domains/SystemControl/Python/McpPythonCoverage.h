@@ -30,7 +30,12 @@ void Cover(const TArray<FString>& Calls, TArray<TSharedPtr<FJsonValue>>& Covered
 void RecordRun(const FString& Purpose, const FString& CodeSha256, bool bSucceeded,
 	const TArray<TSharedPtr<FJsonValue>>& Covered, const TArray<FString>& Uncovered);
 
-/** system_control list_capability_gaps: the log summed up, the uncovered calls first by how often scripts made them. */
+/** Appends one search no capability clearly matched, with the ids of its first rows: what callers asked for by name and
+ *  did not find, which a Python run alone never shows. Any thread (search answers off the game thread). */
+void RecordSearch(const FString& Query, const TArray<FString>& Nearest);
+
+/** system_control list_capability_gaps: the log summed up, the uncovered calls first by how often scripts made them, the
+ *  unclear searches by how often they were asked. */
 bool HandleListGaps(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
 	TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpPythonCoverage

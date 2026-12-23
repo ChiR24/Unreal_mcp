@@ -12,6 +12,7 @@
 #include "MCP/Gateway/McpNativeGatewayFolding.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Gateway/Search/McpSearchGoal.h"
+#include "MCP/Gateway/Search/Unclear/McpSearchUnclear.h"
 #include "MCP/Gateway/McpNativeGatewayDirectCallMigration.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
@@ -112,7 +113,8 @@ void FMcpNativeTransport::HandleGatewayCall(
 		const FMcpCapabilityPrincipal Searcher = GetSessionPrincipal(SessionId);
 		DiscoveryQuery.bMayReadProject = Searcher.IsScopeAuthorized(EMcpCapabilityScope::Read) &&
 			McpCapabilityAuthorization::CheckProject(Searcher, FApp::GetProjectName()).bAllowed;
-		SendDiscoveryResult(McpSearchWithGoal(McpGatewaySearchCapabilities(DiscoveryQuery, CapabilityStore, IsToolEnabled), DiscoveryQuery, CapabilityStore, IsToolEnabled));
+		const TSharedPtr<FJsonObject> Page = McpSearchUnclear::Judge(McpGatewaySearchCapabilities(DiscoveryQuery, CapabilityStore, IsToolEnabled), DiscoveryQuery, CapabilityStore, true);
+		SendDiscoveryResult(McpSearchWithGoal(Page, DiscoveryQuery, CapabilityStore, IsToolEnabled));
 		return;
 	}
 

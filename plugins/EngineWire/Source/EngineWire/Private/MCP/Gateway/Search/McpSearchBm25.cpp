@@ -111,6 +111,7 @@ FMcpSearchBm25Index::FMcpSearchBm25Index(const TArray<FMcpCapabilityRecord>& Sto
 		const int32* Frozen = Statistics ? Statistics->Documents.Find(Entry.Key) : nullptr;
 		const double Holding = FMath::Min<double>(Frozen ? *Frozen : Entry.Value, Total);
 		Idfs.Add(Entry.Key, FMath::Loge(1.0 + (Total - Holding + 0.5) / (Holding + 0.5)));
+		RarestIdf = FMath::Max(RarestIdf, Idfs[Entry.Key]);
 	}
 	for (int32 Field = 0; Field < McpSearchFieldCount; ++Field)
 	{

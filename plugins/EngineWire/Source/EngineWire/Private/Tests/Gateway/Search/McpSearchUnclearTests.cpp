@@ -1,0 +1,65 @@
+// McpSearchUnclearTests.cpp — a search whose first row does not clearly answer the request says so (Search/Unclear/
+// McpSearchUnclear.h): first in the reply a model reads, with no ready execute call, and only on the page it is about.
+// How often it is right is EngineWire.Gateway.SearchHeldOut's to hold.
+
+#include "MCP/Gateway/Search/Unclear/McpSearchUnclear.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/McpNativeGatewaySearch.h"
+#include "MCP/Protocol/McpJsonRpcReplyCompaction.h"
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpSearchUnclearTest,
+	"EngineWire.Gateway.SearchUnclear",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpSearchUnclearTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
+	const auto Page = [&Store](const TFunctionRef<void(FMcpDiscoveryQuery&)>& Ask, bool& bOutChanged)
+	{
+		FMcpDiscoveryQuery Input;
+		Ask(Input);
+		const TSharedPtr<FJsonObject> Found = McpGatewaySearchCapabilities(Input, Store, [](const FString&) { return true; });
+		const TSharedPtr<FJsonObject> Judged = McpSearchUnclear::Judge(Found, Input, Store, false);
+		bOutChanged = Judged != Found;
+		return McpJsonRpcReply::MakeCompactReply(Judged);
+	};
+
+	bool bChanged = false;
+	const TSharedPtr<FJsonObject> None = Page([](FMcpDiscoveryQuery& Input) { Input.Query = TEXT("send an email"); }, bChanged);
+	FString First;
+	for (const auto& Field : None->Values)
+	{
+		First = McpJsonKey(Field.Key);
+		break;
+	}
+	TestEqual(TEXT("a job nothing is made for: the reply opens with the note"), First, FString(TEXT("noClearMatch")));
+	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+	if (TestTrue(TEXT("the nearest rows stay"), None->TryGetArrayField(TEXT("results"), Rows) && Rows->Num() > 0))
+	{
+		TestFalse(TEXT("and the first is no ready call"), (*Rows)[0]->AsObject()->HasField(TEXT("executeCall")) || (*Rows)[0]->AsObject()->HasField(TEXT("signature")));
+		TestTrue(TEXT("but can still be described"), (*Rows)[0]->AsObject()->HasField(TEXT("nextCall")));
+	}
+
+	for (const TCHAR* Answered : {TEXT("spawn actor"), TEXT("save level"), TEXT("add variable blueprint"), TEXT("create material instance parameters")})
+	{
+		Page([Answered](FMcpDiscoveryQuery& Input) { Input.Query = Answered; }, bChanged);
+		TestFalse(*FString::Printf(TEXT("'%s' is answered as before"), Answered), bChanged);
+	}
+	Page([](FMcpDiscoveryQuery& Input) { Input.Query = TEXT("I want my players to get an email whenever I release a patch"); }, bChanged);
+	TestFalse(TEXT("a whole sentence is not judged: most of its words say nothing about the job"), bChanged);
+	Page([](FMcpDiscoveryQuery& Input) { Input.Query = TEXT("send an email"); Input.Offset = 12; }, bChanged);
+	TestFalse(TEXT("a later page is not judged again"), bChanged);
+	Page([](FMcpDiscoveryQuery& Input) { Input.Query = TEXT("send an email"); Input.bHasDomain = true; Input.Domain = TEXT("audio"); }, bChanged);
+	TestFalse(TEXT("nor a page the caller narrowed"), bChanged);
+	Page([](FMcpDiscoveryQuery& Input) { Input.bHasDomain = true; Input.Domain = TEXT("audio"); }, bChanged);
+	TestFalse(TEXT("nor a listing with no request"), bChanged);
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS
