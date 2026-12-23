@@ -24,8 +24,8 @@ const CALLS: Record<string, RegExp> = {
   endPlay: /RequestEndPlayMap\(/u,
   simulate: /RequestToggleBetweenPIEandSIE\(/u,
   startPlay: /\bRequest(?:Play|NetworkedPlay|Session)\w*\(|StartQueuedPlaySessionRequest\(/u,
-  fixedStep: /FApp::Set(?:FixedDeltaTime|UseFixedTimeStep)\(|\bHoldFixedStepForMcp\(/u,
-  pause: /\bSetGamePaused\(|\bSetGlobalTimeDilation\(|\bbDebug(?:Pause|FrameStep)Execution\s*=(?!=)|\b(?:Pause|Step)ByCall\(/u,
+  fixedStep: /FApp::Set(?:FixedDeltaTime|UseFixedTimeStep)\(|\bHoldFixedStep(?:ForMcp)?\(/u,
+  pause: /\bSetGamePaused\(|\bSetGlobalTimeDilation\(|\bbDebug(?:Pause|FrameStep)Execution\s*=(?!=)|\b(?:Pause|Step)ByCall\(|->SetTimeDilation\(/u,
   gameViewport: /GameViewport->\w+\s*=(?!=)|GameViewport->(?:SetViewMode|EngineShowFlags)\b/u,
   slateInput: /(?:\.|->)Process(?!Event\b)\w+Event\(/u,
   loadMap: /\bMcpSafeLoadMap\(/u,
@@ -36,7 +36,10 @@ const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: strin
   [`${EW}Domains/ControlEditor/McpEditorPlay.cpp`]: {
     calls: ['endPlay', 'startPlay', 'pause'],
     actions: ['control_editor play', 'control_editor stop', 'control_editor pause', 'control_editor resume',
-      'control_editor step_frame', 'control_editor single_frame_step', 'control_editor set_game_speed'],
+      'control_editor step_frame', 'control_editor single_frame_step'],
+  },
+  [`${EW}Domains/ControlEditor/Session/McpEditorGameSpeed.cpp`]: {
+    calls: ['pause'], actions: ['control_editor set_game_speed'],
   },
   [`${EW}Domains/ControlEditor/Session/McpEditorEject.cpp`]: {
     calls: ['simulate'], actions: ['control_editor eject', 'control_editor possess'],
@@ -88,7 +91,10 @@ const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: strin
   [`${EW}Domains/Lighting/McpLightingLevelBootstrap.cpp`]: { calls: ['loadMap'], why: 'refuses PIE_ACTIVE while Play runs' },
   [`${EW}Domains/LevelStructure/McpLevelStructureHlodBuild.cpp`]: { calls: ['loadMap'], why: 'refuses PIE_ACTIVE while Play runs' },
   [`${EW}Domains/Play/McpPlaySession.cpp`]: { calls: ['startPlay'], why: 'the Play request, called from the files above' },
-  [`${EW}Domains/Play/McpPlaySession.h`]: { calls: ['startPlay', 'pause'], why: 'declares the Play request, the pause and the single step' },
+  [`${EW}Domains/Play/McpPlaySession.h`]: { calls: ['startPlay', 'pause', 'fixedStep'], why: 'declares the Play request, the pause, the single step and the fixed step' },
+  [`${EW}Domains/Play/McpPlayFilm.cpp`]: {
+    calls: ['fixedStep'], why: 'the step play (filmFrameRate) and set_fixed_delta_time hold, called from the files above and let go as Play ends',
+  },
   [`${EW}Domains/Play/McpPlayOwner.cpp`]: { calls: ['startPlay'], why: 'RequestSession, the one hand-over to the engine, called from the files above' },
   [`${EW}Domains/Play/McpPausedInput.cpp`]: { calls: ['pause'], why: 'the pause and the single step, called from McpEditorPlay.cpp above' },
   [`${EW}Safety/McpSafeOperationsMapLoad.h`]: { calls: ['endPlay', 'loadMap'], why: 'McpSafeLoadMap, called from the files above' },
