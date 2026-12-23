@@ -100,7 +100,7 @@ export const P = {
   functionName: S('Function name to add or remove.'),
   nodeFunctionName: S('Function a CallFunction node calls (the same as memberName), e.g. PrintString.'),
   pure: B('Build a Cast node pure (no exec pins, as in the editor\'s Convert to pure cast); default false.'),
-  eventType: S('Event type string for add_event.'),
+  eventType: S('custom (the default), or the name of a built-in event: BeginPlay, Tick, ActorBeginOverlap.'),
   eventName: S('Custom event name.'),
   customEventName: S('Custom event name to create.'),
   parameters: {

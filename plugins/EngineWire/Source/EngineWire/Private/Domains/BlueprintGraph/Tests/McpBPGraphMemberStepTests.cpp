@@ -72,6 +72,8 @@ bool FMcpBPGraphMemberStepTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("an event's parameters under a function's word are refused"), Refused.bSuccess);
     TestTrue(FString::Printf(TEXT("with the word it reads (%s)"), *Refused.Message),
              Refused.Message.Contains(TEXT("does not read inputs")) && Refused.Message.Contains(TEXT("parameters")));
+    const FMcpCapturedResponse Named = Batch(TEXT(R"({"edit": "add_event", "eventType": "CustomEvent", "customEventName": "Answered", "parameters": [{"name": "Number", "type": "int"}]})"));
+    TestTrue(FString::Printf(TEXT("a custom event is made under the node's name for it too (%s)"), *Named.Message), Named.bSuccess);
 
     const FMcpCapturedResponse Key = Batch(TEXT(R"({"edit": "create_node", "nodeType": "K2Node_InputKey", "properties": {"InputKey": "F"}})"));
     TestTrue(FString::Printf(TEXT("a key node is made (%s)"), *Key.Message), Key.bSuccess);

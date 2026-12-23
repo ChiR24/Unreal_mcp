@@ -116,7 +116,7 @@ export const FUNCTIONS_EVENTS_RECORDS: readonly CapabilityRecordSource[] = [
     latency: 'interactive',
     resources: 'low',
     plugins: BP_PLUGINS,
-    exampleInput: { action: 'add_event', blueprintPath: '/Game/Blueprints/BP_Test', graphName: 'EventGraph', eventType: 'CustomEvent', customEventName: 'OnDamaged', posX: 0, posY: 0 },
+    exampleInput: { action: 'add_event', blueprintPath: '/Game/Blueprints/BP_Test', graphName: 'EventGraph', eventType: 'custom', customEventName: 'OnDamaged', posX: 0, posY: 0 },
     exampleOutput: { success: true, nodeGuid: 'V1W2X3Y4', eventName: 'OnDamaged' },
   }),
   buildRecord({
