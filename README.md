@@ -231,7 +231,7 @@ Real requests and replies: [Using the Gateway](https://github.com/ChiR24/Unreal_
   </picture>
 </p>
 
-## It asks first
+## Eight gates first
 
 Whatever your AI sends passes eight gates before it reaches the editor, in this order. The plugin itself stands at every one of them, whichever client the call comes from.
 
@@ -241,7 +241,7 @@ Whatever your AI sends passes eight gates before it reaches the editor, in this 
 | 2 | **Token** | Made for your project, 64 characters long, compared in constant time, never written to a log |
 | 3 | **Contract** | Only the parameters a capability declares |
 | 4 | **Scope** | Read, write, destructive and admin are separate rights. Write does not include read |
-| 5 | **Consent** | Everything destructive, and some risky changes besides, needs a grant that names that one capability |
+| 5 | **Consent** | Everything destructive, and some risky changes besides, needs a grant that names that one capability. Your AI gets it from `describe`; without it, a client that can show a form asks you |
 | 6 | **Paths** | Content stays under what the editor has mounted, files stay inside your project. A token held to one folder has any change outside it undone |
 | 7 | **Commands** | Console commands that chain, or that quit the editor, are blocked |
 | 8 | **Quota** | A scoped token has a limit on requests and calls per minute |
@@ -297,7 +297,7 @@ Those receipts are the leaves of a hash tree. Keep the root that came with any r
 
 ## Everything you can ask for
 
-A tower for each capability in v0.6.1-beta-c, a floor for each action behind it. A red roof asks first.
+A tower for each capability in v0.6.1-beta-c, a floor for each action behind it. A red roof needs a grant first.
 
 | Ask for | And your AI can |
 | --- | --- |
