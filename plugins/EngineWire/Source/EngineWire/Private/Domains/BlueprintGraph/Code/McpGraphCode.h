@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 
 class FJsonObject;
 class FProperty;

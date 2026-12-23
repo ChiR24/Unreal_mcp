@@ -109,6 +109,7 @@ bool FTranspiler::Fail(const FString& Message)
 // title when only its category was guessed (FiledElsewhere), which the reply names.
 UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdGraphPin* First)
 {
+    const FMcpSlowPhase Timed(TEXT("making ") + TypeId);
     using namespace WriteNodeParts;
     if (UEdGraphNode* Reused = Reuse(TypeId))
     {

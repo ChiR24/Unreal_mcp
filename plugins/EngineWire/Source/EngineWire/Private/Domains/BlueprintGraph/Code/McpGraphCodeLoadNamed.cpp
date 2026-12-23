@@ -42,6 +42,7 @@ void AddNames(const FSExpr& Item, TSet<FString>& Names)
 
 void LoadBlueprintsNamedIn(const TArray<FSExpr>& Forms)
 {
+    const FMcpSlowPhase Timed(TEXT("loading the Blueprints the code names"));
     TSet<FString> Names;
     for (const FSExpr& Form : Forms)
     {
@@ -79,6 +80,7 @@ void FTranspiler::FollowMenu()
         return;
     }
     FirstOwn = Now;
+    const FMcpSlowPhase Timed(TEXT("the node menu of ") + Blueprint->GetName());
     const auto IsOwn = [Owner](const FMenuEntry& Each) { return Each.Owner == Owner; };
     if (!bMenuTaken)
     {

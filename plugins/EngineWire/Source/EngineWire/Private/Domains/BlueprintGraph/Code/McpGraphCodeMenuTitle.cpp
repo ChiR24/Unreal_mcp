@@ -53,6 +53,8 @@ FString HeadName(const FString& Line)
 }
 } // namespace
 
+// Titles are compared as McpPlainKey keys: a node's own title can differ from its menu entry's in spaces,
+// underscores and case only (the node reads SetInputMode_GameOnly where the menu shows Set Input Mode Game Only).
 FString MenuTitleKey(const FString& MenuId)
 {
     int32 Bar = INDEX_NONE;
