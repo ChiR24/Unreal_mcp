@@ -28,7 +28,7 @@ export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
       topics: ['new material', 'make material', 'material asset', 'shader'],
       examples: [ex('Create an opaque lit surface material', { name: 'M_Base', path: '/Game/Materials', materialDomain: 'Surface', blendMode: 'Opaque', shadingModel: 'DefaultLit', twoSided: false, save: true }, { success: true })] }
   ),
-  r('create_material_instance', 'material', 'Create a material instance from a parent material or another instance (a child instance), optionally with its parameter values already set, or several instances (a palette) under one consent.',
+  r('create_material_instance', 'material', 'Create a material instance from a parent material or another instance (a child instance), optionally with its parameter values already set, or several instances (a palette) in one call.',
     schema({
       name: str('Instance name.'), parentMaterial: str('The parent, as a /Game path: a Material, or another Material Instance for a child instance.'), savePath: str('Folder to make the instance in (default /Game/Materials).'),
       parameters: { ...MATERIAL_PARAMETER_LIST, description: 'Values it starts with, each {parameterName, parameterType (scalar | vector | texture), value, or texturePath for a texture}. One that does not take is listed under parameters with why and fails the call; the instance stays.' }, save: SAVE,
@@ -39,11 +39,11 @@ export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
     }, [], ['name', 'instances']),
     schema({ ...OK_PROPS, instances: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, 'x-unreal-reflection-boundary': true, description: 'With instances: one entry per instance in order: name, success, error and errorCode when it failed, and what a single create reports (assetPath, parameters).' }, created: { type: 'number', description: 'With instances: how many were created.' } }, ['success']),
     WRITE, WRITE_POLICY, MEDIUM,
-    { whenToUse: ['A variation of a base material is needed with new parameter values and no second node graph.', 'An instance should start with scalar, vector or texture overrides already applied (pass parameters).', 'A palette of instances of one parent must be made at once (instances), under one consent instead of one per instance.'],
+    { whenToUse: ['A variation of a base material is needed with new parameter values and no second node graph.', 'An instance should start with scalar, vector or texture overrides already applied (pass parameters).', 'A palette of instances of one parent must be made at once (instances), in one call instead of one per instance.'],
       whenNotToUse: ['The material needs its own node graph (use material.create_material).', 'An existing instance needs new values (use material.set_material_parameter).'],
       topics: ['material instance', 'mi', 'instance material', 'child material', 'make material instance', 'material palette', 'several material instances'], dispatchAction: 'create_material_instance',
       examples: [ex('Instance a base material', { name: 'MI_Base_Rusty', parentMaterial: '/Game/Materials/M_Base', savePath: '/Game/Materials' }, { success: true }),
-        ex('Make a palette of instances under one consent', { parentMaterial: '/Game/Materials/M_Toy', savePath: '/Game/Materials/Instances', instances: [{ name: 'MI_Toy_Red', parameters: [{ parameterName: 'Color', parameterType: 'vector', value: [0.8, 0.1, 0.1] }] }, { name: 'MI_Toy_Blue', parameters: [{ parameterName: 'Color', parameterType: 'vector', value: [0.1, 0.2, 0.8] }] }] }, { success: true, created: 2 })] }
+        ex('Make a palette of instances in one call', { parentMaterial: '/Game/Materials/M_Toy', savePath: '/Game/Materials/Instances', instances: [{ name: 'MI_Toy_Red', parameters: [{ parameterName: 'Color', parameterType: 'vector', value: [0.8, 0.1, 0.1] }] }, { name: 'MI_Toy_Blue', parameters: [{ parameterName: 'Color', parameterType: 'vector', value: [0.1, 0.2, 0.8] }] }] }, { success: true, created: 2 })] }
   ),
   r('create_material_function', 'material', 'Create a new material function asset.',
     schema({ name: str('Function name.'), path: str('Folder to make it in (default /Game/Materials/Functions).'), save: SAVE, description: proseStr('Function description.'), exposeToLibrary: bool('Expose in the material function library.') }, ['name']),

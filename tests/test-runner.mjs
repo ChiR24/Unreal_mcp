@@ -832,20 +832,31 @@ export function summarizeResponseForReport(response) {
   };
 }
 
-// The consent grant a {tool}.{action}'s record demands, or undefined when it demands none. The test author is the
-// acknowledging human, so a call without its own `consent` carries this one; `consent: null` sends none.
+// Whether a parameter sent with this value asks for the consent it can raise: the plugin's rule (AsksFor in
+// McpPrequeueRecordPolicy.cpp), where null, false and an empty list or object ask for nothing.
+const asksFor = (value) => value !== undefined && value !== null && value !== false
+  && !(typeof value === 'object' && Object.keys(value).length === 0);
+const CONSENT_RANK = { none: 0, explicit: 1, elevated: 2 };
+
+// The consent grant a {tool}.{action}'s record demands, stricter for a parameter the call sends that raises it, or
+// undefined when it demands none. The test author is the acknowledging human, so a call without its own `consent`
+// carries this one; `consent: null` sends none.
 let consentByAction;
-function recordConsent(tool, action) {
+function recordConsent(tool, action, args) {
   if (consentByAction === undefined) {
     const registryPath = path.join(repoRoot, 'src/tools/catalog/capabilities/generated/canonical-registry.generated.json');
     consentByAction = new Map();
     for (const record of JSON.parse(readFileSync(registryPath, 'utf8')).records) {
-      if (record.policy.consent === 'none') continue;
-      const grant = { capability: record.id, acknowledge: record.policy.consent };
-      for (const legacy of record.legacyIds) consentByAction.set(`${legacy.tool}.${legacy.action}`, grant);
+      if (record.policy.consent === 'none' && record.policy.consentRaisedBy === undefined) continue;
+      for (const legacy of record.legacyIds) consentByAction.set(`${legacy.tool}.${legacy.action}`, record);
     }
   }
-  return consentByAction.get(`${tool}.${action}`);
+  const record = consentByAction.get(`${tool}.${action}`);
+  if (record === undefined) return undefined;
+  const acknowledge = Object.entries(record.policy.consentRaisedBy ?? {})
+    .filter(([param]) => asksFor(args[param]))
+    .reduce((held, [, mode]) => (CONSENT_RANK[mode] > CONSENT_RANK[held] ? mode : held), record.policy.consent);
+  return acknowledge === 'none' ? undefined : { capability: record.id, acknowledge };
 }
 
 // The native door accepts only a nonce describe minted for the grant's capability, once. A grant the case or the
@@ -889,7 +900,7 @@ export function createToolCaller(client, { useProgressTimeouts = false } = {}) {
     // inside `arguments`), so the parameter audit never mistakes it for an
     // action param. Attach it to whichever form produced the gateway request.
     const consent = await withMintedNonce(client, callOptions.consent === undefined && callOptions.name !== 'unreal'
-      ? recordConsent(callOptions.name, callOptions.arguments?.action)
+      ? recordConsent(callOptions.name, callOptions.arguments?.action, callOptions.arguments ?? {})
       : callOptions.consent);
     if (isRecord(consent)) {
       gatewayCall.arguments = { ...gatewayCall.arguments, consent };

@@ -142,7 +142,7 @@ bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
   // The record declares assetPath (one mesh) and assetPaths (several).
   FString MeshPath;
   if (!Payload->TryGetStringField(TEXT("assetPath"), MeshPath) || MeshPath.IsEmpty()) {
-    // A whole imported pack in one call, under one consent: one row per mesh, and a mesh that fails does not stop
+    // A whole imported pack in one call: one row per mesh, and a mesh that fails does not stop
     // the others.
     const TArray<TSharedPtr<FJsonValue>> *Paths = nullptr;
     if (!Payload->TryGetArrayField(TEXT("assetPaths"), Paths) || !Paths || Paths->Num() == 0) {

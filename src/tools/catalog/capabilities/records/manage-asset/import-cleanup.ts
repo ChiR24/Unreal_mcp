@@ -2,7 +2,7 @@
 // clean_import fixes it in place, proved by auditing again.
 
 import type { RecordSpec } from './builder.js';
-import { arr, bool, ex, MEDIUM, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from './builder.js';
+import { ASKING_WRITE_POLICY, arr, bool, ex, MEDIUM, num, READ, READ_POLICY, r, str, WRITE } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
 const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
@@ -52,7 +52,7 @@ export const IMPORT_CLEANUP_RECORDS: readonly RecordSpec[] = [
       removed: arr('Duplicate textures replaced by their first copy and deleted.'),
       saved: bool('The changes were saved.'),
     }, ['success']),
-    WRITE, WRITE_POLICY, MEDIUM,
+    WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { topics: ['fix imported assets', 'clean up import', 'fix mesh scale', 'fix pivot', 'fix normal map settings', 'generate lightmap uvs for import', 'add collision to imported mesh', 'rename imported assets', 'interchange cleanup'],
       whenToUse: ['Imported assets should be made ready to use: scale, pivot, winding, UVs, lightmaps, collision, texture settings and names fixed in one pass, with proof.'],
       whenNotToUse: ['Only checking: audit_import.', 'One collision shape by hand: set_mesh_collision.', 'Edges of three faces or holes: fix in the source; manage_geometry edits dynamic meshes.'],

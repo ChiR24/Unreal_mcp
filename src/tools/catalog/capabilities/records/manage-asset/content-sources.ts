@@ -9,7 +9,7 @@
 
 import type { CapabilityBehaviorSource } from '../../model.js';
 import type { RecordSpec } from './builder.js';
-import { arr, arrObj, bool, boundedLimit, ex, HIGH, LOW, MEDIUM, num, READ, READ_POLICY, r, str, WRITE_POLICY } from './builder.js';
+import { ASKING_WRITE_POLICY, arr, arrObj, bool, boundedLimit, ex, HIGH, LOW, MEDIUM, num, READ, READ_POLICY, r, str } from './builder.js';
 import { OUTPUT_HEADER, schema } from '../shared/record-presets.js';
 
 // A migration or Bridge import walks a whole content pack, so it is long-running by cost, and it
@@ -120,7 +120,7 @@ export const CONTENT_SOURCE_RECORDS: readonly RecordSpec[] = [
       downloadedFiles: arr('Files the downloader reported writing.'),
       note: str('How to place the downloaded pack into /Game.')
     }, ['success']),
-    MIGRATE_BEHAVIOR, WRITE_POLICY, HIGH,
+    MIGRATE_BEHAVIOR, ASKING_WRITE_POLICY, HIGH,
     { dispatchAction: 'download_fab_asset',
       whenToUse: ['A signed Fab download URL is in hand and the pack must be fetched to disk; it lands in the Fab cache, not in /Game.'],
       whenNotToUse: [
@@ -246,7 +246,7 @@ export const CONTENT_SOURCE_RECORDS: readonly RecordSpec[] = [
       combinesMeshes: bool('True when Fab\'s importer merges every mesh of a file into ONE static mesh for this listing: a source mesh format that is not Megascans. False for Megascans and unreal-engine packs.'),
       note: str('What to do next: poll the status read, do not add again.')
     }, ['success']),
-    { effect: 'write', idempotency: 'idempotent', longRunning: true, safeToRetry: true }, WRITE_POLICY, MEDIUM,
+    { effect: 'write', idempotency: 'idempotent', longRunning: true, safeToRetry: true }, ASKING_WRITE_POLICY, MEDIUM,
     { dispatchAction: 'add_fab_asset_to_project',
       whenToUse: ['A Fab listing id is known and its content must be added to the project through the signed-in Fab tab.'],
       whenNotToUse: [
@@ -321,7 +321,7 @@ export const CONTENT_SOURCE_RECORDS: readonly RecordSpec[] = [
       phase: str('Where the import stood right after: failed for a dropped queued add, cancelling for a running one.'),
       note: str('What was done: which of the three handles was used.')
     }, ['success']),
-    { effect: 'write', idempotency: 'idempotent', longRunning: false, safeToRetry: true }, WRITE_POLICY, LOW,
+    { effect: 'write', idempotency: 'idempotent', longRunning: false, safeToRetry: true }, ASKING_WRITE_POLICY, LOW,
     { dispatchAction: 'cancel_fab_import',
       whenToUse: ['A Fab import that is queued, or an unreal-engine pack that is downloading, must be stopped: a wrong listing, or one taking too long.'],
       whenNotToUse: [
@@ -366,7 +366,7 @@ export const CONTENT_SOURCE_RECORDS: readonly RecordSpec[] = [
       entryCount: num('Export-payload entries dispatched to the importer.'),
       note: str('Where the imported content lands.')
     }, ['success']),
-    MIGRATE_BEHAVIOR, WRITE_POLICY, HIGH,
+    MIGRATE_BEHAVIOR, ASKING_WRITE_POLICY, HIGH,
     { dispatchAction: 'import_megascans_asset',
       whenToUse: ['A Megascans pack already downloaded by Bridge must be imported with its master materials and presets applied.'],
       whenNotToUse: [
@@ -401,7 +401,7 @@ export const CONTENT_SOURCE_RECORDS: readonly RecordSpec[] = [
       failedFiles: arr('Up to 20 source-relative paths that failed to copy.'),
       warnings: arr('Advisory messages, including the reference-integrity warning for a relocated destination.')
     }, ['success']),
-    MIGRATE_BEHAVIOR, WRITE_POLICY, HIGH,
+    MIGRATE_BEHAVIOR, ASKING_WRITE_POLICY, HIGH,
     { dispatchAction: 'migrate_assets',
       whenToUse: [
         'Loose .uasset content from an engine template, plugin or downloaded Fab or Megascans pack must be copied into the project.',

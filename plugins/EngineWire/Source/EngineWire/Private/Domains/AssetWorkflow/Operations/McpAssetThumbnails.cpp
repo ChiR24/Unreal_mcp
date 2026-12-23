@@ -57,6 +57,15 @@ bool UEngineWireSubsystem::HandleGenerateThumbnail(
           FString::Printf(TEXT("outputPath must name a .png file inside the project: %s"), *OutputPath), TEXT("SECURITY_VIOLATION"));
       return true;
     }
+    // Under Saved, where the editor keeps what it makes, the next picture replaces the last. A file anywhere else in the
+    // project can be a piece of source art: it is replaced only when asked, as export_texture does.
+    const bool bMadeFile = FPaths::IsUnderDirectory(AbsolutePath, FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()));
+    if (!bMadeFile && FPaths::FileExists(AbsolutePath) && !GetJsonBoolField(Payload, TEXT("overwrite"), false)) {
+      SendAutomationError(RequestingSocket, RequestId,
+          FString::Printf(TEXT("%s already exists. Send overwrite true to replace it, or a path under Saved. Nothing was rendered."), *OutputPath),
+          TEXT("FILE_EXISTS"));
+      return true;
+    }
   }
 
   // NOTE: ProcessAutomationRequest already dispatches to GameThread.

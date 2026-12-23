@@ -747,11 +747,8 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     requiredOneOf: ['code', 'file'],
     effect: 'write',
-    // The one capability that can do anything at all was also the least gated:
-    // creating a material needed a single-use explicit grant while running
-    // arbitrary editor-side Python needed none. Requiring a grant here puts the
-    // gate back where the blast radius actually is. A script can delete what Write
-    // cannot, so code or a file needs Destructive as well.
+    // The one capability that can do anything at all: a grant for each run. A
+    // script can delete what Write cannot, so code or a file needs Destructive as well.
     policyOverride: { consent: 'explicit', raisedBy: { code: 'destructive', file: 'destructive' } },
     behavior: { longRunning: true },
     costLatency: 'long-running',

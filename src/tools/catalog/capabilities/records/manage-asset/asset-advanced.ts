@@ -5,7 +5,7 @@
 
 import type { JsonObject } from '../../model.js';
 import type { RecordSpec } from './builder.js';
-import { arr, arrObj, bool, DESTRUCTIVE, DESTRUCTIVE_POLICY, ex, HIGH, LOW, MEDIUM, NON_IDEMPOTENT, num, proseStr, r, READ, READ_POLICY, str, WRITE, WRITE_POLICY } from './builder.js';
+import { ASKING_WRITE_POLICY, arr, arrObj, bool, DESTRUCTIVE, DESTRUCTIVE_POLICY, ex, HIGH, LOW, MEDIUM, NON_IDEMPOTENT, num, proseStr, r, READ, READ_POLICY, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
 const ASSET_PATH = str('Canonical /Game asset path.');
@@ -86,8 +86,8 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       examples: [ex('Create a 1024x1024 HDR render target', { name: 'RT_SceneCapture', packagePath: '/Game/RenderTargets', width: 1024, height: 1024, format: 'RTF_RGBA16f', save: true }, { success: true })] }
   ),
   r('generate_lods', 'asset', 'Give one or several static mesh assets lodCount LODs in all (default 4, 1 to 50, LOD 0 included): each LOD keeps half the triangles of the one before (50%, 25%, ...), LODs past the count and the settings of the others are replaced (one undo step for each mesh), and each mesh is rebuilt and saved. A mesh with an LOD that has geometry of its own (imported or modelled, an artist\'s work) is left as it is and named under failed, unless replaceImportedLods is true. Engine meshes are not changed: they are listed under engineContentPaths (ENGINE_CONTENT when nothing else was given), so duplicate one into /Game first. The reply counts processed out of requested, lists each processed mesh with its LOD count read back (meshes[].lodCountAfter), and lists notFoundPaths and notMeshPaths. The build runs on the CPU, so an editor that does not render (-nullrhi) builds the LODs too.',
-    schema({ assetPath: ASSET_PATH, assetPaths: ASSET_PATHS, lodCount: num('Number of LOD levels to generate (1-50, default 4).'), replaceImportedLods: bool('Replace LODs that have geometry of their own, imported or modelled, with generated ones (default false: such a mesh is left as it is and named under failed).') }, [], ['assetPath', 'assetPaths']),
-    OK, { ...WRITE, longRunning: true }, WRITE_POLICY, HIGH,
+    schema({ assetPath: ASSET_PATH, assetPaths: ASSET_PATHS, lodCount: num('Number of LOD levels to generate (1-50, default 4).'), replaceImportedLods: bool('Replace LODs that have geometry of their own, imported or modelled, with generated ones (default false: such a mesh is left as it is and named under failed). Asks for consent.') }, [], ['assetPath', 'assetPaths']),
+    OK, { ...WRITE, longRunning: true }, { ...WRITE_POLICY, consentRaisedBy: { replaceImportedLods: 'explicit' } }, HIGH,
     { whenToUse: ['One or several static meshes need LOD levels generated so distant copies render cheaper.'],
       whenNotToUse: [
         'LOD reduction settings or screen sizes must be tuned by hand (use manage_geometry.configure_mesh_lods).',
@@ -221,7 +221,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   ),
   r('add_material_parameter', 'asset', 'Add a parameter node to a material or material function, made and placed as add_scalar_parameter, add_vector_parameter, add_static_switch_parameter or add_texture_sample make theirs (value is their defaultValue, or a texture parameter\'s texture), and answered as they answer (the new node id and its placement). The rest of the graph is left where it is.',
     schema({ assetPath: str('The material or material function (add_parameter), or the material instance (reset_parameters, reparent).'), parameterName: str('Parameter name.'), parameterType: str('Parameter type.'), value: { description: 'Parameter value.' } }, ['assetPath', 'parameterName']),
-    OK, WRITE, WRITE_POLICY, LOW,
+    OK, WRITE, ASKING_WRITE_POLICY, LOW,
     { whenToUse: ['A new scalar, vector, texture or static-switch parameter must be introduced on a material or material function.'],
       whenNotToUse: [
         'An existing parameter needs a new value on a material instance (use material.set_material_parameter).',
@@ -236,7 +236,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   ),
   r('reset_instance_parameters', 'asset', 'Reset all parameter overrides on a material instance.',
     schema({ assetPath: str('Material instance asset path.') }, ['assetPath']),
-    OK, WRITE, WRITE_POLICY, LOW,
+    OK, WRITE, ASKING_WRITE_POLICY, LOW,
     { whenToUse: ['A material instance must return to its parent\'s values by dropping every parameter override.'],
       whenNotToUse: [
         'Only some overrides need new values (use material.set_material_parameter).',
@@ -255,7 +255,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       saved: bool('Whether the instance was saved.'),
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the new parent is one step, and undo or redo compiles the instance for the parent it gets back.' },
     }, ['success']),
-    WRITE, WRITE_POLICY, LOW,
+    WRITE, ASKING_WRITE_POLICY, LOW,
     { whenToUse: ['A material instance must take its look from another material while every mesh slot that uses it keeps it.', 'An instance draws its old parent although its Parent names the new one: naming that parent again rebuilds it.'],
       whenNotToUse: [
         'A new instance of a material is wanted (use material.create_material_instance).',
@@ -282,7 +282,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
     schema({ assetPath: str('Static mesh asset path.'), assetPaths: arr('Several static meshes, each turned on, rebuilt and saved in this one call (a whole imported pack, or every heavy mesh get_stats statsKind=frame lists); one mesh that fails does not stop the others.'), trianglePercent: num('Percent of the source triangles Nanite keeps, 0-100 (default 100); left as it was when enabled is false.'), enabled: bool('false turns Nanite off, so the mesh draws its LODs again (default true).') }, [], ['assetPath', 'assetPaths']),
     NANITE_OUT, { ...WRITE, longRunning: true }, WRITE_POLICY, HIGH,
     { dispatchAction: 'manage_render',
-      whenToUse: ['A static mesh needs Nanite enabled, or the percentage of triangles Nanite keeps changed.', 'Several meshes need Nanite: assetPaths does them all under one consent.'],
+      whenToUse: ['A static mesh needs Nanite enabled, or the percentage of triangles Nanite keeps changed.', 'Several meshes need Nanite: assetPaths does them all in one call.'],
       whenNotToUse: [
         'A dynamic mesh must be baked into a new Nanite static mesh asset (use manage_geometry.convert_to_nanite).',
         'Plain LOD levels are wanted for a mesh that will not use Nanite (use asset.process_asset with process=lods).',
@@ -299,7 +299,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
         items: { type: 'object', properties: { sourcePath: str('Asset to rename.'), newName: str('New asset name (no folder).') }, required: ['sourcePath', 'newName'], additionalProperties: false },
       },
     }, [], ['assetPaths', 'folderPath', 'renames']),
-    OK, NON_IDEMPOTENT, WRITE_POLICY, MEDIUM,
+    OK, NON_IDEMPOTENT, ASKING_WRITE_POLICY, MEDIUM,
     { dispatchAction: 'bulk_rename',
       whenToUse: [
         'A naming convention must be enforced across a folder or a list, such as swapping a prefix or adding a suffix to every asset.',
@@ -324,7 +324,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   ),
   r('source_control_checkout', 'asset', 'Check out assets (paths, or assetPath) in the enabled revision-control provider so they can be edited and submitted. Paths that name no asset in the project are skipped and listed (skipped); none left is NO_VALID_ASSETS, and source control off is SOURCE_CONTROL_DISABLED (turn it on with sourceControlOp=enable). The reply gives checkedOut and assets.',
     schema({ assetPath: ASSET_PATH, paths: arr('Asset paths to check out.') }, []),
-    OK, WRITE, WRITE_POLICY, MEDIUM,
+    OK, WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { dispatchAction: 'source_control_checkout',
       whenToUse: ['Assets must be checked out of revision control before they are edited.'],
       whenNotToUse: ['The checked-out or modified state of assets is wanted (use asset.query_asset for source control state).'],
@@ -332,7 +332,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   ),
   r('source_control_submit', 'asset', 'Submit (check in) saved assets (paths, or assetPath) to the enabled provider with description as the change description. Paths that name no asset are skipped and listed (skipped); none left is NO_VALID_ASSETS, a provider refusal SUBMIT_FAILED, and source control off SOURCE_CONTROL_DISABLED. The reply gives submitted.',
     schema({ assetPath: ASSET_PATH, paths: arr('Asset paths to submit.'), description: proseStr('Submit description.') }, ['description']),
-    OK, WRITE, WRITE_POLICY, MEDIUM,
+    OK, WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { dispatchAction: 'source_control_submit',
       whenToUse: ['Checked-out assets must be submitted to the revision-control server with a change description.'],
       whenNotToUse: [
@@ -347,7 +347,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   // the one thing an automation caller cannot reach.
   r('source_control_enable', 'asset', 'Turn revision control on with the provider named (Git, Perforce or Subversion, as the editor registers it), switching from another provider that is on; with that provider already on it reports it. Provider None turns revision control off (previousProvider gives the one that was on). With no provider named it changes nothing and reports the provider in use (None when off) and connected. A provider whose plugin is off or that cannot connect (Subversion needs the project inside a working copy, Perforce a server and workspace, Git a repository at the project root: sourceControlOp=init) is SOURCE_CONTROL_ENABLE_FAILED, and the provider in use before stays selected (provider, providerRestored), so a failed switch is not saved to the settings later editors start with.',
     schema({ provider: str('Provider name as the editor registers it, e.g. Git or Perforce; None turns revision control off. Omit to report the current provider without changing it.') }, []),
-    SC_ENABLE_OUT, WRITE, WRITE_POLICY, MEDIUM,
+    SC_ENABLE_OUT, WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { dispatchAction: 'source_control_enable',
       whenToUse: ['A revision-control provider such as Git or Perforce must be selected before checkout or submit can work.'],
       whenNotToUse: ['Only the state of particular assets is wanted (use asset.query_asset for source control state).'],
@@ -355,7 +355,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   ),
   r('source_control_init', 'asset', 'Put the project under Git: create a repository at the project root when there is none, write an Unreal .gitignore when there is none (Binaries, Intermediate, Saved, DerivedDataCache), stage everything, make the first commit (description, default "Initial commit") and turn the Git provider on. userName and userEmail go to the repository config only and cannot hold quotes or control characters. The reply gives committed, commit (short hash), provider and steps (each git command with its exit code and output); a failing step answers GIT_INIT_FAILED, GIT_ADD_FAILED or GIT_COMMIT_FAILED.',
     schema({ description: str('First commit message. Defaults to "Initial commit".'), userName: str('Commit author name, written to the repository config only.'), userEmail: str('Commit author email, written to the repository config only.') }, []),
-    OK, { ...WRITE, longRunning: true }, WRITE_POLICY, HIGH,
+    OK, { ...WRITE, longRunning: true }, ASKING_WRITE_POLICY, HIGH,
     { dispatchAction: 'source_control_init',
       whenToUse: ['A project with no repository needs one, with an Unreal .gitignore and a first commit, in one call.'],
       whenNotToUse: ['A Perforce or Subversion provider is wanted; init builds only a Git repository (select the provider with sourceControlOp=enable).'],
@@ -363,7 +363,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
   ),
   r('source_control_commit_all', 'asset', 'Stage every change in the project (git add -A, honouring .gitignore) and commit it with description as the message; a clean tree answers success with alreadyClean true and committed false. Needs a repository (NO_REPOSITORY: sourceControlOp=init). userName and userEmail, when sent, go to the repository config and cannot hold quotes or control characters. The reply gives committed, commit and steps.',
     schema({ description: str('Commit message.'), userName: str('Commit author name, written to the repository config only.'), userEmail: str('Commit author email, written to the repository config only.') }, ['description']),
-    OK, { ...WRITE, longRunning: true }, WRITE_POLICY, HIGH,
+    OK, { ...WRITE, longRunning: true }, ASKING_WRITE_POLICY, HIGH,
     { dispatchAction: 'source_control_commit_all',
       whenToUse: ['A snapshot of every change in the project is wanted as one commit, for example after a batch of edits.'],
       whenNotToUse: [

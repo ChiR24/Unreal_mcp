@@ -4,7 +4,7 @@
 
 import type { JsonObject } from '../../model.js';
 import type { RecordSpec } from './builder.js';
-import { arr, arrObj, bool, ex, MEDIUM, num, r, READ, READ_POLICY, str, WRITE, WRITE_POLICY } from './builder.js';
+import { ASKING_WRITE_POLICY, arr, arrObj, bool, ex, MEDIUM, num, r, READ, READ_POLICY, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
 const FINDINGS = arrObj('Each finding: check, count, text, at (the prims, layers or files it names, up to 10).');
@@ -51,7 +51,7 @@ export const EXTERNAL_MESH_RECORDS: readonly RecordSpec[] = [
       lodsNotTouched: num('Source LODs past LOD 0, left as they were.'),
       manifold: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'With closeManifold: applied (the mesh was closed), tier (already_manifold, exact, remesh, solidify), before, after, shells, holesFilled, solidifyThickness, splitVertices, flippedTriangles, droppedShells, maxDeviation, meanDeviation, relativeMaxDeviation, withinTolerance, maxClosure, uvChannelsDropped, seconds, and errorCode and error when it could not be closed.' },
     }, ['meshPath', 'verdict']),
-    WRITE, WRITE_POLICY, MEDIUM,
+    WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { topics: ['repair imported mesh', 'fix inside out mesh', 'flip normals', 'weld seams', 'mesh hardening', 'external mesh', 'usd mesh', 'fbx mesh fix', 'close mesh holes', 'make mesh watertight'],
       whenToUse: ['An imported or generated static mesh renders inside out, has faces missing from one side, or check_mesh reports flipped edges, inside-out parts, seams or degenerate faces.'],
       whenNotToUse: ['Only a reading of the mesh is wanted (inspect.check_mesh).', 'The problem is in a USD file not yet imported (verify_usd).'],
@@ -81,7 +81,7 @@ export const EXTERNAL_MESH_RECORDS: readonly RecordSpec[] = [
   r('sync_usd_stage', 'asset', 'Carry edits between a USD Stage actor\'s stage and its files. direction auto (default) writes layers edited in the editor (a component moved in the level writes into the stage) to their files when the file did not change, and reloads layers whose file changed while the editor did not edit them, so the level updates; a layer changed on both sides (conflict) is left, and named under left, until push (keep the editor\'s) or pull (keep the file\'s) is chosen. Each layer done becomes the new baseline. Then it runs verify_usd on the actor and replies with that. Refused with NOT_FOUND, INVALID_ARGUMENT, USD_OPEN_FAILED, USDIMPORTER_PLUGIN_NOT_ENABLED or USD_STAGE_NOT_BUILT (EngineWire\'s USD stage bridge is off: enable_plugin USDImporter turns it on).',
     schema({ actorName: ACTOR, direction: { type: 'string', enum: ['auto', 'push', 'pull'], description: 'auto (default), push (write the editor\'s edits, conflicts too) or pull (reload changed files, dropping the editor\'s edits on a conflict).' } }, ['actorName']),
     schema({ ...LIVE, pushed: arr('Files written (the first 50).'), pulled: arr('Files reloaded (the first 50).'), left: arr('Layers left out of step, with their state (the first 50).'), pushedCount: { type: 'number', description: 'Files written in all.' }, pulledCount: { type: 'number', description: 'Files reloaded in all.' }, leftCount: { type: 'number', description: 'Layers left out of step in all.' } }, ['verdict']),
-    WRITE, WRITE_POLICY, MEDIUM,
+    WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { requiredPlugins: ['USDImporter'],
       topics: ['usd sync', 'save usd layer', 'reload usd', 'usd round trip', 'usd conflict'],
       whenToUse: ['A stage opened with open_usd_stage was edited in the level or its file was changed by another tool, and the two should agree again.'],

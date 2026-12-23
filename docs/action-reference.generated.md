@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `eef843f19bc1fc91`
+Catalog revision: `e63da88fa844dfa0`
 
 Both transports expose exactly ONE public MCP tool, `unreal`, with the four
 operations `search` / `describe` / `execute` / `configure`; an app signed in
@@ -67,7 +67,7 @@ validates against, so `execute` cannot accept an action this table omits.
 
 ## Capabilities requiring consent
 
-94 of 795 capabilities require consent.
+66 of 795 capabilities require consent.
 
 | Capability | Tool | Action | Effect | Consent |
 | --- | --- | --- | --- | --- |
@@ -77,29 +77,16 @@ validates against, so `execute` cannot accept an action this table omits.
 | `asset.acquire_asset_locks` | `manage_asset` | `acquire_asset_locks` | write | explicit |
 | `asset.apply_graph_ir` | `manage_asset` | `apply_graph_ir` | write | explicit |
 | `asset.bulk_delete` | `manage_asset` | `bulk_delete` | destructive | elevated |
-| `asset.calibrate_material_costs` | `manage_asset` | `calibrate_material_costs` | write | explicit |
 | `asset.clean_import` | `manage_asset` | `clean_import` | write | explicit |
-| `asset.create_data_asset` | `manage_asset` | `create_data_asset` | write | explicit |
-| `asset.create_folder` | `manage_asset` | `create_folder` | write | explicit |
-| `asset.create_render_target` | `manage_asset` | `manage_texture` | write | explicit |
 | `asset.delete` | `manage_asset` | `delete` | destructive | elevated |
-| `asset.duplicate` | `manage_asset` | `duplicate` | write | explicit |
 | `asset.edit_material_instance` | `manage_asset` | `add_material_parameter` | write | explicit |
 | `asset.harden_mesh` | `manage_asset` | `harden_mesh` | write | explicit |
-| `asset.import` | `manage_asset` | `import` | write | explicit |
 | `asset.import_marketplace_asset` | `manage_asset` | `add_fab_asset_to_project` | write | explicit |
 | `asset.maintain_content` | `manage_asset` | `bulk_rename` | write | explicit |
 | `asset.move` | `manage_asset` | `move` | write | explicit |
-| `asset.nanite_rebuild_mesh` | `manage_asset` | `manage_render` | write | explicit |
-| `asset.open_usd_stage` | `manage_asset` | `open_usd_stage` | write | explicit |
-| `asset.process_asset` | `manage_asset` | `generate_thumbnail` | write | explicit |
 | `asset.reimport` | `manage_asset` | `reimport` | write | explicit |
 | `asset.release_asset_locks` | `manage_asset` | `release_asset_locks` | write | explicit |
 | `asset.rename` | `manage_asset` | `rename` | write | explicit |
-| `asset.set_metadata` | `manage_asset` | `set_metadata` | write | explicit |
-| `asset.share_material_parents` | `manage_asset` | `share_material_parents` | write | explicit |
-| `asset.simplify_blueprint_graph` | `manage_asset` | `simplify_blueprint_graph` | write | explicit |
-| `asset.simplify_material_graph` | `manage_asset` | `simplify_material_graph` | write | explicit |
 | `asset.source_control` | `manage_asset` | `source_control_checkout` | write | explicit |
 | `asset.sync_usd_stage` | `manage_asset` | `sync_usd_stage` | write | explicit |
 | `blueprint.convert_actors_to_blueprint` | `manage_blueprint` | `convert_actors_to_blueprint` | destructive | explicit |
@@ -119,11 +106,9 @@ validates against, so `execute` cannot accept an action this table omits.
 | `control_editor.call_editor_tool_destructive` | `control_editor` | `control_editor` | destructive | elevated |
 | `control_editor.invoke_reflected_function` | `control_editor` | `control_editor` | destructive | elevated |
 | `control_editor.restart_editor` | `control_editor` | `restart_editor` | destructive | explicit |
-| `datatable.create_data_registry` | `manage_asset` | `create_data_registry` | write | explicit |
 | `datatable.delete_data_table_row` | `manage_asset` | `delete_data_table_row` | destructive | elevated |
 | `datatable.edit_data_table` | `manage_asset` | `create_data_table` | write | explicit |
 | `enum.delete_enum` | `manage_asset` | `delete_enum` | destructive | elevated |
-| `enum.edit_enum` | `manage_asset` | `create_enum` | write | explicit |
 | `inspect.delete_object` | `inspect` | `control_actor` | destructive | explicit |
 | `manage_effect.cleanup` | `manage_effect` | `cleanup` | destructive | explicit |
 | `manage_effect.remove_niagara_node` | `manage_effect` | `remove_niagara_node` | destructive | explicit |
@@ -136,19 +121,8 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_networking.remove_mapping` | `manage_networking` | `manage_input` | destructive | explicit |
 | `manage_networking.test_matchmaking` | `manage_networking` | `test_matchmaking` | write | explicit |
 | `manage_tools.create_connect_link` | `manage_tools` | `create_connect_link` | write | elevated |
-| `material.add_function_io` | `manage_asset` | `add_function_input` | write | explicit |
-| `material.add_material_node` | `manage_asset` | `add_material_node` | write | explicit |
-| `material.compile_material` | `manage_asset` | `compile_material` | write | explicit |
-| `material.configure_layer_blend` | `manage_asset` | `configure_layer_blend` | write | explicit |
-| `material.connect_nodes` | `manage_asset` | `connect_nodes` | write | explicit |
-| `material.create_material` | `manage_asset` | `create_material` | write | explicit |
-| `material.create_material_instance` | `manage_asset` | `create_material_instance` | write | explicit |
 | `material.delete_node` | `manage_asset` | `delete_node` | write | explicit |
 | `material.disconnect_nodes` | `manage_asset` | `disconnect_nodes` | write | explicit |
-| `material.set_material_parameter` | `manage_asset` | `set_material_parameter` | write | explicit |
-| `material.set_material_property` | `manage_asset` | `set_blend_mode` | write | explicit |
-| `material.set_node_position` | `manage_asset` | `set_node_position` | write | explicit |
-| `material.update_custom_expression` | `manage_asset` | `update_custom_expression` | write | explicit |
 | `sequence.delete` | `manage_sequence` | `delete` | destructive | explicit |
 | `struct.delete_struct` | `manage_asset` | `delete_struct` | destructive | elevated |
 | `struct.edit_struct` | `manage_asset` | `create_struct` | write | explicit |
@@ -162,9 +136,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.rollback_agent` | `system_control` | `rollback_agent` | destructive | explicit |
 | `system_control.run_recipe` | `system_control` | `run_recipe` | destructive | elevated |
 | `texture.adjust_texture` | `manage_asset` | `adjust_curves` | write | explicit |
-| `texture.configure_texture` | `manage_asset` | `set_compression_settings` | write | explicit |
 | `texture.create_texture` | `manage_asset` | `create_gradient_texture` | write | explicit |
-| `texture.export_texture` | `manage_asset` | `export_texture` | write | explicit |
 
 ## Full action reference
 
@@ -263,40 +235,40 @@ validates against, so `execute` cannot accept an action this table omits.
 | `asset.audit_localization` | `manage_asset` | `audit_localization` | read | read | none | `manage_asset.audit_localization` |
 | `asset.audit_project` | `manage_asset` | `audit_project` | read | read | none | `manage_asset.audit_project` |
 | `asset.bulk_delete` | `manage_asset` | `bulk_delete` | destructive | destructive | elevated | `manage_asset.bulk_delete` |
-| `asset.calibrate_material_costs` | `manage_asset` | `calibrate_material_costs` | write | write | explicit | `manage_asset.calibrate_material_costs` |
+| `asset.calibrate_material_costs` | `manage_asset` | `calibrate_material_costs` | write | write | none | `manage_asset.calibrate_material_costs` |
 | `asset.caption_assets` | `manage_asset` | `caption_assets` | write | write | none | `manage_asset.caption_assets` |
 | `asset.clean_import` | `manage_asset` | `clean_import` | write | write | explicit | `manage_asset.clean_import` |
-| `asset.create_data_asset` | `manage_asset` | `create_data_asset` | write | write | explicit | `manage_asset.create_data_asset` |
-| `asset.create_folder` | `manage_asset` | `create_folder` | write | write | explicit | `manage_asset.create_folder` |
-| `asset.create_render_target` | `manage_asset` | `manage_texture` | write | write | explicit | `manage_asset.create_render_target` |
+| `asset.create_data_asset` | `manage_asset` | `create_data_asset` | write | write | none | `manage_asset.create_data_asset` |
+| `asset.create_folder` | `manage_asset` | `create_folder` | write | write | none | `manage_asset.create_folder` |
+| `asset.create_render_target` | `manage_asset` | `manage_texture` | write | write | none | `manage_asset.create_render_target` |
 | `asset.delete` | `manage_asset` | `delete` | destructive | destructive | elevated | `manage_asset.delete` `manage_asset.delete_asset` `manage_asset.delete_assets` |
 | `asset.diff_graph_ir` | `manage_asset` | `diff_graph_ir` | read | read | none | `manage_asset.diff_graph_ir` |
-| `asset.duplicate` | `manage_asset` | `duplicate` | write | write | explicit | `manage_asset.duplicate` `manage_asset.duplicate_asset` |
+| `asset.duplicate` | `manage_asset` | `duplicate` | write | write | none | `manage_asset.duplicate` `manage_asset.duplicate_asset` |
 | `asset.edit_material_instance` | `manage_asset` | `add_material_parameter` | write | write | explicit | `manage_asset.edit_material_instance` `manage_asset.add_material_parameter` `manage_asset.reset_instance_parameters` `manage_asset.reparent_instance` |
 | `asset.export_graph_ir` | `manage_asset` | `export_graph_ir` | read | read | none | `manage_asset.export_graph_ir` |
 | `asset.export_mesh` | `manage_asset` | `export_mesh` | read | read | none | `manage_asset.export_mesh` |
 | `asset.find_assets_like` | `manage_asset` | `find_assets_like` | read | read | none | `manage_asset.find_assets_like` |
 | `asset.find_equivalent_materials` | `manage_asset` | `find_equivalent_materials` | read | read | none | `manage_asset.find_equivalent_materials` |
 | `asset.harden_mesh` | `manage_asset` | `harden_mesh` | write | write | explicit | `manage_asset.harden_mesh` |
-| `asset.import` | `manage_asset` | `import` | write | write | explicit | `manage_asset.import` |
+| `asset.import` | `manage_asset` | `import` | write | write | none | `manage_asset.import` |
 | `asset.import_marketplace_asset` | `manage_asset` | `add_fab_asset_to_project` | write | write | explicit | `manage_asset.import_marketplace_asset` `manage_asset.add_fab_asset_to_project` `manage_asset.cancel_fab_import` `manage_asset.download_fab_asset` `manage_asset.import_megascans_asset` |
 | `asset.inspect_asset` | `manage_asset` | `get_metadata` | read | read | none | `manage_asset.inspect_asset` `manage_asset.get_metadata` `manage_asset.get_dependencies` `manage_asset.get_asset_graph` `manage_asset.validate` `manage_asset.generate_report` `manage_asset.diff_asset` |
 | `asset.list` | `manage_asset` | `list` | read | read | none | `manage_asset.list` `manage_asset.list_content_sources` `manage_asset.list_instances` |
 | `asset.maintain_content` | `manage_asset` | `bulk_rename` | write | write | explicit | `manage_asset.maintain_content` `manage_asset.bulk_rename` `manage_asset.fixup_redirectors` `manage_asset.refresh_blueprints` `manage_asset.migrate_assets` |
 | `asset.move` | `manage_asset` | `move` | write | write | explicit | `manage_asset.move` `manage_asset.move_asset` |
-| `asset.nanite_rebuild_mesh` | `manage_asset` | `manage_render` | write | write | explicit | `manage_asset.nanite_rebuild_mesh` |
-| `asset.open_usd_stage` | `manage_asset` | `open_usd_stage` | write | write | explicit | `manage_asset.open_usd_stage` |
+| `asset.nanite_rebuild_mesh` | `manage_asset` | `manage_render` | write | write | none | `manage_asset.nanite_rebuild_mesh` |
+| `asset.open_usd_stage` | `manage_asset` | `open_usd_stage` | write | write | none | `manage_asset.open_usd_stage` |
 | `asset.preflight_submit` | `manage_asset` | `preflight_submit` | read | read | none | `manage_asset.preflight_submit` |
-| `asset.process_asset` | `manage_asset` | `generate_thumbnail` | write | write | explicit | `manage_asset.process_asset` `manage_asset.create_thumbnail` `manage_asset.generate_lods` `manage_asset.set_mesh_materials` `manage_asset.set_mesh_collision` `manage_asset.set_mesh_build_settings` |
+| `asset.process_asset` | `manage_asset` | `generate_thumbnail` | write | write | none | `manage_asset.process_asset` `manage_asset.create_thumbnail` `manage_asset.generate_lods` `manage_asset.set_mesh_materials` `manage_asset.set_mesh_collision` `manage_asset.set_mesh_build_settings` |
 | `asset.query_asset` | `manage_asset` | `exists` | read | read | none | `manage_asset.query_asset` `manage_asset.exists` `manage_asset.search_assets` `manage_asset.find_by_tag` `manage_asset.find_text` `manage_asset.analyze_graph` `manage_asset.get_material_stats` `manage_asset.get_source_control_state` |
 | `asset.query_marketplace` | `manage_asset` | `get_fab_listing_details` | read | read | none | `manage_asset.query_marketplace` `manage_asset.get_fab_listing_details` `manage_asset.list_fab_downloads` `manage_asset.list_fab_library` `manage_asset.search_fab_listings` `manage_asset.list_megascans_library` `manage_asset.get_fab_import_status` |
 | `asset.reimport` | `manage_asset` | `reimport` | write | write | explicit | `manage_asset.reimport` |
 | `asset.release_asset_locks` | `manage_asset` | `release_asset_locks` | write | write | explicit | `manage_asset.release_asset_locks` |
 | `asset.rename` | `manage_asset` | `rename` | write | write | explicit | `manage_asset.rename` `manage_asset.rename_asset` |
-| `asset.set_metadata` | `manage_asset` | `set_metadata` | write | write | explicit | `manage_asset.set_metadata` `manage_asset.set_tags` |
-| `asset.share_material_parents` | `manage_asset` | `share_material_parents` | write | write | explicit | `manage_asset.share_material_parents` |
-| `asset.simplify_blueprint_graph` | `manage_asset` | `simplify_blueprint_graph` | write | write | explicit | `manage_asset.simplify_blueprint_graph` |
-| `asset.simplify_material_graph` | `manage_asset` | `simplify_material_graph` | write | write | explicit | `manage_asset.simplify_material_graph` |
+| `asset.set_metadata` | `manage_asset` | `set_metadata` | write | write | none | `manage_asset.set_metadata` `manage_asset.set_tags` |
+| `asset.share_material_parents` | `manage_asset` | `share_material_parents` | write | write | none | `manage_asset.share_material_parents` |
+| `asset.simplify_blueprint_graph` | `manage_asset` | `simplify_blueprint_graph` | write | write | none | `manage_asset.simplify_blueprint_graph` |
+| `asset.simplify_material_graph` | `manage_asset` | `simplify_material_graph` | write | write | none | `manage_asset.simplify_material_graph` |
 | `asset.source_control` | `manage_asset` | `source_control_checkout` | write | write | explicit | `manage_asset.source_control` `manage_asset.source_control_checkout` `manage_asset.source_control_submit` `manage_asset.source_control_enable` `manage_asset.source_control_init` `manage_asset.source_control_commit_all` |
 | `asset.suggest_material_functions` | `manage_asset` | `suggest_material_functions` | read | read | none | `manage_asset.suggest_material_functions` |
 | `asset.sync_usd_stage` | `manage_asset` | `sync_usd_stage` | write | write | explicit | `manage_asset.sync_usd_stage` |
@@ -520,14 +492,14 @@ validates against, so `execute` cannot accept an action this table omits.
 | `control_editor.stop_video_capture` | `control_editor` | `stop_video_capture` | write | write | none | `control_editor.stop_video_capture` |
 | `control_editor.undo` | `control_editor` | `undo` | write | write | none | `control_editor.undo` `control_editor.redo` `control_editor.restore_point` |
 | `control_editor.video_capture_status` | `control_editor` | `video_capture_status` | read | read | none | `control_editor.video_capture_status` |
-| `datatable.create_data_registry` | `manage_asset` | `create_data_registry` | write | write | explicit | `manage_asset.create_data_registry` |
+| `datatable.create_data_registry` | `manage_asset` | `create_data_registry` | write | write | none | `manage_asset.create_data_registry` |
 | `datatable.delete_data_table_row` | `manage_asset` | `delete_data_table_row` | destructive | destructive | elevated | `manage_asset.delete_data_table_row` `manage_asset.clear_data_table_rows` |
 | `datatable.edit_data_table` | `manage_asset` | `create_data_table` | write | write | explicit | `manage_asset.edit_data_table` `manage_asset.create_data_table` `manage_asset.create_row_struct` `manage_asset.add_data_table_row` `manage_asset.update_data_table_row` `manage_asset.import_data_table_rows` `manage_asset.set_data_table_row_struct` `manage_asset.set_struct_as_row_struct` |
 | `datatable.get_data_registry` | `manage_asset` | `get_data_registry` | read | read | none | `manage_asset.get_data_registry` |
 | `datatable.inspect_data_table` | `manage_asset` | `get_data_table_row` | read | read | none | `manage_asset.inspect_data_table` `manage_asset.get_data_table_row` `manage_asset.list_data_table_rows` `manage_asset.get_row_struct` |
 | `datatable.list_data_registries` | `manage_asset` | `list_data_registries` | read | read | none | `manage_asset.list_data_registries` |
 | `enum.delete_enum` | `manage_asset` | `delete_enum` | destructive | destructive | elevated | `manage_asset.delete_enum` `manage_asset.remove_enum_value` |
-| `enum.edit_enum` | `manage_asset` | `create_enum` | write | write | explicit | `manage_asset.edit_enum` `manage_asset.create_enum` `manage_asset.add_enum_value` `manage_asset.rename_enum_value` `manage_asset.reorder_enum_values` `manage_asset.set_enum_value_metadata` `manage_asset.split_enum` |
+| `enum.edit_enum` | `manage_asset` | `create_enum` | write | write | none | `manage_asset.edit_enum` `manage_asset.create_enum` `manage_asset.add_enum_value` `manage_asset.rename_enum_value` `manage_asset.reorder_enum_values` `manage_asset.set_enum_value_metadata` `manage_asset.split_enum` |
 | `enum.get_enum` | `manage_asset` | `get_enum` | read | read | none | `manage_asset.get_enum` |
 | `inspect.add_tag` | `inspect` | `control_actor` | write | write | none | `inspect.add_tag` |
 | `inspect.analyze_view` | `inspect` | `analyze_view` | read | read | none | `inspect.analyze_view` |
@@ -837,20 +809,20 @@ validates against, so `execute` cannot accept an action this table omits.
 | `manage_tools.reset` | `manage_tools` | `reset` | write | write | none | `manage_tools.reset` |
 | `manage_tools.revoke_consent_window` | `manage_tools` | `revoke_consent_window` | write | write | none | `manage_tools.revoke_consent_window` |
 | `manage_tools.revoke_remote_app` | `manage_tools` | `revoke_remote_app` | write | admin | none | `manage_tools.revoke_remote_app` |
-| `material.add_function_io` | `manage_asset` | `add_function_input` | write | write | explicit | `manage_asset.add_function_io` `manage_asset.add_function_input` `manage_asset.add_function_output` |
-| `material.add_material_node` | `manage_asset` | `add_material_node` | write | write | explicit | `manage_asset.add_material_node` `manage_asset.add_custom_expression` `manage_asset.add_fresnel` `manage_asset.add_if` `manage_asset.add_math_node` `manage_asset.add_noise` `manage_asset.add_panner` `manage_asset.add_pixel_depth` `manage_asset.add_reflection_vector` `manage_asset.add_rotator` `manage_asset.add_scalar_parameter` `manage_asset.add_static_switch_parameter` `manage_asset.add_switch` `manage_asset.add_texture_coordinate` `manage_asset.add_texture_sample` `manage_asset.add_vector_parameter` `manage_asset.add_vertex_normal` `manage_asset.add_voronoi` `manage_asset.add_world_position` `manage_asset.use_material_function` `manage_asset.add_landscape_layer` `manage_asset.build_material_graph` |
-| `material.compile_material` | `manage_asset` | `compile_material` | write | write | explicit | `manage_asset.compile_material` `manage_asset.rebuild_material` |
-| `material.configure_layer_blend` | `manage_asset` | `configure_layer_blend` | write | write | explicit | `manage_asset.configure_layer_blend` |
-| `material.connect_nodes` | `manage_asset` | `connect_nodes` | write | write | explicit | `manage_asset.connect_nodes` `manage_asset.connect_material_pins` |
-| `material.create_material` | `manage_asset` | `create_material` | write | write | explicit | `manage_asset.create_material` `manage_asset.create_decal_material` `manage_asset.create_landscape_material` `manage_asset.create_post_process_material` `manage_asset.create_material_function` `manage_asset.create_parameter_collection` |
-| `material.create_material_instance` | `manage_asset` | `create_material_instance` | write | write | explicit | `manage_asset.create_material_instance` |
+| `material.add_function_io` | `manage_asset` | `add_function_input` | write | write | none | `manage_asset.add_function_io` `manage_asset.add_function_input` `manage_asset.add_function_output` |
+| `material.add_material_node` | `manage_asset` | `add_material_node` | write | write | none | `manage_asset.add_material_node` `manage_asset.add_custom_expression` `manage_asset.add_fresnel` `manage_asset.add_if` `manage_asset.add_math_node` `manage_asset.add_noise` `manage_asset.add_panner` `manage_asset.add_pixel_depth` `manage_asset.add_reflection_vector` `manage_asset.add_rotator` `manage_asset.add_scalar_parameter` `manage_asset.add_static_switch_parameter` `manage_asset.add_switch` `manage_asset.add_texture_coordinate` `manage_asset.add_texture_sample` `manage_asset.add_vector_parameter` `manage_asset.add_vertex_normal` `manage_asset.add_voronoi` `manage_asset.add_world_position` `manage_asset.use_material_function` `manage_asset.add_landscape_layer` `manage_asset.build_material_graph` |
+| `material.compile_material` | `manage_asset` | `compile_material` | write | write | none | `manage_asset.compile_material` `manage_asset.rebuild_material` |
+| `material.configure_layer_blend` | `manage_asset` | `configure_layer_blend` | write | write | none | `manage_asset.configure_layer_blend` |
+| `material.connect_nodes` | `manage_asset` | `connect_nodes` | write | write | none | `manage_asset.connect_nodes` `manage_asset.connect_material_pins` |
+| `material.create_material` | `manage_asset` | `create_material` | write | write | none | `manage_asset.create_material` `manage_asset.create_decal_material` `manage_asset.create_landscape_material` `manage_asset.create_post_process_material` `manage_asset.create_material_function` `manage_asset.create_parameter_collection` |
+| `material.create_material_instance` | `manage_asset` | `create_material_instance` | write | write | none | `manage_asset.create_material_instance` |
 | `material.delete_node` | `manage_asset` | `delete_node` | write | write | explicit | `manage_asset.delete_node` `manage_asset.remove_material_node` |
 | `material.disconnect_nodes` | `manage_asset` | `disconnect_nodes` | write | write | explicit | `manage_asset.disconnect_nodes` `manage_asset.break_material_connections` |
 | `material.get_material_info` | `manage_asset` | `get_material_info` | read | read | none | `manage_asset.get_material_info` `manage_asset.get_material_function_info` `manage_asset.find_node` `manage_asset.get_node_properties` `manage_asset.get_node_connections` `manage_asset.get_node_chain` `manage_asset.get_connected_subgraph` `manage_asset.get_material_node_details` |
-| `material.set_material_parameter` | `manage_asset` | `set_material_parameter` | write | write | explicit | `manage_asset.set_material_parameter` `manage_asset.set_scalar_parameter_value` `manage_asset.set_vector_parameter_value` `manage_asset.set_texture_parameter_value` `manage_asset.set_static_switch_parameter_value` |
-| `material.set_material_property` | `manage_asset` | `set_blend_mode` | write | write | explicit | `manage_asset.set_material_property` `manage_asset.set_blend_mode` `manage_asset.set_material_domain` `manage_asset.set_shading_model` `manage_asset.set_translucency_lighting_mode` `manage_asset.set_two_sided` `manage_asset.set_material_usage` |
-| `material.set_node_position` | `manage_asset` | `set_node_position` | write | write | explicit | `manage_asset.set_node_position` |
-| `material.update_custom_expression` | `manage_asset` | `update_custom_expression` | write | write | explicit | `manage_asset.update_custom_expression` |
+| `material.set_material_parameter` | `manage_asset` | `set_material_parameter` | write | write | none | `manage_asset.set_material_parameter` `manage_asset.set_scalar_parameter_value` `manage_asset.set_vector_parameter_value` `manage_asset.set_texture_parameter_value` `manage_asset.set_static_switch_parameter_value` |
+| `material.set_material_property` | `manage_asset` | `set_blend_mode` | write | write | none | `manage_asset.set_material_property` `manage_asset.set_blend_mode` `manage_asset.set_material_domain` `manage_asset.set_shading_model` `manage_asset.set_translucency_lighting_mode` `manage_asset.set_two_sided` `manage_asset.set_material_usage` |
+| `material.set_node_position` | `manage_asset` | `set_node_position` | write | write | none | `manage_asset.set_node_position` |
+| `material.update_custom_expression` | `manage_asset` | `update_custom_expression` | write | write | none | `manage_asset.update_custom_expression` |
 | `sequence.cinematic.add_cinematic_track` | `manage_sequence` | `add_camera_cut_track` | write | write | none | `manage_sequence.add_cinematic_track` `manage_sequence.add_camera_cut_track` `manage_sequence.add_camera_shake_track` `manage_sequence.add_transform_track` `manage_sequence.add_property_track` `manage_sequence.add_skeletal_animation_track` `manage_sequence.add_material_parameter_track` `manage_sequence.add_particle_track` `manage_sequence.add_event_track` `manage_sequence.add_fade_track` `manage_sequence.add_level_visibility_track` `manage_sequence.add_shot_track` `manage_sequence.add_subsequence` |
 | `sequence.cinematic.configure_cinematic` | `manage_sequence` | `configure_camera_settings` | write | write | none | `manage_sequence.configure_cinematic` `manage_sequence.configure_camera_settings` `manage_sequence.configure_camera_rig_crane` `manage_sequence.configure_camera_rig_rail` `manage_sequence.configure_shot_settings` |
 | `sequence.cinematic.create_cinematic_asset` | `manage_sequence` | `create_cine_camera_actor` | write | write | none | `manage_sequence.create_cinematic_asset` `manage_sequence.create_cine_camera_actor` `manage_sequence.create_master_sequence` |
@@ -961,7 +933,7 @@ validates against, so `execute` cannot accept an action this table omits.
 | `system_control.verify_ugc_pack` | `system_control` | `verify_ugc_pack` | read | read | none | `system_control.verify_ugc_pack` |
 | `system_control.verify_xr` | `system_control` | `verify_xr` | read | read | none | `system_control.verify_xr` |
 | `texture.adjust_texture` | `manage_asset` | `adjust_curves` | write | write | explicit | `manage_asset.adjust_texture` `manage_asset.adjust_curves` `manage_asset.adjust_levels` `manage_asset.blur` `manage_asset.sharpen` `manage_asset.desaturate` `manage_asset.invert` |
-| `texture.configure_texture` | `manage_asset` | `set_compression_settings` | write | write | explicit | `manage_asset.configure_texture` `manage_asset.set_compression_settings` `manage_asset.set_lod_bias` `manage_asset.set_streaming_priority` `manage_asset.set_texture_group` `manage_asset.configure_virtual_texture` |
+| `texture.configure_texture` | `manage_asset` | `set_compression_settings` | write | write | none | `manage_asset.configure_texture` `manage_asset.set_compression_settings` `manage_asset.set_lod_bias` `manage_asset.set_streaming_priority` `manage_asset.set_texture_group` `manage_asset.configure_virtual_texture` |
 | `texture.create_texture` | `manage_asset` | `create_gradient_texture` | write | write | explicit | `manage_asset.create_texture` `manage_asset.create_gradient_texture` `manage_asset.create_noise_texture` `manage_asset.create_pattern_texture` `manage_asset.create_text_texture` `manage_asset.create_vector_texture` `manage_asset.create_ao_from_mesh` `manage_asset.create_normal_from_height` `manage_asset.resize_texture` `manage_asset.channel_pack` `manage_asset.channel_extract` `manage_asset.combine_textures` `manage_asset.create_texture_from_render_target` |
-| `texture.export_texture` | `manage_asset` | `export_texture` | write | write | explicit | `manage_asset.export_texture` |
+| `texture.export_texture` | `manage_asset` | `export_texture` | write | write | none | `manage_asset.export_texture` |
 | `texture.get_texture_info` | `manage_asset` | `get_texture_info` | read | read | none | `manage_asset.get_texture_info` |

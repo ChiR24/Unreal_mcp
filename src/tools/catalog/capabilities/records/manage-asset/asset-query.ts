@@ -4,7 +4,7 @@
 // get_asset_graph walks package references).
 
 import type { RecordSpec } from './builder.js';
-import { arr, arrObj, bool, ex, LOW, MEDIUM, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from './builder.js';
+import { ASKING_WRITE_POLICY, arr, arrObj, bool, ex, LOW, MEDIUM, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
 const ASSET_PATH = str('Canonical /Game asset path.');
@@ -100,8 +100,8 @@ export const ASSET_QUERY_RECORDS: readonly RecordSpec[] = [
   ),
 
   r('create_thumbnail', 'asset', 'Render the preview of an asset and store it as its thumbnail (the asset is left unsaved; engine content keeps its own), or write it as a PNG when outputPath is given (the asset stays as it is). The renderer draws it, so an editor that does not render (-nullrhi) refuses it (NO_RENDERER).',
-    schema({ assetPath: ASSET_PATH, width: num('Thumbnail width in pixels (default 512, 1 to 4096).'), height: num('Thumbnail height in pixels (default 512, 1 to 4096).'), outputPath: str('Project-relative PNG file to write, e.g. Saved/Thumbnails/SM_Crate.png.') }, ['assetPath']),
-    OK, WRITE, WRITE_POLICY, LOW,
+    schema({ assetPath: ASSET_PATH, width: num('Thumbnail width in pixels (default 512, 1 to 4096).'), height: num('Thumbnail height in pixels (default 512, 1 to 4096).'), outputPath: str('Project-relative PNG file to write, e.g. Saved/Thumbnails/SM_Crate.png.'), overwrite: bool('Replace a file already at an outputPath outside Saved (default false: FILE_EXISTS, nothing rendered); under Saved a picture replaces the last one without it.') }, ['assetPath']),
+    OK, WRITE, { ...WRITE_POLICY, consentRaisedBy: { overwrite: 'explicit' } }, LOW,
     { dispatchAction: 'generate_thumbnail',
       whenToUse: ['An asset needs a preview image, optionally written as a PNG file inside the project.'],
       whenNotToUse: ['The image should show the editor viewport or a level camera view (use control_editor.screenshot).'],
@@ -180,7 +180,7 @@ export const ASSET_QUERY_RECORDS: readonly RecordSpec[] = [
 
   r('fixup_redirectors', 'asset', 'Fix up redirector assets in a directory.',
     schema({ directoryPath: str('Directory path to fix up.'), path: str('Alternative directory path.'), checkoutFiles: bool('Check the referencing packages out of source control before resaving them.') }, [], ['directoryPath', 'path']),
-    OK, WRITE, WRITE_POLICY, MEDIUM,
+    OK, WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { dispatchAction: 'fixup_redirectors',
       whenToUse: ['Redirectors left in a folder by earlier moves or renames must be resolved: referencers are repointed and the redirectors deleted.'],
       whenNotToUse: ['Redirectors should only be listed before anything changes (use asset.query_asset with lookup=search and classNames ObjectRedirector).'],
@@ -189,7 +189,7 @@ export const ASSET_QUERY_RECORDS: readonly RecordSpec[] = [
 
   r('refresh_blueprints', 'asset', 'Refresh every node of the Blueprints under a folder (or listed), then compile and save each; run it after renaming or moving classes so casts and node titles follow.',
     schema({ folderPath: str('Folder path for bulk operation.'), assetPaths: arr('Explicit asset paths.') }, [], ['assetPaths', 'folderPath']),
-    OK, { ...WRITE, longRunning: true }, WRITE_POLICY, MEDIUM,
+    OK, { ...WRITE, longRunning: true }, ASKING_WRITE_POLICY, MEDIUM,
     { dispatchAction: 'refresh_blueprints',
       whenToUse: ['Blueprints in a folder or a list need every node refreshed, then compiled and saved, for example after a class was renamed.'],
       whenNotToUse: ['One Blueprint only needs compiling (use blueprint.compile).'],

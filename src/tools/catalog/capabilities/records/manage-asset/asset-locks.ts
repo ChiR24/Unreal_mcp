@@ -3,7 +3,7 @@
 
 import type { JsonObject } from '../../model.js';
 import type { RecordSpec } from './builder.js';
-import { arr, arrObj, bool, ex, MEDIUM, r, READ, READ_POLICY, str, WRITE, WRITE_POLICY } from './builder.js';
+import { ASKING_WRITE_POLICY, arr, arrObj, bool, ex, MEDIUM, r, READ, READ_POLICY, str, WRITE } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
 const CLASSES = 'held (held here: checked out, locked, or marked for add or delete), lockable, new (not on the server yet: nobody else has it), locked_by_other, not_at_head (the server has a newer revision), other_branch (checked out or changed on another branch), conflicted, unlockable (the provider takes no locks, as Git) or unknown';
@@ -43,7 +43,7 @@ export const ASSET_LOCK_RECORDS: readonly RecordSpec[] = [
   r('acquire_asset_locks', 'asset', `Take every file an edit saves, all or none (two-phase). First the closure is read as verify_asset_locks reads it; when any file is blocked (held by another, behind the server, conflicted, changed on another branch, and with requireLocks unlockable or unreported), nothing is taken and the reply is LOCKS_BLOCKED with the blockers. Otherwise every lockable file is checked out in one batch and read back; if the provider did not give every one (another user took one in between), those this call checked out are reverted and the reply is LOCK_ACQUIRE_FAILED with failed and rolledBack, leaving the files as they were. Files already held, and new files, are not touched. ${REFUSALS}`,
     INPUT,
     schema({ ...REPORT, acquired: arr('The files this call checked out.'), failed: arr('LOCK_ACQUIRE_FAILED: the files the provider did not give.'), rolledBack: arr('LOCK_ACQUIRE_FAILED: the files handed back.') }, ['verdict', 'files', 'acquired']),
-    WRITE, WRITE_POLICY, MEDIUM,
+    WRITE, ASKING_WRITE_POLICY, MEDIUM,
     {
       topics: ['lock assets before editing', 'lock every file a rename touches', 'exclusive lock map', 'all or nothing checkout', 'lock actor files'],
       whenToUse: ['Before an edit, rename or delete in a team project: hold every file it will save so nobody else changes them meanwhile.'],
@@ -54,7 +54,7 @@ export const ASSET_LOCK_RECORDS: readonly RecordSpec[] = [
   r('release_asset_locks', 'asset', `Give back the files of an edit that are held here and unchanged (reverting them, which releases the checkout or lock); held files with changes, on disk or still unsaved in the editor, are kept held (kept), since reverting them would throw the changes away: submit them (source_control submit). A file still held after the revert is listed in stillHeld and the reply is RELEASE_FAILED. ${REFUSALS}`,
     INPUT,
     schema({ ...REPORT, released: arr('The files given back.'), kept: arr('Held files with changes (on disk or unsaved in the editor), kept held.'), stillHeld: arr('Files the provider did not release.') }, ['released', 'kept']),
-    WRITE, WRITE_POLICY, MEDIUM,
+    WRITE, ASKING_WRITE_POLICY, MEDIUM,
     {
       topics: ['unlock assets', 'release checkout', 'give back locks', 'revert unchanged files'],
       whenToUse: ['An edit was dropped or finished without changes to some files: let others take them.'],

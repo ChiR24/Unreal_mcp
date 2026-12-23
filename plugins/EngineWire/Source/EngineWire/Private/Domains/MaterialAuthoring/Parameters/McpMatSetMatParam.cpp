@@ -44,7 +44,7 @@ bool ApplyMaterialParameterList(UEngineWireSubsystem* Bridge, const FString& Req
   return Asset && McpSafeAssetSave(Asset);
 }
 
-// assets: several materials retuned under the one consent this call carried. Each entry runs
+// assets: several materials retuned in this one call. Each entry runs
 // through this same handler as a captured step, so every check stays per asset; recolouring three
 // lamp instances used to cost three describes and three consents.
 static bool SetMaterialParameterBatch(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, const TArray<TSharedPtr<FJsonValue>>& Entries, TSharedPtr<FMcpBridgeWebSocket> Socket)
@@ -96,7 +96,7 @@ bool HandleSetMaterialParameter(UEngineWireSubsystem* Bridge, const FString& Req
     if (Payload->TryGetArrayField(TEXT("assets"), Assets) && Assets->Num() > 0) {
       return SetMaterialParameterBatch(Bridge, RequestId, Payload, *Assets, Socket);
     }
-    // parameters: several values under one consent instead of a describe +
+    // parameters: several values in one call instead of a describe +
     // execute pair per value.
     const TArray<TSharedPtr<FJsonValue>>* Entries = nullptr;
     if (Payload->TryGetArrayField(TEXT("parameters"), Entries) && Entries->Num() > 0) {

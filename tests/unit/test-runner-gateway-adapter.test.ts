@@ -133,6 +133,12 @@ describe('test runner gateway adapter', () => {
 
     await callToolOnce({ name: 'control_actor', arguments: { action: 'spawn_actor' } }, 5_000);
     expect(consentSent()).toBeUndefined();
+
+    // A parameter that raises the consent, sent so that it asks and so that it does not.
+    await callToolOnce({ name: 'manage_asset', arguments: { action: 'import', overwrite: true } }, 5_000);
+    expect(consentSent()).toEqual({ capability: 'asset.import', acknowledge: 'explicit' });
+    await callToolOnce({ name: 'manage_asset', arguments: { action: 'import', overwrite: false } }, 5_000);
+    expect(consentSent()).toBeUndefined();
   });
 
   it('rejects a direct call that has no action selector', () => {

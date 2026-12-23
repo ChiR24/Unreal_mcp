@@ -15,14 +15,14 @@ import type {
 // --- Schema helpers ---
 
 export { bool, codeStr, num, proseStr, str } from '../shared/schema-props.js';
-// Several material parameter values in one consented call (set_material_parameter, create_material_instance).
+// Several material parameter values in one call (set_material_parameter, create_material_instance).
 export const MATERIAL_PARAMETER_LIST: JsonObject = {
   type: 'array',
   items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
   'x-unreal-reflection-boundary': true,
   description: 'Several parameter values at once, each {parameterName, parameterType (scalar | vector | texture), value, or texturePath for a texture}; applied counts those that took, and an entry that did not is listed under parameters with why and fails the call.',
 };
-// Several material assets retuned under the one consent of a set_material_parameter call.
+// Several material assets retuned in one set_material_parameter call.
 export const MATERIAL_PARAMETER_ASSETS: JsonObject = {
   type: 'array',
   minItems: 1,
@@ -70,7 +70,14 @@ export const NON_IDEMPOTENT: CapabilityBehaviorSource = { effect: 'write', idemp
 // --- Policy presets ---
 
 export const READ_POLICY: CapabilityPolicy = { requiredScope: 'read', consent: 'none', dataAccess: 'project-read' };
-export const WRITE_POLICY: CapabilityPolicy = { requiredScope: 'write', consent: 'explicit', dataAccess: 'project-write' };
+// A write asks for nothing, as everywhere in the catalog (record-presets.ts): it adds, or changes what one undo gives back.
+export const WRITE_POLICY: CapabilityPolicy = { requiredScope: 'write', consent: 'none', dataAccess: 'project-write' };
+// The writes that ask: one that can lose work no undo gives back (an asset moved or reimported, pixels, table rows, a
+// struct's members), one that takes nodes or wires away, and one that reaches past this project's own assets (source
+// control, locks, a store, files other programs read). A family asks when one of its members does. Where only one
+// parameter can do harm (overwrite, apply), WRITE_POLICY with consentRaisedBy asks for that alone.
+// tests/unit/capability-records/asking-writes.test.ts lists them all: moving one on or off is a decision, not an edit.
+export const ASKING_WRITE_POLICY: CapabilityPolicy = { ...WRITE_POLICY, consent: 'explicit' };
 export const DESTRUCTIVE_POLICY: CapabilityPolicy = { requiredScope: 'destructive', consent: 'elevated', dataAccess: 'project-write' };
 
 // --- Cost presets ---

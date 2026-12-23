@@ -4,7 +4,7 @@
 // each family's own editing API.
 
 import type { RecordSpec } from '../builder.js';
-import { arrObj, bool, ex, MEDIUM, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from '../builder.js';
+import { ASKING_WRITE_POLICY, arrObj, bool, ex, MEDIUM, num, READ, READ_POLICY, r, str, WRITE } from '../builder.js';
 import { schema } from '../../shared/record-presets.js';
 
 const ASSET_PATH = str('Canonical /Game asset path of a Blueprint, Material, Material Function, Control Rig, MetaSound, Niagara system or script, or PCG graph.');
@@ -83,7 +83,7 @@ export const GRAPH_IR_RECORDS: readonly RecordSpec[] = [
       remainingOps: arrObj('With a target: those ops.'),
       saved: bool('True when the asset was saved.'),
     }, ['success']),
-    WRITE, WRITE_POLICY, MEDIUM,
+    WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { topics: ['apply graph edits', 'graph ops', 'copy graph', 'revert graph', 'rebuild graph'],
       whenToUse: ['A graph must be edited as data, made to match another asset\'s graph or an IR document, or put back to its saved state.'],
       whenNotToUse: ['A Blueprint function is written as code (use blueprint.write_graph_code).', 'A whole graph must be made or deleted; ops edit the graphs both sides have.'],

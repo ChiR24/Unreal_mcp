@@ -32,7 +32,7 @@ export const BLUEPRINT_EGRAPH_RECORDS: readonly RecordSpec[] = [
       saved: bool('The asset was saved.'),
       graphs: arrObj('Per graph: graph, pureNodesModelled, mathNodes, opaqueNodes, fastMath, saturation {stop, iterations, eNodes, analysisConflicts, rules}, pureCallsBefore, pureCallsAfter, provenOptimal, optimalWithin (how far below pureCallsAfter the optimum can lie, the solver costing in integers), nodesKept, nodesAdded, nodesRemoved, ops (apply_graph_ir form), runCheck {samples, mismatches, tolerance}, accepted, verdict.'),
     }, ['success']),
-    LONG_WRITE, WRITE_POLICY, HIGH,
+    LONG_WRITE, { ...WRITE_POLICY, consentRaisedBy: { apply: 'explicit' } }, HIGH,
     { topics: ['simplify blueprint', 'blueprint cleanup', 'duplicate pure nodes', 'blueprint math', 'e-graph', 'equality saturation'],
       whenToUse: ['A Blueprint graph repeats pure math or variable reads, or has identities (multiply by one, add zero) that cost VM calls each time an impure node reads them.'],
       whenNotToUse: ['Nodes should be laid out or wired by hand (use asset.apply_graph_ir).', 'A material graph should be simplified (use asset.simplify_material_graph).'],

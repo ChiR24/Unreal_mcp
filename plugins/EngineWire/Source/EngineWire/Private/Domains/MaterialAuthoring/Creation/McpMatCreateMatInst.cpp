@@ -2,7 +2,7 @@
 
 namespace McpMaterialAuthoringHandlers
 {
-// instances: several instances under the one consent this call carried. Each entry runs through
+// instances: several instances in this one call. Each entry runs through
 // this same handler as a captured step over the call's own fields, so every check stays per
 // instance; a palette of seven instances used to cost seven describes and seven consents.
 static bool CreateMaterialInstanceBatch(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, const TArray<TSharedPtr<FJsonValue>>& Entries, TSharedPtr<FMcpBridgeWebSocket> Socket)
@@ -117,8 +117,8 @@ bool HandleCreateMaterialInstance(UEngineWireSubsystem* Bridge, const FString& R
     NewInstance->PostEditChange();
     NewInstance->MarkPackageDirty();
     TSharedPtr<FJsonObject> Result = FinishNewMaterialAsset(NewInstance, Payload, bParentFolderCreated);
-    // parameters: the instance comes out already tinted, under the one consent
-    // this call carried, instead of a consented set_material_parameter per value.
+    // parameters: the instance comes out already tinted, instead of one more
+    // set_material_parameter per value.
     const TArray<TSharedPtr<FJsonValue>> *Entries = nullptr;
     if (Payload->TryGetArrayField(TEXT("parameters"), Entries) && Entries->Num() > 0) {
       TArray<TSharedPtr<FJsonValue>> Results;

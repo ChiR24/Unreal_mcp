@@ -126,6 +126,8 @@ Consent arrives as an **execute-envelope sibling, never a handler parameter**:
 > [!NOTE]
 > Never infer consent from loopback, from a prior call, from an idempotency key, or from a preview. None of those are consent.
 
+**Which capabilities ask.** Deletes do, nodes and wires taken out of a material among them, and so do the writes that can cost what no undo gives back: an asset moved, renamed or reimported, a texture's pixels, table rows, a struct's members. So do those that reach past the project's own assets: source control, asset locks, a store, Python. Any other write asks for nothing, since it adds something or one undo takes it back.
+
 **A parameter can raise the demand.** `policy.raisedBy` adds a scope when a call sends that parameter, and `policy.consentRaisedBy` a stricter consent. `sample_motion` is a read, but its `calls` run functions as `call_actor_function` does, so a call that sends `calls` needs destructive scope and an elevated grant. Describe with `param: "calls"` mints that grant, and the refusal's `nextCall` says so.
 
 **A script's step carries no grant of its own.** One that asks for consent, its parameters judged too, must be named in the script's `destructive`. Otherwise it is refused (`CONSENT_NOT_LISTED`), before anything runs and again when it is about to. Naming any makes `run_script` and `save_recipe` ask for one elevated grant, which covers the list, and the consent form a client shows the user names it. A script that names none needs no grant, since it can do nothing that direct calls without one could not. `run_recipe` always asks: its list is in the recipe's file.
