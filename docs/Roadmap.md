@@ -76,7 +76,7 @@ A ticked item means the action is **documented and backed by a capability record
 > [!IMPORTANT]
 > It is not a claim of universal live verification. **Full platform and engine-version compatibility requires running the engine tests on each target**; the plugin declares support for UE 5.0-5.9 but most actions have only been exercised on a subset of those versions.
 
-`npm run test:unit` runs real TypeScript behaviour tests and mock-based tests alongside the source-contract gates, and `npm run test:params` audits declared parameters against the catalog and integration cases — none of that replaces running the integration suite (`npm test`) against a live Unreal editor.
+`npm run test:unit` runs the TypeScript behaviour tests and the source-contract gates. That does not replace running the plugin's own automation tests in an Unreal editor.
 
 <a id="phase-01"></a>
 ## Phase 1: Architecture & Foundation (Completed)
@@ -1404,7 +1404,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 **Goal**: Complete lighting and post-processing.<br>
 **Tool**: `build_environment` exposes the rendering actions, with seeded `manage_asset` and `manage_level_structure` support for render targets and volumes. The native bridge routes the public `build_environment` actions through the internal `manage_render` domain.<br>
-**Status**: The listed actions are documented and catalog-backed (the `manage_render` C++ dispatch is split into per-concern files under `Render/McpRender*.cpp`). **What the checks here do and do not establish**: `npm run test:params` is a *static and schema* audit of the capability records — it compares declared parameters against the catalog and integration cases and reports 0 mismatches. It is **not** native runtime parity, not a native `/mcp` execution test, and **not** live proof that a handler does what it says. The live-acceptance verification record is **pending** — a headless Editor run and a sha256 evidence archive are not captured. Treat this section as "Code complete; verification record pending" rather than "live-tested".
+**Status**: The listed actions are documented and catalog-backed (the `manage_render` C++ dispatch is split into per-concern files under `Render/McpRender*.cpp`). The unit tests check the records and read the C++; they are **not** live proof that a handler does what it says. The live-acceptance verification record is **pending** — a headless Editor run and a sha256 evidence archive are not captured. Treat this section as "Code complete; verification record pending" rather than "live-tested".
 
 **New since 0.6.0:** `build_environment` `compile_lighting_mood`, `compile_volumetric_lighting`, `compile_archviz_views`, and the looks held to the drawn frame, `compile_toon_look`, `compile_glass` and `compile_measured_material`, each with its `audit_*`; `configure_upscaler` and `verify_upscaler`; `predict_streaming`; `inspect audit_rendering`, `audit_style`, `compile_store_shots` and `audit_store_shots`.
 
@@ -2646,7 +2646,7 @@ If the planned ~2,825-action surface is ever built out — a planning estimate, 
 
 ## Legend
 
-- [x] **Checked**: the listed action is documented and catalog-backed, or the infrastructure item is implemented. This does not imply live verification on every engine version. Unit tests include executable TypeScript and mock tests; static schema and source-contract checks supplement, rather than replace, live Unreal integration tests.
+- [x] **Checked**: the listed action is documented and catalog-backed, or the infrastructure item is implemented. This does not imply live verification on every engine version. Unit tests, schema and source-contract checks supplement, rather than replace, the plugin's automation tests in a live editor.
 - [ ] **Planned**: the stated workflow is not implemented. A similarly named action may exist in another domain without implementing this workflow. Some missing action names were removed; others were never in the catalog.
 - **Phase heading tags**: `(Complete)` describes implemented documented scope; `(Partial)` indicates unchecked or struck-through gaps; `(Planned)` indicates unimplemented phase scope. Phase 29 explicitly awaits live verification. These labels are not engine-compatibility certifications.
 
@@ -2657,6 +2657,6 @@ If the planned ~2,825-action surface is ever built out — a planning estimate, 
 This roadmap represents a massive undertaking. Contributions are welcome for any phase. See [CONTRIBUTING.md](../CONTRIBUTING.md) for guidelines.
 
 Each new action requires:
-1. A capability record under `src/tools/catalog/capabilities/records/` (then `npm run registry:generate`)
+1. A capability record under `src/tools/catalog/capabilities/records/` (then `npm run generate`)
 2. C++ handler in `plugins/EngineWire/Source/.../Private/`
-3. Integration test
+3. An automation test beside the handler

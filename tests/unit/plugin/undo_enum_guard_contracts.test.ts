@@ -2,8 +2,7 @@
 // UEnum::FNameData::Initialize); the enum editor records one for each of its edits. control_editor undo and redo refuse
 // such a step, and a restore point's rollback refuses before it undoes anything, with UNDO_WOULD_CRASH; the write
 // barrier's undo stops before it (path_gate_barrier_settle_contracts.test.ts). A step an edit through this server made
-// records the enum as a change undo can apply (Safety/McpSafeOperationsEnumUndo.h) and passes;
-// tests/mcp-tools/core/enum.test.mjs undoes and redoes those.
+// records the enum as a change undo can apply (Safety/McpSafeOperationsEnumUndo.h) and passes.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

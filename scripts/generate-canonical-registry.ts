@@ -1,10 +1,9 @@
 // scripts/generate-canonical-registry.ts
 //
 // Generates every artifact derived from the hand-authored capability records
-// (records/aggregate.ts): the TS registry module and neutral JSON, the parent
-// tool definitions, the routing and cost indexes, the docs, and the native
-// C++ parent registry and capability shards. Generated files are never
-// hand-edited.
+// (records/aggregate.ts): the TS registry module and neutral JSON, the docs,
+// and the native C++ parent registry and capability shards. Generated files
+// are never hand-edited.
 //
 // Run:
 //   node --loader ts-node/esm scripts/generate-canonical-registry.ts [--check]

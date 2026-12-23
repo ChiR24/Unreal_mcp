@@ -2,8 +2,8 @@
 //
 // Authoritative target-file plan for the Task-23 canonical registry generator.
 //
-// Owns EVERY generated artifact target (TS data, neutral JSON, parent defs,
-// native parent registry, native capability shards + index).
+// Owns EVERY generated artifact target (TS data, neutral JSON, native parent
+// registry, native capability shards + index).
 // Malformed / duplicate / missing input fails BEFORE any target content is
 // constructed (see native-shards / types validation), so the generator refuses
 // to emit a partial or foreign set.
@@ -13,12 +13,7 @@ import type { CapabilityRecord } from '../../src/tools/catalog/capabilities/mode
 import { ALL_CAPABILITY_RECORD_COUNT } from '../../src/tools/catalog/capabilities/records/aggregate.js';
 import { sortById } from '../../src/utils/serialization/ordering.js';
 import { sha256Hex } from './types.js';
-import {
-  buildTsDataModule,
-  buildParentDefsModule,
-  buildCostIndexModule,
-  buildNeutralModel,
-} from './ts-targets.js';
+import { buildTsDataModule, buildNeutralModel } from './ts-targets.js';
 import { buildParentRegistrySource } from './cpp-registry.js';
 import {
   buildNativeCapabilityShards,
@@ -27,7 +22,6 @@ import {
   shardFileStem,
   type NativeCapabilityShard,
 } from './native-shards.js';
-import { deriveParents } from './parent-derivation.js';
 import { buildActionReferenceDoc } from './docs-reference.js';
 import { buildExtensionRecordSchema } from './extension-schema.js';
 
@@ -61,14 +55,8 @@ export const buildTargets = (input: BuildTargetsInput): GeneratedTarget[] => {
     );
   }
 
-  // Single deterministic sort by canonical id; shared by TS module, neutral
-  // JSON, and native capability shards -- the record artifacts ONLY.
+  // Single deterministic sort by canonical id, shared by every target.
   const sortedRecords = sortById(records);
-  // Parents are derived EXCLUSIVELY from the records (no hand-authored base),
-  // which keeps the generator's bootstrap acyclic with its own generated
-  // output, and from the canonical record SEQUENCE rather than the id-sorted
-  // view so each action enum keeps its authored (non-alphabetical) order.
-  const parents = deriveParents(records);
   // The revision moves whenever any record's schema or content hash moves.
   const catalogRevision = sha256Hex(
     JSON.stringify(sortedRecords.map((record) => [record.id, record.hashes.schema, record.hashes.content])),
@@ -76,8 +64,6 @@ export const buildTargets = (input: BuildTargetsInput): GeneratedTarget[] => {
   const dataParams = { records: sortedRecords, catalogRevision, recordCount: sortedRecords.length };
 
   const tsData = buildTsDataModule(dataParams);
-  const parentDefs = buildParentDefsModule(parents);
-  const costIndex = buildCostIndexModule(sortedRecords);
   const neutralJson = `${buildNeutralModel(dataParams)}\n`;
 
   // Native capability shards: complete canonical records, per-parent, sanitized symbols.
@@ -96,14 +82,12 @@ export const buildTargets = (input: BuildTargetsInput): GeneratedTarget[] => {
   const targets: GeneratedTarget[] = [
     [resolve(genDir(), 'canonical-registry.generated.ts'), tsData],
     [resolve(genDir(), 'canonical-registry.generated.json'), neutralJson],
-    [resolve(genDir(), 'parent-tool-definitions.generated.ts'), parentDefs],
-    [resolve(genDir(), 'capability-cost-index.generated.ts'), costIndex],
     [
       resolve(docsDir(), 'action-reference.generated.md'),
       buildActionReferenceDoc({ records: sortedRecords, catalogRevision }),
     ],
     [resolve(docsDir(), 'extension-records.schema.generated.json'), buildExtensionRecordSchema()],
-    [resolve(nativeToolsDir(), 'McpGeneratedParentRegistry.cpp'), buildParentRegistrySource(parents)],
+    [resolve(nativeToolsDir(), 'McpGeneratedParentRegistry.cpp'), buildParentRegistrySource(sortedRecords)],
     ...capTargets,
   ];
 

@@ -10,9 +10,8 @@ Area-specific guidance lives in nested `AGENTS.md` files (see **AREA GUIDES** be
 |-- src/                         # NodeNext ESM (strict): the stdio proxy + the contract records
 |   |-- cli.ts constants.ts      # bin entry -> proxy/
 |   |-- proxy/               (4) # stdio in front of the plugin's native /mcp (the whole runtime), the editor's endpoint files, doctor/init
-|   |-- gateway/             (1) # the gateway manifest's types; the manifest itself is generated (untracked)
 |   |-- services/            (1) # telemetry schema (a generator input)
-|   |-- tools/                   # catalog/ (records = contracts, generated/), definitions/
+|   |-- tools/                   # catalog/ (records = contracts, generated/)
 |   `-- utils/                   # commands (console policy rules), config, logging, serialization, validation
 |-- plugins/EngineWire/          # the editor plugin, editor-only UE: 19 modules in EngineWire.uplugin
 |   |-- Source/EngineWire/{Public (37), Private/}   # the core: native MCP, WebSocket bridge, security, queue, handler table, most domains
@@ -24,16 +23,14 @@ Area-specific guidance lives in nested `AGENTS.md` files (see **AREA GUIDES** be
 |   `-- Source/EngineWireASP/, EngineWireSpatial/, EngineWireClingo/, EngineWireManifold/ # answer set solver and spatial core, over vendored clingo and Manifold
 |-- plugins/EngineWire<Name>/     # 16 bridge plugins, off by default: the actions that link one optional engine plugin (DMX, Groom, USD, ZoneGraph, Epic's MCP...)
 |-- plugins/EngineWireRuntime/ # opt-in DeveloperTool plugin (never in Shipping): loopback reads of, and key presses in, a running Development/Test game, started with -EngineWireRuntime
-|-- tests/                       # Vitest unit tests + custom MCP integration runner
+|-- tests/                       # Vitest unit tests + the search eval
 |-- scripts/                     # generators, packaging, sync
 |-- docs/                        # protocol, security, testing, gateway client guide, generated action reference
 `-- .github/workflows/           # pinned CI, release, bump-version
 ```
-There is no TypeScript gateway or action layer: search, describe, execute and configure run in the plugin, and the proxy only relays JSON-RPC. The TypeScript records are build-time input: they generate the plugin's `MCP/Generated/` shards and the gateway manifest.
+There is no TypeScript gateway or action layer: search, describe, execute and configure run in the plugin, and the proxy only relays JSON-RPC. The TypeScript records are build-time input: they generate the plugin's `MCP/Generated/` shards. The routing engine is native (`.../Private/MCP/Gateway/`, `.../Private/MCP/Execute/`).
 
-**NAMING TRAPS — get these wrong and you edit the wrong layer:**
-- `src/gateway/` holds the manifest's hand-written types and the generated manifest **data** (untracked); the routing engine is native (`.../Private/MCP/Gateway/`, `.../Private/MCP/Execute/`).
-- The experimental in-editor assistant panel was removed from this tree in `c5caab21`; do not document or import it as a shipping surface.
+The experimental in-editor assistant panel was removed from this tree in `c5caab21`; do not document or import it as a shipping surface.
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
@@ -41,7 +38,7 @@ There is no TypeScript gateway or action layer: search, describe, execute and co
 | The stdio server | `src/cli.ts` -> `src/proxy/native-proxy.ts`, `src/proxy/endpoint.ts` | Relays to `UNREAL_MCP_URL` when set, else to the port the editor wrote in `<UE_PROJECT_PATH>/Saved/MCP/endpoint.json`, else `http://127.0.0.1:3000/mcp`: NOT_CONNECTED while the editor is down (naming the call it crashed in, from `inflight.json`/`last-crash.json`), a new upstream session after a restart, cached tool list, rate-limit waits retried, 2026-07-28 requests sent sessionless |
 | The `doctor` / `init` commands | `src/cli.ts` -> `src/proxy/doctor.ts`, `src/proxy/init.ts` | One-shot terminal commands: Node, token source (never the value), the editor's initialize and versions; a client's MCP config shown, saved only with `--write` |
 | Add/change a tool contract | `src/tools/catalog/capabilities/records/<parent>/` (the eight gameplay parents under `records/gameplay/`, the three world parents as files under `records/world/`) + `records/parent-metadata.ts` | **THE source of truth.** Every `*.generated.*` is an OUTPUT. See `src/tools/catalog/AGENTS.md` |
-| Regenerate contract artifacts | `npm run generate` (registry, then gateway manifest; `npm install` runs it), then `registry:check` / `manifest:check` | Records -> generated defs + gateway manifest + native registry/shards + action reference doc. The TypeScript registry and the manifest are untracked; the native shards and the action reference are committed |
+| Regenerate contract artifacts | `npm run generate` (`npm install` runs it), then `registry:check` | Records -> TypeScript registry + native registry/shards + action reference doc. The TypeScript registry is untracked; the native shards and the action reference are committed |
 | Change gateway routing | `.../Private/MCP/Gateway/`, `.../Private/MCP/Execute/` | Native search/describe/execute/configure |
 | Change capability auth (scopes/consent/paths/quota) | `.../Private/Foundation/McpCapabilityAuthorization.h` (predicates), `.../Private/Core/Security/` (composition) | The plugin is the sole authority |
 | Change execute idempotency | `.../Private/Foundation/McpIdempotencyLedger.{h,cpp}` | Cap 4096 |
@@ -52,7 +49,7 @@ There is no TypeScript gateway or action layer: search, describe, execute and co
 | Fix UE save/load/delete crashes | `.../Private/Safety/` | Use the wrappers; preserve verification/cleanup |
 | Change bridge sockets | `.../Private/Transport/` | Framing/TLS, connection auth, rate limits |
 | Console command policy | `src/utils/commands/console-command-policy-rules.ts` -> `npm run headers:generate` | Generates `McpConsolePolicy.generated.h`; the plugin enforces it |
-| Integration tests | `tests/integration.mjs`, `tests/mcp-tools/` (cases), `tests/test-runner.mjs` (harness) | Unreal-dependent |
+| Behaviour tests | `<Name>Tests.cpp` beside the code, or `.../Private/Tests/` | Native automation tests, `EngineWire.<Domain>.<Feature>`; they need an engine |
 | Version bump | Run the `bump-version.yml` workflow | Rewrites every version file (see NOTES); do not hand-bump |
 | Plugin packaging | `node scripts/package-plugin.mjs <UE_ROOT> [out]` | Runs RunUAT BuildPlugin; fetches the OR-Tools libraries first (`npm run ortools:fetch`, pinned by SHA-256 in `scripts/fetch-ortools.mjs`) |
 
@@ -109,12 +106,9 @@ Every automation request is gated **before it reaches the editor queue**.
 ## TESTING
 - **Unit (`npm run test:unit`)**: Vitest over `src/**/*.test.ts` + `tests/unit/**/*.test.ts`. No Unreal, no build. Record tests look records up through `tests/unit/support/capability-index.ts` and check schemas with `tests/unit/support/schema-validate.ts`; plugin contract tests read the C++ as text.
 - **No mocks or fakes**: no fake upstream, mock connection or in-memory server. Behaviour is checked against the real editor.
-- **Integration (`npm test`)**: `tests/integration.mjs` is the case list; the harness is `tests/test-runner.mjs`, which spawns `dist/cli.js` (the proxy) and needs a live editor serving `/mcp`. It auto-builds a stale `dist/`; a failed build aborts the run (`UNREAL_MCP_ALLOW_TS_FALLBACK=1` runs source instead).
 - **Native automation tests** (`EngineWire.*` in the Session Frontend; in `Private/Tests/` and beside the code they test in `Core/`, `Domains/`, `Foundation/`, `MCP/` and the packs) need an editor; a play test kept by `options.expect` is also the Automation test `EngineWire.Generated.<id>`. A test runs a handler with `McpCaptureResponse(Id, [&] { ... }, false)` (`Core/Requests/McpResponseCaptureRegistry.h`), which gives back its reply instead of sending it; `Domains/GAS/McpGASEffectValuesTests.cpp` is a small example. They also run without a window: `UnrealEditor-Cmd <project> -ExecCmds="Automation RunTests EngineWire.GAS; Quit" -unattended -nullrhi`.
-- **Parameter audit (`npm run test:params`)**: static + strict + optional-strict. Every declared optional param needs a covering case, and no case may send an undeclared param or a removed action.
-- **Expectation grammar**: split on `|` (or ` or `); first token is `success`/`error`/`timeout`. Narrow alternatives (`already exists`, `not found`) only on success-primary cases. Forbidden: `success|error`, or `timeout` after `error`.
-- **CI order** (`.github/workflows/ci.yml`, on pushes and pull requests to `main` and `dev`; `lint` job): `npx eslint . --max-warnings=0` → `type-check` → `test:unit` → `registry:check` → `manifest:check` → `headers:check` → OR-Tools pins (`fetch-ortools.mjs all`, then `--check all`) → `tiers:check` → `caps:check` → `test:params` → `eval:check`. A separate `dependency-audit` job runs `npm audit --omit=dev --audit-level=moderate` (blocking) and a full-tree audit (informational). A matrix job (Node 20.19.x + 26.x) adds `build`. Two opt-in jobs, switched on by repository variables, need an engine: plugin packaging (`UNREAL_ENGINE_ROOT`) and the live integration suite on a self-hosted runner (`UNREAL_LIVE_TESTS`).
-- **NOT in hosted CI**: `npm test` (needs a live editor), `native:check` and `lint:cpp`.
+- **CI order** (`.github/workflows/ci.yml`, on pushes and pull requests to `main` and `dev`; `lint` job): `npx eslint . --max-warnings=0` → `type-check` → `test:unit` → `registry:check` → `headers:check` → OR-Tools pins (`fetch-ortools.mjs all`, then `--check all`) → `tiers:check` → `caps:check` → `eval:check`. A separate `dependency-audit` job runs `npm audit --omit=dev --audit-level=moderate` (blocking) and a full-tree audit (informational). A matrix job (Node 20.19.x + 26.x) adds `build`. One opt-in job, switched on by a repository variable, needs an engine: plugin packaging (`UNREAL_ENGINE_ROOT`).
+- **NOT in hosted CI**: the native automation tests (`native:check`) and `lint:cpp`.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 - Rebuilding gateway logic in TypeScript: search, describe, execute and every check belong to the plugin. The proxy relays.
@@ -127,7 +121,7 @@ Every automation request is gated **before it reaches the editor queue**.
 - **Source-contract gates** (Vitest reads C++ text): 250 pure-line ceiling per file under `plugins/EngineWire/Source` (the bridge plugins beside it are not scanned); ≤25 files per folder; no split artifacts; every local `Mcp*` include resolves; no `UPackage::SavePackage`; constant-time token compare; no non-loopback bind without `bRequireCapabilityToken`; no browser-origin WS upgrade; `/Script` reflection targets refused; identity redaction on replies; no raw Python in logs.
 - **Lint**: `no-explicit-any` and `no-console` are `error` for `src/**`; `scripts/` and `tests/` are exempt, and `logger.ts` is the sanctioned console sink.
 - **Never `localeCompare`** for ordering: use `src/utils/serialization/ordering.ts` so generated shards agree byte-for-byte.
-- **No knip / ts-prune** (evaluated 2026-09-19, rejected): integration cases load at run time and source-contract tests read files as text, so its findings are noise. Dead code is found by reading; `noUnusedLocals`/`noUnusedParameters` are on.
+- **No knip / ts-prune** (evaluated 2026-09-19, rejected): source-contract tests read files as text, so its findings are noise. Dead code is found by reading; `noUnusedLocals`/`noUnusedParameters` are on.
 
 ## UNIQUE STYLES
 - 23 canonical parent tools hide their actions behind action enums; 795 records (242 of them folded families) keep 1,980 `{tool, action}` pairs callable.
@@ -142,13 +136,9 @@ npm run build              # clean + tsc to dist/
 npm run dev                # ts-node-esm src/cli.ts (no build)
 npm run lint               # CI runs `npx eslint . --max-warnings=0`
 npm run type-check         # src + tests
-npm run test:unit
-npm test                   # integration, Unreal-dependent
-npm run test:params
-npm run generate           # registry:generate + manifest:generate (npm install runs it)
-npm run registry:generate  # records -> generated TS, manifest inputs, native registry/shards, action reference
+npm run test:unit          # npm test runs the same
+npm run generate           # records -> generated TS, native registry/shards, action reference (npm install runs it)
 npm run registry:check
-npm run manifest:check
 npm run headers:generate    # console policy rules
 npm run headers:check
 npm run eval:check         # retrieval corpus over the native ranker's TS copy, own vitest config
@@ -184,6 +174,6 @@ npx vitest run tests/unit/<file>.test.ts
 - `.../Private/MCP/AGENTS.md` — native MCP registry/session/transport lifecycle.
 
 **Other**
-- `tests/AGENTS.md` — integration harness, expectation grammar, parameter audit.
+- `tests/AGENTS.md` — the unit tests and the search eval.
 - `tests/unit/plugin/AGENTS.md` — plugin source-contract gates.
 - `.github/copilot-instructions.md` — workspace-wide architecture + critical constraints.

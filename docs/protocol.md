@@ -213,19 +213,6 @@ A long call becomes a task in one of three ways, and every way reads back the sa
 - Work that registered a way to stop is stopped and reports `cancelled`.
 - A step that cannot be interrupted is never reported stopped. `cancel_task` and the extension leave it `working` with a status message saying so; 2025-11-25, whose `tasks/cancel` must end the task, marks it `cancelled` with a message saying Unreal finishes the step, and keeps what it did.
 
-## Gateway manifest generation
-
-The neutral gateway manifest is generated from `src/tools/catalog/capabilities/generated/parent-tool-definitions.generated.ts` into `src/gateway/gateway-manifest.generated.json` (read by the parameter audit, `tests/parameter-audit-context.mjs`).
-
-The manifest, like the TypeScript registry files it is built from, is not tracked in git: `npm install` runs `npm run generate`, which writes both. Run:
-
-```bash
-npm run generate                                                         # registry, then manifest
-node --loader ts-node/esm scripts/generate-gateway-manifest.ts --check  # CI gate: fail on drift
-```
-
-The `manifest:check` npm script wraps the `--check` form. Never hand-edit the generated artifacts.
-
 ## Version sources
 
 The canonical version is `package.json` (`version`); `npm version` rewrites it together with `package-lock.json`. `tests/unit/version-consistency.test.ts` asserts these sources agree:

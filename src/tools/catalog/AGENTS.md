@@ -15,16 +15,14 @@ capabilities/
 |   |-- folds/<parent>.folds.ts   # fold specs (data): primary, selector, members
 |   `-- <parent>/                 # per-parent record dirs; gameplay/<parent>/ for the 8 gameplay parents,
 |                                 #   world/<parent>.*.data.ts for manage_geometry, manage_level_structure, manage_pcg
-|-- generated/                    # NEVER HAND-EDIT, untracked: canonical-registry.generated.{ts,json},
-|                                 #   capability-cost-index.generated.ts, parent-tool-definitions.generated.ts
+|-- generated/                    # NEVER HAND-EDIT, untracked: canonical-registry.generated.{ts,json}
 `-- model.ts  parser.ts  identifiers.ts  hashing.ts  record-*.ts
 ```
-Generators: `scripts/generate-canonical-registry.ts` (+ `scripts/canonical-registry/`), `scripts/generate-gateway-manifest.ts`; `npm run generate` runs both, and `npm install` runs it.
+Generator: `scripts/generate-canonical-registry.ts` (+ `scripts/canonical-registry/`), run by `npm run generate`, which `npm install` runs.
 
 ## GENERATED — NEVER HAND-EDIT
 Untracked (`.gitignore`), made by `npm run generate`:
-- `capabilities/generated/*` (4 files)
-- `src/gateway/gateway-manifest.generated.json`
+- `capabilities/generated/*` (2 files)
 
 Committed (the plugin builds from them, and the reference is read on GitHub):
 - `docs/action-reference.generated.md`, `docs/extension-records.schema.generated.json`
@@ -34,7 +32,7 @@ Committed (the plugin builds from them, and the reference is read on GitHub):
 ## THE RECORD
 `CapabilityRecord = CapabilityRecordSource & { hashes }`. Source fields: `id`, `aliases`, `legacyIds`, `discovery` (domain/family/topics/summary/whenToUse/whenNotToUse; `composes?`, the lower-level capabilities it plans and applies as one job; `intent`, its intent family, derived by `records/intents.ts` where a source names none), `schemas` (input + output, Draft 2020-12), `examples`, `availability` (requiredPlugins, editorStates, roles? — the engine roles (`Resources/EngineRoles/*.json`) the handler reaches by reflection; one that resolves to nothing on the running engine reads the record unavailable and refuses it `FEATURE_UNAVAILABLE`; compiled? — the `MCP_COMPILED_FEATURE` names the handler's compile guards register, with the same effect for a build without one; switches? — the opt-in integrations it belongs to (`EpicMcp`): while one is off the record is out of the catalog and refused `SWITCHED_OFF`. No record carries the old `minEngineVersion` gate, and `no_version_checks.test.ts` keeps it so), `behavior` (effect, idempotency, longRunning, safeToRetry, compensation?, readBack? = reply fields a write is compared with), `policy` (requiredScope, consent, dataAccess, raisedBy? and consentRaisedBy? = input params that demand a stricter scope or consent as well when sent; a fold merges them), `cost` (latency, resources), `routing` (parentTool, dispatchAction, dispatchBy?).
 
-Declare exactly what the C++ handler reads and emits. The gateway validates strictly (undeclared param → `UNDECLARED_PARAMETER`), and `npm run test:params` (strict) fails on a case param no schema declares or an optional param no case covers.
+Declare exactly what the C++ handler reads and emits. The gateway validates strictly (undeclared param → `UNDECLARED_PARAMETER`).
 
 A schema `default` is no note to the reader: the gateway writes it into `params` before the handler sees them, so `HasField` is true for it. Give one only where leaving the parameter out means exactly that value. On an edit it would overwrite what is there, and `asset.list`'s overruled the caller's cursor and `pagination.limit`; name the default in the description instead.
 
@@ -50,8 +48,8 @@ To add an action to an existing family, author its record in `<parent>/` and add
 ## ADDING / CHANGING A CONTRACT
 1. Author via `buildCoreRecord(spec)` (or the parent's builder); export it into `records/aggregate.ts`.
 2. A new folded record changes `ALL_CAPABILITY_RECORD_COUNT`; fix the records or folds on a mismatch, never the constant to silence it.
-3. `npm run registry:generate`, then `registry:check` and `manifest:check` (both CI gates).
-4. Add or update the integration case under `tests/mcp-tools/` so `test:params` covers every optional param.
+3. `npm run generate`, then `registry:check` (a CI gate).
+4. Add or update the handler's automation test.
 
 ## RETRIEVAL
 - Ranking (`MCP/Gateway/McpNativeGatewaySearch.h`): the match rules below and field-weighted BM25 (`Search/McpSearchBm25.h`) find the candidates, and learned weights (`Search/McpSearchRerank.h`) order them. Once the dense encoder has loaded (bge-small-en-v1.5, `Search/Dense/`) its similarity joins the features and brings in records no word of the request names, and a cross-encoder (ms-marco-MiniLM-L-6-v2, a second model that has to load as well) reads the first ten again for a request of three words or more when the ranking is unsure; until the dense encoder loads, the reply's `ranking` is `lexical`. The record text below feeds all of them.

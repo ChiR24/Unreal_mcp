@@ -10,12 +10,11 @@ permissions:
 # function as a gate):
 #
 #   vars.UNREAL_ENGINE_ROOT     switches on `package-plugin` (RunUAT BuildPlugin)
-#   vars.UNREAL_LIVE_TESTS      switches on `live-matrix` (integration vs a live editor)
 #   vars.UNREAL_RUNNER_LABEL    the self-hosted runner label that owns an engine
 #   secrets.UNREAL_ENGINE_ROOT  the engine path itself, supplied via env only
 #
-# Once a job is switched on, its first step fails loudly on a bad engine root or
-# a hosted runner instead of degrading into a skip.
+# Once the job is switched on, its first step fails loudly on a bad engine root
+# instead of degrading into a skip.
 
 on:
   push:
@@ -68,9 +67,6 @@ jobs:
       - name: Canonical registry generation drift
         run: npm run registry:check
 
-      - name: Verify gateway manifest is in sync
-        run: npm run manifest:check
-
       - name: Native header drift (console policy, telemetry schema)
         run: npm run headers:check
 
@@ -92,9 +88,6 @@ jobs:
       # (truncated and a total), or carry an mcp-cap reason for why nothing is lost.
       - name: No silent caps
         run: npm run caps:check
-
-      - name: Parameter combination audit
-        run: npm run test:params
 
       # The eval gate lives behind a separate Vitest config, so
       # `npm run test:unit` never reaches it.
@@ -148,9 +141,8 @@ jobs:
 
   package-plugin:
     name: Package Plugin (opt-in, requires UE source root)
-    # The label is supplied by the repository owner rather than hardcoded, for
-    # the same reason as live-matrix below: RunUAT BuildPlugin needs an engine
-    # root, which a hosted runner never has. Pinning ubuntu-latest here meant
+    # The label is supplied by the repository owner rather than hardcoded:
+    # RunUAT BuildPlugin needs an engine root, which a hosted runner never has. Pinning ubuntu-latest here meant
     # that switching the job on could only ever fail its own preflight.
     runs-on: ${{ vars.UNREAL_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 60
@@ -189,46 +181,6 @@ jobs:
         env:
           UNREAL_ENGINE_ROOT: ${{ secrets.UNREAL_ENGINE_ROOT }}
         run: node scripts/package-plugin.mjs "$UNREAL_ENGINE_ROOT" build/plugin-package
-
-  live-matrix:
-    name: Live Unreal integration (opt-in, requires owned runner + editor)
-    # The label is supplied by the repository owner rather than hardcoded here.
-    # When live tests are switched on without one, the job lands on a hosted
-    # runner and the preflight below fails loudly instead of skipping.
-    runs-on: ${{ vars.UNREAL_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 90
-    needs: lint
-    if: ${{ vars.UNREAL_LIVE_TESTS != '' }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Preflight the runner and engine root
-        env:
-          UNREAL_RUNNER_LABEL: ${{ vars.UNREAL_RUNNER_LABEL }}
-          UNREAL_ENGINE_ROOT: ${{ secrets.UNREAL_ENGINE_ROOT }}
-        shell: bash
-        run: |
-          [ -n "$UNREAL_RUNNER_LABEL" ] || { echo "::error::vars.UNREAL_RUNNER_LABEL must name the self-hosted runner that owns an editor"; exit 1; }
-          test -f "$UNREAL_ENGINE_ROOT/Engine/Build/Build.version" || { echo "::error::secrets.UNREAL_ENGINE_ROOT is not an engine root"; exit 1; }
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build TypeScript server
-        run: npm run build
-
-      - name: Run the Unreal-dependent integration suite
-        env:
-          UNREAL_ENGINE_ROOT: ${{ secrets.UNREAL_ENGINE_ROOT }}
-          UE_PROJECT_PATH: ${{ vars.UE_PROJECT_PATH }}
-        run: npm test
 
   test-matrix:
     name: Test Matrix (Node 20.19 / 26)

@@ -13,8 +13,8 @@ scripts/*.bat text eol=crlf
 *.sh text eol=lf
 
 # Generated artifacts are written with LF and their drift gates (registry:check,
-# manifest:check, headers:check) compare bytes: a native-EOL (CRLF) checkout on
-# Windows failed every gate on content that had not changed.
+# headers:check) compare bytes: a native-EOL (CRLF) checkout on Windows failed
+# every gate on content that had not changed.
 *.generated.* text eol=lf
 plugins/EngineWire/Source/EngineWire/Private/MCP/Generated/** text eol=lf
 plugins/EngineWire/Source/EngineWire/Private/MCP/Tools/McpGeneratedParentRegistry.cpp text eol=lf

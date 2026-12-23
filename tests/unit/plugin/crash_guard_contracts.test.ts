@@ -1,6 +1,5 @@
 // A value the engine answers with a Fatal log or a failed check is refused before the engine sees it. Each of
-// these took the editor down, so the wiring is pinned by reading the code; the refusals themselves are
-// integration cases.
+// these took the editor down, so the wiring is pinned by reading the code.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

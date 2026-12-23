@@ -62,8 +62,8 @@ Use descriptive branch names:
 # Unit tests (CI-compatible, no Unreal needed)
 npm run test:unit
 
-# Live tests (requires Unreal Editor running with plugin; set UE_PROJECT_PATH to its project)
-npm run test:all
+# The plugin's own tests (Windows; builds the plugin against each engine and runs them headless)
+npm run native:check -- -EngineRoots <root>
 ```
 
 ### Building
@@ -80,10 +80,9 @@ verifier first: it is the generator's acceptance test.
 
 1. **Check the engine API.** Read every engine call the feature makes against the engine source of each supported
    version. A difference between versions goes behind a macro in `Core/Compatibility/`, never in the feature.
-2. **Build a passing and a failing fixture for each verdict.** Logic that needs no level (a search, a solver, a
-   graph) gets known-answer automation tests (`EngineWire.<Domain>.<Feature>`) beside its code. Behavior on real
-   collision, navigation or Play gets a fixture that the integration test builds in the running editor, far from
-   anything else in the level.
+2. **Build a passing and a failing fixture for each verdict**, in automation tests (`EngineWire.<Domain>.<Feature>`)
+   beside the code: known answers for logic that needs no level (a search, a solver, a graph), and for behavior on
+   real collision, navigation or Play a fixture the test builds and removes, far from anything else in the level.
 3. **Ship the verifier.** It is read-only and answers with evidence (the play that reaches the goal, the faces that
    overlap). When it cannot prove an answer, because a budget ran out, a search was cut short or the area searched
    ended before the floor did, it says `inconclusive`. It never reports a failure it did not prove.
@@ -92,13 +91,12 @@ verifier first: it is the generator's acceptance test.
    the level's collision). A request that cannot be met returns why, such as the rules that conflict, not a
    best effort. Solver-backed generators use `McpAsp` (the EngineWireASP module, over EngineWireClingo): guard each rule with `rule(Name)`
    and solve with every rule assumed, so an impossible request comes back as the rules in conflict.
-5. **Register it and add integration cases.** Add the capability record under
-   `src/tools/catalog/capabilities/records/`, update `ALL_CAPABILITY_RECORD_COUNT`, and regenerate with
-   `npm run generate` and `npm run headers:generate` (the TypeScript registry and gateway manifest are untracked
-   build output; the C++ shards and docs it writes are tracked). Add cases to `tests/mcp-tools/<domain>/` for
-   each verdict and each refusal, with every optional parameter on a success path (`npm run test:params` checks).
-6. **Record the evidence.** Run it in a live editor: the integration file, the automation tests
-   (`system_control` `run_build` with `kind: tests` and a filter), and the timings. An engine version not run is
+5. **Register it.** Add the capability record under `src/tools/catalog/capabilities/records/`, update
+   `ALL_CAPABILITY_RECORD_COUNT`, and regenerate with `npm run generate` and `npm run headers:generate` (the
+   TypeScript registry is untracked build output; the C++ shards and docs it writes are tracked). Test each verdict
+   and each refusal.
+6. **Record the evidence.** Run it in a live editor: the automation tests (`system_control` `run_build` with
+   `kind: tests` and a filter), and the timings. An engine version not run is
    reported as not run.
 
 ## Pull Request Process
@@ -106,8 +104,7 @@ verifier first: it is the generator's acceptance test.
 ### Before Submitting
 
 1. ✅ Run `npm run lint` and `npm run type-check`, and fix any issues
-2. ✅ Run `npm run test:unit`, and after a record change `npm run registry:check`, `npm run manifest:check` and
-   `npm run test:params`
+2. ✅ Run `npm run test:unit`, and after a record change `npm run registry:check`
 3. ✅ Build the plugin and try the change in a running editor when it touches C++
 4. ✅ Update documentation if adding new features
 5. ✅ Update `CHANGELOG.md` under `[Unreleased]`

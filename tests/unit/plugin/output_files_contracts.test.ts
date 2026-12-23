@@ -1,5 +1,6 @@
-// Wiring contracts of system_control list_output_files / delete_output_file: which folders they reach, and the
-// folders a delete leaves empty. Behaviour belongs to the integration cases in tests/mcp-tools/core/system-control.test.mjs.
+// Wiring contracts of system_control list_output_files / read_output_file / delete_output_file: which folders they
+// reach, who may read, and the folders a delete leaves empty. No native test covers them, so this is what keeps a
+// delete inside the project.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

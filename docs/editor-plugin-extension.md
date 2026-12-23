@@ -39,7 +39,7 @@ On the way back the native gateway projects the reply onto the record's declared
 | 2 | [Declare the handler](#2-declare-the-handler) | `Public/EngineWireSubsystem<Area>Declarations.h` |
 | 3 | [Implement it](#3-implement-it) | `Private/Domains/<Domain>/` |
 | 4 | [Route it](#4-route-it) | `Mcp<Tag>Handlers.cpp` |
-| 5 | [Test it](#5-test-it) | `tests/mcp-tools/<category>/` |
+| 5 | [Test it](#5-test-it) | `<Name>Tests.cpp` beside the handler |
 
 ### 1. Write the capability record
 
@@ -54,12 +54,11 @@ In `src/tools/catalog/capabilities/records/<tool>/` (the eight gameplay parents 
 Then regenerate:
 
 ```bash
-npm run generate        # registry:generate, then manifest:generate
+npm run generate
 npm run registry:check
-npm run manifest:check
 ```
 
-This rewrites the TypeScript registry and the gateway manifest (both untracked; `npm install` makes them too), the native registry and schema shards under `Private/MCP/Generated/`, and the action reference. Never hand-edit a generated file.
+This rewrites the TypeScript registry (untracked; `npm install` makes it too), the native registry and schema shards under `Private/MCP/Generated/`, and the action reference. Never hand-edit a generated file.
 
 ### 2. Declare the handler
 
@@ -116,7 +115,7 @@ If the action belongs to a domain other than its parent tool's default one, add 
 
 ### 5. Test it
 
-- An integration case under `tests/mcp-tools/<category>/`; `npm run test:params` fails until every action and parameter is covered. See the [Testing Guide](testing-guide.md).
+- A native automation test beside the handler, `EngineWire.<Domain>.<Feature>`. See the [Testing Guide](testing-guide.md#native-tests).
 - `npm run test:unit`: the source-contract tests in `tests/unit/plugin/` read the C++ and enforce the rules below.
 - A search phrasing in `tests/eval/corpus.data.ts` if the capability is hard to find, checked by `npm run eval:check`.
 - A live run in the editor, through the `unreal` tool.
@@ -253,6 +252,6 @@ The bridge plugins are folders of their own beside the plugin (`plugins/EngineWi
 ## Related documents
 
 - [Development](https://github.com/ChiR24/Unreal_mcp/wiki/Development) (wiki): the whole codebase, build and checks
-- [Testing Guide](testing-guide.md): suites, cases and expectations
+- [Testing Guide](testing-guide.md): the suites and the checks
 - [Security and receipts](security-and-receipts.md): scopes, consent, path gating, refusal codes
 - [Protocol](protocol.md): transports, version negotiation, cancellation

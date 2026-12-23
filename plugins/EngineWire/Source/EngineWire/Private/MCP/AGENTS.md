@@ -89,7 +89,6 @@ Every view is sourced from the generated capability store (`McpNativeGatewayCapa
 ## VALIDATION
 ```bash
 npm run registry:check   # generated shards and parent registry match the records
-npm run test:params
 ```
 
 - Source contracts under `tests/unit/plugin/` read the C++ as text; behaviour is checked live through the `unreal` tool.

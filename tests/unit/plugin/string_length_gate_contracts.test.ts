@@ -1,8 +1,7 @@
 // control_actor add_tag with an 1100-character tag reached FName(*Tag), and the engine's "FName's 1023 max length
 // exceeded" assert closed the editor; hundreds of handlers build an FName from a parameter. Execute now holds every
 // string and key a call sends to its schema's maxLength, else to the name limit, before anything is queued.
-// The refusal itself is the integration case in tests/mcp-tools/core/control-actor.test.mjs; these pin the wiring and
-// the parameters that carry long text.
+// These pin the wiring and the parameters that carry long text.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

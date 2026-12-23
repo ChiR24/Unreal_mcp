@@ -18,10 +18,3 @@ export const cppStringLiteral = (value: string): string =>
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r')
     .replace(/\t/g, '\\t');
-
-// Convert a tool name such as "manage_level_structure" to "ManageLevelStructure".
-export const pascalCase = (name: string): string =>
-  name
-    .split(/[_-]/)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join('');

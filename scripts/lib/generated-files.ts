@@ -28,9 +28,6 @@ export function writeGeneratedFiles(targets: readonly GeneratedTarget[]): void {
 const UNTRACKED = [
   'src/tools/catalog/capabilities/generated/canonical-registry.generated.json',
   'src/tools/catalog/capabilities/generated/canonical-registry.generated.ts',
-  'src/tools/catalog/capabilities/generated/parent-tool-definitions.generated.ts',
-  'src/tools/catalog/capabilities/generated/capability-cost-index.generated.ts',
-  'src/gateway/gateway-manifest.generated.json',
 ];
 const untracked = ([path]: GeneratedTarget): boolean => UNTRACKED.some((suffix) => path.replace(/\\/g, '/').endsWith(suffix));
 

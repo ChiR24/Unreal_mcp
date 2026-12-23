@@ -6,9 +6,8 @@ import { createCapabilityRecord } from '../../../parser.js';
 import { MANAGE_AI_UNFOLDED_SOURCES as MANAGE_AI_SOURCES } from './records.js';
 
 /**
- * The parameters the parameter-combination audit reported as
- * `extraParameters` for manage_ai: names exercised by the manage_ai test suites
- * that the compact-parent stub had stopped declaring. Every one must be back on
+ * Parameters manage_ai's handlers read that the compact-parent stub had
+ * stopped declaring. Every one must be back on
  * at least one action, and on an action whose handler actually reads it. There
  * were 86; focusActorName is retired, since set_focus reads focusPlayer or
  * focusTag (a class asset cannot name a level actor).

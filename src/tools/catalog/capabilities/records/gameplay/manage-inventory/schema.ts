@@ -8,9 +8,7 @@
  * `assetPath` are absent: no inventory sub-action reads either one.
  *
  * A parameter name maps to exactly ONE fragment object and every action reuses
- * it, so the record-only parent derivation collapses the union to a single
- * shape instead of emitting a `oneOf`
- * (see scripts/canonical-registry/schema-merge.ts).
+ * it.
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';

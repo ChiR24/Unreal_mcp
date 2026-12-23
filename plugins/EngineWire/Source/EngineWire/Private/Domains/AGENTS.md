@@ -56,7 +56,7 @@ SCREAMING_SNAKE code (`INVALID_PAYLOAD`, `MISSING_PARAMETER`, `NOT_FOUND`).
 2. Add a `Handle<Domain>Xxx(RequestId, Payload, Socket)` declaration to the domain support header and the body in a responsibility `.cpp`.
 3. Add the route to the domain's dispatcher `Mcp<Tag>Handlers.cpp` (its compare chain or route table).
 4. Make sure the parent tool reaches the domain: `../Core/Subsystem/...HandlerRegistration.cpp` maps each of the 23 parents (plus `console_command`) to a handler, with `FSubRoute` entries for sibling domains. See `../Core/AGENTS.md`.
-5. Add the capability record (TS side) and an integration case under `tests/mcp-tools/`.
+5. Add the capability record (TS side) and an automation test beside the code (`<Name>Tests.cpp`).
 
 ## FILE-SIZE + STRUCTURE CEILINGS
 

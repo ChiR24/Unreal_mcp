@@ -1,10 +1,6 @@
 /**
  * Shared JSON-Schema property fragments for manage_blueprint records.
  *
- * Every property mirrors a field declared in
- * src/tools/definitions/core/blueprint/manage-blueprint-{core,widget}-properties.ts
- * so the canonical input schema and the capability record schemas agree.
- *
  * Reflection-boundary markers (`x-unreal-reflection-boundary: true`) are applied
  * to unbounded object/array inputs that cross into Unreal reflection (metadata,
  * properties, operations, parameters) per the shared json-schema validator.

@@ -4,8 +4,8 @@
 // check(NumValues == 0)) and crashed the editor on Ctrl+Z, so the enum is never recorded that way: while the edit runs
 // it is not transactional (the engine's own Modify calls record nothing), and as the edit closes its values and
 // properties before and after go into the open step as one change undo writes back with SetEnums. split_enum's display
-// names are one such edit, and set_enum_value_metadata records no enum. Behaviour belongs to the integration cases in
-// tests/mcp-tools/core/enum.test.mjs (undo and redo of each edit).
+// names are one such edit, and set_enum_value_metadata records no enum. No native test covers these edits, so this
+// is what holds them.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

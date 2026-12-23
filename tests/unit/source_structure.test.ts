@@ -19,10 +19,6 @@ const sourceRoots = [
     allowedTypeScriptFiles: [],
   },
   {
-    directory: resolve(process.cwd(), 'src/tools/definitions'),
-    allowedTypeScriptFiles: [],
-  },
-  {
     directory: resolve(process.cwd(), 'src/utils'),
     allowedTypeScriptFiles: ['index.ts'],
   },

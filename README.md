@@ -337,9 +337,8 @@ The plugin does all the work, in C++, inside the editor. The npm package is a sm
 
 ```bash
 npm install          # also generates the registry
-npm run test:unit    # no Unreal needed
+npm test             # no Unreal needed
 npm run lint
-npm test             # against a live editor
 ```
 
 [CONTRIBUTING.md](https://github.com/ChiR24/Unreal_mcp/blob/dev/CONTRIBUTING.md) has the rules, which are few: small pull requests, a [Conventional Commits](https://www.conventionalcommits.org/) title, and the steps to reproduce a bug. Questions and things you made go to [Discussions](https://github.com/ChiR24/Unreal_mcp/discussions), bugs to [Issues](https://github.com/ChiR24/Unreal_mcp/issues/new/choose).
