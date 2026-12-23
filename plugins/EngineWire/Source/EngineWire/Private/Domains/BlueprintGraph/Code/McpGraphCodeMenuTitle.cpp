@@ -34,6 +34,7 @@ void TagsOf(const FString& Line, TSet<FString>& OutIds)
         }
     }
 }
+} // namespace
 
 // The name an (event or (fn head line gives its entry, empty for any other line. It runs to the first space; a body-less
 // "(event EventBeginPlay)" closes on it, a widget's "OnClicked(BackButton)" keeps its own parentheses.
@@ -51,7 +52,6 @@ FString HeadName(const FString& Line)
     }
     return Name;
 }
-} // namespace
 
 // Titles are compared as McpPlainKey keys: a node's own title can differ from its menu entry's in spaces,
 // underscores and case only (the node reads SetInputMode_GameOnly where the menu shows Set Input Mode Game Only).

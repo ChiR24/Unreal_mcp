@@ -13,7 +13,7 @@ class UEdGraphPin;
 // and McpGraphCodeWriteOps.cpp, a Select and delegates as values (an event, a Create Event) in
 // McpGraphCodeWriteFedValues.cpp, statements in McpGraphCodeWriteStmts.cpp and McpGraphCodeWriteFlow.cpp, which graph
 // and entry each form goes to in McpGraphCodeWritePlan.cpp, a form's entry and body in McpGraphCodeWriteForm.cpp, the
-// request in McpGraphCodeWriteHandler.cpp. A step that fails sets Error (with its line) and the caller puts the
+// request in McpGraphCodeWriteHandler.cpp and what its edits make of the code there is in Edits/McpGraphCodeEdits.cpp. A step that fails sets Error (with its line) and the caller puts the
 // Blueprint back.
 namespace McpGraphCode
 {
@@ -208,6 +208,14 @@ bool AddPin(UEdGraphNode* Node, const FString& Name);
 constexpr int32 MaxGrownPins = 64;
 /** Node's exec output Name, the node grown (AddPin, MaxGrownPins times at most) until it has one; null when it never does. */
 UEdGraphPin* GrownExecPin(UEdGraphNode* Node, const FString& Name);
+
+// ---- Edits/McpGraphCodeEdits.cpp ----
+/** Text (as read_graph_as_code prints it) with each find of Edits, which must stand in one of its events and functions
+ *  exactly once, replaced by its value, one after the other: OutCode is the forms that changed. False with OutError and
+ *  OutErrorCode (EDIT_NOT_FOUND, EDIT_AMBIGUOUS). */
+bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits, FString& OutCode, FString& OutError, FString& OutErrorCode);
+/** The code a write_graph_from_code request writes: its code, or what its edits make of the code the Blueprint has. */
+bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FString& OutCode, FString& OutError, FString& OutErrorCode);
 
 // ---- McpGraphCodeWritePlan.cpp ----
 /** Empty when Form is (event Name ...) or (fn Name (params) ...), else why not with its line; the rest take checked forms. */

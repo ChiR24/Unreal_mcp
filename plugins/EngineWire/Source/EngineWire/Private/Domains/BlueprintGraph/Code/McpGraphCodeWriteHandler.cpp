@@ -132,13 +132,12 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
         return Unchanged();
     }
     UBlueprint* Blueprint = Context.Blueprint;
-    FString Code;
+    FString Code, ErrorCode = TEXT("CODE_PARSE_ERROR");
     FString Error;
     TArray<FSExpr> Forms;
-    Context.Payload->TryGetStringField(TEXT("code"), Code);
-    if (!ParseSExpr(Code, Forms, Error) || Forms.Num() == 0)
+    if (!CodeToWrite(Context, Code, Error, ErrorCode) || !ParseSExpr(Code, Forms, Error) || Forms.Num() == 0)
     {
-        Context.SendError(Error.IsEmpty() ? TEXT("code holds no form: write (event Name ...) or (fn Name (params) ...).") : Error, TEXT("CODE_PARSE_ERROR"));
+        Context.SendError(Error.IsEmpty() ? TEXT("code holds no form: write (event Name ...) or (fn Name (params) ...).") : Error, ErrorCode);
         return Unchanged();
     }
     OperatorHeadsToForms(Forms);

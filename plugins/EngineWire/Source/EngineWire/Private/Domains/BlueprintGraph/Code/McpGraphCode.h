@@ -136,6 +136,9 @@ FString EntryName(const FString& TypeId);
  *  no event has that name (McpGraphCodeMenuTitle.cpp). */
 FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name);
 
+/** The name an (event or (fn head line of printed code gives its entry; empty for any other line (McpGraphCodeMenuTitle.cpp). */
+FString HeadName(const FString& Line);
+
 /** The forms of Text whose (event Name / (fn Name is one of Entries (a custom event's Custom|Name too, unless another head
  *  is named Name whole), each after its graph's comment line, and the ids their head lines name (the entry nodes); empty
  *  when no form is, OutNames then listing every entry there is (McpGraphCodeMenuTitle.cpp). A 543-node event graph read

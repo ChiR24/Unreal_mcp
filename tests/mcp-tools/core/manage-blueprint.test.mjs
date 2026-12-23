@@ -632,6 +632,12 @@ const testCases = [
     { path: 'structuredContent.typedError.unrealDetail.wouldRemove', length: 2, label: 'the loop and its print, by id' },
   ] },
   { scenario: 'INFO: the write refused for removing changed nothing', toolName: 'manage_blueprint', arguments: { action: 'read_graph_as_code', blueprintPath: CODE_BP_PATH, entry: 'OnCodeProbe', codeOnly: true }, expected: 'success', assertions: [{ path: 'structuredContent.result.code', includes: '(for _ (range 3)', label: 'the loop is still the body' }, { path: 'structuredContent.result.code', notIncludes: 'only this', label: 'nothing of the refused code' }] },
+  { scenario: 'CODE: write_graph_from_code changes one place of the code there is and keeps every node', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, edits: [{ find: '"loop"', replaceWith: '"round"' }] }, expected: 'success', assertions: [
+    { path: 'structuredContent.result.code', includes: '(Development|PrintString "round")', label: 'the statement says the new text' },
+    { path: 'structuredContent.result.created', equals: 0, label: 'no node was made' },
+    { path: 'structuredContent.result.compiled', equals: true, label: 'the Blueprint compiles' },
+  ] },
+  { scenario: 'ERROR: an edit of a text that stands nowhere is refused', toolName: 'manage_blueprint', arguments: { action: 'write_graph_from_code', blueprintPath: CODE_BP_PATH, edits: [{ find: '"loop"', replaceWith: '"again"' }] }, expected: 'error|EDIT_NOT_FOUND' },
   // A spawn whose class adds inputs (exposed on spawn) reads back by its menu id and writes back: the class first, then the
   // inputs it added; an object input that holds none reads as "".
   { scenario: 'Setup: an actor to spawn with inputs exposed on spawn', toolName: 'manage_blueprint', arguments: { action: 'create_blueprint', name: CODE_SPAWNED_NAME, savePath: TEST_FOLDER, parentClass: 'Actor' }, expected: 'success|already exists' },
