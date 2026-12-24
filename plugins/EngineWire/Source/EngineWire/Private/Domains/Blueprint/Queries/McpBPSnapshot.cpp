@@ -192,26 +192,12 @@ FEngineWire_BuildBlueprintSnapshot(UBlueprint *Blueprint,
       TEXT("events"), FEngineWire_CollectBlueprintEvents(Blueprint));
   Snapshot->SetObjectField(TEXT("defaults"), Defaults);
 
-  // Aggregate metadata by variable for compatibility with legacy responses.
-  TSharedPtr<FJsonObject> MetadataRoot = McpHandlerUtils::CreateResultObject();
-  for (const TSharedPtr<FJsonValue> &VariableValue : Variables) {
-    if (!VariableValue.IsValid() || VariableValue->Type != EJson::Object) {
-      continue;
+  // Each variable's row holds its default as well, where the contract lists it and callers pick it.
+  for (const TSharedPtr<FJsonValue> &Row : Variables) {
+    const TSharedPtr<FJsonObject> &Variable = Row->AsObject();
+    if (const TSharedPtr<FJsonValue> Default = Defaults->TryGetField(Variable->GetStringField(TEXT("name")))) {
+      Variable->SetField(TEXT("defaultValue"), Default);
     }
-    const TSharedPtr<FJsonObject> VariableObj = VariableValue->AsObject();
-    if (!VariableObj.IsValid() || !VariableObj->HasField(TEXT("metadata"))) {
-      continue;
-    }
-
-    FString VariableName;
-    const TSharedPtr<FJsonObject> MetaJson = VariableObj->GetObjectField(TEXT("metadata"));
-    if (VariableObj->TryGetStringField(TEXT("name"), VariableName) &&
-        !VariableName.IsEmpty() && MetaJson.IsValid()) {
-      MetadataRoot->SetObjectField(VariableName, MetaJson);
-    }
-  }
-  if (MetadataRoot->Values.Num() > 0) {
-    Snapshot->SetObjectField(TEXT("metadata"), MetadataRoot);
   }
   return Snapshot;
 }

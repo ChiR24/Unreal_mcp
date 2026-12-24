@@ -48,18 +48,21 @@ bool FMcpBlueprintReadPropertyTest::RunTest(const FString &Parameters) {
   FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Lines"), Type, TEXT("(\"a\",\"b\")"));
   McpSafeCompileBlueprint(Blueprint);
 
-  const auto Read = [&Path](const TCHAR *Name) {
+  const auto Answer = [&Path](const TCHAR *Name, const TCHAR *Field) {
     const FString Id = TEXT("blueprint-read-property-test");
     const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
     Payload->SetStringField(TEXT("action"), TEXT("get_blueprint"));
     Payload->SetStringField(TEXT("blueprintPath"), Path);
-    Payload->SetStringField(TEXT("propertyName"), Name);
+    if (*Name) {
+      Payload->SetStringField(TEXT("propertyName"), Name);
+    }
     const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&] {
       GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, TEXT("manage_blueprint"), Payload, nullptr);
     }, false);
-    const TSharedPtr<FJsonValue> Value = Reply.Result.IsValid() ? Reply.Result->TryGetField(TEXT("propertyValue")) : nullptr;
+    const TSharedPtr<FJsonValue> Value = Reply.Result.IsValid() ? Reply.Result->TryGetField(Field) : nullptr;
     return Value.IsValid() ? Value : TSharedPtr<FJsonValue>(MakeShared<FJsonValueNull>());
   };
+  const auto Read = [&Answer](const TCHAR *Name) { return Answer(Name, TEXT("propertyValue")); };
   const TSharedPtr<FJsonValue> Speed = Read(TEXT("Speed"));
   TestTrue(TEXT("a number"), Speed->Type == EJson::Number && FMath::IsNearlyEqual(Speed->AsNumber(), 7.5));
   const TSharedPtr<FJsonValue> Locked = Read(TEXT("bLocked"));
@@ -68,6 +71,17 @@ bool FMcpBlueprintReadPropertyTest::RunTest(const FString &Parameters) {
   TestTrue(TEXT("a list"), Lines->Type == EJson::Array && Lines->AsArray().Num() == 2 && Lines->AsArray()[1]->AsString() == TEXT("b"));
   TestTrue(TEXT("what it inherits"), Read(TEXT("bReplicates"))->Type == EJson::Boolean);
   TestTrue(TEXT("and a component's default"), Read(TEXT("DefaultSceneRoot.bVisible"))->Type == EJson::Boolean);
+
+  // Read whole, each variable's row holds its default: it stood in defaults alone, though the contract lists it here.
+  TMap<FString, FString> Rows;
+  const TSharedPtr<FJsonValue> Variables = Answer(TEXT(""), TEXT("variables"));
+  for (const TSharedPtr<FJsonValue> &Row : Variables->Type == EJson::Array ? Variables->AsArray() : TArray<TSharedPtr<FJsonValue>>()) {
+    FString Default;
+    Row->AsObject()->TryGetStringField(TEXT("defaultValue"), Default);
+    Rows.Add(Row->AsObject()->GetStringField(TEXT("name")), Default);
+  }
+  TestEqual(TEXT("a variable's row holds its number"), Rows.FindRef(TEXT("Speed")), FString(TEXT("7.500000")));
+  TestEqual(TEXT("and its list"), Rows.FindRef(TEXT("Lines")), FString(TEXT("(\"a\",\"b\")")));
 
   FAssetRegistryModule::AssetDeleted(Blueprint);
   McpLetGoBlueprint(Blueprint);
