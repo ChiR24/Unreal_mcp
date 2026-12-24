@@ -45,7 +45,8 @@ bool FMcpMotionTriggerTest::RunTest(const FString& Parameters)
         return Input;
     };
     TestFalse(TEXT("letters and Enter, tapped, ask for no step"), McpAsksToMove({Press(TEXT("P"), 0.07), Press(TEXT("Enter"), 0.1)}));
-    TestTrue(TEXT("a key held down does"), McpAsksToMove({Press(TEXT("Enter"), 0.1), Press(TEXT("D"), 7.1)}));
+    TestFalse(TEXT("nor does a function key held to press nothing"), McpAsksToMove({Press(TEXT("F12"), 1.05)}));
+    TestTrue(TEXT("a key held down does"), McpAsksToMove({Press(TEXT("Enter"), 0.1), Press(TEXT("D"), 7.1)}) && McpAsksToMove({Press(TEXT("F"), 1.0)}));
     TestTrue(TEXT("and the jump key, however short"), McpAsksToMove({Press(TEXT("SpaceBar"), 0.05)}));
 
     // An ability system that holds the engine's own test set, made by class path: Mana is a gameplay attribute there.

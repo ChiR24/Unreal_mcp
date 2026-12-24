@@ -151,9 +151,13 @@ FString McpGamePausedWarning(const UWorld *World) {
 }
 
 // Presses a pawn would move at: a key held down, or the jump key. A tapped letter types a word or answers a prompt, and a
-// pawn that stands still at it is right: 30 of 42 warnings of a key the game did not act on were about such.
+// pawn that stands still at it is right: 30 of 42 warnings of a key the game did not act on were about such. So it is at a
+// function key, held to let time pass and press nothing.
 bool McpAsksToMove(const TArray<FMcpMotionInput> &Inputs) {
-  return Inputs.ContainsByPredicate([](const FMcpMotionInput &Input) { return Input.Hold >= 0.2 || Input.Key.Equals(TEXT("SpaceBar"), ESearchCase::IgnoreCase); });
+  return Inputs.ContainsByPredicate([](const FMcpMotionInput &Input) {
+    const bool bFunction = Input.Key.StartsWith(TEXT("F")) && Input.Key.Mid(1).IsNumeric();
+    return (Input.Hold >= 0.2 && !bFunction) || Input.Key.Equals(TEXT("SpaceBar"), ESearchCase::IgnoreCase);
+  });
 }
 
 // Keys pressed while the player's pawn stood perfectly still never reached it:
