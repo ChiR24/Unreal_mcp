@@ -147,10 +147,12 @@ bool ApplyJsonValueUnheld(void* TargetContainer, FProperty* Property, const TSha
 
     if (FBoolProperty* BoolProp = CastField<FBoolProperty>(Property))
     {
-        if (ValueField->Type == EJson::Boolean) BoolProp->SetPropertyValue_InContainer(TargetContainer, ValueField->AsBool());
-        else if (ValueField->Type == EJson::Number) BoolProp->SetPropertyValue_InContainer(TargetContainer, ValueField->AsNumber() != 0.0);
-        else if (ValueField->Type == EJson::String) BoolProp->SetPropertyValue_InContainer(TargetContainer, ValueField->AsString().Equals(TEXT("true"), ESearchCase::IgnoreCase));
-        else { OutError = TEXT("Unsupported JSON type for bool property"); return false; }
+        bool bValue = false;
+        const bool bRead = ValueField->TryGetBool(bValue); // a word too: true, yes and on, and 1
+        // The engine reads any word it does not know as false: that is refused, not written.
+        const FString Word = bRead && !bValue && ValueField->Type == EJson::String ? ValueField->AsString().TrimStartAndEnd().ToLower() : FString(TEXT("0"));
+        if (!bRead || !TSet<FString>({TEXT("0"), TEXT("false"), TEXT("no"), TEXT("off")}).Contains(Word)) { OutError = TEXT("Bool property takes true or false"); return false; }
+        BoolProp->SetPropertyValue_InContainer(TargetContainer, bValue);
         return true;
     }
 

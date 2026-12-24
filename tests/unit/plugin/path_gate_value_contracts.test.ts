@@ -7,9 +7,9 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sliceBetween } from './plugin-contract-fixtures.js';
+import { productSources, sliceBetween } from './plugin-contract-fixtures.js';
 
 const privateRoot = resolve(process.cwd(), 'plugins/EngineWire/Source/EngineWire/Private');
 const code = (file: string): string =>
@@ -77,8 +77,9 @@ describe('path confinement reads values as handlers read them', () => {
   it('both property writers hold the references a write adds', () => {
     for (const file of ['Foundation/BridgeHelpers/Properties/McpPropApply.h', 'Foundation/Reflection/McpPropertyReflectionUtilities.cpp']) {
       expect(code(file), file).toContain('McpPropRefGuard::FGuard Refs(TargetContainer, Property)');
-      // Held after every write, a failed one too: the engine's struct converter keeps the fields it set first.
-      expect(code(file), file).toMatch(/const bool bWritten = [^;]+;\s*return Refs\.Held\(OutError\) && bWritten;/u);
+      // Held after every write, a failed one too: the engine's struct converter keeps the fields it set first. Then they are
+      // put back.
+      expect(code(file), file).toMatch(/const bool bWritten = [^;]+;\s*return Before\.Settle\(Refs\.Held\(OutError\) && bWritten\);/u);
     }
     // A soft path written as a struct is read as its path, not walked as the names it is stored in.
     expect(code('Foundation/BridgeHelpers/Properties/McpPropRefGuard.h')).toContain('IsChildOf(TBaseStructure<FSoftObjectPath>::Get())');
@@ -95,6 +96,36 @@ describe('path confinement reads values as handlers read them', () => {
     const guard = code('Foundation/BridgeHelpers/Properties/McpPropRefGuard.h');
     expect(guard).toContain('++Ref.Slots;');
     expect(guard).toMatch(/Had && Had->Slots >= Each\.Value\.Slots/u);
+  });
+
+  it('text a request sends for a property goes through those writers, or under their guard', () => {
+    // The engine's import finds an object by its bare name wherever it lies and leaves a struct half written. These may use it.
+    const may: Record<string, string> = {
+      'McpVersionCompatibility.h': 'names it for every engine',
+      'McpPropImportText.h': 'the writers themselves',
+      'McpGraphIrMaterialApply.cpp': 'under the guard',
+      'McpPCGGraphIr.cpp': 'under the guard',
+      'McpEditorPreferences.cpp': 'a setting no caller held to paths may write',
+      'McpUiProjectSettings.cpp': 'a setting no caller held to paths may write',
+      'EngineWireSettings.cpp': 'its own settings, read from its own file',
+      'McpAIPerceptionTeam.cpp': 'a team number',
+      'McpAssetStructsInstanced.cpp': 'a struct type with nothing in it',
+      'McpTwinSnapshot.cpp': 'what it exported before',
+      'McpSafeOperationsEnumUndo.h': 'what it exported before',
+      'McpSCSPropagate.h': 'the template\'s own value, onto its placed copies',
+      'McpTacticsProps.h': 'text the handler wrote',
+      'McpPlacementGraph.cpp': 'text the handler wrote',
+      'McpClothDataflowBuild.cpp': 'text the handler wrote',
+      'McpMutableGraph.cpp': 'text the handler wrote, its asset paths judged at the gate',
+      'McpSaveSystemAudit.cpp': 'a scratch value',
+      'McpSaveSystemSample.cpp': 'a scratch value',
+    };
+    const text = (file: string): string => readFileSync(`plugins/${file}`, 'utf8').replace(/\/\/.*$/gmu, '');
+    const raw = productSources().filter((file) => /MCP_PROPERTY_IMPORT_TEXT(?:_TO)?\(|\bImportText(?:_Direct|_InContainer)?\(/u.test(text(file)));
+    expect(raw.map((file) => basename(file)).sort()).toEqual(Object.keys(may).sort());
+    for (const file of raw.filter((each) => may[basename(each)] === 'under the guard')) {
+      expect(text(file), file).toMatch(/McpPropRefGuard::FGuard Refs\(\w+, Property\)[\s\S]*Refs\.Held\(Result\.Error\)/u);
+    }
   });
 
   it('the value stage reads a whole value as a file on disk before cutting it into pieces', () => {

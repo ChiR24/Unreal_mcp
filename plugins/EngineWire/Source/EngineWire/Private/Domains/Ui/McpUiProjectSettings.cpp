@@ -3,6 +3,7 @@
 
 #include "Domains/Ui/McpUiPrivate.h"
 #include "Domains/Ui/McpUiConfigLayers.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropKeptValue.h"
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -265,14 +266,15 @@ bool HandleProjectSettingsAction(const FString &LowerSub,
         }
       }
       if (Property) {
-        void *ValuePtr = Property->ContainerPtrToValuePtr<void>(CDO);
-        if (MCP_PROPERTY_IMPORT_TEXT(Property, *Value, ValuePtr, CDO, PPF_None)) {
+        const FMcpKeptValue Before(*Property, CDO);
+        if (MCP_PROPERTY_IMPORT_TEXT(Property, *Value, Property->ContainerPtrToValuePtr<void>(CDO), CDO, PPF_None)) {
           bAppliedToObject = true;
           // A per-user class (EditorPerProjectUserSettings) is saved to the user's config, as the settings
           // editor saves it; only a defaultconfig class belongs in the project's Default<Config>.ini.
           if (!Class->HasAnyClassFlags(CLASS_DefaultConfig)) { CDO->SaveConfig(); ConfigFile = FPaths::ConvertRelativePathToFull(Class->GetConfigName()); }
           bPersisted = !Class->HasAnyClassFlags(CLASS_DefaultConfig) || CDO->TryUpdateDefaultConfigFile(FString(), false);
         } else {
+          Before.PutBack(); // a struct's text stops at the field it cannot read, the ones before it written
           return Refuse(Resp, Message, ErrorCode, FString::Printf(TEXT("Value '%s' could not be parsed for %s.%s (%s)"), *Value, *Class->GetName(), *Key, *Property->GetCPPType()), TEXT("INVALID_VALUE"));
         }
       }

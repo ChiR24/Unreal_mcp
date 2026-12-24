@@ -152,7 +152,6 @@ bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context) {
       }
     }
     if (!bApplied) {
-      Old->PutBack(); // a struct stops at the member it cannot take, the ones before it written
       Bridge.SendAutomationError(RequestingSocket, RequestId,
                              ConversionError,
                              TEXT("CONVERSION_FAILED"));

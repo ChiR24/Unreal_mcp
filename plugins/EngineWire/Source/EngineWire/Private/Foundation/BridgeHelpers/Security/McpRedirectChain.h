@@ -34,5 +34,5 @@ enum class EHop : uint8
 EHop Read(const FString& Package, FString& OutTarget);
 
 // Follows the redirectors from Package (Package itself is not judged) and asks Permits of each package on the way.
-EVerdict Follow(const FString& Package, TFunctionRef<bool(const FString&)> Permits);
+ENGINEWIRE_API EVerdict Follow(const FString& Package, TFunctionRef<bool(const FString&)> Permits);
 } // namespace McpRedirectChain

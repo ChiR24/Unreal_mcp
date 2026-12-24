@@ -7,8 +7,9 @@
 #include "Components/TextBlock.h"
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleColor.h"
 #include "Kismet2/BlueprintEditorUtils.h"
-#include "JsonObjectConverter.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -107,43 +108,9 @@ bool HandleWidgetAuthoringStyleClipping(
             }
             // Generic property setter via UE reflection — works on any widget class, any property
             FString PropertyName = GetJsonStringField(Payload, TEXT("propertyName"));
-            FString Value;
-            bool bHasValueField = Payload->HasField(TEXT("value"));
-            bool bUseJsonConverter = false;
-            TSharedPtr<FJsonValue> RawJsonValue;
-
-            // Extract value from JSON — handle string, number, bool, object, and array types
-            if (bHasValueField)
-            {
-                const TSharedPtr<FJsonValue> ValField = Payload->TryGetField(TEXT("value"));
-                if (ValField.IsValid())
-                {
-                    if (ValField->Type == EJson::String)
-                    {
-                        Value = ValField->AsString();
-                    }
-                    else if (ValField->Type == EJson::Number)
-                    {
-                        Value = FString::SanitizeFloat(ValField->AsNumber());
-                    }
-                    else if (ValField->Type == EJson::Boolean)
-                    {
-                        Value = ValField->AsBool() ? TEXT("True") : TEXT("False");
-                    }
-                    else if (ValField->Type == EJson::Object || ValField->Type == EJson::Array)
-                    {
-                        // Defer to FJsonObjectConverter for struct-backed properties
-                        bUseJsonConverter = true;
-                        RawJsonValue = ValField;
-                    }
-                    else if (ValField->Type == EJson::Null)
-                    {
-                        Subsystem.SendAutomationError(RequestingSocket, RequestId,
-                            TEXT("Null JSON value is not supported for property mutation"), TEXT("UNSUPPORTED_VALUE_TYPE"));
-                        return true;
-                    }
-                }
-            }
+            const TSharedPtr<FJsonValue> Given = Payload->TryGetField(TEXT("value"));
+            FString Value; // as given, for the reply; a struct or a list is read back in exportedValue alone
+            McpJsonScalarToString(Given, Value);
 
             if (PropertyName.IsEmpty())
             {
@@ -177,7 +144,7 @@ bool HandleWidgetAuthoringStyleClipping(
 
             void* ValuePtr = Prop->ContainerPtrToValuePtr<void>(Container);
 
-            if (!bHasValueField)
+            if (!Given.IsValid())
             {
                 // READ mode — value field not present, export and return current value
                 FString ExportedValue;
@@ -195,21 +162,11 @@ bool HandleWidgetAuthoringStyleClipping(
                 // WRITE mode — set the property value
                 Widget->Modify();
 
-                bool bWriteSuccess = false;
-                if (bUseJsonConverter && RawJsonValue.IsValid())
-                {
-                    // Use FJsonObjectConverter for struct-backed properties (Object/Array JSON)
-                    bWriteSuccess = FJsonObjectConverter::JsonValueToUProperty(RawJsonValue, Prop, ValuePtr, 0, 0);
-                }
-                else
-                {
-                    const TCHAR* ImportResult = MCP_PROPERTY_IMPORT_TEXT(Prop, *Value, ValuePtr, Widget, PPF_None);
-                    bWriteSuccess = (ImportResult != nullptr);
-                }
-                if (!bWriteSuccess)
+                FString Why;
+                if (!ApplyJsonValueToProperty(Container, Prop, Given, Why))
                 {
                     Subsystem.SendAutomationError(RequestingSocket, RequestId,
-                        FString::Printf(TEXT("Failed to set '%s' to '%s' on widget '%s'"), *PropertyName, *Value, *SlotName),
+                        FString::Printf(TEXT("Failed to set '%s' on widget '%s': %s"), *PropertyName, *SlotName, *Why),
                         TEXT("SET_PROPERTY_FAILED"));
                     return true;
                 }

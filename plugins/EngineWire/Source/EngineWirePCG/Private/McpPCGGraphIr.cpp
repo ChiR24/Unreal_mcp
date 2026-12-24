@@ -7,6 +7,8 @@
 
 #include "McpPCGGraphIr.h"
 
+#include "Foundation/BridgeHelpers/Properties/McpPropRefGuard.h"
+
 #if MCP_HAS_PCG
 #include "PCGEdge.h"
 #include "PCGGraph.h"
@@ -164,6 +166,7 @@ bool FMcpPCGGraphIrAdapter::ApplyOne(UPCGGraph& Graph, const FMcpIrOp& Op, FMcpI
 			Result.Error = FString::Printf(TEXT("%s has no setting %s"), *Op.Node, *Op.Pin);
 			return false;
 		}
+		const McpPropRefGuard::FGuard Refs(Settings, Property); // an object named in the text is held to the caller's paths
 		Settings->Modify();
 		Settings->PreEditChange(Property);
 		if (!Property->ImportText_Direct(*Op.Value, Property->ContainerPtrToValuePtr<void>(Settings), Settings, PPF_None))
@@ -173,9 +176,10 @@ bool FMcpPCGGraphIrAdapter::ApplyOne(UPCGGraph& Graph, const FMcpIrOp& Op, FMcpI
 			Result.Error = FString::Printf(TEXT("%s does not read as %s"), *Op.Value, *Op.Pin);
 			return false;
 		}
+		const bool bHeld = Refs.Held(Result.Error);
 		FPropertyChangedEvent Changed(Property);
 		static_cast<UObject*>(Settings)->PostEditChangeProperty(Changed);
-		return true;
+		return bHeld;
 	}
 	default:
 		Result.Error = TEXT("a PCG pin takes no default: set the node's settings (set_prop)");

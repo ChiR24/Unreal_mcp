@@ -153,6 +153,7 @@ bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
     if (Text.IsEmpty()) {
       Property->ClearValue_InContainer(CDO);
     } else if (!FBlueprintEditorUtils::PropertyValueFromString(Property, Text, reinterpret_cast<uint8 *>(CDO), CDO)) {
+      Kept.PutBack(); // the engine writes zero for a text it cannot read
       OutError = FString::Printf(TEXT("'%s' is not a valid default for variable %s (%s)"), *Text,
                                  *VarName.ToString(), *Property->GetCPPType());
       return false;
@@ -160,7 +161,6 @@ bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
   } else {
     CDO->Modify();
     if (!ApplyJsonValueToProperty(CDO, Property, Value, OutError)) {
-      Kept.PutBack(); // a struct stops at the member it cannot take, the ones before it written
       return false;
     }
     Text = VariableDefaultTextOf(Property, Property->ContainerPtrToValuePtr<void>(CDO));

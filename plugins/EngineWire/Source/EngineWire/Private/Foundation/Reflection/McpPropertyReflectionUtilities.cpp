@@ -51,10 +51,11 @@ FString GetPropertyValueAsString(UObject* Object, FProperty* Property)
 bool ApplyJsonValueToProperty(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError)
 {
     // A struct's JSON can set object references nested in it, which the engine's converter looks up by name; a
-    // failed write keeps the fields set before the one that failed, so its references are held too.
+    // failed write keeps the fields set before the one that failed, so its references are held too, and those fields put back.
+    const FMcpStructBefore Before(TargetContainer, Property);
     const McpPropRefGuard::FGuard Refs(TargetContainer, Property);
     const bool bWritten = ApplyJsonValueUnheld(TargetContainer, Property, ValueField, OutError);
-    return Refs.Held(OutError) && bWritten;
+    return Before.Settle(Refs.Held(OutError) && bWritten);
 }
 
 bool ApplyJsonValueToAnyProperty(void* TargetContainer, FProperty* Property, const TSharedPtr<FJsonValue>& ValueField, FString& OutError)

@@ -64,8 +64,10 @@ static inline bool ImportExportTextIntoValue(void *ValuePtr, FProperty *Property
   // Parse into SCRATCH, not into the live property. ImportText writes struct members as it parses, so on
   // malformed input it returns nullptr having ALREADY written whatever it managed to read:
   // "(Offsets=(Left=10,Top=NOTANUMBER))" would leave Left=10 on the real object while the caller is told the
-  // conversion failed.
-  return McpWriteThroughScratch(ValuePtr, Property, [Property, &Text, Errors](void *Scratch) {
+  // conversion failed. The scratch starts as the value there is, so a field the text does not name keeps what it has, as
+  // in the engine's own import and in a JSON object: "(Size=24)" took a font's typeface with it.
+  return McpWriteThroughScratch(ValuePtr, Property, [ValuePtr, Property, &Text, Errors](void *Scratch) {
+    Property->CopyCompleteValue(Scratch, ValuePtr);
     // The error device is never null (GWarn unless the caller captures): a null one crashed the editor on text an enum
     // or struct import refused.
     return MCP_PROPERTY_IMPORT_TEXT_TO(Property, *Text, Scratch, nullptr, PPF_None, Errors ? Errors : (FOutputDevice *)GWarn) != nullptr;

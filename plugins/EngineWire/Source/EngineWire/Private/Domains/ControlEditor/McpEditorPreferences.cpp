@@ -1,3 +1,4 @@
+#include "Foundation/BridgeHelpers/Properties/McpPropKeptValue.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Core/Security/McpCodeRunningCalls.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
@@ -74,7 +75,9 @@ bool ApplySettingsPropertyForMcp(UObject *Settings, const FString &Name,
     if (!McpExternalCommandSettings::PermitsWrite(Settings->GetClass()->GetPathName(), Name, Text, Why)) {
       return false;
     }
+    const FMcpKeptValue Before(*Prop, Settings);
     if (MCP_PROPERTY_IMPORT_TEXT(Prop, *Text, Address, Settings, PPF_None) == nullptr) {
+      Before.PutBack(); // a struct's text stops at the field it cannot read, the ones before it written
       return false;
     }
   }

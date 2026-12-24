@@ -5,6 +5,7 @@
 
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropImportText.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropRefGuard.h"
 #include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpression.h"
@@ -182,6 +183,7 @@ bool FMcpMaterialIrAdapter::ApplyOne(UObject& Asset, const FMcpIrOp& Op, TMap<FS
 		// Read into a scratch value: text that does not read leaves the setting as it was and begins no edit, and the
 		// edit begins once it has read, before the value is copied in.
 		FStringOutputDevice Refusal;
+		const McpPropRefGuard::FGuard Refs(Expression, Property); // an object named in the text is held to the caller's paths
 		const bool bRead = McpWriteThroughScratch(Property->ContainerPtrToValuePtr<void>(Expression), Property, [&](void* Scratch)
 		{
 			// A struct's import reads past a member that does not read and only reports it to the error device, so a
@@ -198,9 +200,10 @@ bool FMcpMaterialIrAdapter::ApplyOne(UObject& Asset, const FMcpIrOp& Op, TMap<FS
 			Result.Error = FString::Printf(TEXT("%s does not read as %s%s"), *Op.Value, *Op.Pin, Refusal.IsEmpty() ? TEXT("") : *(TEXT(": ") + Refusal.TrimStartAndEnd()));
 			return false;
 		}
+		const bool bHeld = Refs.Held(Result.Error);
 		FPropertyChangedEvent Changed(Property);
 		Expression->PostEditChangeProperty(Changed);
-		return true;
+		return bHeld;
 	}
 	case EMcpIrOp::Connect:
 	{

@@ -25,7 +25,6 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Editor.h"
-#include "Foundation/BridgeHelpers/Properties/McpPropKeptValue.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "ScopedTransaction.h"
 
@@ -214,19 +213,14 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   if (bElement && Element.Owner != RootObject) Element.Owner->Modify(bMarkDirty);
 
   FString ConversionError;
+  if (!McpPropertyTarget::WriteValue(RootObject, EffectivePropertyName, Property, TargetContainer, ValueField, ConversionError))
   {
-      const FMcpKeptValue Kept(*Property, TargetContainer); // for the write alone: the compile below frees a declared variable's property
-      if (!McpPropertyTarget::WriteValue(RootObject, EffectivePropertyName, Property, TargetContainer, ValueField, ConversionError))
-      {
-          CreatedOverride.Rollback();
-          SendAutomationError(RequestingSocket, RequestId, ConversionError, TEXT("PROPERTY_CONVERSION_FAILED"));
-          // A struct or array import can stop part way, its first members written: the step is closed and undone, so
-          // nothing stays changed (cancelling it kept those writes with no step to undo them). Inside another's step (several
-          // values in one call), and in Play, which records none, the old value is put back.
-          EnumUndo.Reset();
-          if (!Transaction->Undo()) Kept.PutBack();
-          return true;
-      }
+      CreatedOverride.Rollback();
+      SendAutomationError(RequestingSocket, RequestId, ConversionError, TEXT("PROPERTY_CONVERSION_FAILED"));
+      // A refused value leaves nothing of itself (ApplyJsonValueToProperty); the step is undone for what was made for it.
+      EnumUndo.Reset();
+      Transaction->Undo(); // only a step this write recorded: in Play there is none, and the newest is the user's
+      return true;
   }
   // A material instance takes a written parent as its editor gives one (its own shaders compiled for it), or keeps its own.
   if (!McpMaterialParent::ApplyWrittenParent(RootObject, ResolvedPath, ParentBefore, ConversionError))

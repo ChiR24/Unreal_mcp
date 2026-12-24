@@ -11,6 +11,7 @@ static inline bool ApplyJsonValueToProperty(void *TargetContainer, FProperty *Pr
 
 #include "Foundation/BridgeHelpers/Properties/McpPropApplyObjects.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropApplyArrays.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropKeptValue.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropRefGuard.h"
 
 // The write itself; ApplyJsonValueToProperty below holds what it references to the caller's paths.
@@ -66,8 +67,10 @@ static inline bool ApplyJsonValueToProperty(void *TargetContainer, FProperty *Pr
                                             const TSharedPtr<FJsonValue> &ValueField,
                                             FString &OutError) {
   // A reference the write adds anywhere in the value (a struct's export text, an element) is held to the caller,
-  // a failed write's too: the engine's struct converter keeps the fields it set before the one it could not.
+  // a failed write's too: the engine's struct converter keeps the fields it set before the one it could not. Those are
+  // put back then, whoever wrote.
+  const FMcpStructBefore Before(TargetContainer, Property);
   const McpPropRefGuard::FGuard Refs(TargetContainer, Property);
   const bool bWritten = McpApplyJsonValueUnheld(TargetContainer, Property, ValueField, OutError);
-  return Refs.Held(OutError) && bWritten;
+  return Before.Settle(Refs.Held(OutError) && bWritten);
 }

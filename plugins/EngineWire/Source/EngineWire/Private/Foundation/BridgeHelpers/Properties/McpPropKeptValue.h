@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Misc/Optional.h"
 #include "UObject/UnrealType.h"
 
 // A property's value from before a write, to put back when the write is refused half-way: a struct or an array stops at the
@@ -43,4 +44,29 @@ private:
 	const FProperty& Property;
 	void* const Place;
 	void* const Value;
+};
+
+// A struct as it was before a write that may stop half-way; nothing for any other property, since a list or a map is written
+// through a scratch value and a scalar at once.
+struct FMcpStructBefore
+{
+	FMcpStructBefore(void* Container, const FProperty* Property)
+	{
+		if (Container && CastField<FStructProperty>(Property))
+		{
+			Kept.Emplace(*Property, Container);
+		}
+	}
+	/** bTaken, with the struct put back when it is false. */
+	bool Settle(bool bTaken) const
+	{
+		if (!bTaken && Kept.IsSet())
+		{
+			Kept->PutBack();
+		}
+		return bTaken;
+	}
+
+private:
+	TOptional<FMcpKeptValue> Kept;
 };
