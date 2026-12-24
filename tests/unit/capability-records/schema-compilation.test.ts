@@ -11,8 +11,8 @@ const EXPECTED_SCHEMAS = EXPECTED_RECORDS * 2;
 
 const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
-describe('Task 29 - every schema compiles under the production validation boundary', () => {
-  it('every input and output schema parses under the shipped Zod schema contract', () => {
+describe('build-time capability schemas', () => {
+  it('parses every input and output schema with the registry Zod contract', () => {
     const failures: string[] = [];
     let compiled = 0;
 
@@ -35,7 +35,7 @@ describe('Task 29 - every schema compiles under the production validation bounda
     expect(compiled).toBe(EXPECTED_SCHEMAS);
   });
 
-  it('every input schema is a closed object so unknown params can never pass silently', () => {
+  it('closes the top level of every input and output schema', () => {
     const open: string[] = [];
     for (const record of ALL_CAPABILITY_RECORDS) {
       if (record.schemas.input.additionalProperties !== false) {
@@ -89,7 +89,7 @@ describe('Task 29 - every schema compiles under the production validation bounda
 
     expect(enums, 'no enum constraint survived into the shipped schemas').toBeGreaterThan(0);
     expect(bounds, 'no numeric/array bound survived into the shipped schemas').toBeGreaterThan(0);
-    expect(defaults + enums + bounds).toBeGreaterThan(0);
+    expect(defaults, 'no default survived into the generated schemas').toBeGreaterThan(0);
   });
 });
 

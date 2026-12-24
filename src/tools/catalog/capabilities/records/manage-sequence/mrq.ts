@@ -14,9 +14,8 @@
  *   Only start_render supports advisory cancellation (notifications/cancelled
  *   -> CancelStartRender) and takes a render deadline.
  * - Timeout: renderTimeoutMs defaults to 300000ms (5min); the plugin refuses more than its
- *   MaxMovieRenderTimeoutMs (one hour by default), so the record allows up to a day;
- *   TRANSPORT_GRACE 35000ms (cancel wait clamped to 30000ms). It was
- *   named timeoutMs, which both gateways keep for options, so it never arrived.
+ *   MaxMovieRenderTimeoutMs (one hour by default). The native transport adds the
+ *   configured cancellation wait plus five seconds of response grace.
  * - MRQ cancellation is ADVISORY: it requests executor stop but cannot
  *   interrupt an already-executing render frame. A second concurrent render
  *   is rejected with MRQ_ALREADY_RENDERING.
@@ -180,7 +179,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     // ExecuteStartRender (Execution.cpp) selects the job by jobId or
     // renderJobName, honours onlyJob, and takes a render deadline up to the
     // configured MaxMovieRenderTimeoutMs; the native transport waits that long plus the cancellation wait.
-    inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, onlyJob: { type: 'boolean', description: 'Render only this job; every other queued job is disabled for this render.' }, renderTimeoutMs: { type: 'integer', minimum: 1, maximum: 86400000, description: 'How long the render may run before it is cancelled, in milliseconds (default 300000). More than the plugin setting MaxMovieRenderTimeoutMs (3600000, one hour, by default) is refused with MRQ_RESOURCE_LIMIT_EXCEEDED. options.timeoutMs is the gateway deadline for the call and never reaches the render.' }, executorClass: P.executorClass, useCurrentLevel: P.useCurrentLevel },
+    inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, onlyJob: { type: 'boolean', description: 'Render only this job; every other queued job is disabled for this render.' }, renderTimeoutMs: { type: 'integer', minimum: 1, maximum: 86400000, description: 'How long the render may run before it is cancelled, in milliseconds (default 300000). More than the plugin setting MaxMovieRenderTimeoutMs (3600000, one hour, by default) is refused with MRQ_RESOURCE_LIMIT_EXCEEDED. Use renderTimeoutMs for the render deadline; options.timeoutMs does not set it.' }, executorClass: P.executorClass, useCurrentLevel: P.useCurrentLevel },
     requiredOneOf: JOB_SELECTOR,
     outputProps: {
       outputDirectory: { type: 'string', description: 'The folder the job rendered to, as the absolute path it resolved to.' },

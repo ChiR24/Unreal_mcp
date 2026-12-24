@@ -1,13 +1,4 @@
-// scripts/canonical-registry/docs-reference.ts
-//
-// Emits the published action reference. It is a generator target, so
-// `registry:check` fails if it drifts from the records; a hand-maintained
-// action table would silently rot the moment a record changed.
-//
-// The doc must not describe a client-visible multi-tool surface: the 23
-// canonical parents are an INTERNAL routing boundary and the only public tool
-// on either transport is `unreal`.
-
+// Generate the built-in action reference from the same records as the native registry.
 import type { CapabilityRecord } from '../../src/tools/catalog/capabilities/model.js';
 import { sortById as byId } from '../../src/utils/serialization/ordering.js';
 
@@ -16,36 +7,20 @@ export interface DocsReferenceInput {
   readonly catalogRevision: string;
 }
 
-// Authored prose reaches markdown cells (guidance, summaries), so an unescaped
-// pipe or newline would silently corrupt the table it lands in.
 const cell = (value: string): string =>
   value.replace(/\|/g, '&#124;').replace(/\r?\n/g, ' ').trim();
 
-const GENERATED_HEADER = (source: string): readonly string[] => [
-  '<!-- GENERATED FILE - DO NOT EDIT.',
-  '     Regenerate with `npm run registry:generate`; `npm run registry:check` gates drift.',
-  `     Source of truth: ${source} -->`,
-  '',
-];
+// The native record index advertises the first pair. Internal dispatchAction can name a different action or a whole tool.
+function publicColumns(record: CapabilityRecord): string {
+  const { tool, action } = record.legacyIds[0];
+  return `| \`${record.id}\` | \`${tool}\` | \`${action}\` | ${record.behavior.effect} |`;
+}
 
-// The one framing sentence every generated reference repeats, so a reader who
-// lands on a table cannot mistake the internal parents for a public listing.
-const SURFACE_NOTE: readonly string[] = [
-  'Both transports expose exactly ONE public MCP tool, `unreal`, with the four',
-  'operations `search` / `describe` / `execute` / `configure`; an app signed in',
-  'through remote access is also listed `unreal_look`: `search`, `describe` and',
-  '`execute`, with `execute` held to capabilities whose effect is `read`. The',
-  'parent tools named in these tables are an INTERNAL routing boundary: they are',
-  'never listed by `tools/list` and a direct `tools/call` on one returns a',
-  '`DIRECT_TOOL_CALL_REMOVED` receipt rather than executing',
-  '(`McpNativeGatewayDirectCallMigration.cpp`).',
-  '',
-];
+function requirement(base: string, raisedBy: Readonly<Record<string, string>> = {}): string {
+  return [base, ...Object.keys(raisedBy).sort().map((name) => `\`${name}\`: ${raisedBy[name]}`)].join('; ');
+}
 
-const legacyPairs = (record: CapabilityRecord): string =>
-  record.legacyIds.length === 0
-    ? '—'
-    : record.legacyIds.map((l) => `\`${l.tool}.${l.action}\``).join(' ');
+const consent = (r: CapabilityRecord): string => requirement(r.policy.consent, r.policy.consentRaisedBy);
 
 function parentSummaryRows(records: readonly CapabilityRecord[]): readonly string[] {
   const parents = [...new Set(records.map((r) => r.routing.parentTool))].sort();
@@ -63,36 +38,32 @@ function parentSummaryRows(records: readonly CapabilityRecord[]): readonly strin
 
 export function buildActionReferenceDoc(input: DocsReferenceInput): string {
   const records = byId(input.records);
-  const consented = records.filter((r) => r.policy.consent !== 'none');
-
+  const consented = records.filter((r) => r.policy.consent !== 'none' || Object.keys(r.policy.consentRaisedBy ?? {}).length > 0);
+  const conditional = consented.filter((r) => r.policy.consent === 'none').length;
+  const parents = new Set(records.map((r) => r.routing.parentTool));
+  const pairs = records.reduce((total, r) => total + r.legacyIds.length, 0);
   const lines: string[] = [
-    ...GENERATED_HEADER('src/tools/catalog/capabilities/records/**'),
+    '<!-- GENERATED FILE - DO NOT EDIT.',
+    '     Regenerate with `npm run generate`; `npm run registry:check` gates drift.',
+    '     Source of truth: src/tools/catalog/capabilities/records/** -->',
+    '',
     '# Action reference',
     '',
     `Catalog revision: \`${input.catalogRevision}\``,
     '',
-    ...SURFACE_NOTE,
-    `The catalog declares ${records.length} capabilities across`,
-    `${new Set(records.map((r) => r.routing.parentTool)).size} internal parent tools.`,
-    'Every row is derived from the capability record that the gateway actually',
-    'validates against, so `execute` cannot accept an action this table omits.',
+    `The built-in catalog has ${records.length} capabilities, ${parents.size} internal parent tools and ${pairs} declared tool/action pairs.`,
+    'Local clients use `unreal` for `search`, `describe`, `execute` and `configure`.',
+    'Remote access also lists `unreal_look` for discovery and actions classified as `read`. Some reads change the editor view.',
+    'Check `describe` for availability in your editor. Trusted extension plugins can add capabilities not listed here.',
     '',
     '## Reading a row',
     '',
-    '- **Capability** — the canonical id. Pass it to `describe`/`execute` as the',
-    '  `tool` + `action` pair shown in the same row.',
-    '- **Effect** — `read` | `write` | `destructive` (`behavior.effect`).',
-    '- **Scope** — the capability scope the caller must hold',
-    '  (`policy.requiredScope`). Scope membership is EXACT-SET with an `admin`',
-    '  wildcard: holding `write` does NOT imply `read`. A call that sends a',
-    '  parameter listed in `policy.raisedBy` needs that scope as well (sending',
-    '  `inputs` to `control_actor.get_transform` presses keys, so it needs `read`',
-    '  and `write`).',
-    '- **Consent** — `none` | `explicit` | `elevated` (`policy.consent`). A',
-    '  non-`none` value must be satisfied by an execute-envelope `consent`',
-    '  sibling naming THAT capability; it is never a handler parameter.',
-    '- **Legacy pairs** — the pre-gateway `{tool, action}` spellings that still',
-    '  resolve to this capability.',
+    '- **Capability** — pass the full ID as `capability`, or use the **Tool** and **Action** columns as `tool` and `action`. Do not call the parent as a separate MCP tool.',
+    '- **Effect** — `read`, `write` or `destructive`. Scope and consent are separate checks.',
+    '- **Scope** — the base scope, followed by any additional scopes required by individual parameters. `admin` covers all scopes; `write` does not include `read`.',
+    '- **Consent** — the base mode followed by any parameter-specific requirements. For example, `none; overwrite: explicit` means `overwrite: true` requires explicit consent.',
+    '- **Conditional requirements** — an omitted parameter, `false`, `null`, an empty list or an empty object does not raise scope or consent. See [consent grants](gateway-client-guide.md#consent-grants).',
+    '- **Legacy pairs** — the primary pair and any folded names. A folded name can select a specific member of a family.',
     '',
     '## Per-parent totals',
     '',
@@ -102,28 +73,21 @@ export function buildActionReferenceDoc(input: DocsReferenceInput): string {
     '',
     '## Capabilities requiring consent',
     '',
-    consented.length === 0
-      ? 'No capability declares a non-`none` consent mode.'
-      : `${consented.length} of ${records.length} capabilities require consent.`,
+    `${consented.length - conditional} capabilities require consent by default. Another ${conditional} require it only for specific parameters.`,
     '',
     '| Capability | Tool | Action | Effect | Consent |',
     '| --- | --- | --- | --- | --- |',
-    ...consented.map(
-      (r) =>
-        `| \`${r.id}\` | \`${r.routing.parentTool}\` | \`${r.routing.dispatchAction}\` | ` +
-        `${r.behavior.effect} | ${r.policy.consent} |`,
-    ),
+    ...consented.map((r) => `${publicColumns(r)} ${consent(r)} |`),
     '',
     '## Full action reference',
     '',
     '| Capability | Tool | Action | Effect | Scope | Consent | Legacy pairs |',
     '| --- | --- | --- | --- | --- | --- | --- |',
-    ...records.map(
-      (r) =>
-        `| \`${r.id}\` | \`${r.routing.parentTool}\` | \`${r.routing.dispatchAction}\` | ` +
-        `${r.behavior.effect} | ${r.policy.requiredScope} | ${r.policy.consent} | ` +
-        `${legacyPairs(r)} |`,
-    ),
+    ...records.map((r) => {
+      const scope = requirement(r.policy.requiredScope, r.policy.raisedBy);
+      const legacy = r.legacyIds.map((pair) => `\`${pair.tool}.${pair.action}\``).join(' ');
+      return `${publicColumns(r)} ${scope} | ${consent(r)} | ${legacy} |`;
+    }),
     '',
   ];
   return lines.join('\n');

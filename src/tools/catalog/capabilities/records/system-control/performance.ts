@@ -221,7 +221,7 @@ export const PERFORMANCE_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'set_frame_rate_limit',
     domain: DOM,
     family: FAM,
-    summary: 'Cap the frame rate of this editor session, Play In Editor included, at maxFPS (t.MaxFPS); 0 removes the cap. Set as the console does and read back; gone on restart. A minimized or unfocused editor still drops to about 3 fps (Editor Preferences > Use Less CPU when in Background). A negative maxFPS is refused. Reply appliedCVars and notSet.',
+    summary: 'Cap the frame rate of this editor session, Play In Editor included, at maxFPS (t.MaxFPS); 0 removes the cap. Set as the console does and read back; gone on restart. This is a ceiling, not a guaranteed frame rate. Background CPU throttling is a separate setting. A negative maxFPS is refused. Reply appliedCVars and notSet.',
     whenToUse: ['A maximum FPS cap must be applied.'],
     whenNotToUse: ['VSync should be used instead for display-synced limiting.'],
     inputProps: { maxFPS: { type: 'number', description: 'Maximum frames per second; 0 for no cap.' } },

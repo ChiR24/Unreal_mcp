@@ -246,9 +246,9 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
         durationSeconds: { type: 'number', description: 'Game seconds to watch (default 2, at most 30). Game time, so a clock slowed with set_game_speed still covers the same span of play; a run that needs more wall-clock time than maxRealSeconds stops there (endedBecause realTimeCap).' },
         intervalSeconds: { type: 'number', description: 'Game seconds between samples (default 0.05; 0 samples every frame). At most 400 samples are kept.' },
         startPlay: { type: 'boolean', description: 'With no Play In Editor running, start one for this run of actorName (not spawnOf) and end it after, so one call plays, samples (and judges) and stops; a Play already running is used and left running. The reply says playStarted and playEnded.' },
-        fps: { type: 'number', minimum: 10, maximum: 240, description: 'A fixed step for the run: the engine advances exactly 1/fps game seconds a frame until the run ends, then goes back to how it ran, so the same inputs give the same samples on any machine (60 for most games; 20 shows what a slow frame rate does to the mechanic).' },
+        fps: { type: 'number', minimum: 10, maximum: 240, description: 'Use a fixed engine time step of 1/fps seconds during the run, then restore the previous setting. This controls the simulation step, not wall-clock frame rate or determinism across machines.' },
         propertyNames: { type: 'array', items: { type: 'string' }, description: 'Actor properties read at every sample, each as JSON (a number, true or false, the name of an enum value, the path of an object, or an array of them), e.g. ["bDead", "HP"], or a component\'s as "Component.Property" ("Visual.RelativeScale3D" catches a squash on landing), the component by its name or by the actor property that holds it ("CharacterMovement.MaxWalkSpeed"); a gameplay attribute of the actor\'s ability system by its name ("Health", or "AS_Hero.Health" when two attribute sets have one) is read as its current value, a number; a name that resolves to nothing is listed under missingProperties.' },
-        maxRealSeconds: { type: 'number', description: 'Wall-clock cap (default 25, at most 50): the run stops here and reports how much game time it covered, so a long run or an editor throttled to 3 fps still answers before a client that gives up at 30 s. Raise it only for a client that waits longer.' },
+        maxRealSeconds: { type: 'number', description: 'Wall-clock sampling limit in seconds (default 25, clamped to 1–50). Compare gameSeconds with realSeconds to see how much game time the run covered.' },
         inputs: {
           type: 'array',
           items: {
@@ -382,7 +382,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
           type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
           description: 'With feel: frames and frameMs (the mean frame time, so latencyFrames can be read as time), then, each only where it applies, jump {takeoffAt, height, timeToApex, landed, airTime, fallOverRise, landingSpeed}, run {topSpeed, timeTo90, stopTime, stopDistance}, keys [{key, downAt, moved, latency, latencyFrames}] and camera {peakJerk, peakJerkAt, meanJerk}.',
         },
-        windowRestored: { type: 'boolean', description: 'True when the editor window was minimized and put back on screen, without taking focus, for the run only: for picture and for points on a bone or socket, which need the game drawn, and before UE 5.1 for every run. The game runs at full speed for the run wherever the window is.' },
+        windowRestored: { type: 'boolean', description: 'True when the run temporarily restored a minimized editor window. Pictures and bone or socket samples need drawing. Builds without a background throttle override can also restore the window for other runs.' },
         judge: {
           type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
           description: 'With judge: one verdict per clause, in order: clause (its index), verdict (ok, failed or unknown), atSeconds (the sample that decided it), read (the values that sample held) and why (for an unknown, or an after that never held).',
@@ -404,12 +404,15 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
       policyOverride: { raisedBy: { inputs: 'write', calls: 'destructive', startPlay: 'write' }, consentRaisedBy: { calls: 'elevated' } },
       behavior: { idempotency: 'non-idempotent', safeToRetry: false },
       costLatency: 'interactive',
-      exampleInput: { action: 'sample_motion', actorName: 'PlayerPawn', durationSeconds: 1.5, propertyNames: ['bDead'] },
+      exampleInput: { action: 'sample_motion', actorName: 'PlayerPawn', durationSeconds: 1, intervalSeconds: 1, propertyNames: ['bDead'] },
       exampleOutput: {
-        success: true, message: '31 samples of BP_Hero_C_0 over 1.50 game seconds (duration)',
-        actorName: 'BP_Hero_C_0', sampleCount: 31, gameSeconds: 1.5, realSeconds: 3.2, endedBecause: 'duration',
-        samples: [{ t: 0, location: [8500, 0, 56.1], velocity: [0, 0, 0], rotation: [0, 90, 0], properties: { bDead: false } }],
-        start: [8500, 0, 56.1], end: [9310, 0, 130.2], min: [8500, 0, 56.1], max: [9310, 0, 302.4],
+        success: true, message: '2 samples of BP_Hero_C_0 over 1.00 game seconds (duration)',
+        actorName: 'BP_Hero_C_0', sampleCount: 2, gameSeconds: 1, realSeconds: 1, endedBecause: 'duration',
+        samples: [
+          { t: 0, location: [0, 0, 50], velocity: [0, 0, 0], rotation: [0, 0, 0], properties: { bDead: false } },
+          { t: 1, location: [200, 0, 50], velocity: [200, 0, 0], properties: { bDead: false } },
+        ],
+        start: [0, 0, 50], end: [200, 0, 50], min: [0, 0, 50], max: [200, 0, 50],
       },
     }),
   },

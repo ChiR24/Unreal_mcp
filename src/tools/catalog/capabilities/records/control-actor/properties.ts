@@ -7,6 +7,12 @@
  */
 import { bool, num, str, vec3 } from '../shared/schema-props.js';
 
+const xyz = {
+  type: 'object',
+  properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } },
+  additionalProperties: false,
+} as const;
+
 export const P = {
   actorName: str('Target actor name in the current level.'),
   pieActorName: str('Target actor name in the current level; while PIE runs, PlayerPawn names the player\'s pawn (PlayerController, GameMode, GameState, PlayerState and HUD work too).'),
@@ -68,12 +74,7 @@ export const P = {
         name: str('Actor name.'),
         path: str('Actor path.'),
         class: str('Actor class.'),
-        location: {
-          type: 'object',
-          properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } },
-          additionalProperties: false,
-          description: 'Where the actor is, {x, y, z} in world cm.',
-        },
+        location: { ...xyz, description: 'Where the actor is, {x, y, z} in world cm.' },
       },
       additionalProperties: true,
       'x-unreal-reflection-boundary': true,
@@ -86,10 +87,16 @@ export const P = {
       type: 'object',
       properties: {
         name: str('Component name.'),
-        class: str('Component class.'),
-        relativeLocation: vec3('Relative location [x, y, z].'),
-        relativeRotation: vec3('Relative rotation [pitch, yaw, roll].'),
-        relativeScale: vec3('Relative scale [x, y, z].'),
+        class: str('Component class path.'),
+        relativeLocation: { ...xyz, description: 'Relative location in cm.' },
+        relativeRotation: {
+          type: 'object',
+          properties: { pitch: { type: 'number' }, yaw: { type: 'number' }, roll: { type: 'number' } },
+          additionalProperties: false,
+          description: 'Relative rotation in degrees.',
+        },
+        relativeScale: { ...xyz, description: 'Scale relative to the parent.' },
+        worldScale: { ...xyz, description: 'World scale when it differs from relativeScale on a placed component.' },
         staticMesh: str('Static mesh asset path (static mesh components).'),
         materials: { type: 'array', items: { type: 'string' }, description: 'Material drawn in each slot, overrides included (mesh components).' },
       },

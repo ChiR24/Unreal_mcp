@@ -13,7 +13,7 @@ const FADE_OUTPUTS = ['actorName', 'componentName', 'fadeTime', 'targetVolume', 
 
 export const AUDIO_RUNTIME_RECORDS: readonly CapabilityRecordSource[] = [
   r('clear_sound_mix_class_override', 'Remove the override set_sound_mix_class_override put on a Sound Mix for soundClassName, fading back over fadeOutTime seconds (default 1), on the sound being heard: the running game while one plays, else the editor (inGame says which).', ['mixName', 'soundClassName', 'fadeOutTime'], ['mixName', 'soundClassName'], ['inGame']),
-  r('create_ambient_sound', 'Create an ambient sound actor.', ['soundPath', 'location', 'name', 'volume', 'pitch', 'attenuationPath', 'concurrencyPath'], ['soundPath'], ['actorName'], ['actorName']),
+  r('create_ambient_sound', 'Create an ambient sound actor.', ['soundPath', 'location', 'name', 'volume', 'pitch', 'attenuationPath', 'concurrencyPath'], ['soundPath'], ['actorName', 'componentName'], ['actorName']),
   r('create_audio_component', 'Create an audio component on an actor, or on a new actor at location when actorName is omitted.', ['actorName', 'componentName', 'soundPath', 'location', 'rotation', 'volume', 'pitch', 'autoPlay'], ['soundPath'], ['componentName', 'actorName'], ['componentName']),
   r('create_reverb_zone', 'Create a runtime reverb zone actor.', ['name', 'location', 'size', 'reverbEffect', 'volume', 'fadeTime'], ['name'], ['actorName'], ['actorName']),
   r('fade_sound', 'Fade a named sound instance to a target volume.', ['soundName', 'componentName', 'targetVolume', 'fadeTime', 'fadeType'], ['soundName'], FADE_OUTPUTS),

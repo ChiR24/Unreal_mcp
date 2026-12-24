@@ -15,8 +15,44 @@ describe('observed examples', () => {
   it('gives every record an example and none more than the cap', () => {
     for (const record of ALL_CAPABILITY_RECORDS) {
       expect(record.examples.length, record.id).toBeGreaterThan(0);
-      expect(record.examples.length, record.id).toBeLessThanOrEqual(Math.max(MAX_EXAMPLES_PER_RECORD, record.examples.length));
+      expect(record.examples.length, record.id).toBeLessThanOrEqual(MAX_EXAMPLES_PER_RECORD);
     }
+  });
+
+  it('keeps complete examples instead of publishing clipped vectors or misrouted batches', () => {
+    const transform = pick('control_actor.get_transform');
+    const clipped = OBSERVED_EXAMPLES[transform.id].filter(({ output }) => Array.isArray(output.location) && output.location.length < 3);
+    expect(clipped.length).toBeGreaterThan(0);
+    expect(withObservedExamples(transform, { [transform.id]: clipped }).examples).toHaveLength(0);
+    const spawn = withObservedExamples(pick('control_actor.spawn')).examples;
+    expect(spawn.some(({ input }) => input.action === 'spawn_batch')).toBe(true);
+    expect(spawn.some(({ input }) => input.action === 'spawn' && input.actors && !input.spawnKind)).toBe(false);
+  });
+
+  it('rejects clipped result lists without confusing the page size with the total', () => {
+    const assets = withObservedExamples(pick('asset.list')).examples;
+    expect(assets.some(({ output }) => output.count === 1 && Number(output.totalCount) > 1)).toBe(true);
+    for (const { output } of assets) {
+      if (Array.isArray(output.assets)) expect(output.assets).toHaveLength(Number(output.count));
+    }
+    const graph = pick('blueprint.inspect_graph');
+    const clipped = OBSERVED_EXAMPLES[graph.id].filter(({ input }) => input.action === 'get_graph_details');
+    expect(clipped.length).toBeGreaterThan(0);
+    expect(withObservedExamples(graph, { [graph.id]: clipped }).examples).toHaveLength(0);
+    const inspection = pick('inspect.query_object');
+    const oldBounds = OBSERVED_EXAMPLES[inspection.id].filter(({ input }) => input.action === 'get_bounding_box');
+    expect(oldBounds.length).toBeGreaterThan(0);
+    expect(withObservedExamples(inspection, { [inspection.id]: oldBounds }).examples).toHaveLength(0);
+  });
+
+  it('shows canonical names alongside aliases in examples and member schemas', () => {
+    const find = ALL_CAPABILITY_RECORDS.find((r) => r.id === 'control_actor.find');
+    expect(find?.examples[0].output.actors).toContainEqual(expect.objectContaining({ label: 'Light1', actorName: 'Light1' }));
+    const graph = ALL_CAPABILITY_RECORDS.find((r) => r.id === 'blueprint.edit_graph');
+    const reroute = graph?.examples.find((e) => e.input.action === 'create_reroute_node');
+    expect(reroute?.output.nodeGuid).toBeDefined();
+    expect(reroute?.output.nodeId).toBe(reroute?.output.nodeGuid);
+    expect(graph?.routing.dispatchBy?.outputsBy?.nodeId).toEqual(expect.arrayContaining(['add_node', 'create_reroute_node']));
   });
 
   it('holds a recorded reply to the contract as it is now', () => {

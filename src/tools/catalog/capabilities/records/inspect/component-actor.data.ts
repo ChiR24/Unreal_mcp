@@ -4,7 +4,7 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 import { P } from './properties.js';
-import { FIND_BY_CLASS_INPUTS, FIND_LIMIT, FIND_OUTPUT, TAG_OUT } from '../control-actor/search-records.js';
+import { FIND_BY_CLASS_INPUTS, FIND_CLASS_EXAMPLE, FIND_LIMIT, FIND_OUTPUT, TAG_OUT } from '../control-actor/search-records.js';
 import { LIST_INPUTS, LIST_OUTPUT } from '../control-actor/state-records.js';
 
 const D = 'inspect';
@@ -180,7 +180,7 @@ export const COMPONENT_ACTOR_RECORDS: readonly CapabilityRecordSource[] = [
     requiredOneOf: ['className', 'class', 'classPath'],
     effect: 'read',
     exampleInput: { action: 'find_by_class', className: 'PointLight' },
-    exampleOutput: { success: true, message: 'Found 2 actors by class', actors: [{ label: 'Light1', name: 'Light1' }], count: 2 },
+    exampleOutput: FIND_CLASS_EXAMPLE,
     outputProps: FIND_OUTPUT,
   }),
   buildCoreRecord({

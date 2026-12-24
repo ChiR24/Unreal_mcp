@@ -1,31 +1,7 @@
-/**
- * tests/unit/capability-records/record-parity.test.ts
- *
- * TASK 29 GATE - exact capability-level parity across every shipped surface.
- *
- * The pre-existing gates prove parity at PARENT-COUNT granularity only:
- * `npm run test:native-parity` compares 23 tool names + per-tool action-name
- * SETS, and compares input-schema shape for the default schema scope, which
- * is every canonical parent the TypeScript surface already discovered (all 23
- * in the real repository). Fixture tests can still narrow the scope via an
- * explicit `schemaParityTools` override. `npm run registry:check` byte-compares
- * generated files and reports only "<path> is stale". Neither proves that the
- * canonical records are field-for-field identical on both transports.
- *
- * This gate closes that gap by comparing STRUCTURED DATA for every record
- * across the three shipped surfaces:
- *   TS canonical records  (src/tools/catalog/capabilities/records/aggregate.ts)
- *   neutral JSON          (generated/canonical-registry.generated.json)
- *   native shards         (Private/MCP/Generated/McpCapShard*.cpp)
- *
- * The default-scope widening makes this gate strictly stronger: even when
- * every per-parent schema check passes, a single record drift on either
- * transport still fails here. Every field is in scope: aliases, legacyIds,
- * discovery, BOTH schemas (input and output), examples, availability,
- * behavior, policy, cost, routing, normalization, deprecation, parent
- * metadata, and both hashes. Failures name the exact capability id and JSON
- * pointer.
- */
+// Compare authored records with the generated JSON, native shards and public reference.
+import { buildActionReferenceDoc } from '../../../scripts/canonical-registry/docs-reference.js';
+import type { CapabilityRecord } from '../../../src/tools/catalog/capabilities/model.js';
+import { sortById } from '../../../src/utils/serialization/ordering.js';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -48,7 +24,6 @@ interface NeutralRegistry {
   readonly catalogRevision: string;
   readonly recordCount: number;
   readonly records: readonly Record<string, unknown>[];
-  readonly summaries: readonly Record<string, unknown>[];
 }
 
 const loadNeutral = (): NeutralRegistry =>
@@ -103,7 +78,7 @@ describe('Task 29 - the full record universe exists on every surface', () => {
   });
 });
 
-describe('Task 29 - every field of every record is identical on both transports', () => {
+describe('every field matches across TypeScript, registry JSON and native shards', () => {
   it('every TypeScript record equals its neutral-JSON projection field-for-field', () => {
     const neutral = byId(loadNeutral().records);
     const diffs: PointerDiff[] = [];
@@ -142,7 +117,7 @@ describe('Task 29 - every field of every record is identical on both transports'
     expect(compared).toBe(EXPECTED_RECORDS);
   });
 
-  it('both transports agree on both hashes for every record', () => {
+  it('the registry and native shards match both source hashes for every record', () => {
     const native = readAllNativeShardRecords();
     const neutral = byId(loadNeutral().records);
     const mismatches: string[] = [];
@@ -177,15 +152,23 @@ describe('Task 29 - the 23 private parent routes survive intact', () => {
     expect([...nativeParents].sort()).toEqual([...tsParents].sort());
   });
 
-  /**
-   * `routing.dispatchAction` is the INTERNAL dispatch target, not an echo of the
-   * legacy action: half the catalog deliberately delegates to a different internal
-   * handler (dispatchMode `action` / `tool` / `local`). The invariant that must
-   * hold for the 23 private parent routes is therefore that the legacy TOOL and
-   * the owning parent agree, that every legacy pair is globally unique, and that
-   * the dispatch mode is one of the three declared modes.
-   */
-  it('every record carries exactly one legacy {tool, action} pair owned by its own parent', () => {
+  it('prints the public primary pair for every capability and every consent row', () => {
+    const doc = buildActionReferenceDoc({ records: ALL_CAPABILITY_RECORDS, catalogRevision: loadNeutral().catalogRevision });
+    const rows = [...doc.matchAll(/^\| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \|/gmu)]
+      .map(([, id, tool, action]) => [id, tool, action]);
+    const expected = (records: readonly CapabilityRecord[]) => records.map((r) => [r.id, r.routing.parentTool, r.id.split('.').at(-1)]);
+    const records = sortById(ALL_CAPABILITY_RECORDS);
+    const gated = records.filter((r) => r.policy.consent !== 'none' || Object.keys(r.policy.consentRaisedBy ?? {}).length > 0);
+    expect(rows).toEqual([...expected(gated), ...expected(records)]);
+    const full = doc.split('## Full action reference')[1].split('\n').filter((line) => line.startsWith('| `'));
+    for (const [index, r] of records.entries()) {
+      const cells = full[index].split(' | ');
+      for (const [param, mode] of Object.entries(r.policy.raisedBy ?? {})) expect(cells[4], r.id).toContain(`\`${param}\`: ${mode}`);
+      for (const [param, mode] of Object.entries(r.policy.consentRaisedBy ?? {})) expect(cells[5], r.id).toContain(`\`${param}\`: ${mode}`);
+    }
+  });
+
+  it('each record advertises one primary pair and owns all its folded pairs', () => {
     const offenders: string[] = [];
     const seenPairs = new Set<string>();
 

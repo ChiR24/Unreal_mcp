@@ -227,10 +227,12 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'describe_engine_roles', domain: 'PoseSearch' },
     exampleOutput: {
       success: true, message: '4 of 4 engine roles resolve on this engine', count: 4, resolved: 4,
-      roles: [{
-        role: 'PoseSearch.DatabaseEntries', domain: 'PoseSearch', plugin: 'PoseSearch', resolved: true, stage: 'exact',
-        found: 'DatabaseAnimationAssets', evidence: 'DatabaseAnimationAssets',
-      }],
+      roles: [
+        { role: 'PoseSearch.Database', found: '/Script/PoseSearch.PoseSearchDatabase' },
+        { role: 'PoseSearch.DatabaseEntries', found: 'DatabaseAnimationAssets' },
+        { role: 'PoseSearch.DatabaseSchema', found: 'Schema' },
+        { role: 'PoseSearch.Schema', found: '/Script/PoseSearch.PoseSearchSchema' },
+      ].map(({ role, found }) => ({ role, domain: 'PoseSearch', plugin: 'PoseSearch', resolved: true, stage: 'exact', found, evidence: found })),
     },
     outputProps: {
       count: { type: 'number', description: 'Roles listed.' },

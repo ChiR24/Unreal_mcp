@@ -89,11 +89,14 @@ export const TIMELINE_TRACKS_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Available track types must be discovered before adding a track.'],
     whenNotToUse: ['The track type is already known.'],
     inputProps: {},
-    outputProps: { types: { type: 'array', items: { type: 'string', description: 'Track type name.' }, description: 'Available track types.' } },
+    outputProps: {
+      types: { type: 'array', items: { type: 'string', description: 'Track type name.' }, description: 'Available track types.' },
+      count: { type: 'number', description: 'Number of entries returned in the list.' },
+    },
     outputRequired: ['types'],
     effect: 'read', latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'list_track_types' },
-    exampleOutput: { success: true, types: ['transform', 'float', 'event', 'camera_cut'] },
+    exampleOutput: { success: true, types: ['transform', '3dtransform', 'audio', 'event'] },
   }),
   buildRecord({
     id: 'sequence.list_track_keys', action: 'list_track_keys', family: F, domain: D,

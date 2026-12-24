@@ -17,6 +17,10 @@ const FIND_CUT = {
 };
 // find_by_tag's and find_by_class's answer, which inspect's finds (the same handlers) declare too.
 export const FIND_OUTPUT = { actors: P.actors, count: P.count, ...FIND_CUT };
+export const FIND_CLASS_EXAMPLE = {
+  success: true, message: 'Found 1 actors', count: 1,
+  actors: [{ label: 'Light1', name: 'PointLight_1', path: '/Game/Maps/L.L:PersistentLevel.PointLight_1', class: '/Script/Engine.PointLight', location: { x: 0, y: 0, z: 200 } }],
+};
 // With no match, labels equal to the query once case, separators and leading zeros are ignored.
 const FIND_BY_NAME_OUTPUT = {
   ...FIND_OUTPUT,
@@ -222,7 +226,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'find_by_class', className: 'PointLight' },
-    exampleOutput: { success: true, message: 'Found 2 actors by class', actors: [{ label: 'Light1', name: 'Light1' }], count: 2 },
+    exampleOutput: FIND_CLASS_EXAMPLE,
   }),
   buildCoreRecord({
     parentTool: 'control_actor',
@@ -239,7 +243,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'find_actors_by_class', className: 'PointLight' },
-    exampleOutput: { success: true, message: 'Found 2 actors by class', actors: [{ label: 'Light1', name: 'Light1' }], count: 2 },
+    exampleOutput: FIND_CLASS_EXAMPLE,
   }),
   buildCoreRecord({
     parentTool: 'control_actor',

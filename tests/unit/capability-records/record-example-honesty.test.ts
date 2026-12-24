@@ -1,74 +1,64 @@
-/**
- * tests/unit/capability-records/record-example-honesty.test.ts
- *
- * Zero-tolerance example-honesty gate across the whole catalog.
- *
- * A capability record's example is the only executable documentation a client
- * ever sees for an action. An absent example teaches nothing; a present example
- * that fails the record's OWN schema teaches something false. Both are contract
- * defects, and this gate holds the entire surface at zero across every parent.
- */
-
+// Check every published example, not just the first one. Historic captures can outlive a contract change.
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ALL_CAPABILITY_RECORDS } from '../../../src/tools/catalog/capabilities/records/aggregate.js';
 import { applyDeclaredDefaults, validateAgainstCapabilitySchema } from '../support/schema-validate.js';
-import { isRecord as isRecordObject } from '../../../src/utils/validation/type-guards.js';
 
-const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
-
-/** Render offenders as a stable, greppable message capped to a readable window. */
-const report = (label: string, offenders: readonly string[]): string =>
-  `${label}: ${offenders.length} offender(s)\n${offenders.slice(0, 15).join('\n')}`;
-
-describe('Task 29 - every record in the catalog carries an honest example', () => {
-  it('declares at least one example per record', () => {
-    const offenders = ALL_CAPABILITY_RECORDS.filter((record) => record.examples.length === 0).map(
-      (record) => `${String(record.id)} pointer=/examples has no example`,
-    );
-
-    expect(offenders, report('records without an authored example', offenders)).toEqual([]);
+describe('published capability examples', () => {
+  it('provides at least one example for every capability', () => {
+    expect(ALL_CAPABILITY_RECORDS.filter((r) => !r.examples.length).map((r) => r.id)).toEqual([]);
   });
 
-  it('has a first example whose input satisfies its own input schema', () => {
-    const offenders: string[] = [];
-
+  it('shows valid calls, including every folded member and its own requirements', () => {
+    const errors: string[] = [];
     for (const record of ALL_CAPABILITY_RECORDS) {
-      const id = String(record.id);
-      const schema = plain(record.schemas.input);
-      const raw = plain(record.examples[0]?.input ?? {});
-      if (!isRecordObject(raw)) {
-        offenders.push(`${id} pointer=/examples/0/input is not an object`);
-        continue;
-      }
-
-      // The routed `action` is part of the call envelope, not always a declared
-      // parameter; strip it only when the schema does not declare it itself.
-      const properties = isRecordObject(schema) ? schema.properties : undefined;
-      const declaresAction = isRecordObject(properties) && Object.hasOwn(properties, 'action');
-      const { action: _routedAction, ...stripped } = raw;
-      const params = declaresAction ? raw : stripped;
-
-      const violation = validateAgainstCapabilitySchema(applyDeclaredDefaults(params, schema), schema);
-      if (violation !== undefined) {
-        offenders.push(`${id} pointer=/examples/0/input${violation.pointer} ${violation.reason}: ${violation.message}`);
+      const schema = record.schemas.input;
+      const family = record.routing.dispatchBy;
+      if (family) expect(Object.keys(family.examples ?? {}).sort(), record.id).toEqual(Object.keys(family.actions).sort());
+      const calls = [...record.examples.map((e) => e.input), ...Object.values(family?.examples ?? {})];
+      for (const [index, call] of calls.entries()) {
+        const label = `${record.id} input ${index}`;
+        const { action, ...params } = call;
+        const pair = record.legacyIds.find((p) => p.action === action);
+        if (action !== undefined && !pair) errors.push(`${label}: unknown action ${String(action)}`);
+        for (const [key, pin] of Object.entries(pair?.folded ?? {})) {
+          if (Object.hasOwn(params, key) && params[key] !== pin) errors.push(`${label}: ${key} conflicts with ${action}`);
+        }
+        const input = applyDeclaredDefaults({ ...pair?.folded, ...params }, schema);
+        if (Object.hasOwn(schema.properties, 'action')) input.action = record.legacyIds[0].action;
+        const violation = validateAgainstCapabilitySchema(input, schema);
+        if (violation) errors.push(`${label}${violation.pointer}: ${violation.message}`);
+        if (!family) continue;
+        const value = String(input[family.param]);
+        const needs = family.requires?.[family.actions[value]];
+        for (const name of Object.keys(params)) {
+          const owners = family.declaredBy?.[name];
+          if (owners && !owners.includes(value)) errors.push(`${label}: ${value} does not read ${name}`);
+        }
+        for (const name of needs?.required ?? []) {
+          if (!Object.hasOwn(input, name)) errors.push(`${label}: ${value} requires ${name}`);
+        }
+        if (needs?.oneOf?.length && !needs.oneOf.some((name) => Object.hasOwn(input, name))) {
+          errors.push(`${label}: ${value} requires one of ${needs.oneOf.join(', ')}`);
+        }
       }
     }
-
-    expect(offenders, report('example inputs failing their own schema', offenders)).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
-  it('has a first example whose output satisfies its own output schema', () => {
-    const offenders: string[] = [];
-
+  it('shows outputs that satisfy the current contract', () => {
+    const errors: string[] = [];
     for (const record of ALL_CAPABILITY_RECORDS) {
-      const id = String(record.id);
-      const output = plain(record.examples[0]?.output ?? {});
-      const violation = validateAgainstCapabilitySchema(output, plain(record.schemas.output));
-      if (violation !== undefined) {
-        offenders.push(`${id} pointer=/examples/0/output${violation.pointer} ${violation.reason}: ${violation.message}`);
+      // The native-style validator stops at reflection boundaries. Published properties
+      // inside them (for example, a component's relativeLocation) still have a JSON type.
+      const published = z.fromJSONSchema(record.schemas.output as z.core.JSONSchema.JSONSchema);
+      for (const [index, example] of record.examples.entries()) {
+        const violation = validateAgainstCapabilitySchema(example.output, record.schemas.output);
+        if (violation) errors.push(`${record.id} output ${index}${violation.pointer}: ${violation.message}`);
+        const parsed = published.safeParse(example.output);
+        if (!parsed.success) errors.push(`${record.id} output ${index}: ${parsed.error.message}`);
       }
     }
-
-    expect(offenders, report('example outputs failing their own schema', offenders)).toEqual([]);
+    expect(errors).toEqual([]);
   });
 });

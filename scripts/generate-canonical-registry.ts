@@ -8,8 +8,8 @@
 // Run:
 //   node --loader ts-node/esm scripts/generate-canonical-registry.ts [--check]
 //
-// --check fails (exit 1) if any generated file differs byte-for-byte from what
-// the records produce.
+// --check refreshes the ignored TypeScript and JSON data and fails (exit 1)
+// for missing or stale tracked targets. CI also checks for changes made by npm ci.
 
 import { reportDrift, writeGeneratedFiles } from './lib/generated-files.js';
 import { buildTargets, type GeneratedTarget } from './canonical-registry/targets.js';

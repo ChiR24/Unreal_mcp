@@ -5,7 +5,7 @@ import type { FoldSpec } from '../shared/fold-types.js';
 export const MANAGE_GEOMETRY_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'create_primitive', selector: 'primitive',
-    summary: 'Create a primitive mesh actor: box (a cube), sphere, cylinder, cone, capsule, plane, disc, ring, torus, pipe, arch, ramp, stairs, spiral stairs, a hip roof over any footprint, or one smooth organic mesh from blended shapes (sdf) with soft fillets where they meet. Each is a DynamicMeshActor with no collision: traces and players pass through it, and what stands on it reads "nothing below it", until configure_mesh_collision gives it some. Each is one undo step.',
+    summary: 'Create a primitive mesh actor: box (a cube), sphere, cylinder, cone, capsule, plane, disc, ring, torus, pipe, arch, ramp, stairs, spiral stairs, a hip roof over a simple outline of 3 to 64 corners, or one smooth organic mesh from blended shapes (sdf) with soft fillets where they meet. Each DynamicMeshActor uses its triangles for collision by default. Use configure_mesh_collision for simple shapes. Creation is one editor undo step.',
     topics: ['create box', 'create sphere', 'create cylinder', 'create plane', 'box mesh', 'primitive mesh', 'stairs', 'torus', 'make a cube or ramp', 'create a cube', 'create cube', 'create a cube actor', 'add stairs, a staircase or a ramp',
       'signed distance field', 'smooth blend shapes', 'organic mesh'],
     members: byTarget('create_', ['create_box', 'create_sphere', 'create_cylinder', 'create_cone', 'create_capsule', 'create_plane', 'create_disc',

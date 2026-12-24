@@ -37,7 +37,7 @@ export const CONTROL_EDITOR_FOLDS: readonly FoldSpec[] = [
   { primary: 'console_command', summary: 'Run one console command against the editor world, or through the first player while Play In Editor runs, and return what it printed (output) and what the engine logged meanwhile (log), each kept short: the first 30 lines and any Error: or Warning: line after them, at most three lines that open with the same two words, and (+N more lines) where lines were left out; at most 4096 characters. A command the engine does not recognise fails (EXEC_FAILED); one holding ;, |, &&, a backtick or several lines, or a blocked name (quit, exit, py, crash and the like), is refused (COMMAND_BLOCKED). Success means the engine ran it, not that it had the effect wanted. An app signed in from outside this machine is refused LiveCoding and Module commands (REMOTE_NOT_PERMITTED): they compile or load native code on this computer.', members: ['execute_command'] },
   {
     primary: 'configure_editor', selector: 'setting',
-    summary: 'Open or close an editor tab, set editor preferences, or restore or minimize the main editor window without focus (restoring unthrottles Play In Editor).',
+    summary: 'Open or close an editor tab, set editor preferences, or restore or minimize the main editor window without taking focus. Restore can disable background CPU throttling.',
     topics: ['editor tab', 'editor preferences', 'open tab', 'restore editor window', 'minimize editor window', 'editor minimized', 'pie slow 3 fps', 'throttle'],
     members: { open_tab: 'open_editor_tab', close_tab: 'close_tab', preferences: 'set_preferences', window: 'restore_editor_window' },
   },

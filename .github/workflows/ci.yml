@@ -46,7 +46,7 @@ jobs:
 
       - name: Run ESLint (TypeScript/JavaScript)
         run: |
-          echo "Running ESLint 9 (fail on warnings)"
+          echo "Running ESLint (fail on warnings)"
           npx eslint . --max-warnings=0
 
       - name: Type-check TypeScript
@@ -60,12 +60,20 @@ jobs:
       # ordered after the lint/type/unit sequence above.
       # -------------------------------------------------------------------
 
-      # The canonical capability records generate the TypeScript facades and
-      # the native C++ registry. Nothing else in CI notices
-      # when a generated artifact stops matching its records, so a stale
-      # generate would reach consumers as a build that compiles and lies.
+      # npm ci runs prepare, which regenerates the registry before this check.
+      # Also compare the tracked targets with the checkout, including a new shard
+      # that generation created but the contributor forgot to commit.
       - name: Canonical registry generation drift
-        run: npm run registry:check
+        run: |
+          npm run registry:check
+          changed=$(git status --porcelain --untracked-files=all -- 'docs/*.generated.*' \
+            plugins/EngineWire/Source/EngineWire/Private/MCP/Generated/ \
+            plugins/EngineWire/Source/EngineWire/Private/MCP/Tools/McpGeneratedParentRegistry.cpp)
+          if [ -n "$changed" ]; then
+            echo 'Run npm run generate and commit the generated docs and native registry:'
+            printf '%s\n' "$changed"
+            exit 1
+          fi
 
       - name: Native header drift (console policy, telemetry schema)
         run: npm run headers:check
@@ -127,13 +135,8 @@ jobs:
       # runners) from taking the whole job red before a patched release exists;
       # the informational step below still reports it.
       #
-      # The threshold used to sit at =high because GHSA-frvp-7c67-39w9 sat on
-      # the PRODUCTION path under the pinned @modelcontextprotocol/sdk 1.29.0,
-      # so a runtime moderate was tolerated rather than absent. That advisory no
-      # longer reports against the pinned tree, so the narrowing has nothing
-      # left to excuse and the gate sits at moderate. If a runtime moderate
-      # reappears, fix or upgrade it; do not widen this back without saying here
-      # which advisory forced it.
+      # Fix a runtime advisory rather than raising the threshold. Document any
+      # exception here with the advisory that requires it.
       - name: Dependency audit (runtime deps, blocking)
         run: npm audit --omit=dev --audit-level=moderate
 

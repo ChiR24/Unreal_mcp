@@ -279,19 +279,15 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_editor', action: 'restore_editor_window', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
-    summary: 'Restore or minimize the main editor window without giving it focus. Restoring also stops the editor throttling itself '
-      + 'while in the background (a minimized editor paints no widget, and a Play In Editor the user started runs at about 3 fps there, which makes every timed test lie); '
-      + 'minimize puts the window away and turns the throttle back on, so an editor kept out of the way costs the machine next to nothing. '
-      + 'A window that stays on screen (no desktop window under -RenderOffScreen, or a window system that will not minimize it without focus) is refused with WINDOW_NOT_MINIMIZED.',
+    summary: 'Restore or minimize the main editor window without taking focus. Restore disables background CPU throttling for this session unless unthrottle is false. Minimize enables that preference and saves the change. Check minimized and throttleOff in the reply. WINDOW_NOT_MINIMIZED means the window stayed on screen; the throttle setting may still have changed.',
     whenToUse: [
-      'A Play In Editor the user started crawls (about 3 fps) because the editor window is minimized or in the background; one a call started runs at full speed there (UE 5.1 and later).',
-      'Menus, a HUD or widget animations must be watched on screen in Play: a minimized editor paints none.',
-      'The editor should stay out of the way while automation runs that needs no frames on screen: minimize it, and restore it for a timed run.',
+      'The editor window needs to be visible for a manual check or put away during background work.',
+      'Measured timing shows background throttling. Where supported, a tool-started Play already suppresses it for five minutes after a call.',
     ],
-    whenNotToUse: ['A screenshot is all that needs the window on screen (it restores a minimized editor by itself and minimizes it again afterwards).'],
+    whenNotToUse: ['A screenshot is all you need. Capture modes that require the window can restore it temporarily.'],
     inputProps: {
       minimize: { type: 'boolean', description: 'Minimize the main editor window instead of restoring it, without taking focus, and turn Use Less CPU when in Background back on (saved). unthrottle is ignored. Default false.' },
-      unthrottle: { type: 'boolean', description: 'Also turn off Use Less CPU when in Background (EditorPerformanceSettings.bThrottleCPUWhenNotForeground) for this editor session; it is not saved, so the next launch throttles again. Default true; ignored with minimize.' },
+      unthrottle: { type: 'boolean', description: 'On restore, turn off Use Less CPU when in Background for this editor session without saving the change. Set false to leave the preference alone. Default true; ignored with minimize.' },
     },
     outputProps: {
       wasMinimized: { type: 'boolean', description: 'Whether the main window was minimized before the call.' },
