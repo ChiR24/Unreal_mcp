@@ -50,7 +50,7 @@ bool FMcpGeometrySdfTest::RunTest(const FString& Parameters)
         }
     }
     TestTrue(TEXT("two of its shapes are nowhere on it"), Made.Result->TryGetArrayField(TEXT("warnings"), Told) && Told->Num() == 2 &&
-             (*Told)[0]->AsString().Contains(TEXT("shapes[1] is nowhere on the mesh")) && (*Told)[1]->AsString().Contains(TEXT("shapes[3] cuts nothing")));
+             (*Told)[0]->AsString().Contains(TEXT("shapes [1] are nowhere on the mesh")) && (*Told)[1]->AsString().Contains(TEXT("shapes [3] cut nothing")));
     const auto TrianglesOf = [Actor](int32 Material)
     {
         int32 Count = 0;

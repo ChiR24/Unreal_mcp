@@ -236,6 +236,7 @@ bool HandleCreateSdf(UEngineWireSubsystem* Self, const FString& RequestId,
     AActor* NewActor = SpawnPrimitiveOrReply(Self, RequestId, Socket, Payload, TEXT("GeneratedSdf"), DynMesh, Result);
     if (!NewActor) return true;
     TArray<TSharedPtr<FJsonValue>> Parts;
+    TArray<FString> Lost[2]; // the shapes no triangle came of: those that join, and those that cut
     TArray<int32> CopyCounts;
     CopyCounts.SetNumZeroed(Authored);
     for (const FShape& S : Shapes)
@@ -265,14 +266,20 @@ bool HandleCreateSdf(UEngineWireSubsystem* Self, const FString& RequestId,
         }
         if (PartTriangles[Index] == 0)
         {
-            // An eye sunk a finger's breadth into a whale: its count of 0 stood in parts alone, and the material that was made
-            // for it was refused two calls later, as if the simplifying between had lost it.
-            McpHandlerUtils::AppendWarning(Result, First && First->Op != EOp::Union
-                ? FString::Printf(TEXT("shapes[%d] cuts nothing: it meets no surface of the others."), Index)
-                : FString::Printf(TEXT("shapes[%d] is nowhere on the mesh: it lies wholly inside the others, or falls between the grid's samples, so materialId %d "
-                                       "gets no triangle of it. Move it out, enlarge it or raise resolution."), Index, First ? First->MaterialId : 0));
+            Lost[First && First->Op != EOp::Union].Add(FString::FromInt(Index));
         }
         Parts.Add(MakeShared<FJsonValueObject>(Part));
+    }
+    // An eye sunk a finger's breadth into a whale: its count of 0 stood in parts alone, and the material that was made for it
+    // was refused two calls later, as if the simplifying between had lost it.
+    for (const bool bCut : {false, true})
+    {
+        if (Lost[bCut].Num() > 0)
+        {
+            McpHandlerUtils::AppendWarning(Result, TEXT("shapes [") + FString::Join(Lost[bCut], TEXT(", ")) + (bCut
+                ? TEXT("] cut nothing: they meet no surface of the others.")
+                : TEXT("] are nowhere on the mesh, wholly inside the others or between the grid's samples: their materialId gets no triangle of them. Move them out, enlarge them or raise resolution.")));
+        }
     }
     Result->SetArrayField(TEXT("parts"), Parts);
     Result->SetNumberField(TEXT("resolution"), Resolution);
