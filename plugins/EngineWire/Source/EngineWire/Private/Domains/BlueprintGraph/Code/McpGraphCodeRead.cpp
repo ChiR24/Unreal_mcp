@@ -254,10 +254,13 @@ bool HandleReadGraphAsCode(const McpBlueprintGraphHandlers::FActionContext& Cont
     const int32 NotInCode = ReadAsCode(Blueprint, Graphs, Entries, bCodeOnly, *Result, Names);
     if (NotInCode == INDEX_NONE && bNoGraph)
     {
-        TArray<UEdGraph*> All;
-        Blueprint->GetAllGraphs(All);
+        // Those a name reads: the graph inside a math or a collapsed node is no graph of the Blueprint's own, and a Blueprint
+        // with seven math nodes was said to have seven graphs named MathExpression.
+        TArray<UEdGraph*> Readable = Graphs;
+        Readable.Append(Blueprint->MacroGraphs);
+        Readable.RemoveAll([](const UEdGraph* Graph) { return Graph == nullptr; });
         Context.SendError(FString::Printf(TEXT("%s has no graph, and no event, named '%s'. Its graphs: %s; its entries: %s."), *Blueprint->GetName(), *Named,
-                                          *FString::JoinBy(All, TEXT(", "), [](const UEdGraph* Graph) { return Graph->GetName(); }), *FString::Join(Names, TEXT(", "))),
+                                          *FString::JoinBy(Readable, TEXT(", "), [](const UEdGraph* Graph) { return Graph->GetName(); }), *FString::Join(Names, TEXT(", "))),
                           TEXT("GRAPH_NOT_FOUND"));
         return true;
     }

@@ -168,9 +168,10 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
     const FString OpenedCode = Opened.Result.IsValid() ? GetJsonStringField(Opened.Result, TEXT("code")) : FString();
     TestTrue(FString::Printf(TEXT("the event is read by its name (%s)"), *Opened.Message), OpenedCode.Contains(TEXT("\"Opening\"")) && !OpenedCode.Contains(TEXT("Door open")));
     TestTrue(TEXT("the graph by its own"), ReadNamed(*Events->GetName()).bSuccess);
+    Events->SubGraphs.Add(FBlueprintEditorUtils::CreateNewGraph(Events, TEXT("InsideANode"), UEdGraph::StaticClass(), UEdGraphSchema_K2::StaticClass())); // as a math node keeps its own
     const FMcpCapturedResponse Missing = ReadNamed(TEXT("NoSuchName"));
-    TestTrue(FString::Printf(TEXT("a name of neither lists both (%s)"), *Missing.Message),
-             !Missing.bSuccess && Missing.Message.Contains(Events->GetName()) && Missing.Message.Contains(TEXT("Custom|Open")));
+    TestTrue(FString::Printf(TEXT("a name of neither lists both, and no graph inside a node (%s)"), *Missing.Message),
+             !Missing.bSuccess && Missing.Message.Contains(Events->GetName()) && Missing.Message.Contains(TEXT("Custom|Open")) && !Missing.Message.Contains(TEXT("InsideANode")));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
     McpLetGoBlueprint(Blueprint);
