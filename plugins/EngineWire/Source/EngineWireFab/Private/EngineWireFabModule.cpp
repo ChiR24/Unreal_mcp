@@ -108,8 +108,8 @@ public:
 		const EFabDownloadType Type =
 			bUseBuildPatch ? EFabDownloadType::BuildPatchRequest : EFabDownloadType::HTTP;
 
-		// Owned by the download queue for the lifetime of the transfer; the queue
-		// drives ExecuteRequest and retains it until completion.
+		// Owned by the download queue for the lifetime of the transfer: ExecuteRequest puts the request in the
+		// queue, whose own type is private to the Fab plugin from UE 5.9.
 		FFabDownloadRequest* Request =
 			new FFabDownloadRequest(AssetId, Url, DestinationDirectory, Type);
 
@@ -127,7 +127,7 @@ public:
 				OnComplete(Result);
 			});
 
-		FFabDownloadQueue::AddDownloadToQueue(Request);
+		Request->ExecuteRequest();
 		return true;
 #else
 		return false;
