@@ -451,7 +451,7 @@ Both lists are part of the idempotency fingerprint, so a key resent with other a
 `options.select` keeps only the fields of the reply's `data` it names; `options.omit` drops the ones it names, after `select`. Each is a list of up to 32 dotted paths of up to 128 characters, and a path crosses lists: `actors.label` (or `actors[].label`) keeps each actor's label, and `["actors.label", "actors.class"]` keeps both per actor, in one list.
 
 - **Every item keeps its place**, as an empty object when it has none of the fields.
-- **Paths name what `data` holds as the reply shows it**, so a field folded into `details` is `details.<field>`.
+- **Paths name what `data` holds as the reply shows it**, so a field folded into `details` is `details.<field>`; its own name alone finds it as well (`exportedText`).
 - **What is never trimmed:** the receipt (its `warnings` included), and the `undo` block, which stays in `data` whatever the paths say.
 - **A path that matched nothing** adds a warning that names the fields found where it stops (`Each 'actors' row holds: name, class, box.`), so the path can be put right without a second look at the reply.
 - **A picture** the call returns (`imageBase64`, sent as an image content block) stays under `select` without being named; `omit: ["imageBase64"]` leaves it out.
