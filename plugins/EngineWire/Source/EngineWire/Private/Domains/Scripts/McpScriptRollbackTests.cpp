@@ -82,6 +82,12 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("naming nothing as left behind"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("notUndone")));
     TestFalse(TEXT("nor the Blueprint as one to delete"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("cleanupCall")));
 
+    // A refused write of code puts the Blueprint back by hand, outside any undo step: it was named as left changed.
+    Payload->SetStringField(TEXT("script"), FString::Printf(TEXT(R"ew((blueprint.write_graph_from_code :blueprintPath "%s" :code "(event Custom|Once (Development|PrintString (NoSuchNode 1)))"))ew"), *Path));
+    const FMcpCapturedResponse Write = Answer();
+    TestTrue(FString::Printf(TEXT("code with an unknown node is refused (%s)"), *Write.Message), Write.ErrorCode == TEXT("CODE_INVALID") && Events->Nodes.Num() == NodesBefore);
+    TestFalse(TEXT("and leaves nothing changed"), Write.Result.IsValid() && Write.Result->HasField(TEXT("notUndone")));
+
     // What a refused step says beside its message reaches the script's caller, as a direct call's caller has it: a batch names
     // the step it stopped at, a wire the outputs its node does have. The message itself is not said twice.
     Payload->SetStringField(TEXT("script"), FString::Printf(TEXT(R"((blueprint.edit_graph :edit "batch" :blueprintPath "%s" :graphName "EventGraph" :operations (list (obj :edit "connect_pins" :fromNodeId "NoSuchNode" :fromPinName "then" :toNodeId "NoSuchNode" :toPinName "execute"))))"), *Path));

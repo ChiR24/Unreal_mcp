@@ -1,5 +1,6 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
+#include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Security/McpCodeRunningCalls.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
@@ -53,6 +54,7 @@ TSharedPtr<FJsonObject> Rollback(UBlueprint* Blueprint, const McpBlueprintBehavi
     TArray<TSharedPtr<FJsonValue>> Results;
     const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
     McpBlueprintBehaviour::UndoBatch(Blueprint, Before, TArray<TSharedPtr<FJsonValue>>(), Results, Report);
+    McpChangeJournal::NotePutBack(*Blueprint);
     if (Report->HasField(TEXT("undoBufferReset")))
     {
         Details = Details.IsValid() ? Details : TSharedPtr<FJsonObject>(MakeShared<FJsonObject>());

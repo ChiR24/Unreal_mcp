@@ -144,6 +144,10 @@ bool MadeAndGone(const FJournalEntry& Made);
 /** Inside a request, a Modify() of an asset's object: whether undo takes its change back, noted in the asset's entry
  *  (McpChangeJournalRequest.cpp). False, nothing noted, for a level actor or its component. */
 bool NoteHeld(const UObject* Object);
+
+/** Object's asset is as the running step found it, which put it back by hand (a refused write of a Blueprint's code): undo has
+ *  nothing of it to miss. */
+void NotePutBack(const UObject& Object);
 /** The assets the running request changed after change After that no undo takes back (McpChangeJournalRequest.cpp): a new,
  *  renamed or deleted one, one only saved, and one changed with no undo step open that held the change. */
 TArray<FString> ChangedOutsideUndo(uint64 After);

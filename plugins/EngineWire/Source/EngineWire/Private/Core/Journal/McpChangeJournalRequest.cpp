@@ -90,6 +90,16 @@ bool NoteHeld(const UObject* Object)
     return true;
 }
 
+void NotePutBack(const UObject& Object)
+{
+    FJournalState& State = JournalState();
+    if (const int32* Row = State.ByPackage.Find(Object.GetOutermost()->GetFName()))
+    {
+        State.Entries[*Row].HeldSeq = State.Seq;
+        State.Entries[*Row].UnheldSeq = 0;
+    }
+}
+
 // A step that held every change and kept none found nothing changed in the end: a refused edit, or a value set to what it
 // was. A failed script named the assets of its refused step as ones its rollback had not reached.
 TArray<FString> ChangedOutsideUndo(uint64 After)
