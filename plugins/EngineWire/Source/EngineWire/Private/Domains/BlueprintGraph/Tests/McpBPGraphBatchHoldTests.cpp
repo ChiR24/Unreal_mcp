@@ -51,7 +51,7 @@ bool FMcpBPGraphBatchHoldTest::RunTest(const FString& Parameters)
     {
         const FProperty* Property = Blueprint->GeneratedClass->FindPropertyByName(Name);
         FString Text;
-        if (Property) Property->ExportText_InContainer(0, Text, Blueprint->GeneratedClass->GetDefaultObject(), nullptr, nullptr, PPF_None);
+        if (Property) MCP_PROPERTY_EXPORT_TEXT(Property, Text, Property->ContainerPtrToValuePtr<void>(Blueprint->GeneratedClass->GetDefaultObject()), nullptr, nullptr, PPF_None);
         return Property ? Text : FString(TEXT("not on the class"));
     };
 
