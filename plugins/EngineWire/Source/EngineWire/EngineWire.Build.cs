@@ -273,7 +273,7 @@ public class EngineWire : ModuleRules {
 // own rule: the project's reference to the plugin decides; without one, an engine plugin marked EnabledByDefault is on
 // (unless the project sets DisableEnginePluginsByDefault). Reading only the references missed every plugin an engine
 // turns on by default (PCG in 5.8.3), so the pack built without it while the editor loaded the plugin.
-public static class EngineWirePluginState {
+internal static class EngineWirePluginState {
     private static readonly System.Collections.Generic.Dictionary<string, bool> DefaultOn = new System.Collections.Generic.Dictionary<string, bool>();
 
     public static bool Enabled(ProjectDescriptor Project, string EngineDir, string Name) {
@@ -298,7 +298,7 @@ public static class EngineWirePluginState {
 // class as they share EngineWirePluginState). A row names paths under the engine; the first that exists must hold the
 // row's marker (markerCount times, for a declaration two classes of one header spell alike), or just exist when it has
 // none.
-public static class EngineWireFeatures {
+internal static class EngineWireFeatures {
     private static readonly System.Collections.Generic.Dictionary<string, JsonObject[]> Tables = new System.Collections.Generic.Dictionary<string, JsonObject[]>();
 
     // The table in EngineWire's module folder: a module of the EngineWire plugin finds it under its own plugin, a bridge

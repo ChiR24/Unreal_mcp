@@ -36,7 +36,7 @@ public class EngineWireClingo : ModuleRules {
 // names, macros tested while undefined, code after a return) off. Those settings are made only here, so every module
 // of EngineWire's own code builds with the engine's default warnings. The warning settings moved into
 // CppCompileWarningSettings in 5.5, so each is set where this engine has it.
-public static class EngineWireVendoredModule {
+internal static class EngineWireVendoredModule {
     public static void Configure(ModuleRules Rules, bool bUseRtti) {
         Rules.PCHUsage = ModuleRules.PCHUsageMode.NoPCHs;
         Rules.bUseUnity = false;
