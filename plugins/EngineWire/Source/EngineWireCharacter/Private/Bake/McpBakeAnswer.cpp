@@ -5,13 +5,13 @@
 #include "Bake/McpBakeWork.h"
 
 #include "Dom/JsonObject.h"
+#include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "EngineWireSubsystem.h"
 #include "McpCharJson.h"
 #include "McpCharRevision.h"
 #include "McpCharWork.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
-#include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "HAL/PlatformTime.h"

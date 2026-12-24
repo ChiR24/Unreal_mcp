@@ -6,6 +6,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/TextBlock.h"
+#include "Domains/WidgetAuthoring/Styling/McpWidgetStyleText.h"
 #include "LevelSequence.h"
 #include "MovieScene.h"
 #include "WidgetBlueprint.h"
@@ -64,7 +65,7 @@ bool FMcpDailyWidgetsTest::RunTest(const FString& Parameters)
     }
     TestEqual(TEXT("four widgets under the root"), Read, FString(TEXT("4 Root 4")));
     const UTextBlock* Title = Cast<UTextBlock>(Widget->WidgetTree->FindWidget(TEXT("Title")));
-    TestTrue(TEXT("the text goes by its new name, as large as asked"), Title && Title->GetText().ToString() == TEXT("READY") && Title->GetFont().Size == 46 && !Widget->WidgetTree->FindWidget(TEXT("Word")));
+    TestTrue(TEXT("the text goes by its new name, as large as asked"), Title && Title->GetText().ToString() == TEXT("READY") && McpTextBlockFont(Title).Size == 46 && !Widget->WidgetTree->FindWidget(TEXT("Word")));
     const UWidget* Column = Widget->WidgetTree->FindWidget(TEXT("Column"));
     const UCanvasPanelSlot* Place = Column ? Cast<UCanvasPanelSlot>(Column->Slot) : nullptr;
     TestTrue(TEXT("the column hangs at the bottom centre"), Place && Place->GetAnchors().Minimum == FVector2D(0.5, 1.0) && Place->GetPosition() == FVector2D(0.0, -40.0) && Place->GetAutoSize());
