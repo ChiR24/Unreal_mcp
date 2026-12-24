@@ -2,6 +2,7 @@
 
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshotFileNames.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshotSchema.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformFile.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/Paths.h"
@@ -15,7 +16,6 @@ void FMcpDiagnosticsSnapshot::RotateOnStartup()
 	}
 	RecoverTempFor(McpDiagnosticsSnapshotFileNames::CurrentFileName(), McpDiagnosticsSnapshotFileNames::CurrentTempName());
 	RecoverTempFor(McpDiagnosticsSnapshotFileNames::PreviousFileName(), McpDiagnosticsSnapshotFileNames::PreviousTempName());
-	RemoveSurvivingTemps();
 
 	FString Content;
 	McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState Loaded;
@@ -52,17 +52,11 @@ void FMcpDiagnosticsSnapshot::RecoverTempFor(const FString& TargetName, const FS
 		&& LoadAndValidateFile(TargetName, Content, Loaded);
 	if (bTempValid && !bTargetValid)
 	{
-		PlatformFile.MoveFile(*TargetPath, *TempPath);
+		// Over a target that is there but broken too, and where the move fails the record stays in its temp for the next start.
+		IFileManager::Get().Move(*TargetPath, *TempPath, /*Replace=*/true);
 	}
 	else
 	{
 		PlatformFile.DeleteFile(*TempPath);
 	}
-}
-
-void FMcpDiagnosticsSnapshot::RemoveSurvivingTemps()
-{
-	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
-	PlatformFile.DeleteFile(*FPaths::Combine(DiagnosticsRoot(), McpDiagnosticsSnapshotFileNames::CurrentTempName()));
-	PlatformFile.DeleteFile(*FPaths::Combine(DiagnosticsRoot(), McpDiagnosticsSnapshotFileNames::PreviousTempName()));
 }

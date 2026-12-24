@@ -111,7 +111,12 @@ bool HandleStructMemberEditActions(UEngineWireSubsystem& Bridge, const FString& 
             return true;
         }
 
-        FStructureEditorUtils::ChangeVariableDefaultValue(S, G, ExportText);
+        if (!SetMemberDefault(S, G, ExportText))
+        {
+            Bridge.SendAutomationError(RequestingSocket, RequestId,
+                FString::Printf(TEXT("The engine takes no such default for %s; nothing was changed."), *Prop->GetCPPType()), TEXT("INVALID_DEFAULT"));
+            return true;
+        }
         FinishStructEdit(S, bSave);
 
         const FStructVariableDescription* VarDesc = FStructureEditorUtils::GetVarDescByGuid(S, G);

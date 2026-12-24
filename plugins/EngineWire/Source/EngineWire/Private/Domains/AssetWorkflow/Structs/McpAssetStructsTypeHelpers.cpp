@@ -130,10 +130,13 @@ FString PinTypeToSummary(const FEdGraphPinType& Pin)
             if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_String)  return TEXT("String");
             if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_Name)   return TEXT("Name");
             if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_Text)   return TEXT("Text");
-            if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_Object) return TEXT("Object");
-            if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_Class)  return TEXT("Class");
-            if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_SoftObject) return TEXT("SoftObject");
-            if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_SoftClass)  return TEXT("SoftClass");
+            // With the class, as a key has it: without, maps of two classes read as one type, and a compare called them equal.
+            const UObject* const Sub = Vt.TerminalSubCategoryObject.Get();
+            const FString Of = Sub ? TEXT(":") + Sub->GetPathName() : FString();
+            if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_Object) return TEXT("Object") + Of;
+            if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_Class)  return TEXT("Class") + Of;
+            if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_SoftObject) return TEXT("SoftObject") + Of;
+            if (Vt.TerminalCategory == UEdGraphSchema_K2::PC_SoftClass)  return TEXT("SoftClass") + Of;
             return Vt.TerminalCategory.ToString();
         };
         const FString ValueBase = ValueTypeToSummary(Pin.PinValueType);

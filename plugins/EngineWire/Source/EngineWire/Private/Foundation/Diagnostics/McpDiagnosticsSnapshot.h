@@ -125,7 +125,6 @@ private:
 	bool WriteFileAtomic(const FString& TargetName, const FString& TempName, const FString& Content) const;
 	bool LoadAndValidateFile(const FString& FileName, FString& OutContent, McpDiagnosticsSchema::FMcpDiagnosticsSnapshotState& OutState) const;
 	void RecoverTempFor(const FString& TargetName, const FString& TempName);
-	void RemoveSurvivingTemps();
 	void InitializeFreshCurrent();
 	void WarnOnce(const FString& FileName, const TCHAR* Reason, bool& bWarned) const;
 	void EnsureInstanceAttributionLocked();

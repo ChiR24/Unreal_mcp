@@ -48,7 +48,16 @@ bool StoreWrite(const TCHAR* Name, const TSharedRef<FJsonObject>& Root, int32 Ve
     Root->SetNumberField(TEXT("version"), Version);
     FString Text;
     FJsonSerializer::Serialize(Root, TJsonWriterFactory<>::Create(&Text));
-    return FFileHelper::SaveStringToFile(Text, *StorePath(Name));
+    const FString Path = StorePath(Name), Temp = Path + TEXT(".tmp"); // written whole before it takes the old one's place
+    return FFileHelper::SaveStringToFile(Text, *Temp) && IFileManager::Get().Move(*Path, *Temp);
+}
+
+// Captions no longer readable (another version, a broken hand edit) are set aside, so no write goes over them; false where that fails.
+bool CaptionsKept()
+{
+    const FString Path = StorePath(TEXT("AssetCaptions.json"));
+    return !IFileManager::Get().FileExists(*Path) || StoreRead(TEXT("AssetCaptions.json"), CaptionVersion).IsValid() ||
+        IFileManager::Get().Move(*StorePath(TEXT("AssetCaptions.unread.json")), *Path);
 }
 
 TArray<TSharedPtr<FJsonValue>> StoreNumbers(const TArray<float>& Values)
@@ -109,11 +118,7 @@ FIndex StoreLoad()
         Entry.bHasLook = Entry.Look.Palette.Num() > 0;
     }
     const TSharedPtr<FJsonObject> Captions = StoreRead(TEXT("AssetCaptions.json"), CaptionVersion);
-    if (!Captions.IsValid() && IFileManager::Get().FileExists(*StorePath(TEXT("AssetCaptions.json"))))
-    {
-        // Unreadable (another version, a broken hand edit): set aside, so the next caption write does not overwrite it.
-        IFileManager::Get().Move(*StorePath(TEXT("AssetCaptions.unread.json")), *StorePath(TEXT("AssetCaptions.json")));
-    }
+    CaptionsKept();
     const TSharedPtr<FJsonObject>* Texts = nullptr;
     for (const auto& Pair : Captions.IsValid() && Captions->TryGetObjectField(TEXT("captions"), Texts) ? (*Texts)->Values : decltype((*Texts)->Values)())
     {
@@ -172,7 +177,7 @@ bool SaveCaptions(const TMap<FString, FCaption>& Captions)
     }
     const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
     Root->SetObjectField(TEXT("captions"), Rows);
-    return StoreWrite(TEXT("AssetCaptions.json"), Root, CaptionVersion);
+    return CaptionsKept() && StoreWrite(TEXT("AssetCaptions.json"), Root, CaptionVersion);
 }
 
 FString CaptionsFilePath()

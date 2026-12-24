@@ -124,6 +124,16 @@ bool ValidateStructMembers(
     return OutFailures.Num() == 0;
 }
 
+bool SetMemberDefault(UUserDefinedStruct* S, const FGuid& Guid, const FString& Text)
+{
+    if (FStructureEditorUtils::ChangeVariableDefaultValue(S, Guid, Text))
+    {
+        return true;
+    }
+    const FStructVariableDescription* const Member = FStructureEditorUtils::GetVarDescByGuid(S, Guid);
+    return Member && Member->DefaultValue == Text; // the engine answers false as well for the default the member has already
+}
+
 int32 ApplyParsedStructMembers(
     UUserDefinedStruct* S,
     const TArray<FParsedMember>& Parsed,
@@ -156,11 +166,13 @@ int32 ApplyParsedStructMembers(
             continue;
         }
 
-        if (FStructVariableDescription* NewVar = FStructureEditorUtils::GetVarDescByGuid(S, G))
+        if (FStructureEditorUtils::GetVarDescByGuid(S, G))
         {
-            if (!V.Default.IsEmpty())
+            if (!V.Default.IsEmpty() && !SetMemberDefault(S, G, V.Default))
             {
-                FStructureEditorUtils::ChangeVariableDefaultValue(S, G, V.Default);
+                FStructureEditorUtils::RemoveVariable(S, G);
+                OutFailures.Add(FString::Printf(TEXT("member '%s' was not added: '%s' is no default for %s"), *V.Name, *V.Default, *V.TypeStr));
+                continue;
             }
             if (!V.Tooltip.IsEmpty())
             {

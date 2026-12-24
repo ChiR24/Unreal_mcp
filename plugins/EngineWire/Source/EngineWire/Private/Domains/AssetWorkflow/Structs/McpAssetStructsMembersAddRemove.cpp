@@ -123,9 +123,12 @@ bool HandleStructMemberAddRemoveActions(UEngineWireSubsystem& Bridge, const FStr
         FStructureEditorUtils::RenameVariable(S, G, MemberName);
 
         FString DefaultValue = GetJsonStringField(Payload, TEXT("defaultValue"));
-        if (!DefaultValue.IsEmpty())
+        if (!DefaultValue.IsEmpty() && !SetMemberDefault(S, G, DefaultValue))
         {
-            FStructureEditorUtils::ChangeVariableDefaultValue(S, G, DefaultValue);
+            FStructureEditorUtils::RemoveVariable(S, G);
+            Bridge.SendAutomationError(RequestingSocket, RequestId,
+                FString::Printf(TEXT("'%s' is no default for %s; the member was not added."), *DefaultValue, *PinTypeToSummary(PinType)), TEXT("INVALID_DEFAULT"));
+            return true;
         }
         ApplyStructMemberTooltipAndMetadata(S, G, Payload);
         // The placeholder create_struct left (create_struct's reply says the first member added replaces it).

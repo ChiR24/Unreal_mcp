@@ -54,6 +54,7 @@ bool HandleDataTableBulkRowActions(
         if (!Table->RowStruct) { OutResult = McpDataTableMakeError(TEXT("INVALID_OPERATION"), TEXT("This data table has no row struct; bind one with set_row_struct first.")); return true; }
 
         TArray<FPendingRow> Pending;
+        TSet<FName> Named;
         TArray<TSharedPtr<FJsonValue>> InvalidRows;
         for (const TSharedPtr<FJsonValue>& RowVal : RowsArr)
         {
@@ -77,6 +78,12 @@ bool HandleDataTableBulkRowActions(
                 InvalidRows.Add(MakeShared<FJsonValueObject>(MakeInvalidEntry(RowName, TEXT("Missing or invalid 'rowData' field"))));
                 continue;
             }
+            // Both were counted as imported and the last one stood.
+            if (Named.Contains(FName(*RowName)))
+            {
+                InvalidRows.Add(MakeShared<FJsonValueObject>(MakeInvalidEntry(RowName, TEXT("The call names this row twice; its first entry counts"))));
+                continue;
+            }
 
             uint8* RowMem = nullptr;
             FString Err;
@@ -86,6 +93,7 @@ bool HandleDataTableBulkRowActions(
                 continue;
             }
             Pending.Add({ FName(*RowName), RowData, RowMem });
+            Named.Add(FName(*RowName));
         }
 
         // When clearing is requested, a single invalid entry makes the whole

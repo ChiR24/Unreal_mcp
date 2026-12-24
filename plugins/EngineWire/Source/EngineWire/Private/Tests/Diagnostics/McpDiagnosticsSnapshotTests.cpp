@@ -23,7 +23,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Containers/StringConv.h"
+#include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -71,6 +73,14 @@ bool FMcpDiagnosticsRotationPromotesCrashedSessionTest::RunTest(const FString& P
 		Current.Contains(TEXT("req-crash-1")));
 	TestTrue(TEXT("the previous summary is exposed to presenters"),
 		Store.PreviousSummaryJson()->HasField(TEXT("instance")));
+
+	// A write cut off between its two moves: the whole record is in the temp, beside a target that is none.
+	Store.RecordAdmission(TEXT("req-crash-2"), TEXT("corr-crash-2"), TEXT("manage_asset.import_asset"), TEXT("WebSocket"), 1);
+	TestTrue(TEXT("a second record persisted"), Store.PersistCurrent());
+	const FString Cut = RootDir + TEXT("current-session.json");
+	TestTrue(TEXT("only its temp is whole"), IFileManager::Get().Move(*(Cut + TEXT(".tmp")), *Cut) && FFileHelper::SaveStringToFile(TEXT("{\"cut"), *Cut));
+	Store.RotateOnStartup();
+	TestTrue(TEXT("the temp's record is taken, not deleted"), McpTestReadFile(RootDir + TEXT("previous-session.json")).Contains(TEXT("\"requestId\":\"req-crash-2\"")));
 
 	return true;
 }
@@ -193,6 +203,28 @@ bool FMcpDiagnosticsRecordersAndRedactionTest::RunTest(const FString& Parameters
 	TestTrue(TEXT("the exposed session identity is exactly 32 hex chars"),
 		Session.IsValid() && Session->GetStringField(TEXT("lastIdentitySha256")).Len() == 32);
 
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpDiagnosticsFailuresCountedTest,
+	"EngineWire.Foundation.Diagnostics.FailuresCounted",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Of two requests under way the later is the one shown, and the earlier one's failure is counted all the same.
+bool FMcpDiagnosticsFailuresCountedTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	FMcpDiagnosticsTestStore Fixture(5000.0);
+	FMcpDiagnosticsSnapshot& Store = Fixture.Store;
+	Store.RecordAdmission(TEXT("req-first"), TEXT("corr-first"), TEXT("manage_asset.import_asset"), TEXT("WebSocket"), 1);
+	Store.RecordAdmission(TEXT("req-second"), TEXT("corr-second"), TEXT("manage_asset.import_asset"), TEXT("WebSocket"), 2);
+	Store.RecordTerminal(TEXT("req-first"), TEXT("failure"));
+	Store.RecordTerminal(TEXT("req-second"), TEXT("success"));
+	const TSharedRef<FJsonObject> Summary = Store.CurrentSummaryJson();
+	TestEqual(TEXT("two requests"), Summary->GetObjectField(TEXT("counters"))->GetIntegerField(TEXT("requests")), 2);
+	TestEqual(TEXT("one failure"), Summary->GetObjectField(TEXT("counters"))->GetIntegerField(TEXT("failures")), 1);
+	TestEqual(TEXT("the later one shown, as it ended"), Summary->GetObjectField(TEXT("lastRequest"))->GetStringField(TEXT("terminalClass")), FString(TEXT("success")));
 	return true;
 }
 

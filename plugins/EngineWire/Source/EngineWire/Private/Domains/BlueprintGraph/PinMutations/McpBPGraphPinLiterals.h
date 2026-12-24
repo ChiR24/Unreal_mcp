@@ -66,17 +66,18 @@ inline FString StructPinLiteralFromJson(const TSharedPtr<FJsonValue>& Field, con
                  JsonNumberByKeys(O, TEXT("z"), TEXT("Z"), 0.0)};
         }
     }
+    const auto Full = [](double Number) { return McpJsonNumberToString(Number); }; // %f kept six decimals: 1e-7 became 0
     if (bColor && N.Num() >= 3)
     {
-        return FString::Printf(TEXT("(R=%f,G=%f,B=%f,A=%f)"), N[0], N[1], N[2], N.Num() > 3 ? N[3] : 1.0);
+        return FString::Printf(TEXT("(R=%s,G=%s,B=%s,A=%s)"), *Full(N[0]), *Full(N[1]), *Full(N[2]), *Full(N.Num() > 3 ? N[3] : 1.0));
     }
     if (Struct == TBaseStructure<FVector2D>::Get() && N.Num() >= 2)
     {
-        return FString::Printf(TEXT("(X=%f,Y=%f)"), N[0], N[1]);
+        return FString::Printf(TEXT("(X=%s,Y=%s)"), *Full(N[0]), *Full(N[1]));
     }
     if ((bRotator || Struct == TBaseStructure<FVector>::Get()) && N.Num() >= 3)
     {
-        return FString::Printf(TEXT("%f,%f,%f"), N[0], N[1], N[2]);
+        return FString::Printf(TEXT("%s,%s,%s"), *Full(N[0]), *Full(N[1]), *Full(N[2]));
     }
     return FString();
 }

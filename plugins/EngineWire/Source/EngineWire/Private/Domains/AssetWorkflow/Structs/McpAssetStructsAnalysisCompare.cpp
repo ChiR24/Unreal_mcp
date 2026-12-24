@@ -174,6 +174,7 @@ bool HandleStructAnalysisCompare(UEngineWireSubsystem& Bridge, const FString& Re
     };
 
     TSet<FGuid> VisitedB;
+    TMap<FGuid, FGuid> PairOf; // the member of B each member of A was matched with
 
     // Pass 1: pair members by stable VarGuid (handles renames as modifications).
     for (const auto& Pair : MapA)
@@ -182,6 +183,7 @@ bool HandleStructAnalysisCompare(UEngineWireSubsystem& Bridge, const FString& Re
         if (B)
         {
             VisitedB.Add(Pair.Key);
+            PairOf.Add(Pair.Key, Pair.Key);
             AddDiff(Pair.Value->FriendlyName, Pair.Value, B);
             AddAttributeDiffs(Pair.Value->FriendlyName, *Pair.Value, *B);
         }
@@ -206,6 +208,7 @@ bool HandleStructAnalysisCompare(UEngineWireSubsystem& Bridge, const FString& Re
             {
                 B = PairB.Value;
                 VisitedB.Add(PairB.Key);
+                PairOf.Add(Pair.Key, PairB.Key);
                 break;
             }
         }
@@ -229,19 +232,15 @@ bool HandleStructAnalysisCompare(UEngineWireSubsystem& Bridge, const FString& Re
         }
     }
 
-    // Order comparison: identical member SET (by GUID) but a different sequence.
-    if (MapA.Num() == MapB.Num())
+    // Order comparison: every member matched, by GUID or by name (two structs made apart share no GUID), but in another sequence.
+    if (MapA.Num() == MapB.Num() && PairOf.Num() == MapA.Num())
     {
-        bool bSameSet = true;
+        TArray<FGuid> OrderInB;
         for (const FGuid& G : GuidOrderA)
         {
-            if (!MapB.Contains(G))
-            {
-                bSameSet = false;
-                break;
-            }
+            OrderInB.Add(PairOf.FindRef(G));
         }
-        if (bSameSet && GuidOrderA != GuidOrderB)
+        if (OrderInB != GuidOrderB)
         {
             TSharedPtr<FJsonObject> Diff = MakeShared<FJsonObject>();
             Diff->SetStringField(TEXT("type"), TEXT("order_mismatch"));

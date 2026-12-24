@@ -69,6 +69,8 @@ FString UserDefinedStructureStatusToString(EUserDefinedStructureStatus Status);
 TSharedPtr<FJsonObject> VariableDescriptionToJson(const FStructVariableDescription& Var);
 // Native-USTRUCT counterpart to VariableDescriptionToJson: must keep the same member JSON shape.
 TSharedPtr<FJsonObject> NativePropertyToMemberJson(FProperty* Prop);
+// Gives the member this default; false when the engine takes no such value for its type, which leaves the default it had.
+bool SetMemberDefault(UUserDefinedStruct* S, const FGuid& Guid, const FString& Text);
 FString BuildDefaultExportText(UUserDefinedStruct* S, FProperty* Prop, const TSharedPtr<FJsonValue>& JsonValue);
 void ForEachReferencingBlueprint(UUserDefinedStruct* S, TFunction<void(UBlueprint*)> Callback);
 
