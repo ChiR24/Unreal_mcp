@@ -15,6 +15,7 @@
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMats.h"
 #include "Domains/AssetWorkflow/Materials/McpMaterialParent.h"
 #include "Domains/AssetWorkflow/Rename/McpAssetRenameGuard.h"
+#include "Foundation/Diagnostics/McpLowMemory.h"
 
 // Handler shard headers.
 #include "Domains/AssetWorkflow/DataAssets/McpDataAssets.h"
@@ -83,6 +84,13 @@ bool UEngineWireSubsystem::HandleAssetAction(
   // manage_level_structure). Selection and hand-off must use the same string.
 
   // Asset Operations
+  if (Lower == TEXT("import") || Lower == TEXT("import_megascans_asset")) {
+    const FString Low = McpLowMemory::Refusal(TEXT("The import"));
+    if (!Low.IsEmpty()) {
+      SendAutomationError(RequestingSocket, RequestId, Low, TEXT("MEMORY_PRESSURE"));
+      return true;
+    }
+  }
   if (Lower == TEXT("import"))
     return HandleImportAsset(RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("reimport"))

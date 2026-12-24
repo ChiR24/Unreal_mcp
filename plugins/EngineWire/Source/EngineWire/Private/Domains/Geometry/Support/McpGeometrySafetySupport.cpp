@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Geometry/McpGeometryHandlers.h"
+#include "Foundation/Diagnostics/McpLowMemory.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
@@ -50,13 +51,10 @@ bool GuardMeshBudget(UEngineWireSubsystem* Self, const FString& RequestId, TShar
                      int64 EstimatedTriangles, const TCHAR* OpName)
 {
     // Starting a heavy mesh op on a starved system can take the editor (and unsaved work) down.
-    const FPlatformMemoryStats MemStats = FPlatformMemory::GetStats();
-    const double UsedFraction = static_cast<double>(MemStats.UsedPhysical) / static_cast<double>(MemStats.TotalPhysical);
-    if (UsedFraction >= MEMORY_PRESSURE_CRITICAL)
+    const FString Low = McpLowMemory::Refusal(OpName);
+    if (!Low.IsEmpty())
     {
-        Self->SendAutomationError(Socket, RequestId,
-            FString::Printf(TEXT("Memory pressure too high (%.1f%% used); %s blocked to prevent OOM."), UsedFraction * 100.0, OpName),
-            TEXT("MEMORY_PRESSURE"));
+        Self->SendAutomationError(Socket, RequestId, Low, TEXT("MEMORY_PRESSURE"));
         return false;
     }
     if (EstimatedTriangles > MAX_TRIANGLES_PER_DYNAMIC_MESH)

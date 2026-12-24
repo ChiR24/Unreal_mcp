@@ -20,6 +20,7 @@
 #include "Domains/Play/McpPlaySession.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
+#include "Foundation/Diagnostics/McpLowMemory.h"
 #include "Foundation/McpTelemetryRegistry.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 #include "Transport/WebSocket/McpBridgeWebSocket.h"
@@ -233,6 +234,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // the game a frame at a time.
     const bool bHoldsTheEditor = bSuccess && bProcessingAutomationRequest && !EngineWire::GetInFlightAction().IsEmpty();
     if (bHoldsTheEditor) { McpHandlerUtils::AppendWarning(EffectiveResult, McpPlaySession::HeldThePlayer(FMcpInflightLedger::Get().SecondsSinceCall())); }
+    if (bSuccess && EffectiveResult.IsValid()) { McpHandlerUtils::AppendWarning(EffectiveResult, McpLowMemory::Warning()); }
 
     // Dozens of dispatch wrappers hand the handler's `error` sentence straight
     // to the ErrorCode parameter, so a failure rendered as

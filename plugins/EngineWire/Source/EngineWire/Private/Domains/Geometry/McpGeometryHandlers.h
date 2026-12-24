@@ -86,7 +86,6 @@ inline constexpr int32 MAX_TRIANGLES_PER_DYNAMIC_MESH = 500000;
 inline constexpr int32 MAX_SUBDIVIDE_ITERATIONS = 6;
 // The highest material id (static-mesh slot) set_material_id and append_polygons accept; the bake makes max id + 1 slots.
 inline constexpr int32 MAX_MATERIAL_ID = 255;
-inline constexpr float MEMORY_PRESSURE_CRITICAL = 0.90f;
 
 FTransform ReadTransformFromPayload(const TSharedPtr<FJsonObject>& Payload);
 // A DynamicMeshActor holding DynMesh, placed, scaled and labelled, its component active; null when the spawn fails.
