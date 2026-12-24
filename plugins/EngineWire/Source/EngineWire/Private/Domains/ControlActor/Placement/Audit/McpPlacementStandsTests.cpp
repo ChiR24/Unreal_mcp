@@ -2,6 +2,7 @@
 // draws nothing are no placement to report.
 
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/BoxComponent.h"
@@ -89,6 +90,42 @@ bool FMcpPlacementStandsTest::RunTest(const FString& Parameters)
     Crate->Modify();
     Crate->SetActorLocation(Place + FVector(50, 0, 25));
     TestTrue(TEXT("in what the quiz draws"), Said(Crate).Contains(TEXT("intersects")));
+
+    // A cloud over no floor, and one over the floor: said where a call puts it, not where one gives it another mesh, unless it hangs
+    // by that mesh.
+    const auto Watched = [](TFunctionRef<void()> Change)
+    {
+        const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+        McpChangeWatch::Begin(TEXT("placement-stands"));
+        Change();
+        McpChangeWatch::AddWarnings(TEXT("placement-stands"), Result);
+        McpChangeWatch::End();
+        const TArray<TSharedPtr<FJsonValue>>* Warnings = nullptr;
+        FString Of;
+        Result->TryGetArrayField(TEXT("warnings"), Warnings);
+        for (const TSharedPtr<FJsonValue>& Each : Warnings ? *Warnings : TArray<TSharedPtr<FJsonValue>>())
+        {
+            Of += Each->AsString().Contains(TEXT("nothing below it")) ? TEXT("n") : Each->AsString().Contains(TEXT("floating")) ? TEXT("f") : TEXT("");
+        }
+        return Of;
+    };
+    const auto Shrink = [](AActor* Actor) // a cube of 400 taken for one of 4, its bottom 198 higher (a plane is too thin to be judged)
+    {
+        UStaticMeshComponent* Part = Actor->FindComponentByClass<UStaticMeshComponent>();
+        Part->Modify();
+        Part->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/EngineMeshes/s_cube_1cm.s_cube_1cm")));
+    };
+    AActor* Cloud = Spawn(FVector(90000, 0, 500));
+    AddCube(Cloud, FVector::ZeroVector, FVector(400, 400, 400), false);
+    AActor* Low = Spawn(FVector(-1000, 0, 500));
+    AddCube(Low, FVector::ZeroVector, FVector(400, 400, 400), false);
+    AActor* Box = Spawn(FVector(-1500, 0, 200));
+    AddCube(Box, FVector::ZeroVector, FVector(400, 400, 400), false);
+    TestEqual(TEXT("where it is put"), Watched([&] { Cloud->Modify(); Cloud->SetActorLocation(Place + FVector(90000, 0, 600)); }), FString(TEXT("n")));
+    TestEqual(TEXT("and over a floor"), Watched([&] { Low->Modify(); Low->SetActorLocation(Place + FVector(-1000, 0, 600)); }), FString(TEXT("f")));
+    TestEqual(TEXT("no word of either for another mesh there"), Watched([&] { Shrink(Cloud); Shrink(Low); }), FString());
+    TestTrue(TEXT("which hang there all the same"), Said(Cloud).Contains(TEXT("nothing below it")) && Said(Low).Contains(TEXT("floating 598 units")));
+    TestEqual(TEXT("but of a box that stood on the floor and hangs by its new mesh"), Watched([&] { Shrink(Box); }), FString(TEXT("f")));
     return true;
 }
 #endif

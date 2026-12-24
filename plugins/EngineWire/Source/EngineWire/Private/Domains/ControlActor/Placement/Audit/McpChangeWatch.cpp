@@ -28,8 +28,8 @@ namespace
 struct FWatchBefore
 {
     bool bNew = false;
-    uint32 Where = 0;
-    uint32 Drawn = 0;
+    uint32 Where = 0, Drawn = 0;
+    FVector4 Stood;
 };
 
 constexpr int32 WatchMaxChecked = 64;
@@ -63,7 +63,7 @@ void WatchNote(AActor* Actor, bool bNew)
     }
     FWatchBefore& Before = GWatchTouched.Add(Actor);
     Before.bNew = bNew;
-    McpContentAudit::Fingerprint(Actor, Before.Where, Before.Drawn); // Modify is called before the change, so this is the old state
+    McpContentAudit::Fingerprint(Actor, Before.Where, Before.Drawn, &Before.Stood); // Modify is called before the change, so this is the old state
 }
 
 // The Blueprint an edit of Object changes: the asset, a component template, a construction-script node or its defaults.
@@ -96,7 +96,7 @@ void WatchBlueprintCopies(const UObject* Object)
         if (!GWatchCopies.Contains(Path))
         {
             FWatchBefore& Before = GWatchCopies.Add(Path);
-            McpContentAudit::Fingerprint(*It, Before.Where, Before.Drawn);
+            McpContentAudit::Fingerprint(*It, Before.Where, Before.Drawn, &Before.Stood);
         }
     }
 }
@@ -231,7 +231,8 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
         else if (bMoved && !GWatchReported.Contains(Actor))
         {
             Rows.Add(Actor, MakeShared<FJsonObject>());
-            McpPlacement::DescribePlacement(Actor, Rows[Actor]);
+            McpPlacement::FMcpPlacementVerdict Verdict{FString(), false, !Before.bNew && Actor->GetActorLocation().Equals(FVector(Before.Stood)) ? TOptional<double>(Before.Stood.W) : TOptional<double>()};
+            McpPlacement::DescribePlacement(Actor, Rows[Actor], &Verdict);
         }
         TArray<McpContentAudit::FIssue> Issues;
         FString ContentError;

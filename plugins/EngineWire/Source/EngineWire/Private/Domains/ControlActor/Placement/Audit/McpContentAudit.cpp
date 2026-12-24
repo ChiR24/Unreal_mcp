@@ -67,8 +67,13 @@ namespace McpContentAudit
 {
 // Where every part stands (a part moved inside its actor counts, and its bounds catch a new mesh) and what each draws:
 // assets, not component objects, summed per part, so a construction script rebuilding the same parts reads unchanged.
-void Fingerprint(const AActor* Actor, uint32& OutWhere, uint32& OutDrawn)
+void Fingerprint(const AActor* Actor, uint32& OutWhere, uint32& OutDrawn, FVector4* OutStood)
 {
+    const FBox Stands = OutStood ? McpPlacement::StandingBounds(*Actor) : FBox(ForceInit);
+    if (Stands.IsValid)
+    {
+        *OutStood = FVector4(Actor->GetActorLocation(), Stands.Min.Z);
+    }
     OutWhere = GetTypeHash(Actor->GetActorLocation());
     OutDrawn = 0;
     TInlineComponentArray<UPrimitiveComponent*> Parts(Actor);

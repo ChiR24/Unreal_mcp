@@ -336,7 +336,7 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
           TEXT("sunk %.0f units below the surface under it (the bottom of its bounds); z=%.0f would rest it on the "
                "surface"),
           -Clearance, SuggestedZ));
-    } else if (Clearance > 50.0) {
+    } else if (Clearance > 50.0 && !(OutVerdict && OutVerdict->OldBottom.Get(GroundZ) - GroundZ > 50.0)) {
       // Only support from below was looked for, so a window band flush on a hall or an awning on a facade
       // read "floating" by the height of the wall it hangs on. Held from the side, it is mounted.
       if (AActor *Mount = FindMount(World, Actor, SelfBox, IgnoreBelow)) {
@@ -353,7 +353,7 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
     }
   } else if (AActor *Mount = FindMount(World, Actor, SelfBox, IgnoreBelow)) {
     Data->SetStringField(TEXT("mountedOn"), McpActorRef(Mount));
-  } else if (!McpIsGroundLike(Actor)) {
+  } else if (!McpIsGroundLike(Actor) && !(OutVerdict && OutVerdict->OldBottom.IsSet())) {
     // A floor or a platform over a pit is what things stand on: nothing under it is how a level is built, and the
     // first floor of every new level was reported "outside the playable area".
     Notes.Add(TEXT("nothing below it - it may be outside the playable area"));

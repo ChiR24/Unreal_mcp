@@ -357,6 +357,7 @@ namespace McpPlacement {
 struct FMcpPlacementVerdict {
   FString Kind;
   bool bOnBodiless = false;
+  TOptional<double> OldBottom; // told, not found: it stands where it stood, its bottom then here. What hung there before is no news
 };
 void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpPlacementVerdict *OutVerdict = nullptr);
 /** True when a caller has marked this actor's placement deliberate. */

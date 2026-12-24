@@ -46,8 +46,9 @@ bool FindUnfinished(const AActor* Actor, TArray<FIssue>& Out, FString& OutError)
 bool FindUnfinished(TArrayView<const AActor* const> Actors, TArray<TArray<FIssue>>& Out, FString& OutError);
 /** Another actor drawing the same meshes at the same transform as Actor (a copy pasted onto it), or null. */
 const AActor* FindTwin(const AActor* Actor);
-/** Where Actor's parts stand and what they draw, as two hashes that change when it moves or redraws. */
-void Fingerprint(const AActor* Actor, uint32& OutWhere, uint32& OutDrawn);
+/** Where Actor's parts stand and what they draw, as two hashes that change when it moves or redraws. OutStood gets its
+ *  location, and in W the bottom of what it draws, when it draws anything. */
+void Fingerprint(const AActor* Actor, uint32& OutWhere, uint32& OutDrawn, FVector4* OutStood = nullptr);
 /** The duplicate kind's sentence for Copy drawn on top of Original. */
 FString DuplicateIssue(const AActor* Copy, const AActor* Original);
 
