@@ -86,7 +86,8 @@ FString TypedOperator(const FString& Op, FName A, FName B)
 // Math|Float|float<float), but the menu offers each operator once, typed by what is wired into it: a head of that shape
 // with two arguments is written as the operator form, (+ a b), so read, edit, write gives the same node. With a quoted
 // operand it stays the function its title names: the operator gave "0,0,100" beside a wired number that number's type
-// ((Math|Vector|vector*float "0,0,100" x)), and the vector was dropped.
+// ((Math|Vector|vector*float "0,0,100" x)), and the vector was dropped. A title of two types stays its function too: the
+// operator makes a vector times a number vector * vector, with the number made a vector as it compiles.
 void OperatorHeadsToForms(TArray<FSExpr>& Exprs)
 {
     static const TCHAR* const Ops[] = {TEXT("=="), TEXT("!="), TEXT("<="), TEXT(">="), TEXT("+"), TEXT("-"), TEXT("*"), TEXT("/"), TEXT("<"), TEXT(">")};
@@ -114,8 +115,11 @@ void OperatorHeadsToForms(TArray<FSExpr>& Exprs)
             FString Left, Right;
             if (Title.Split(Op, &Left, &Right, ESearchCase::CaseSensitive) && IsTypeWord(Left) && IsTypeWord(Right))
             {
-                Head->Text = Op;
-                Head->bTyped = true;
+                if (Left.Equals(Right, ESearchCase::IgnoreCase) || !MathFunctionOf(Head->Text))
+                {
+                    Head->Text = Op;
+                    Head->bTyped = true;
+                }
                 break;
             }
         }

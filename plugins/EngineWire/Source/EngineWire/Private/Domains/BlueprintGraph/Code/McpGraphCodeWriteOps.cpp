@@ -38,6 +38,13 @@ bool IsTuple(const FString& Text)
         Algo::AllOf(Text, [&IsDigit](TCHAR C) { return IsDigit(C) || FCString::Strchr(TEXT("+-.,eE "), C) != nullptr; }));
 }
 
+// How far a type is from being lifted to another by an operator: a byte to a whole number, that to a decimal one, that to a vector.
+int32 LiftOf(FName Category)
+{
+    return Category == UEdGraphSchema_K2::PC_Byte ? 0 : Category == UEdGraphSchema_K2::PC_Int ? 1 : Category == UEdGraphSchema_K2::PC_Int64 ? 2
+        : Category == UEdGraphSchema_K2::PC_Real ? 3 : 4;
+}
+
 // What helps after a refused value: the labels an enum takes, and how an operator takes a value of another type than what
 // is wired into it.
 FString ValueHint(const UEdGraphPin* Pin, const UEnum* Enum)
@@ -155,9 +162,17 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     // An operator takes its type from what is wired into it, so the wired operands go first. A literal set before them typed
     // it by itself through a Make Literal node: "" beside an object ((!= "" Pawn)), "0,40,70" beside a vector, and a whole
     // number beside a formula, where (* 260 (- 1 Phase)) became int * int and cut the formula's decimals without a word.
+    // Among the wired, the lowest type first: an operator lifts what it holds when a higher type comes, while a lower one that
+    // comes after it is made to fit. Beside a vector (* 2.3 x) became vector * vector, and lost the float input it also fed.
+    TArray<int32> Order;
+    for (int32 At = 0; At < Pre.Num() && At < Ins.Num(); ++At)
+    {
+        Order.Add(At);
+    }
+    Order.StableSort([&Kinds](int32 A, int32 B) { return LiftOf(Kinds[A]) < LiftOf(Kinds[B]); });
     for (const bool bLiterals : {false, true})
     {
-        for (int32 At = 0; Node && At < Pre.Num() && At < Ins.Num(); ++At)
+        for (const int32 At : Order)
         {
             const FSExpr& Value = Call.Items[At + 1];
             const bool bLiteral = Value.Type != FSExpr::EType::List && Value.Type != FSExpr::EType::Symbol;

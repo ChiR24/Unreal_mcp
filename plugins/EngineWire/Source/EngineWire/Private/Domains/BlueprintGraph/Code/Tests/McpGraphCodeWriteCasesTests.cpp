@@ -167,6 +167,39 @@ bool FMcpGraphCodeLiteralsTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeOperandTypesTest, "EngineWire.BlueprintGraph.Code.OperandTypes",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A number worked out beside a vector stays a number, and a whole one beside a decimal one a whole one: the vector, wired first,
+// made (* 2.0 x) a vector * vector of its own, whose wire to a float input elsewhere the engine cut without a word.
+bool FMcpGraphCodeOperandTypesTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeWriteCases;
+    FScratch Scratch;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Scratch.Events))
+    {
+        return false;
+    }
+    Scratch.AddVariable(TEXT("Ammo"), UEdGraphSchema_K2::PC_Int);
+    Scratch.List();
+    const FString Code = TEXT("(event Custom|Grow\n  (bind s (* 2.0 (Utilities|Time|GetWorldDeltaSeconds)))\n  (Utilities|FlowControl|Delay s)\n"
+        "  (Transformation|SetActorScale3D (* (Transformation|GetActorScale3D) s))\n"
+        "  (Transformation|SetActorLocation (Math|Vector|vector*float (Transformation|GetActorLocation) (- 1.0 (Utilities|Time|GetWorldDeltaSeconds))))\n"
+        "  (Utilities|FlowControl|Delay (* (Utilities|Time|GetWorldDeltaSeconds) (/ (Variables|Default|GetAmmo) 2))))");
+    TestEqual(TEXT("the code is written"), WriteInto(Scratch.Blueprint, Scratch.Events, Code), FString());
+    FString CompileError;
+    const bool bCompiled = McpSafeCompileBlueprint(Scratch.Blueprint, &CompileError);
+    TestTrue(FString::Printf(TEXT("and compiles (%s)"), *CompileError), bCompiled);
+    const FString Text = ReadOf(Scratch.Blueprint, Scratch.Events, TEXT("Custom|Grow"));
+    TestTrue(FString::Printf(TEXT("the numbers stay numbers, and the node is the one its title names:\n%s"), *Text), InputOf(Scratch.Events, TEXT("Multiply_VectorFloat"), TEXT("A")) &&
+             InputOf(Scratch.Events, TEXT("Subtract_DoubleDouble"), TEXT("A")) && !InputOf(Scratch.Events, TEXT("Subtract_VectorVector"), TEXT("A")));
+    const UEdGraphPin* Wait = InputOf(Scratch.Events, TEXT("Delay"), TEXT("Duration"));
+    TestTrue(TEXT("the number read twice keeps both its wires"), Wait && Wait->LinkedTo.Num() == 1 && Wait->LinkedTo[0]->LinkedTo.Num() == 2);
+    TestNotNull(TEXT("a whole number is divided as one beside a decimal one"), InputOf(Scratch.Events, TEXT("Divide_IntInt"), TEXT("A")));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeEventElsewhereTest, "EngineWire.BlueprintGraph.Code.EventElsewhere",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
