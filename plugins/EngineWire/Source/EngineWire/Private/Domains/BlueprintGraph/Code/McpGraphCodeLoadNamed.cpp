@@ -87,9 +87,9 @@ void LoadBlueprintsNamedIn(const TArray<FSExpr>& Forms)
     TArray<FAssetData> Assets;
     FARFilter Filter;
     MCP_AR_FILTER_ADD_CLASS(Filter, UBlueprint::StaticClass());
-    Filter.bRecursiveClasses = true;
     Filter.PackagePaths.Add(TEXT("/Game"));
-    Filter.bRecursivePaths = true;
+    // On disk alone: a loaded one is left alone below, and the engine gathers all its tags anew.
+    Filter.bRecursiveClasses = Filter.bRecursivePaths = Filter.bIncludeOnlyOnDiskAssets = true;
     FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssets(Filter, Assets);
     for (const FAssetData& Asset : Assets)
     {
