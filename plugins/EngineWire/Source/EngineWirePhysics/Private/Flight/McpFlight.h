@@ -76,7 +76,9 @@ TTuned<double> TunedOf(const FAircraft& Aircraft);
 template <typename T, typename C, typename K>
 TState<T> Derivatives(const FAircraft& A, const TTuned<C>& Tuned, const TState<T>& S, const TControls<K>& Ctl)
 {
-    using namespace McpValidated;
+    using McpValidated::Cos;
+    using McpValidated::Sin;
+    using McpValidated::Sqrt;
     const T W = S.W;
     const T Vxz = Sqrt(S.U * S.U + W * W);
     const T Speed = Sqrt(S.U * S.U + S.V * S.V + W * W);

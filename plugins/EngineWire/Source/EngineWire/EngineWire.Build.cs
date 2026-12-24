@@ -61,12 +61,15 @@ public class EngineWire : ModuleRules {
                 RuntimeDependencies.Add(File);
             }
         }
-        // The modal sound compiler solves its finite element eigenproblem with Eigen (header only, in every 5.x).
+        string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
+        // Both sparse solvers use SimplicialLDLT, unavailable in older Eigen builds under EIGEN_MPL2_ONLY.
+        bool bHasEigenSolver = Detect(EngineDir, "EIGEN_DENSE") && Detect(EngineDir, "EIGEN_SPARSE")
+            && Detect(EngineDir, "EIGEN_SPARSE_CHOLESKY") && !Detect(EngineDir, "EIGEN_CHOLESKY_MPL2_ERROR");
+        PublicDefinitions.Add(bHasEigenSolver ? "MCP_HAS_EIGEN_HEADERS=1" : "MCP_HAS_EIGEN_HEADERS=0");
         PrivateDependencyModuleNames.AddRange(new string[] { "EngineWireSpatial", "Eigen" });
 
         PrivateDependencyModuleNames.AddRange(new string[] { "LandscapeEditor", "LandscapeEditorUtilities", "Foliage", "FoliageEdit", "AnimGraph", "AnimationBlueprintLibrary", "Persona", "ToolMenus", "EditorWidgets", "PropertyEditor", "LevelEditor", "RigVM", "RigVMDeveloper", "UMG", "UMGEditor", "MergeActors", "RenderCore", "RHI", "ImageWrapper", "AutomationController", "GameplayDebugger", "TraceLog", "TraceAnalysis", "TraceServices", "Localization", "AIGraph", "MeshUtilities", "MeshMergeUtilities", "MaterialUtilities", "PhysicsCore", "ClothingSystemRuntimeCommon", "ClothingSystemRuntimeInterface", "PhysicsUtilities", "GeometryCore", "GeometryFramework", "DynamicMesh", "MeshDescription", "StaticMeshDescription", "SkeletalMeshDescription", "NavigationSystem", "MeshConversion", "AnimationCore", "BSPUtils", "MessageLog", "CinematicCamera", "MediaAssets", "TypedElementFramework", "MovieSceneCapture", "SkeletalMeshUtilitiesCommon" });
 
-        string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         // PropertyBindingUtils (UE 5.6+) owns the base of the State Tree compiler log's message items, whose destructor the State Tree compile links against.
         AddOptionalModules(Target, EngineDir, new string[] { "D|GameplayAbilities|GameplayAbilities", "D|MetasoundEngine|MetasoundEngine", "C|MetasoundFrontend|MetasoundFrontend", "D|MetasoundGraphCore|MetasoundGraphCore", "D|MetasoundGenerator|MetasoundGenerator", "D|MetasoundEditor|MetasoundEditor", "D|StateTreeModule|StateTreeModule", "D|StateTreeEditorModule|StateTreeEditorModule", "D|PropertyBindingUtils|PropertyBindingUtils", "D|SmartObjectsModule|SmartObjectsModule", "D|SmartObjectsEditorModule|SmartObjectsEditorModule", "D|OnlineSubsystem|OnlineSubsystem", "D|OnlineSubsystemUtils|OnlineSubsystemUtils", "D|ControlRig|ControlRig", "D|ControlRigDeveloper|ControlRigDeveloper", "D|ControlRigEditor|ControlRigEditor", "D|ProceduralMeshComponent|ProceduralMeshComponent", "D|EnvironmentQueryEditor|EnvironmentQueryEditor", "D|GeometryScriptingCore|GeometryScriptingCore", "D|GeometryScriptingEditor|GeometryScriptingEditor" });
 

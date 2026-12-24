@@ -147,7 +147,7 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
   // red, every green and every blue double over its channel's scale, sample (theta_h, theta_d, phi_d) at
   // phi_d + 180 (theta_d + 90 theta_h)): a flat half everywhere but at four bins, so a lookup that read the axes in
   // another order, or the channels from the wrong block, reads a half where a bin's own value should be.
-  constexpr int32 Samples = 90 * 90 * 180;
+  static constexpr int32 Samples = 90 * 90 * 180;
   TArray<uint8> Bytes;
   Bytes.SetNumZeroed(12 + 3 * Samples * 8);
   const int32 Sizes[3] = {90, 90, 180};
@@ -178,7 +178,7 @@ bool FMcpLookDevModelTest::RunTest(const FString &) {
   };
   // Bin centres at the database's exact angles: the engine's PI is a float, 3e-8 off, which puts a centre a millionth of a
   // bin beside it and blends in a little of the flat half around it.
-  constexpr double Pi = 3.141592653589793238462643383279502884, HalfPi = Pi / 2;
+  static constexpr double Pi = 3.141592653589793238462643383279502884, HalfPi = Pi / 2;
   const auto Centre = [](int32 Ih, int32 Id, double Ip) { return FVector3d(FMath::Square((Ih + 0.5) / 90) * HalfPi, (Id + 0.5) / 90 * HalfPi, (Ip + 0.5) / 180 * Pi); };
   const TPair<FVector3d, FVector3d> Cases[3] = {{Centre(10, 20, 30), FVector3d(0.11, 0.12, 0.13)}, {Centre(40, 5, 100), FVector3d(0.21, 0.22, 0.23)},
                                                 {Centre(30, 30, 179.25), FVector3d(0.41, 0.42, 0.43)}}; // a quarter of the way across the seam
