@@ -67,6 +67,12 @@ bool FMcpHardSurfaceStoredTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("a plate full of round holes is sound"), Faults(Plate), FString());
 
+	// Where a bevel's corner meets a blade a prop has faces a tenth of a millimetre across: they have a direction too.
+	FProgram Tiny;
+	Tiny.Parts.SetNum(1);
+	Tiny.Parts[0].Size = FVector3d(0.008, 0.008, 0.008);
+	TestEqual(TEXT("a cube of a tenth of a millimetre is shaded as a cube"), Faults(Tiny), FString());
+
 	// Two blocks side by side, one a fifth of a millimetre higher: a face four metres long that is no wider than that.
 	FProgram Step;
 	Step.Tolerance = 0.001;

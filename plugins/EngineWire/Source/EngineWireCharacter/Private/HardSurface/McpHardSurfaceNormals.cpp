@@ -40,8 +40,10 @@ void HardEdgeWedges(const McpSpatial::FMesh& Mesh, double HardAngleDeg, TArray<i
 		const FVector3d& C = Mesh.Positions[Mesh.Indices[3 * T + 2]];
 		const double Longest2 = FMath::Max3(FVector3d::DistSquared(A, B), FVector3d::DistSquared(B, C), FVector3d::DistSquared(C, A));
 		const FVector3d Cross = (B - A) ^ (C - A);
-		// A triangle with next to no area has no trustworthy direction: it joins no wedge (zero normal).
-		OutFaceNormal[T] = Cross.Size() <= 1e-6 * Longest2 ? FVector3d::ZeroVector : Cross.GetSafeNormal();
+		// A triangle with next to no area for its length has no trustworthy direction: it joins no wedge (zero normal). A small
+		// one has: GetSafeNormal calls every face under a tenth of a millimetre across zero, and those were shaded straight up.
+		const double Size = Cross.Size();
+		OutFaceNormal[T] = Size <= 1e-6 * Longest2 ? FVector3d::ZeroVector : Cross / Size;
 	}
 	// Each welded edge with the corners of each face at its two ends.
 	TMap<TPair<int32, int32>, TArray<TPair<int32, int32>>> EdgeCorners; // (lo, hi) -> [(corner at lo, corner at hi)]

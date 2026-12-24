@@ -214,5 +214,6 @@ bool FBvh::Trace(const FVector3d &O, const FVector3d &D, double MinT, double &Ou
   return true;
 }
 
-FVector3d FBvh::Normal(int32 Tri) const { return FVector3d::CrossProduct(Tris->B[Tri] - Tris->A[Tri], Tris->C[Tri] - Tris->A[Tri]).GetSafeNormal(); }
+// By default GetSafeNormal calls a face under a tenth of a millimetre across zero: light went through it as if it were not there.
+FVector3d FBvh::Normal(int32 Tri) const { return FVector3d::CrossProduct(Tris->B[Tri] - Tris->A[Tri], Tris->C[Tri] - Tris->A[Tri]).GetSafeNormal(1e-30); }
 } // namespace McpGlassOptics
