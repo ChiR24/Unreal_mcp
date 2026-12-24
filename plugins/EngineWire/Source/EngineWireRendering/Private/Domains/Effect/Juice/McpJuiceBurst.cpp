@@ -191,7 +191,8 @@ UNiagaraSystem *BuildBurst(const FString &PackageName, const FEvent &Event, bool
 
 // One undo step for the rebuild of an earlier burst: when it fails part way, the step is undone (while it is still the
 // editor's last one), so the system is as it was, not emptied. A new burst is no part of a step: its caller saves it, and
-// undo would leave it dead over its file, with the next compile refused.
+// undo would leave it dead over its file, with the next compile refused. The step is opened for it all the same, and drops
+// out empty: the Niagara editor's own calls would each leave one of theirs.
 UNiagaraSystem *AuthorBurst(const FString &PackageName, const FEvent &Event, FString &OutWhy) {
   UTransactor *Trans = nullptr;
   if (GEditor) {
@@ -204,7 +205,8 @@ UNiagaraSystem *AuthorBurst(const FString &PackageName, const FEvent &Event, FSt
   bool bExisted = false;
   UNiagaraSystem *System = nullptr;
   {
-    const FScopedTransaction Transaction(Title, McpAssetExists(PackageName));
+    const FScopedTransaction Transaction(Title);
+    const TGuardValue<ITransaction *> Step(GUndo, McpAssetExists(PackageName) ? GUndo : nullptr);
     System = BuildBurst(PackageName, Event, bExisted, OutWhy);
   }
   if (System || !bExisted) {
