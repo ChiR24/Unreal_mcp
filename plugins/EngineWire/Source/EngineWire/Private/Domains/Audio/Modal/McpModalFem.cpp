@@ -4,12 +4,11 @@
 
 #include "Domains/Audio/Modal/McpModalFem.h"
 #include "Domains/Audio/Modal/McpModalElement.h"
+#include "Foundation/Solvers/Linear/McpSparseFactor.h"
 
 PRAGMA_DEFAULT_VISIBILITY_START
 THIRD_PARTY_INCLUDES_START
 #include <Eigen/Dense>
-#include <Eigen/Sparse>
-#include <Eigen/SparseCholesky>
 THIRD_PARTY_INCLUDES_END
 PRAGMA_DEFAULT_VISIBILITY_END
 
@@ -132,7 +131,7 @@ bool Solve(const FVoxels& Voxels, const FMaterial& Material, int32 Count, FResul
     {
         Shifted.coeffRef(I, I) -= Sigma * Mass(I);
     }
-    Eigen::SimplicialLDLT<FSparse> Factor(Shifted);
+    McpSparse::FFactor Factor(Shifted);
     if (Factor.info() != Eigen::Success)
     {
         OutError = TEXT("The shifted stiffness could not be factored.");

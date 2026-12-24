@@ -3,18 +3,10 @@
 #include "Rig/McpAutoRigWeights.h"
 
 #include "Async/ParallelFor.h"
+#include "Foundation/Solvers/Linear/McpSparseFactor.h"
 #include "HAL/PlatformTime.h"
 
 #if MCP_HAS_EIGEN_HEADERS
-#ifndef EIGEN_MPL2_ONLY
-#define EIGEN_MPL2_ONLY
-#endif
-PRAGMA_DEFAULT_VISIBILITY_START
-THIRD_PARTY_INCLUDES_START
-#include <Eigen/Sparse>
-#include <Eigen/SparseCholesky>
-THIRD_PARTY_INCLUDES_END
-PRAGMA_DEFAULT_VISIBILITY_END
 
 namespace McpAutoRig
 {
@@ -68,7 +60,7 @@ bool SolveCellWeights(const FSolidGrid& Grid, const FHandleCells& Cells, const F
 	for (int32 I = 0; I < NFree; ++I) MeanDiag += Qff.coeff(I, I);
 	MeanDiag = NFree ? MeanDiag / NFree : 1.0;
 	const double Rho = 0.1 * MeanDiag;
-	Eigen::SimplicialLDLT<FSparse> Exact, Admm;
+	McpSparse::FFactor Exact, Admm;
 	if (NFree > 0)
 	{
 		Exact.compute(Qff);
