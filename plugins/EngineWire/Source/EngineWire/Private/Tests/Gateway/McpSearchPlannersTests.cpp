@@ -108,6 +108,7 @@ bool FMcpSearchPlannersTest::RunTest(const FString& Parameters)
 
 	// A read lists none.
 	const TArray<FString> Reads = PlannersOnRow(TEXT("get actor transform"), TEXT("control_actor.get_transform"), bListed, Message);
+	TestTrue(TEXT("'get actor transform' lists get_transform"), bListed);
 	TestEqual(TEXT("a read has no planners"), Reads.Num(), 0);
 
 	// describe lists every planner of a step, and an engine's steps.

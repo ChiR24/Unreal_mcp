@@ -123,8 +123,10 @@ bool FMcpQueueFairnessRotationTest::RunTest(const FString& Parameters)
 
 	Subsystem->ProcessPendingAutomationRequests();
 
-	TestEqual(TEXT("every session is served before any session repeats"),
-		DispatchOrder.Num(), 4);
+	if (!TestEqual(TEXT("every request ran once"), DispatchOrder.Num(), 4))
+	{
+		return false;
+	}
 	TestEqual(TEXT("round 1 serves session a"), DispatchOrder[0],
 		FString(TEXT("a-0")));
 	TestEqual(TEXT("round 1 serves session b"), DispatchOrder[1],

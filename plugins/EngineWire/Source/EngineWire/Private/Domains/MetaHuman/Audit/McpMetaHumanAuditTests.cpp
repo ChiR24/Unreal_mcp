@@ -62,7 +62,8 @@ bool FMcpMetaHumanAuditTest::RunTest(const FString&)
     TestEqual(TEXT("wrong groom"), Count(Issues, TEXT("groom_binding_wrong_groom")), 1);
     TestEqual(TEXT("wrong mesh"), Count(Issues, TEXT("groom_binding_wrong_mesh")), 1);
     TestEqual(TEXT("eleven issues, a free groom is fine"), Issues.Num(), 11);
-    TestFalse(TEXT("influences are a note"), Issues.FindByPredicate([](const FIssue& I) { return I.Kind == TEXT("many_influences"); })->bDefect);
+    const FIssue* Influences = Issues.FindByPredicate([](const FIssue& I) { return I.Kind == TEXT("many_influences"); });
+    TestTrue(TEXT("influences are a note"), Influences && !Influences->bDefect);
     return true;
 }
 #endif

@@ -165,31 +165,24 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 			AddError(FString::Printf(TEXT("%s: undeclared parameter was not rejected"), *Record.Id));
 		}
 
-		const TArray<FString> Required = RequiredOf(Schema);
-		if (Required.Num() > 0)
+		const TSharedPtr<FJsonObject> Properties = PropertiesOf(Schema);
+		for (const FString& Key : RequiredOf(Schema))
 		{
-			const TSharedPtr<FJsonObject> Properties = PropertiesOf(Schema);
 			const TSharedPtr<FJsonObject>* DroppedSchema = nullptr;
-			if (Properties.IsValid())
+			if (Properties.IsValid() && Properties->TryGetObjectField(Key, DroppedSchema) && (*DroppedSchema)->HasField(TEXT("default")))
 			{
-				Properties->TryGetObjectField(Required[0], DroppedSchema);
+				continue; // left out, it is filled in
 			}
-			const bool bHasDefault = DroppedSchema && (*DroppedSchema).IsValid() &&
-				(*DroppedSchema)->TryGetField(TEXT("default")).IsValid();
-			if (!bHasDefault)
+			TSharedPtr<FJsonObject> Missing = MakeShared<FJsonObject>();
+			Missing->Values = Valid->Values;
+			Missing->RemoveField(Key);
+			if (ValidateAndReportCode(Missing, Schema) == TEXT("MISSING_REQUIRED_PARAMETER"))
 			{
-				TSharedPtr<FJsonObject> Missing = MakeShared<FJsonObject>();
-				Missing->Values = Valid->Values;
-				Missing->RemoveField(Required[0]);
-				if (ValidateAndReportCode(Missing, Schema) == TEXT("MISSING_REQUIRED_PARAMETER"))
-				{
-					++MissingRequiredRejected;
-				}
-				else
-				{
-					AddError(FString::Printf(
-						TEXT("%s: missing required '%s' was not rejected"), *Record.Id, *Required[0]));
-				}
+				++MissingRequiredRejected;
+			}
+			else
+			{
+				AddError(FString::Printf(TEXT("%s: missing required '%s' was not rejected"), *Record.Id, *Key));
 			}
 		}
 	}

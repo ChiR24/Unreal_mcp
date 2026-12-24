@@ -165,7 +165,7 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 		TestTrue(*FString::Printf(TEXT("%d right first rows are doubted, at most %d"), FalseAlarms, HeldOutFalseAlarmsCeiling), FalseAlarms <= HeldOutFalseAlarmsCeiling);
 		TestTrue(*FString::Printf(TEXT("%d jobs nothing is made for are told so, at least %d"), NoneFound, NoneFoundFloor), NoneFound >= NoneFoundFloor);
 		const double Mrr = ReciprocalRanks / Cases.Num();
-		const int32 PerMille = Confident > 0 ? ConfidentRight * 1000 / Confident : 1000;
+		const int32 PerMille = Confident > 0 ? ConfidentRight * 1000 / Confident : 0; // no confident row is no precision
 		UE_LOG(LogMcpSearchHeldOut, Display, TEXT("%s"), *FString::Printf(TEXT("held-out: top-1 %d / %d, MRR %.4f, confident rows %d of which %d right (%d per 1,000)"),
 			Top1, Cases.Num(), Mrr, Confident, ConfidentRight, PerMille));
 		TestTrue(*FString::Printf(TEXT("top-1 %d holds the floor %d"), Top1, HeldOutTop1Floor), Top1 >= HeldOutTop1Floor);
