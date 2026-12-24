@@ -8,8 +8,8 @@
  * replay or remove a project setting; those are refused for a host and a join alike. A join's address the engine reads no
  * host from would have it load a map by name, so it is refused for every caller.
  *
- * EngineWire.PathGate.LanTravel proves the behaviour; these fail if the judgement moves after the travel, stops
- * reading the game mode as the engine does, or makes a FURL of a "-Name" option.
+ * EngineWire.PathGate.LanTravel proves the behaviour, the reading of the game mode with it; these fail if the judgement
+ * moves after the travel or makes a FURL of a "-Name" option.
  */
 
 import { readFileSync } from 'node:fs';
@@ -36,14 +36,6 @@ describe('host_lan_server for a caller held to paths', () => {
   it('holds the map to a package path the caller may reach, and nothing else to an unheld caller', () => {
     expect(reach).toMatch(/if\s*\(\s*!ActiveRequestIsPathRestricted\(\)\s*\)\s*\{\s*return FString\(\);/u);
     expect(reach).toMatch(/!FPackageName::IsValidLongPackageName\(MapPath\)\s*\|\|\s*!ActiveRequestPermitsPath\(MapPath\)/u);
-  });
-
-  it('reads the game mode as UGameInstance::CreateGameModeForURL does: every option, the last game= winning, through the aliases', () => {
-    expect(reach).toMatch(/const FURL Url\(nullptr, \*TravelURL, TRAVEL_Absolute\);/u);
-    expect(reach).toMatch(/for \(const FString& Option : Url\.Op\)\s*\{\s*FParse::Value\(\*Option, TEXT\("GAME="\), GameParam\);\s*\}/u);
-    expect(reach).toMatch(/ActiveRequestPermitsReference\(GameModePackage\(GameParam\)\)/u);
-    expect(reach).toMatch(/= UGameMapsSettings::GetGameModeForName\(GameParam\);\s*ConstructorHelpers::StripObjectClass\(ClassPath\);\s*const FString Package = FPackageName::ObjectPathToPackageName\(ClassPath\);/u);
-    expect(reach).toMatch(/FPackageName::FindScriptPackageName\(FName\(\*Package\)\)/u);
   });
 
   it('answers a path that holds no map before the travel ends the world, loading nothing', () => {

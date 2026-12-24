@@ -49,6 +49,14 @@ FString GameModePackage(const FString& GameParam)
     const FName* Native = Package.Len() < NAME_SIZE ? FPackageName::FindScriptPackageName(FName(*Package)) : nullptr;
     return Native ? Native->ToString() : Package;
 }
+
+// Whether the caller may start the game mode in Package. The load follows a redirector there to the class it stands for.
+bool PermitsGameMode(const FString& Package)
+{
+    using namespace McpCapabilityPrincipal;
+    return ActiveRequestPermitsReference(Package) &&
+        McpRedirectChain::Follow(Package, ActiveRequestPermitsReference) == McpRedirectChain::EVerdict::Ends;
+}
 }
 
 FString McpLanOptionRefusal(const FString& TravelURL)
@@ -111,7 +119,7 @@ FString McpLanTravelRefusal(const FString& MapName, const FString& MapPath, cons
     {
         FParse::Value(*Option, TEXT("GAME="), GameParam);
     }
-    if (GameParam.IsEmpty() || ActiveRequestPermitsReference(GameModePackage(GameParam)))
+    if (GameParam.IsEmpty() || PermitsGameMode(GameModePackage(GameParam)))
     {
         return FString();
     }

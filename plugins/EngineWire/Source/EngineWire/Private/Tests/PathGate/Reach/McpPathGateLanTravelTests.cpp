@@ -185,6 +185,17 @@ bool FMcpPathGateLanTravelTest::RunTest(const FString&)
 	TestTrue(TEXT("the engine's game mode by its short package name"), May(&Fixture.A, OwnMap, TEXT("?game=Engine.GameModeBase")));
 	TestFalse(TEXT("not a short name of no native package"), May(&Fixture.A, OwnMap, TEXT("?game=GM_B.GM_B_C")));
 
+	// A game mode moved away leaves a redirector, which the load follows.
+	UObjectRedirector* ToB = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("GM_MovedToB"));
+	ToB->DestinationObject = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("GM_LanTravelB"));
+	UObjectRedirector* Within = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("GM_MovedWithin"));
+	Within->DestinationObject = Fixture.Make<UPhysicalMaterial>(Fixture.TeamA, TEXT("GM_LanTravelA"));
+	const FString MovedToB = FMcpPathGateFixture::PathOf(ToB) + TEXT(".GM_MovedToB_C");
+	TestFalse(TEXT("not its own path that redirects to Team B's game mode"), May(&Fixture.A, OwnMap, TEXT("?game=") + MovedToB));
+	TestTrue(TEXT("a redirector to its own"),
+		May(&Fixture.A, OwnMap, TEXT("?game=") + FMcpPathGateFixture::PathOf(Within) + TEXT(".GM_MovedWithin_C")));
+	TestTrue(TEXT("the owner starts what the redirector leads to"), May(nullptr, OwnMap, TEXT("?game=") + MovedToB));
+
 	TArray<FGameModeName>* Aliases = AliasesOf(*GetMutableDefault<UGameMapsSettings>());
 	if (!TestNotNull(TEXT("the project's game mode aliases"), Aliases))
 	{
