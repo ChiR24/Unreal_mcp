@@ -105,7 +105,9 @@ bool HandleGameFeatures(UEngineWireSubsystem* Self, const FString& RequestId, co
 			"editor knows (list_game_features lists them)."), *Name), TEXT("GAME_FEATURE_NOT_FOUND"));
 		return true;
 	}
-	if ((Before.State == TEXT("active")) == bActive)
+	// Off already only at rest: one on its way up, or stuck on an error, is still to be taken down.
+	const auto IsThere = [bActive](const FMcpGameFeatureRow& Row) { return Row.bResting && (Row.State == TEXT("active")) == bActive; };
+	if (IsThere(Before))
 	{
 		TSharedPtr<FJsonObject> Result = GameFeatureRowJson(Before);
 		Result->SetBoolField(TEXT("changed"), false);
@@ -117,7 +119,7 @@ bool HandleGameFeatures(UEngineWireSubsystem* Self, const FString& RequestId, co
 	// began closing, so the subsystem and the provider are looked up again then.
 	const TSharedRef<bool> bReplied = MakeShared<bool>(false);
 	const TWeakObjectPtr<UEngineWireSubsystem> WeakSelf(Self);
-	const auto Reply = [WeakSelf, RequestId, RequestingSocket, Name, bReplied](const FString& Error, bool bTimedOut)
+	const auto Reply = [WeakSelf, RequestId, RequestingSocket, Name, bReplied, IsThere](const FString& Error)
 	{
 		UEngineWireSubsystem* Bridge = WeakSelf.Get();
 		IMcpGameFeaturesProvider* Live = GameFeaturesProvider();
@@ -128,25 +130,25 @@ bool HandleGameFeatures(UEngineWireSubsystem* Self, const FString& RequestId, co
 		*bReplied = true;
 		FMcpGameFeatureRow After;
 		Live->Find(Name, After);
-		Bridge->RunLatentReply(RequestId, TEXT("system_control set_game_feature_active"), [Bridge, RequestId, RequestingSocket, Name, After, Error, bTimedOut]()
+		const bool bThere = IsThere(After);
+		Bridge->RunLatentReply(RequestId, TEXT("system_control set_game_feature_active"), [Bridge, RequestId, RequestingSocket, Name, After, Error, bThere]()
 		{
 			TSharedPtr<FJsonObject> Result = GameFeatureRowJson(After);
 			Result->SetBoolField(TEXT("changed"), true);
-			if (!Error.IsEmpty() || bTimedOut)
+			if (!Error.IsEmpty() || !bThere)
 			{
-				Bridge->SendAutomationResponse(RequestingSocket, RequestId, false, bTimedOut
-					? FString::Printf(TEXT("%s is still on its way after %.0f s (now %s); list_game_features shows when it "
-						"gets there."), *Name, GameFeatureReplyAfterSeconds, *After.State)
+				Bridge->SendAutomationResponse(RequestingSocket, RequestId, false, Error.IsEmpty()
+					? FString::Printf(TEXT("%s is still on its way (now %s); list_game_features shows when it gets there."), *Name, *After.State)
 					: FString::Printf(TEXT("%s did not get there: %s (now %s)."), *Name, *Error, *After.State), Result,
-					bTimedOut ? TEXT("GAME_FEATURE_PENDING") : TEXT("GAME_FEATURE_FAILED"));
+					Error.IsEmpty() ? TEXT("GAME_FEATURE_PENDING") : TEXT("GAME_FEATURE_FAILED"));
 				return;
 			}
 			Bridge->SendAutomationResponse(RequestingSocket, RequestId, true, FString::Printf(TEXT("%s is %s."), *Name, *After.State), Result);
 		});
 	};
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Reply](float) { Reply(FString(), true); return false; }),
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Reply](float) { Reply(FString()); return false; }),
 		GameFeatureReplyAfterSeconds);
-	Provider->SetActive(Name, bActive, [Reply](const FString& Error) { Reply(Error, false); });
+	Provider->SetActive(Name, bActive, Reply);
 	return true;
 }
 } // namespace McpSystemControlHandlers

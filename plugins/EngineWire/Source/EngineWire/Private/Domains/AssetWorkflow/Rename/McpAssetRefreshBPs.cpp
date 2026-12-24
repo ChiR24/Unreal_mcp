@@ -58,14 +58,14 @@ bool HandleRefreshBlueprints(UEngineWireSubsystem* Bridge, const FString& Reques
                                        TEXT("NO_BLUEPRINTS"));
         return true;
     }
-    const bool bClean = Broken.Num() == 0;
+    const bool bClean = Broken.Num() == 0 && Saved == Refreshed;
     Result->SetBoolField(TEXT("success"), bClean);
     Bridge->SendAutomationResponse(
         Socket, RequestId, bClean,
         bClean ? FString::Printf(TEXT("Refreshed, compiled and saved %d Blueprint(s)"), Refreshed)
-               : FString::Printf(TEXT("Refreshed %d Blueprint(s); %d do not compile (listed under compileErrors, saved anyway)"),
-                                 Refreshed, Broken.Num()),
-        Result, bClean ? FString() : TEXT("COMPILE_FAILED"));
+               : FString::Printf(TEXT("Refreshed %d Blueprint(s); %d do not compile (listed under compileErrors, saved all the same), %d could not be saved"),
+                                 Refreshed, Broken.Num(), Refreshed - Saved),
+        Result, bClean ? FString() : Broken.Num() > 0 ? TEXT("COMPILE_FAILED") : TEXT("SAVE_FAILED"));
     return true;
 }
 } // namespace McpAssetRename

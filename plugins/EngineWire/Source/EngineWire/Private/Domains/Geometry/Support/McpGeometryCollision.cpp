@@ -20,6 +20,18 @@ static int32 ApplyMeshCollision(UDynamicMesh* Mesh, UDynamicMeshComponent* DMC, 
 }
 #endif
 
+#if MCP_HAS_GEOMETRY_SCRIPT_COLLISION
+// Collision asked for and none made is a failure, not "Collision generated" with a shapeCount of 0.
+static bool SendNoShapes(UEngineWireSubsystem* Self, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& ActorName, int32 Triangles)
+{
+    Self->SendAutomationError(Socket, RequestId, Triangles == 0
+        ? FString::Printf(TEXT("%s's mesh has no triangles, so there is nothing to make collision from; nothing was changed."), *ActorName)
+        : FString::Printf(TEXT("No collision shape came out of %s's %d triangles: the actor has no simple collision now. Try another collisionType (box, convex)."), *ActorName, Triangles),
+        TEXT("NO_COLLISION_SHAPES"));
+    return true;
+}
+#endif
+
 bool HandleGenerateCollision(UEngineWireSubsystem* Self, const FString& RequestId,
                                     const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, bool bComplex)
 {
@@ -49,7 +61,9 @@ bool HandleGenerateCollision(UEngineWireSubsystem* Self, const FString& RequestI
             FString::Printf(TEXT("Unknown collisionType '%s'; use box, sphere, capsule, convex or convex_decomposition."), *CollisionType), TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    const int32 ShapeCount = ApplyMeshCollision(Target->Mesh, Target->Component, Method, MaxHulls);
+    const int32 Triangles = Target->Mesh->GetTriangleCount();
+    const int32 ShapeCount = Triangles > 0 ? ApplyMeshCollision(Target->Mesh, Target->Component, Method, MaxHulls) : 0;
+    if (ShapeCount == 0) return SendNoShapes(Self, RequestId, Socket, ActorName, Triangles);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("actorName"), ActorName);
@@ -80,11 +94,13 @@ bool HandleSimplifyCollision(UEngineWireSubsystem* Self, const FString& RequestI
     SimplifyOptions.bAllowSeamCollapse = true;
     // Simplify a COPY: decimating the component mesh itself used to wreck the render geometry too.
     const int32 CurrentTris = Mesh->GetTriangleCount();
+    if (CurrentTris == 0) return SendNoShapes(Self, RequestId, Socket, ActorName, 0);
     UDynamicMesh* CollisionSource = NewObject<UDynamicMesh>(GetTransientPackage());
     CollisionSource->SetMesh(Mesh->GetMeshRef());
     UGeometryScriptLibrary_MeshSimplifyFunctions::ApplySimplifyToTriangleCount(
         CollisionSource, FMath::Max(4, static_cast<int32>(CurrentTris * SimplificationFactor)), SimplifyOptions, nullptr);
     const int32 ShapeCount = ApplyMeshCollision(CollisionSource, DMC, EGeometryScriptCollisionGenerationMethod::ConvexHulls, FMath::Clamp(TargetHullCount, 1, 16));
+    if (ShapeCount == 0) return SendNoShapes(Self, RequestId, Socket, ActorName, CurrentTris);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("actorName"), ActorName);

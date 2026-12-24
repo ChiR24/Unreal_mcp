@@ -184,13 +184,14 @@ TSharedPtr<FJsonObject> HandleControlRigActions(const FString& SubAction, const 
             !ControlRigBP->GetOutermost()->GetName().Equals(FullPath, ESearchCase::IgnoreCase))
         {
             const FString OldObjectPath = ControlRigBP->GetPathName();
-            if (UEditorAssetLibrary::RenameAsset(OldObjectPath, FullPath))
+            UControlRigBlueprint* const Moved = UEditorAssetLibrary::RenameAsset(OldObjectPath, FullPath)
+                ? Cast<UControlRigBlueprint>(McpLoadAsset(FullPath)) : nullptr;
+            if (!Moved)
             {
-                if (UControlRigBlueprint* Moved = Cast<UControlRigBlueprint>(McpLoadAsset(FullPath)))
-                {
-                    ControlRigBP = Moved;
-                }
+                ANIM_ERROR_RESPONSE(FString::Printf(TEXT("The Control Rig was made as %s and could not be moved to %s (is another asset there?). It is not saved."),
+                    *OldObjectPath, *FullPath), TEXT("RENAME_FAILED"));
             }
+            ControlRigBP = Moved;
         }
         if (!SaveAnimAsset(ControlRigBP, bSave))
         {

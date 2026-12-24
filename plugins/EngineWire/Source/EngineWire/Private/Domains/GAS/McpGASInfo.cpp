@@ -121,6 +121,13 @@ bool HandleGASInfo(const FGASRequestContext& Context, const FString& SubAction)
             }
         }
 
+        if (!Result->HasField(TEXT("gasType"))) // answered as read, with nothing read
+        {
+            Bridge->SendAutomationError(RequestingSocket, RequestId,
+                FString::Printf(TEXT("%s is a %s, no gameplay ability, effect, attribute set or cue."), *AssetPath,
+                    *GetJsonStringField(Result, TEXT("parentClass"), Asset->GetClass()->GetName())), TEXT("INVALID_ARGUMENT"));
+            return true;
+        }
         Bridge->SendAutomationResponse(RequestingSocket, RequestId, true, TEXT("GAS info retrieved"), Result);
         return true;
     }

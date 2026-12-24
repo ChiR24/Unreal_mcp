@@ -213,30 +213,26 @@ bool HandleBuildSnapshotAndDeletionAction(const FString &LowerSub, FEnvironmentB
 
     if (!bDestroyReportedSuccess || !FailedTargets.IsEmpty())
     {
-        const bool bMutationOccurred = !DeletedTargets.IsEmpty();
-        bool bRolledBack = !bMutationOccurred || GEditor->UndoTransaction(false);
-        if (bRolledBack && bMutationOccurred)
+        const bool bUndone = DeletedTargets.IsEmpty() || GEditor->UndoTransaction(false);
+        // What the undo did not bring back is reported as deleted: the list was emptied here, and an actor that was gone was said to be there.
+        const TArray<AActor *> ActorsLeft = McpHandlerUtils::GetAllLevelActors();
+        DeletedTargets.Empty();
+        for (const FResolvedDeleteTarget &ResolvedTarget : ResolvedTargets)
         {
-            const TArray<AActor *> RestoredActors = McpHandlerUtils::GetAllLevelActors();
-            for (const FResolvedDeleteTarget &ResolvedTarget : ResolvedTargets)
+            bool bAmbiguous = false;
+            if (!ResolveDeleteTarget(ResolvedTarget.ActorPath, ActorsLeft, bAmbiguous))
             {
-                bool bAmbiguous = false;
-                bRolledBack = ResolveDeleteTarget(
-                    ResolvedTarget.ActorPath, RestoredActors, bAmbiguous) != nullptr;
-                if (!bRolledBack)
-                {
-                    break;
-                }
+                DeletedTargets.Add(ResolvedTarget.Target);
             }
         }
+        const bool bRolledBack = bUndone && DeletedTargets.IsEmpty();
         Context.Resp->SetBoolField(TEXT("rolledBack"), bRolledBack);
-        DeletedTargets.Empty();
-        FailedTargets = Targets;
+        FailedTargets = Targets.FilterByPredicate([&DeletedTargets](const FString &Target) { return !DeletedTargets.Contains(Target); });
         SetDeleteResult(Context, DeletedTargets, MissingTargets, AmbiguousTargets, FailedTargets);
         if (!bRolledBack)
         {
             Context.ErrorCode = TEXT("DELETE_ROLLBACK_FAILED");
-            Context.Message = TEXT("Environment actor deletion failed and rollback did not complete");
+            Context.Message = FString::Printf(TEXT("Environment actor deletion failed and rollback did not complete: %d stay deleted (deletedTargets)"), DeletedTargets.Num());
         }
         return true;
     }

@@ -94,7 +94,7 @@ TSharedPtr<FJsonObject> HandleSoundClassActions(const FString& SubAction, const 
 			ParentClass->MarkPackageDirty();
 			SaveAudioAsset(ParentClass, bSave);
 		}
-		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(NewClass, bSave));
+		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(NewClass, bSave) && bSave);
 		Response->SetStringField(TEXT("assetPath"), NewClass->GetPathName());
 		Response->SetStringField(TEXT("parentClass"), ParentClass ? ParentClass->GetPathName() : TEXT(""));
 		Response->SetStringField(TEXT("message"),
@@ -140,7 +140,7 @@ TSharedPtr<FJsonObject> HandleSoundClassActions(const FString& SubAction, const 
 		{
 			Response->SetNumberField(Field.Key, *Field.Value);
 		}
-		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(SoundClass, bSave));
+		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(SoundClass, bSave) && bSave);
 		Response->SetStringField(TEXT("message"), FString::Printf(TEXT("Sound class properties set on %s"), *SoundClass->GetName()));
 		McpHandlerUtils::AddVerification(Response, SoundClass);
 		Response->SetBoolField(TEXT("success"), true);
@@ -190,7 +190,7 @@ TSharedPtr<FJsonObject> HandleSoundClassActions(const FString& SubAction, const 
 				SaveAudioAsset(Parent, bSave);
 			}
 		}
-		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(SoundClass, bSave));
+		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(SoundClass, bSave) && bSave);
 		Response->SetStringField(TEXT("parentPath"), SoundClass->ParentClass ? SoundClass->ParentClass->GetPathName() : TEXT(""));
 		Response->SetStringField(TEXT("message"), SoundClass->ParentClass
 			? FString::Printf(TEXT("Parent of %s set to %s"), *SoundClass->GetName(), *SoundClass->ParentClass->GetName())

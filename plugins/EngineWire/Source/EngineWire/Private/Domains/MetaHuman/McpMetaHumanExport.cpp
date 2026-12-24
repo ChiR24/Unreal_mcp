@@ -2,6 +2,8 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
+#include "HAL/FileManager.h"
+#include "UObject/Package.h"
 
 namespace McpMetaHumanHandlers
 {
@@ -118,6 +120,10 @@ bool HandleExportMetaHuman(UEngineWireSubsystem* Self, const FString& RequestId,
     }
 
     const TSet<FName> Before = PackagesUnder(ProjectPath);
+    // An asset written over is no new package, and DNA can go to files alone: both are seen as the export makes them.
+    TSet<FName> Touched;
+    const FDelegateHandle Watch = UPackage::PackageMarkedDirtyEvent.AddLambda([&Touched](UPackage* Package, bool) { Touched.Add(Package->GetFName()); });
+    const FDateTime Began = FDateTime::UtcNow() - FTimespan::FromSeconds(2.0); // a file system's clock may be this coarse
 
     TSharedPtr<FJsonObject> Args = MakeShared<FJsonObject>();
     Args->SetObjectField(TEXT("InParams"), Params);
@@ -126,7 +132,9 @@ bool HandleExportMetaHuman(UEngineWireSubsystem* Self, const FString& RequestId,
     // default object is the correct call target.
     TSharedPtr<FJsonObject> Results;
     FString Error;
-    if (!InvokeMetaHumanFunction(LibraryClass->GetDefaultObject(), FunctionName, Args, Character, Results, Error))
+    const bool bRan = InvokeMetaHumanFunction(LibraryClass->GetDefaultObject(), FunctionName, Args, Character, Results, Error);
+    UPackage::PackageMarkedDirtyEvent.Remove(Watch);
+    if (!bRan)
     {
         Self->SendAutomationError(Socket, RequestId, Error, TEXT("OPERATION_FAILED"));
         return true;
@@ -142,22 +150,36 @@ bool HandleExportMetaHuman(UEngineWireSubsystem* Self, const FString& RequestId,
     }
     Created.Sort();
     const int32 AssetsCreated = Created.Num();
+    for (const FName& Package : Before)
+    {
+        if (Touched.Contains(Package) && Package != Character->GetOutermost()->GetFName())
+        {
+            Created.Add(Package.ToString());
+        }
+    }
+    const int32 AssetsUpdated = Created.Num() - AssetsCreated;
+    TArray<FString> Files;
+    if (const FString Folder = GetJsonStringField(Params, TEXT("ExternalPath")); !Folder.IsEmpty())
+    {
+        IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.dna")), true, false);
+        Files.RemoveAll([&](FString& File) { File = Folder / File; return IFileManager::Get().GetTimeStamp(*File) < Began; });
+    }
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("characterPath"), Character->GetOutermost()->GetName());
     Result->SetNumberField(TEXT("assetsCreated"), AssetsCreated);
-    // The receipt lists a call's changes from changedAssets: the new packages, the first 50 of a large export.
+    Result->SetNumberField(TEXT("assetsUpdated"), AssetsUpdated);
+    if (Files.Num() > 0) Result->SetArrayField(TEXT("files"), McpHandlerUtils::ToJsonStringArray(Files));
+    // The receipt lists a call's changes from changedAssets: new packages first, the first 50 of a large export.
     Created.SetNum(FMath::Min(Created.Num(), 50));
     Result->SetArrayField(TEXT("changedAssets"), McpHandlerUtils::ToJsonStringArray(Created));
 
     // An export that wrote nothing is a failure, however cleanly the reflected
-    // call returned. Overwriting in place legitimately creates no new asset, so
-    // only the non-overwrite case can be judged this way.
-    const bool bOverwrite = GetJsonBoolField(Payload,TEXT("overwrite"), true);
-    if (AssetsCreated <= 0 && !bOverwrite)
+    // call returned.
+    if (AssetsCreated + AssetsUpdated + Files.Num() == 0)
     {
         Self->SendAutomationError(Socket, RequestId,
-            FString::Printf(TEXT("The %s export produced no assets under %s. The character usually ")
+            FString::Printf(TEXT("The %s export wrote nothing under %s. The character usually ")
                 TEXT("has to be built first, and material export additionally needs high-resolution ")
                 TEXT("textures, which require MetaHuman Creator Core Data."), *ExportType, *ProjectPath),
             TEXT("OPERATION_FAILED"));
@@ -165,7 +187,7 @@ bool HandleExportMetaHuman(UEngineWireSubsystem* Self, const FString& RequestId,
     }
 
     Self->SendAutomationResponse(Socket, RequestId, true,
-        FString::Printf(TEXT("MetaHuman %s exported (%d new asset(s))"), *ExportType, AssetsCreated), Result);
+        FString::Printf(TEXT("MetaHuman %s exported (%d new asset(s), %d written over, %d file(s))"), *ExportType, AssetsCreated, AssetsUpdated, Files.Num()), Result);
     return true;
 }
 }

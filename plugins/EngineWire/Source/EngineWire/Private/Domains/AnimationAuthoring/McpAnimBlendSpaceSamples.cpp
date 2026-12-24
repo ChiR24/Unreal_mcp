@@ -73,6 +73,10 @@ TSharedPtr<FJsonObject> HandleBlendSpaceSampleActions(const FString& SubAction, 
             BlendSpace->PostEditChange();
         }
 
+        if (SampleIndex == INDEX_NONE)
+        {
+            ANIM_ERROR_RESPONSE(FString::Printf(TEXT("The blend space took no sample of %s at (%g, %g)"), *Animation->GetName(), SampleValue.X, SampleValue.Y), TEXT("SAMPLE_REJECTED"));
+        }
         Response->SetNumberField(TEXT("sampleIndex"), SampleIndex);
         Response->SetBoolField(TEXT("saved"), bSave && SaveAnimAsset(BlendSpace, bSave));
         McpHandlerUtils::AddVerification(Response, BlendSpace);

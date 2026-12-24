@@ -258,10 +258,12 @@ bool HandleEditSaveGame(UEngineWireSubsystem* Self, const FString& RequestId,
   Resp->SetBoolField(TEXT("created"), bCreate);
   Resp->SetBoolField(TEXT("saved"), bSaved);
   Resp->SetArrayField(TEXT("changedEntities"), Changed);
-  Self->SendAutomationResponse(RequestingSocket, RequestId, bSaved,
-                               bSaved ? FString::Printf(TEXT("Saved slot %s"), *Slot)
-                                      : FString::Printf(TEXT("Could not write save slot %s"), *Slot),
-                               Resp, bSaved ? FString() : TEXT("SAVE_FAILED"));
+  // A slot that does not load back is no save, whatever was written.
+  Self->SendAutomationResponse(RequestingSocket, RequestId, Reloaded != nullptr,
+                               Reloaded ? FString::Printf(TEXT("Saved slot %s"), *Slot)
+                               : bSaved ? FString::Printf(TEXT("Wrote save slot %s, but it does not load back: the values shown are the ones sent"), *Slot)
+                                        : FString::Printf(TEXT("Could not write save slot %s"), *Slot),
+                               Resp, Reloaded ? FString() : TEXT("SAVE_FAILED"));
   return true;
 }
 

@@ -22,9 +22,9 @@ namespace
 {
 // The four states a plugin rests in, lower case as Epic's toolset reports them; any other (a step on the way, an error)
 // by the engine's own name, taken from the engine's own state list so every version names its own states.
-FString McpGameFeatureState(EGameFeaturePluginState State)
+FString McpGameFeatureState(EGameFeaturePluginState State, bool& bRests)
 {
-	const bool bRests = State == EGameFeaturePluginState::Installed || State == EGameFeaturePluginState::Registered ||
+	bRests = State == EGameFeaturePluginState::Installed || State == EGameFeaturePluginState::Registered ||
 		State == EGameFeaturePluginState::Loaded || State == EGameFeaturePluginState::Active;
 	switch (State)
 	{
@@ -62,7 +62,7 @@ public:
 			return false;
 		}
 		OutRow.PluginName = PluginName;
-		OutRow.State = McpGameFeatureState(Subsystem.GetPluginState(Url));
+		OutRow.State = McpGameFeatureState(Subsystem.GetPluginState(Url), OutRow.bResting);
 		const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(PluginName);
 		const TSharedPtr<FJsonObject> Json = Plugin.IsValid() ? Plugin->GetDescriptor().CachedJson : nullptr;
 		if (Json.IsValid())

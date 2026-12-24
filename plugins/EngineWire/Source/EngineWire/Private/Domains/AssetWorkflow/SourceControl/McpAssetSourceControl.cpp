@@ -88,17 +88,25 @@ bool UEngineWireSubsystem::HandleSourceControlCheckout(
 
   bool bSuccess = SourceControlHelpers::CheckOutFiles(PackageNames, true);
 
-  TArray<TSharedPtr<FJsonValue>> CheckedOutPaths = McpHandlerUtils::ToJsonStringArray(ValidPaths);
+  // After a failure only what is checked out counts: every asset asked for was listed.
+  TArray<FString> Held;
+  for (int32 Index = 0; Index < PackageNames.Num(); ++Index) {
+    const FSourceControlState State = bSuccess ? FSourceControlState() : SourceControlHelpers::QueryFileState(PackageNames[Index], true);
+    if (bSuccess || State.bIsCheckedOut || State.bIsAdded) {
+      Held.Add(ValidPaths[Index]);
+    }
+  }
+  TArray<TSharedPtr<FJsonValue>> CheckedOutPaths = McpHandlerUtils::ToJsonStringArray(Held);
 
   TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
   Result->SetBoolField(TEXT("success"), bSuccess);
-  Result->SetNumberField(TEXT("checkedOut"), PackageNames.Num());
+  Result->SetNumberField(TEXT("checkedOut"), Held.Num());
   Result->SetArrayField(TEXT("assets"), CheckedOutPaths);
   Result->SetArrayField(TEXT("skipped"), Skipped);
 
   SendAutomationResponse(RequestingSocket, RequestId, bSuccess,
                          bSuccess ? TEXT("Assets checked out successfully")
-                                  : TEXT("Checkout failed"),
+                                  : *FString::Printf(TEXT("Checkout failed: %d of %d assets are checked out"), Held.Num(), PackageNames.Num()),
                          Result,
                          bSuccess ? FString() : TEXT("CHECKOUT_FAILED"));
   return true;

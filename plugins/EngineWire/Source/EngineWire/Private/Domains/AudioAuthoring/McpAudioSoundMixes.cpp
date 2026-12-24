@@ -37,7 +37,7 @@ TSharedPtr<FJsonObject> HandleSoundMixActions(const FString& SubAction, const TS
 			return McpHandlerUtils::BuildErrorResponse(TEXT("CREATE_FAILED"), TEXT("Failed to create SoundMix"));
 		}
 
-		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(NewMix, bSave));
+		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(NewMix, bSave) && bSave);
 		Response->SetStringField(TEXT("assetPath"), NewMix->GetPathName());
 		Response->SetStringField(TEXT("message"), FString::Printf(TEXT("SoundMix '%s' created"), *NewMix->GetName()));
 		McpHandlerUtils::AddVerification(Response, NewMix);
@@ -77,7 +77,7 @@ TSharedPtr<FJsonObject> HandleSoundMixActions(const FString& SubAction, const TS
 		// A class adjuster has no fade of its own: the fade times belong to the mix. They were read and dropped.
 		if (Params->HasField(TEXT("fadeInTime"))) { Mix->FadeInTime = static_cast<float>(GetJsonNumberField(Params, TEXT("fadeInTime"))); }
 		if (Params->HasField(TEXT("fadeOutTime"))) { Mix->FadeOutTime = static_cast<float>(GetJsonNumberField(Params, TEXT("fadeOutTime"))); }
-		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(Mix, bSave));
+		Response->SetBoolField(TEXT("saved"), SaveAudioAsset(Mix, bSave) && bSave);
 		Response->SetNumberField(TEXT("fadeInTime"), Mix->FadeInTime);
 		Response->SetNumberField(TEXT("fadeOutTime"), Mix->FadeOutTime);
 

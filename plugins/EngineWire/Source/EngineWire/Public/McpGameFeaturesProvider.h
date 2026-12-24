@@ -14,6 +14,8 @@ struct FMcpGameFeatureRow
 	/** The subsystem's state for it, simplified as Epic's toolset does: installed, registered, loaded, active, or the
 	 *  engine's own name for a transition or error state. */
 	FString State;
+	/** Whether State is one of those four, where a plugin stays, not a step on the way or an error. */
+	bool bResting = false;
 	/** What the plugin asks for at startup (its descriptor's BuiltInInitialFeatureState), empty when it says nothing. */
 	FString InitialState;
 };

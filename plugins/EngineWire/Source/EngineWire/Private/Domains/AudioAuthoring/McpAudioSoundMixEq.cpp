@@ -68,7 +68,7 @@ TSharedPtr<FJsonObject> HandleSoundMixEqActions(const FString& SubAction, const 
 		*Band.Value = FMath::Clamp(*Band.Value, 0.0f, Band.Max);
 	}
 
-	Response->SetBoolField(TEXT("saved"), SaveAudioAsset(Mix, bSave));
+	Response->SetBoolField(TEXT("saved"), SaveAudioAsset(Mix, bSave) && bSave);
 	// Every band after clamping, under the eqSettings names.
 	TSharedPtr<FJsonObject> EQInfo = McpHandlerUtils::CreateResultObject();
 	for (const FMixEqField& Band : Bands)
