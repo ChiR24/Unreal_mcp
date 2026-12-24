@@ -26,6 +26,16 @@ ENGINEWIRE_API FBox DrawnBounds(const AActor &Actor);
 /** A part the game draws: registered, visible, not hidden in game and not editor-only. False for none. */
 bool IsDrawnPart(const UPrimitiveComponent *Part);
 
+/** A part the actor stands in the level by: one the game draws, or a pawn's own root, its capsule. False for none. */
+bool IsStandingPart(const UPrimitiveComponent *Part);
+
+/**
+ * The box the actor stands in the level with: its colliding parts that IsStandingPart holds for. Where those that collide
+ * are all hidden, the meshes it draws. Invalid when it draws nothing or nothing of it collides. Its triggers and hidden
+ * walls counted once: a quiz with a trigger 1,700 tall read "sunk 1746", as 77 of a level's 84 findings did.
+ */
+FBox StandingBounds(const AActor &Actor);
+
 /** The same parts' box measured in Frame (an actor's own turned frame, say): invalid when nothing is drawn. */
 ENGINEWIRE_API FBox DrawnBoundsIn(const AActor &Actor, const FTransform &Frame);
 

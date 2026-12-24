@@ -108,8 +108,21 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
     summary: 'Remove a gameplay tag from an actor.',
     whenToUse: ['A tag must be removed from an actor.'],
     whenNotToUse: ['The tag is not present (no-op).'],
-    inputProps: { actorName: P.actorName, tag: P.tag },
-    required: ['actorName', 'tag'],
+    inputProps: {
+      actorName: P.actorName,
+      actorNames: { type: 'array', items: { type: 'string' }, description: 'Several actors to take the tag off in one call and one undo step, in place of actorName; names not found are listed back under missing, and the actors that had it under affectedActors.' },
+      tag: P.tag,
+    },
+    required: ['tag'],
+    requiredOneOf: ['actorName', 'actorNames'],
+    outputProps: {
+      actorName: TAG_OUT.actorName,
+      tag: { type: 'string', description: 'The tag removed.' },
+      wasPresent: { type: 'boolean', description: 'One actor: whether it had the tag.' },
+      untaggedCount: { type: 'number', description: 'actorNames: how many actors lost the tag; one that did not have it is not counted.' },
+      affectedActors: { type: 'array', items: { type: 'string' }, description: 'actorNames: the actors that lost the tag.' },
+      missing: TAG_OUT.missing,
+    },
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
@@ -334,6 +347,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       examined: { type: 'number', description: 'Actors inspected (mesh parts, with blueprintPath).' },
       flagged: { type: 'number', description: 'Actors with a placement problem (part findings, with blueprintPath), before the limit.' },
+      acceptedByTag: { type: 'number', description: 'Actors of those inspected that carry the tag mcp.placement.ok: where they stand was not judged, only what they draw and their faces in one plane with another (not with blueprintPath).' },
       returned: { type: 'number', description: 'Entries included in problems[].' },
       byKind: {
         type: 'object',

@@ -12,6 +12,7 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyLookupsTest, "EngineWire.Daily.Lookups", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailySavesTest, "EngineWire.Daily.Saves", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyShaderTest, "EngineWire.Daily.ShaderEdits", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyAcceptedTest, "EngineWire.Daily.Accepted", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyLookupsTest::RunTest(const FString& Parameters)
 {
@@ -84,6 +85,28 @@ bool FMcpDailyShaderTest::RunTest(const FString& Parameters)
     const TConstArrayView<TObjectPtr<UMaterialExpression>> Nodes = Material->GetExpressions();
     const UMaterialExpressionCustom* Skin = Nodes.Num() > 0 ? Cast<UMaterialExpressionCustom>(Nodes[0].Get()) : nullptr;
     TestEqual(TEXT("the rest of the code is as it was, a refused call's first edit too"), Skin ? Skin->Code : FString(), FString(TEXT("float a = 0.25; float b = 0.5; return float3(b, a, 0.75);")));
+    return true;
+}
+
+bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FMcpDaily Daily(*this);
+    const FString Read = Daily.Run(TEXT(R"ew(
+(control_actor.spawn :spawnKind "batch" :actors (list
+  (obj :actorName "DAILY_A" :meshPath "/Engine/BasicShapes/Cube.Cube" :location (list 0 0 500000)) (obj :actorName "DAILY_B" :meshPath "/Engine/BasicShapes/Cube.Cube" :location (list 500 0 500000))
+  (obj :actorName "DAILY_P" :meshPath "/Engine/BasicShapes/Cube.Cube" :location (list 900 0 500000))))
+(let on (control_actor.add_tag :actorNames (list "DAILY_A" "DAILY_B" "DAILY_X") :tag "mcp.placement.ok"))
+(let kept (control_actor.audit_placement :nameFilter "DAILY_" :kinds (list "unsupported")))
+(let off (control_actor.add_tag :tagOp "remove" :actorNames (list "DAILY_A" "DAILY_B" "DAILY_P") :tag "mcp.placement.ok"))
+(let after (control_actor.audit_placement :nameFilter "DAILY_" :kinds (list "unsupported")))
+(return (list on.taggedCount (len on.missing) kept.examined kept.acceptedByTag kept.flagged off.untaggedCount after.acceptedByTag after.flagged))
+)ew"));
+    if (!Daily.bOff)
+    {
+        TestEqual(TEXT("two tagged, one unknown; three looked at, two kept out, the third in mid-air; the tag off two, then all three in mid-air"),
+                  Read, FString(TEXT("2 1 3 2 1 2 0 3")));
+    }
     return true;
 }
 

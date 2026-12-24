@@ -5,10 +5,11 @@
 #include "Domains/Inspect/World/McpWorldGraph.h"
 #include "Domains/Inspect/View/McpInspectViewIds.h"
 
+#include "Components/MeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
 
 namespace McpPlacement {
 namespace {
@@ -68,6 +69,27 @@ bool IsDrawnPart(const UPrimitiveComponent *Part) {
   return Part && Part->IsRegistered() && Part->IsVisible() && !Part->bHiddenInGame && !Part->IsEditorOnly();
 }
 
+bool IsStandingPart(const UPrimitiveComponent *Part) {
+  const APawn *Pawn = Part ? Cast<APawn>(Part->GetOwner()) : nullptr;
+  return IsDrawnPart(Part) || (Pawn && Pawn->GetRootComponent() == Part);
+}
+
+FBox StandingBounds(const AActor &Actor) {
+  FBox Solid(ForceInit), Drawn(ForceInit);
+  bool bCollides = false;
+  TInlineComponentArray<UPrimitiveComponent *> Parts(&Actor);
+  for (const UPrimitiveComponent *Part : Parts) {
+    const bool bSolid = Part->IsRegistered() && Part->IsCollisionEnabled();
+    bCollides |= bSolid;
+    if (bSolid && IsStandingPart(Part)) {
+      Solid += Part->Bounds.GetBox();
+    } else if (IsDrawnPart(Part) && Part->IsA<UMeshComponent>()) {
+      Drawn += Part->Bounds.GetBox();
+    }
+  }
+  return Solid.IsValid || !bCollides ? Solid : Drawn;
+}
+
 FBox DrawnBounds(const AActor &Actor) {
   FBox Box(ForceInit);
   TInlineComponentArray<UPrimitiveComponent *> Parts(&Actor);
@@ -109,10 +131,7 @@ AActor *FindMount(UWorld *World, AActor *Actor, const FBox &ActorBox, const doub
     if (!Other || Other == Actor || Other->IsHidden() || IsBoundsOnlyActor(Other)) {
       continue;
     }
-    FVector Origin = FVector::ZeroVector;
-    FVector Extent = FVector::ZeroVector;
-    Other->GetActorBounds(true, Origin, Extent);
-    if (HangsOn(ActorBox, FBox::BuildAABB(Origin, Extent), Touch)) {
+    if (HangsOn(ActorBox, StandingBounds(*Other), Touch)) {
       return Other;
     }
   }

@@ -108,20 +108,19 @@ bool McpGroundUnder(UWorld *World, AActor *Actor, double TopZ, const FMcpGroundS
         Surface->GetCollisionResponseToChannel(ECC_WorldStatic) != ECR_Block) {
       continue;
     }
-    FVector HitOrigin = FVector::ZeroVector;
-    FVector HitExtent = FVector::ZeroVector;
-    HitActor->GetActorBounds(true, HitOrigin, HitExtent);
-    const double HitBottomZ = HitOrigin.Z - HitExtent.Z;
+    // Nor is one that draws nothing (a wall that only stops the player): StandingBounds has no box for it.
+    const FBox HitBox = StandingBounds(*HitActor);
+    const double HitBottomZ = HitBox.Min.Z;
     // Something the actor holds up is not the floor under it: a pipe's lip on
     // its body, or a shelf deck its legs poke 12 units into (the trace starts
     // inside the deck), read as "the surface under it", so the body or leg was
     // sunk by its own full height and suggestedZ put it on top of the deck.
-    if (HitBottomZ >= Centre.Z) {
+    if (!HitBox.IsValid || HitBottomZ >= Centre.Z) {
       continue;
     }
     // Nor is what the actor encloses: a cart corral spawned around its carts read "sunk 97 units" below the carts'
     // tops. A floor under the actor is never inside its box; a crate under a crate lies below it.
-    if (Sample.Box.ExpandBy(1.0).IsInside(FBox::BuildAABB(HitOrigin, HitExtent))) {
+    if (Sample.Box.ExpandBy(1.0).IsInside(HitBox)) {
       continue;
     }
     // A floor is floor-shaped, or it reaches down past the actor's base to hold
@@ -160,10 +159,7 @@ bool McpIsGroundLike(const AActor *Actor) {
   if (Actor->GetClass()->GetName().Contains(TEXT("Landscape"))) {
     return true;
   }
-  FVector GroundOrigin = FVector::ZeroVector;
-  FVector GroundExtent = FVector::ZeroVector;
-  Actor->GetActorBounds(true, GroundOrigin, GroundExtent);
-  return McpIsSlab(GroundExtent);
+  return McpIsSlab(StandingBounds(*Actor).GetExtent());
 }
 
 // A geometric test cannot tell a mistake from a composition. A keep is built by
@@ -215,17 +211,11 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
   }
 
   McpRefreshBounds(Actor);
-  FVector Origin = FVector::ZeroVector;
-  FVector Extent = FVector::ZeroVector;
-  Actor->GetActorBounds(true, Origin, Extent);
-  if (StartCapsule) {
-    Origin = StartCapsule->Bounds.Origin;
-    Extent = StartCapsule->Bounds.BoxExtent;
-  }
+  const FBox SelfBox = StartCapsule ? StartCapsule->Bounds.GetBox() : StandingBounds(*Actor);
+  const FVector Extent = SelfBox.GetExtent();
   if (!McpHasUsableBounds(Extent)) {
     return;
   }
-  const FBox SelfBox = FBox::BuildAABB(Origin, Extent);
 
   const double IgnoreBelow = McpBoxSample(SelfBox).Graze;
   const bool bSelfSlab = McpIsSlab(Extent);
@@ -256,13 +246,11 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
       continue;
     }
 
-    FVector OtherOrigin = FVector::ZeroVector, OtherExtent = FVector::ZeroVector;
-    Other->GetActorBounds(true, OtherOrigin, OtherExtent);
+    const FBox OtherBox = StandingBounds(*Other);
+    const FVector OtherExtent = OtherBox.GetExtent();
     if (!McpHasUsableBounds(OtherExtent)) {
       continue;
     }
-
-    const FBox OtherBox = FBox::BuildAABB(OtherOrigin, OtherExtent);
     // Inside a room built as one mesh, the boxes say only that the actor is in the room: the shapes give the depth.
     const double Shell = McpShellDepth(Actor, Other, SelfBox, OtherBox);
     double Depth = Shell >= 0.0 ? Shell : McpPenetrationDepth(SelfBox, OtherBox);

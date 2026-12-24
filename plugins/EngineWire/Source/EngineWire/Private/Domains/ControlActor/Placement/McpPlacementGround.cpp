@@ -97,7 +97,7 @@ void McpGroundSamples(const AActor &Actor, const FBox &SelfBox, TArray<FMcpGroun
   bool bAnySpline = false;
   TInlineComponentArray<UPrimitiveComponent *> Parts(&Actor);
   for (const UPrimitiveComponent *Part : Parts) {
-    if (!Part->IsRegistered() || !Part->IsCollisionEnabled()) {
+    if (!IsStandingPart(Part) || !Part->IsRegistered() || !Part->IsCollisionEnabled()) {
       continue;
     }
     if (const USplineMeshComponent *Spline = Cast<USplineMeshComponent>(Part)) {

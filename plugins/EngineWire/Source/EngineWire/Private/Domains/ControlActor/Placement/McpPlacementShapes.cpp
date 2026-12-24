@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/ControlActor/Placement/McpPlacementShapes.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
@@ -147,6 +148,19 @@ bool McpPairApart(UPrimitiveComponent *A, UPrimitiveComponent *B, const FCollisi
   return McpBoxApartFrom(A, B) || McpBoxApartFrom(B, A);
 }
 
+// The solid bodies an actor is judged by: those it stands by (IsStandingPart), else its hidden ones, which collide for a
+// mesh drawn without collision. A hidden wall beside a drawn body is no part of what a viewer sees run into another.
+TArray<UPrimitiveComponent *> McpJudgedBodies(AActor *Actor) {
+  TArray<UPrimitiveComponent *> Standing, Hidden;
+  TInlineComponentArray<UPrimitiveComponent *> Parts(Actor);
+  for (UPrimitiveComponent *Part : Parts) {
+    if (McpIsSolidBody(Part)) {
+      (IsStandingPart(Part) ? Standing : Hidden).Add(Part);
+    }
+  }
+  return Standing.Num() > 0 ? Standing : Hidden;
+}
+
 } // namespace
 
 // Boxes only say where an actor could be. A cone's box is mostly air, so a blimp
@@ -154,11 +168,11 @@ bool McpPairApart(UPrimitiveComponent *A, UPrimitiveComponent *B, const FCollisi
 // every colliding component pair was checked on its real shapes and none touch;
 // a pair that cannot be checked keeps the box verdict.
 bool McpShapesApart(AActor *Actor, AActor *Other) {
-  TInlineComponentArray<UPrimitiveComponent *> Mine(Actor), Theirs(Other);
+  const TArray<UPrimitiveComponent *> Mine = McpJudgedBodies(Actor), Theirs = McpJudgedBodies(Other);
   const FCollisionQueryParams Params(SCENE_QUERY_STAT(McpPlacementShapes), false);
   for (UPrimitiveComponent *A : Mine) {
     for (UPrimitiveComponent *B : Theirs) {
-      if (!McpIsSolidBody(A) || !McpIsSolidBody(B) || !A->Bounds.GetBox().Intersect(B->Bounds.GetBox())) {
+      if (!A->Bounds.GetBox().Intersect(B->Bounds.GetBox())) {
         continue;
       }
       if (!McpPairApart(A, B, Params)) {
@@ -172,11 +186,10 @@ bool McpShapesApart(AActor *Actor, AActor *Other) {
 bool McpMeasurePush(AActor *Actor, AActor *Other, const FVector &Offset, FVector &OutPush, int32 &InOutCalls) {
   OutPush = FVector::ZeroVector;
   bool bMeasured = false;
-  TInlineComponentArray<UPrimitiveComponent *> Mine(Actor), Theirs(Other);
+  const TArray<UPrimitiveComponent *> Mine = McpJudgedBodies(Actor), Theirs = McpJudgedBodies(Other);
   for (UPrimitiveComponent *A : Mine) {
     for (UPrimitiveComponent *B : Theirs) {
-      if (!McpIsSolidBody(A) || !McpIsSolidBody(B) ||
-          !A->Bounds.GetBox().ShiftBy(Offset).Intersect(B->Bounds.GetBox())) {
+      if (!A->Bounds.GetBox().ShiftBy(Offset).Intersect(B->Bounds.GetBox())) {
         continue;
       }
       // Each side's shape overstates it (a box holds a round rock with air to spare), so the shorter push is nearer the

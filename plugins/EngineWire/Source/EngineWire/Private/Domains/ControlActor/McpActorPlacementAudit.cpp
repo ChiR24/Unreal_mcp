@@ -140,7 +140,7 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
 
   TArray<FMcpPlacementFinding> Findings;
   TMap<const AActor *, int32> FindingIndex;
-  int32 Examined = 0;
+  int32 Examined = 0, Accepted = 0;
   // Each actor's checks are reused from the last call unless something they read has changed since (full: every one
   // runs again).
   bool bFull = false;
@@ -164,6 +164,7 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
       continue;
     }
     ++Examined;
+    Accepted += McpPlacement::McpPlacementAccepted(Actor);
 
     const TSharedRef<const McpAuditCache::FActorAudit> Audit = Cache.Of(Actor);
     const double TiltDegrees = Audit->TiltDegrees;
@@ -273,6 +274,7 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
   TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
   Data->SetNumberField(TEXT("examined"), Examined);
   Data->SetNumberField(TEXT("flagged"), Flagged);
+  Data->SetNumberField(TEXT("acceptedByTag"), Accepted);
   Data->SetNumberField(TEXT("returned"), Problems.Num());
   Data->SetObjectField(TEXT("byKind"), Kinds);
   Data->SetArrayField(TEXT("problems"), Problems);
@@ -290,8 +292,9 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
   }
   SendAutomationResponse(
       Socket, RequestId, true,
-      FString::Printf(TEXT("Examined %d actors, %d with placement problems"),
-                      Examined, Flagged),
+      // A level whose 576 of 601 actors carry the tag answered "0 with placement problems" and no more.
+      FString::Printf(TEXT("Examined %d actors, %d with placement problems"), Examined, Flagged) +
+          (Accepted > 0 ? FString::Printf(TEXT("; %d carry the tag mcp.placement.ok, so where they stand was not judged"), Accepted) : FString()),
       Data, FString());
   return true;
 }

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/ControlActor/Placement/McpPlacementTilt.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Actor.h"
@@ -28,10 +29,7 @@ bool OffVertical(AActor *Actor, double &OutDegrees, double &OutUnits) {
   const double CosLean = FMath::Clamp(
       FVector::DotProduct(Actor->GetActorUpVector(), FVector::UpVector), -1.0, 1.0);
   OutDegrees = FMath::RadiansToDegrees(FMath::Acos(CosLean));
-  FVector Origin = FVector::ZeroVector;
-  FVector Extent = FVector::ZeroVector;
-  Actor->GetActorBounds(true, Origin, Extent);
-  OutUnits = 2.0 * Extent.Z *
+  OutUnits = 2.0 * McpPlacement::StandingBounds(*Actor).GetExtent().Z *
              FMath::Sin(FMath::DegreesToRadians(OutDegrees) * 0.5);
   return true;
 }
