@@ -27,6 +27,9 @@ ENGINEWIRE_API void RequestPlay();
 // pictured at the resolution it ships at rather than the level viewport's. False with OutError for a malformed size.
 // FilmFps above 0 plays it for a video (FilmNextPlay).
 bool RequestPlayInWindow(const FString& WindowSize, FString& OutError, double FilmFps = 0.0);
+// McpPlayWidgets.cpp. Sets that window so that the game's picture is just WindowSize: empty when it is, else what it is now,
+// to be asked again a frame later.
+FString FitWindow();
 // McpPlayFilm.cpp. The Play about to be requested with Settings is filmed at Fps pictures a second: every drawn frame moves
 // the game on by one picture and its sound is computed for just that time, unheard, until the Play ends. FilmFrameRate is
 // that Fps while such a Play runs or is about to begin, else 0; FilmHasSound whether it has a sound to record (an editor

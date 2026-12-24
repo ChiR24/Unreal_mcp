@@ -23,6 +23,7 @@ namespace
 double GFilmFps = 0.0;
 FAudioDeviceHandle GFilmSound; // held while the film runs: a level that ends lets go of it before the next one's world is there
 int32 GNeverMuteWas = 0;
+bool GMessagesWere = true;
 FDelegateHandle GFilmStarted, GFilmEnded, GFilmCancelled;
 
 // Each world's sound but the active one's is muted; a computed one is nobody's to hear, so it need not be.
@@ -55,6 +56,7 @@ void FilmIsOver()
     GFilmCancelled.Reset();
     GFilmSound.Reset();
     GFilmFps = 0.0;
+    GAreScreenMessagesEnabled = GMessagesWere;
     if (IConsoleVariable* Variable = NeverMute())
     {
         Variable->Set(GNeverMuteWas, ECVF_SetByConsole);
@@ -140,6 +142,9 @@ void FilmNextPlay(double Fps, ULevelEditorPlaySettings& Settings)
     // The device takes the step it renders by from the frame it is made in, so the step is held from now on.
     HoldFixedStep(1.0 / Fps);
     Settings.bUseNonRealtimeAudioDevice = true;
+    // The engine writes its warnings over the game (a ray tracing budget, unbuilt lighting): a red line in every picture.
+    GMessagesWere = GAreScreenMessagesEnabled;
+    GAreScreenMessagesEnabled = false;
     if (IConsoleVariable* Variable = NeverMute())
     {
         GNeverMuteWas = Variable->GetInt();

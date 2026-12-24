@@ -1,5 +1,6 @@
 // McpPlayFilmTests.cpp — a Play for a video moves the game on by one picture a frame, whatever the frame took, and computes its
-// sound for just that time; a level change keeps both, and they end with the Play.
+// sound for just that time; a level change keeps both, and they end with the Play. Its picture is of the size asked for and
+// holds nothing but the game.
 
 #include "Domains/Play/McpPlaySession.h"
 
@@ -47,7 +48,7 @@ struct FRun
 {
     double Until = FPlatformTime::Seconds() + 90.0;
     int32 MuteWas = NeverMute();
-    bool bWasFixed = FApp::UseFixedTimeStep();
+    bool bWasFixed = FApp::UseFixedTimeStep(), bMessagesWere = GAreScreenMessagesEnabled;
     uint64 Frame = 0;
     double GameSeconds = 0.0, Clock = 0.0;
     TWeakObjectPtr<UWorld> First;
@@ -71,7 +72,7 @@ bool FMcpPlayFilmTest::RunTest(const FString& Parameters)
     const TSharedRef<FRun> Run = MakeShared<FRun>();
     Run->Capture.bGameClock = true;
     FString Error;
-    TestTrue(TEXT("the Play is asked for"), McpPlaySession::RequestPlayInWindow(FString(), Error, Rate));
+    TestTrue(TEXT("the Play is asked for"), McpPlaySession::RequestPlayInWindow(TEXT("642x362"), Error, Rate));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Run]() -> bool
     {
         UWorld* Game = McpHandlerUtils::GetPlayWorld();
@@ -83,8 +84,11 @@ bool FMcpPlayFilmTest::RunTest(const FString& Parameters)
         {
             Run->Frame = GFrameCounter;
             Run->GameSeconds = Game->GetRealTimeSeconds();
+            McpPlaySession::FitWindow();
             return false;
         }
+        TestEqual(TEXT("the picture is of the size asked for"), McpPlaySession::FitWindow(), FString());
+        TestFalse(TEXT("and the engine writes nothing over it"), GAreScreenMessagesEnabled);
         TestEqual(TEXT("each frame was one picture of the game"), Game->GetRealTimeSeconds() - Run->GameSeconds, double(GFrameCounter - Run->Frame) / Rate, 0.001);
         TestEqual(TEXT("the running Play is told apart by its rate"), Refused(30.0) + Refused(Rate), FString(TEXT("PIE_ACTIVE")));
         const FAudioDevice* Device = Game->GetAudioDeviceRaw();
@@ -116,7 +120,7 @@ bool FMcpPlayFilmTest::RunTest(const FString& Parameters)
         }
         TestTrue(TEXT("another level was played"), Run->First.IsValid() || Run->Frame > 0);
         TestTrue(TEXT("the Play over, the editor's clock is its own again"), FApp::UseFixedTimeStep() == Run->bWasFixed && McpPlaySession::FilmFrameRate() == 0.0);
-        TestTrue(TEXT("and so is its sound"), !McpPlaySession::FilmHasSound() && NeverMute() == Run->MuteWas);
+        TestTrue(TEXT("and so are its sound and its messages"), !McpPlaySession::FilmHasSound() && NeverMute() == Run->MuteWas && GAreScreenMessagesEnabled == Run->bMessagesWere);
         return true;
     }));
     return true;

@@ -69,7 +69,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   // A game process of its own starts the engine before it joins: give it longer.
   const double WaitSeconds = bSeparate ? 180.0 : 30.0;
   const double Deadline = FPlatformTime::Seconds() + WaitSeconds;
-  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved](float) {
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, bOwnWindow = !WindowSize.IsEmpty(), Fits = 5](float) mutable {
     UWorld *World = McpHandlerUtils::GetPlayWorld();
     const TArray<UWorld *> Clients = McpPlaySession::ClientWorlds();
     const int32 Joined = bSeparate ? (World ? McpPlaySession::RemotePlayers(*World) : 0)
@@ -78,9 +78,13 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     if (!WeakThis.IsValid() || (!bStarted && FPlatformTime::Seconds() < Deadline)) {
       return WeakThis.IsValid();
     }
+    const FString Unfit = bStarted && bOwnWindow ? McpPlaySession::FitWindow() : FString();
+    if (!Unfit.IsEmpty() && Fits-- > 0) {
+      return true;
+    }
     // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
     // watch, undo block, journal), which a reply sent straight from here would skip.
-    WeakThis->RunLatentReply(RequestId, TEXT("control_editor play"), [Self = WeakThis.Get(), Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld = TWeakObjectPtr<UWorld>(World), Joined, bStarted]() {
+    WeakThis->RunLatentReply(RequestId, TEXT("control_editor play"), [Self = WeakThis.Get(), Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld = TWeakObjectPtr<UWorld>(World), Joined, bStarted, Unfit]() {
       UWorld *Started = WeakWorld.Get();
       // A reply deferred a tick (RunLatentReply inside another dispatch) asks again: the session may have ended meanwhile.
       const bool bRunning = bStarted && Started && McpHandlerUtils::GetPlayWorld() == Started;
@@ -93,7 +97,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
       Resp->SetNumberField(TEXT("clientsJoined"), Joined);
       Resp->SetBoolField(TEXT("separateProcesses"), bSeparate);
       McpPlaySession::NoteEngineContentNotSaved(Resp, EngineContentNotSaved);
-      if (bRunning) { McpPlaySession::NoteFilm(Resp); McpPlaySession::NoteMinimizedEditor(Resp); McpHandlerUtils::AppendWarning(Resp, McpPlaySession::BrokenBlueprints()); }
+      if (bRunning) { McpPlaySession::NoteFilm(Resp); McpHandlerUtils::AppendWarning(Resp, Unfit); McpPlaySession::NoteMinimizedEditor(Resp); McpHandlerUtils::AppendWarning(Resp, McpPlaySession::BrokenBlueprints()); }
       const FString Failure = bStarted ? FString(TEXT("Play in Editor started but its session ended before the reply")) : FString::Printf(TEXT("Play in Editor was requested but within %.0f s %s"), WaitSeconds, Started && Started->HasBegunPlay() ? *FString::Printf(TEXT("only %d of %d clients joined"), Joined, ClientsWanted) : TEXT("no play world began"));
       Self->SendAutomationResponse(Socket, RequestId, bRunning, bRunning ? FString(TEXT("Play in Editor started")) : Failure, Resp,
           bRunning ? FString() : bStarted ? TEXT("PIE_NOT_RUNNING") : TEXT("PIE_START_TIMEOUT"));
