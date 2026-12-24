@@ -1,0 +1,81 @@
+// McpDailyReadsTests.cpp — the daily reads (McpDailyCallsTests.cpp) against known answers, and the two compilers most props are
+// made with, which answer once they have worked in the background.
+
+#include "Domains/Scripts/Tests/McpDailyCalls.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/StaticMesh.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyReadsTest, "EngineWire.Daily.Reads", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyCompilersTest, "EngineWire.Daily.Compilers", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpDailyReadsTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FMcpDaily Daily(*this);
+    const FString Cube = Daily.Run(TEXT(R"(
+(control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000) :tags (list "DAILY"))
+(let mesh (inspect.inspect_object :objectKind "mesh" :objectPath "/Engine/BasicShapes/Cube.Cube"))
+(let tags (asset.inspect_asset :lookup "metadata" :assetPath "/Engine/BasicShapes/Cube"))
+(let parts (inspect.get_components :actorName "DAILY_A"))
+(let one (nth parts.components 0))
+(let drawn (control_actor.get_component_property :actorName "DAILY_A" :componentName one.name :propertyName "StaticMesh"))
+(let tagged (control_actor.find_by_tag :tag "DAILY"))
+(let named (control_actor.find :findBy "name" :name "DAILY_A"))
+(return (list mesh.materialSlotCount tags.tags.ApproxSize tags.tags.Triangles (len parts.components) drawn.value (len tagged.actors) (len named.actors)))
+)"));
+    if (Daily.bOff)
+    {
+        return true;
+    }
+    TestEqual(TEXT("a cube: one material, a metre wide, twelve triangles, drawn by one component, found by its tag and its name"), Cube, FString(TEXT("1 100x100x100 12 1 /Engine/BasicShapes/Cube.Cube 1 1")));
+    const FString Look = Daily.Run(TEXT(R"(
+(material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY" :shadingModel "Unlit")
+(material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list
+  (obj :edit "add_scalar_parameter" :id "glow" :parameterName "Glow" :defaultValue 2) (obj :edit "connect_nodes" :from "$glow" :to "Main.EmissiveColor")))
+(material.create_material_instance :parentMaterial "/Game/DAILY/M_DAILY" :savePath "/Game/DAILY" :instances (list (obj :name "MI_DAILY")))
+(let whole (material.get_material_info :info "material" :assetPath "/Game/DAILY/M_DAILY"))
+(let glow (nth whole.parameters 0))
+(let drawn (asset.export_graph_ir :assetPath "/Game/DAILY/M_DAILY"))
+(let graph (nth drawn.graphs 0))
+(let uses (asset.inspect_asset :lookup "dependencies" :assetPath "/Game/DAILY/MI_DAILY"))
+(let bones (animation_physics.get_skeleton_info :info "bones" :skeletalMeshPath "/Engine/EngineMeshes/SkeletalCube.SkeletalCube"))
+(return (list whole.nodeCount whole.shadingModel glow.name (> graph.edges 0) (nth uses.dependencies 0) (> (len bones.bones) 0)))
+)"));
+    TestEqual(TEXT("a material: its node, model and parameter, its graph, what its instance needs"), Look, FString::Printf(TEXT("1 Unlit Glow 1 /Game/%s/M_%s 1"), *Daily.Name, *Daily.Name));
+    return true;
+}
+
+bool FMcpDailyCompilersTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    // A block with two holes through it (genus 2), and a capsule 20 cm thick and 60 long between its ends (108,909 cm3).
+    Daily->Start(TEXT(R"(
+(let block (manage_geometry.compile_hard_surface :outputPath "/Game/DAILY/SM_DAILY" :collision "none" :parts (list
+  (obj :shape "box" :size (obj :x 120 :y 80 :z 40) :bevel 6)
+  (obj :shape "cylinder" :op "subtract" :radius 8 :height 60 :location (obj :x -30 :y 0 :z 0) :count 2 :step (obj :x 60 :y 0 :z 0)))))
+(let ball (manage_geometry.compile_sculpt :outputPath "/Game/DAILY/SC_DAILY" :collision "none" :resolution 60 :strokes (list
+  (obj :op "add" :points (list (obj :x 0 :y 0 :z 0) (obj :x 0 :y 0 :z 60)) :radii (list 20 20)))))
+(return (list block.verdict block.genus block.shells ball.verdict (> ball.volume 103000) (< ball.volume 113000)))
+)"));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
+    {
+        if (!Daily->IsDone() && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        TestTrue(TEXT("the script answers"), Daily->IsDone());
+        const FString Read = Daily->Finish();
+        if (!Daily->bOff)
+        {
+            TestEqual(TEXT("both pass their proof, the block with its two holes, the capsule of its volume"), Read, FString(TEXT("pass 2 1 pass 1 1")));
+            const UStaticMesh* Block = Daily->Asset<UStaticMesh>(TEXT("SM_"));
+            const UStaticMesh* Ball = Daily->Asset<UStaticMesh>(TEXT("SC_"));
+            TestTrue(TEXT("and both are meshes of their size"), Block && Ball && Block->GetBoundingBox().GetSize().Equals(FVector(120.0, 80.0, 40.0), 0.1) && Ball->GetBoundingBox().GetSize().Equals(FVector(40.0, 40.0, 100.0), 3.0));
+        }
+        return true;
+    }));
+    return true;
+}
+#endif
