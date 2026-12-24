@@ -169,6 +169,8 @@ bool FMcpPathGateSequenceVariablesTest::RunTest(const FString& Parameters)
 		RefusedPreset(TEXT("Team A writing the preset's list"), Set(*Bridge, &Fixture.A, *Preset, TEXT("SavedCommands"), TEXT("value"), List(TEXT("TeamA"))));
 		RefusedPreset(TEXT("one entry's value"), Set(*Bridge, &Fixture.A, *Preset, TEXT("SavedCommands[0].CommandValueAsString"), TEXT("value"),
 			MakeShared<FJsonValueString>(TEXT("TeamA"))));
+		RefusedPreset(TEXT("a whole entry"), Set(*Bridge, &Fixture.A, *Preset, TEXT("SavedCommands[0]"), TEXT("value"),
+			Parsed(FString::Printf(TEXT("{\"CommandName\": \"%s\", \"CommandValueAsString\": \"TeamA\"}"), *Name))));
 		const FMcpCapturedResponse Described = Set(*Bridge, &Fixture.A, *Preset, TEXT("VariableCollectionDescription"), TEXT("value"),
 			MakeShared<FJsonValueString>(TEXT("Team A's notes")));
 		TestTrue(TEXT("positive control: Team A writes its description (") + Described.Message + TEXT(")"), Described.bSuccess);
