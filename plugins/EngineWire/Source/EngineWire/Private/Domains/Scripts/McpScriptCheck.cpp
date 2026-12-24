@@ -4,6 +4,7 @@
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/McpNativeGatewayFolding.h"
 
 namespace McpScript
 {
@@ -92,7 +93,7 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
     for (int32 At = 1; At < Form.Items.Num(); At += 2)
     {
         const McpGraphCode::FSExpr& Key = Form.Items[At];
-        const FString Param = Key.Text.Mid(1);
+        const FString Param = McpDeclaredName(*Record, Key.Text.Mid(1)); // as the gateway takes the step's parameters
         if (!IsKey(Key) || At + 1 >= Form.Items.Num())
         {
             return Fail(Key.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s :param value ...) takes :param and value pairs."), *Head));

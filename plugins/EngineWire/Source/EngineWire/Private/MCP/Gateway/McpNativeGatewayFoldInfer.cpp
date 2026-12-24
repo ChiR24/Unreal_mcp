@@ -62,39 +62,47 @@ TArray<FString> McpFoldSelectorCandidates(const FMcpCapabilityRecord& Record, co
 	return Candidates.Get(TArray<FString>());
 }
 
-// widgetName for widget, property for propertyName, and one className for the list classNames: a neighbour of a declared name
-// that can mean nothing else. 29 of 415 calls refused for a parameter's name had sent one. A name that merely holds the other
-// is none: excludeFilter is no filter. Nor is action one: it says what runs, and no parameter sets that.
+// widgetName for widget, property for propertyName, one className for the list classNames, and path for the savePath of what makes
+// an asset: a neighbour of a declared name that can mean nothing else. 32 of 415 calls refused for a parameter's name had sent
+// one. A name that merely holds the other is none: excludeFilter is no filter. Nor is action one: it says what runs, and no
+// parameter sets that.
+FString McpDeclaredName(const FMcpCapabilityRecord& Record, const FString& Name)
+{
+	const TSharedPtr<FJsonObject> Declared = McpHandlerUtils::GetObjectFieldOrNull(Record.InputSchema, TEXT("properties"));
+	if (!Declared.IsValid() || Declared->HasField(Name))
+	{
+		return Name;
+	}
+	TArray<FString> Near = {Name + TEXT("Name"), Name + TEXT("s")};
+	Near.Add(Name.EndsWith(TEXT("Name"), ESearchCase::CaseSensitive) ? Name.LeftChop(4) : Name == TEXT("path") ? TEXT("savePath") : Name == TEXT("savePath") ? TEXT("path") : TEXT(""));
+	Near.RemoveAll([&Declared](const FString& Each) { return !Declared->HasField(Each) || Each == TEXT("action"); });
+	const TSharedPtr<FJsonObject> Schema = Near.Num() == 1 ? McpHandlerUtils::GetObjectFieldOrNull(Declared, Near[0]) : nullptr;
+	const TSharedPtr<FJsonObject> Items = McpHandlerUtils::GetObjectFieldOrNull(Schema, TEXT("items")); // of a list
+	FString Type;
+	return Schema.IsValid() && (Items.IsValid() ? Items : Schema)->TryGetStringField(TEXT("type"), Type) && Type == TEXT("string") ? Near[0] : Name;
+}
+
 static void TakeNeighbourNames(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
 {
-	const TSharedPtr<FJsonObject>* Declared = nullptr;
-	if (!Params.IsValid() || !Record.InputSchema.IsValid() || !Record.InputSchema->TryGetObjectField(TEXT("properties"), Declared))
+	TMap<FString, FString> Meant;
+	if (Params.IsValid())
 	{
-		return;
-	}
-	TMap<FString, FString> Strange;
-	for (const auto& Param : Params->Values)
-	{
-		FString Word;
-		if (!(*Declared)->HasField(FString(*Param.Key)) && Param.Value.IsValid() && Param.Value->Type == EJson::String && Param.Value->TryGetString(Word))
+		for (const auto& Param : Params->Values)
 		{
-			Strange.Add(FString(*Param.Key), Word);
+			const FString Name(*Param.Key), Declared = McpDeclaredName(Record, Name);
+			if (Declared != Name && !Params->HasField(Declared) && Param.Value.IsValid() && Param.Value->Type == EJson::String)
+			{
+				Meant.Add(Name, Declared);
+			}
 		}
 	}
-	for (const TPair<FString, FString>& Each : Strange)
+	for (const TPair<FString, FString>& Each : Meant)
 	{
-		TArray<FString> Near = {Each.Key + TEXT("Name"), Each.Key + TEXT("s"), Each.Key.EndsWith(TEXT("Name"), ESearchCase::CaseSensitive) ? Each.Key.LeftChop(4) : FString()};
-		Near.RemoveAll([&Declared, &Params](const FString& Name) { return !(*Declared)->HasField(Name) || Params->HasField(Name) || Name == TEXT("action"); });
-		const TSharedPtr<FJsonObject> Schema = Near.Num() == 1 ? McpHandlerUtils::GetObjectFieldOrNull(*Declared, Near[0]) : nullptr;
-		const TSharedPtr<FJsonObject> Items = McpHandlerUtils::GetObjectFieldOrNull(Schema, TEXT("items")); // of a list
-		FString Type;
-		if (!Schema.IsValid() || !(Items.IsValid() ? Items : Schema)->TryGetStringField(TEXT("type"), Type) || Type != TEXT("string"))
-		{
-			continue;
-		}
-		const TSharedPtr<FJsonValue> Value = MakeShared<FJsonValueString>(Each.Value);
+		const TSharedPtr<FJsonValue> Value = Params->TryGetField(Each.Key);
+		const TSharedPtr<FJsonObject> Properties = McpHandlerUtils::GetObjectFieldOrNull(Record.InputSchema, TEXT("properties"));
+		const bool bList = McpHandlerUtils::GetObjectFieldOrNull(McpHandlerUtils::GetObjectFieldOrNull(Properties, Each.Value), TEXT("items")).IsValid();
 		Params->RemoveField(Each.Key);
-		Params->SetField(Near[0], Items.IsValid() ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{Value})) : Value);
+		Params->SetField(Each.Value, bList ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{Value})) : Value);
 	}
 }
 

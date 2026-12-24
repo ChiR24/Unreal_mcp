@@ -47,6 +47,10 @@ bool McpApplyFoldedPins(
 	const TSharedPtr<FJsonObject>& Params, FString* OutConflictKey = nullptr,
 	FString* OutPinnedValue = nullptr);
 
+/** Name as Record declares it: itself, or the one declared name it is a neighbour of and can mean (widgetName: widget);
+ *  itself again when there is none. */
+FString McpDeclaredName(const FMcpCapabilityRecord& Record, const FString& Name);
+
 /**
  * Take a parameter sent under a neighbour of its name (widgetName for widget),
  * then fill in an omitted selector when the sent parameters that the variants

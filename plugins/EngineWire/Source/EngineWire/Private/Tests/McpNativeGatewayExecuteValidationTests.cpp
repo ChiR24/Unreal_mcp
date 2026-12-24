@@ -280,6 +280,7 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 	};
 	TestEqual(TEXT("variableName is slice_variable's variable"), Inferred(TEXT("blueprint.slice_variable"), TEXT("variableName")), FString(TEXT("1000")));
 	TestEqual(TEXT("property is get_property's propertyName"), Inferred(TEXT("inspect.get_property"), TEXT("property")), FString(TEXT("0100")));
+	TestEqual(TEXT("path is where a new Blueprint is saved"), Inferred(TEXT("blueprint.create"), TEXT("path")), FString(TEXT("0000")));
 	TestEqual(TEXT("one className is a list of one"), Inferred(TEXT("asset.query_asset"), TEXT("className")), FString(TEXT("0001")));
 	TestEqual(TEXT("excludeFilter is no filter"), Inferred(TEXT("control_actor.list"), TEXT("excludeFilter")), FString(TEXT("0010")));
 	TestEqual(TEXT("and actionName does not say what runs"), Inferred(TEXT("blueprint.add_behaviour"), TEXT("actionName")), FString(TEXT("0010")));
