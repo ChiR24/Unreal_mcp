@@ -149,12 +149,13 @@ bool Handle(UEngineWireSubsystem* Bridge, const FString& RequestId, const TShare
             return true;
         }
     }
-    // The flicker's material lies in a folder of its own, named by no parameter. A caller held to other paths may neither
-    // make it there nor learn from the reply that another caller has.
-    if (bOn && !McpCapabilityPrincipal::ActiveRequestPermitsPath(FString(Folder) + BaseName))
+    // The flicker's materials lie in a folder of their own, named by no parameter. A caller not allowed the whole folder may
+    // neither make them there nor learn from the reply that another caller has: the base material's path alone is not enough,
+    // each speed and depth has an instance beside it.
+    if (bOn && !McpCapabilityPrincipal::ActiveRequestPermitsPath(FString(Folder).LeftChop(1)))
     {
         Bridge->SendAutomationError(Socket, RequestId,
-                                    FString::Printf(TEXT("A flicker needs its light function material under %s, outside the paths this "
+                                    FString::Printf(TEXT("A flicker needs its light function materials under %s, outside the paths this "
                                                          "caller may use; nothing was changed. enabled false still takes one off."), Folder),
                                     TEXT("PATH_NOT_PERMITTED"));
         return true;

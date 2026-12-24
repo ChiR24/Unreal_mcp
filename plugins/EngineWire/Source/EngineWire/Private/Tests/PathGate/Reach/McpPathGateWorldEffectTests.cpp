@@ -97,6 +97,10 @@ bool FMcpPathGateWorldEffectTest::RunTest(const FString& Parameters)
 		Light->SetActorLabel(Label);
 		Stream(*Level, *Open, true);
 		TestEqual(TEXT("a flicker outside Team A's paths is refused"), Ask(*Bridge, &Own, TEXT("control_actor"), Flicker(Label, true)).ErrorCode, Refused);
+		FMcpCapabilityPrincipal WithBase = Own;
+		WithBase.AllowedPathPrefixes.Add(TEXT("/Game/Materials/Lights/MLF_Flicker"));
+		TestEqual(TEXT("so is one of a caller allowed the base material alone, not the instances beside it"),
+				  Ask(*Bridge, &WithBase, TEXT("control_actor"), Flicker(Label, true)).ErrorCode, Refused);
 		TestTrue(TEXT("and none is put on the light"), Light->GetLightComponent()->LightFunctionMaterial == nullptr);
 		TestTrue(TEXT("taking one off is not refused"), Ask(*Bridge, &Own, TEXT("control_actor"), Flicker(Label, false)).bSuccess);
 		TestTrue(TEXT("nor to the owner"), Ask(*Bridge, nullptr, TEXT("control_actor"), Flicker(Label, false)).bSuccess);
