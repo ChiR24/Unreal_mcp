@@ -114,6 +114,20 @@ bool FMcpCoplanarNearTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("nor is one of several"), AddCoplanarToRows(Rows, Reply) > 0, !bPlay);
     }
     World->WorldType = EWorldType::Editor;
+    AActor* Pair = World->SpawnActor<AActor>();
+    UInstancedStaticMeshComponent* Seats = NewObject<UInstancedStaticMeshComponent>(Pair, TEXT("Seats"));
+    Seats->SetStaticMesh(Cube);
+    Pair->SetRootComponent(Seats);
+    Seats->RegisterComponent();
+    Seats->AddInstance(FTransform(FVector(0.0, 0.0, 90000.0)));
+    Seats->AddInstance(FTransform(FVector(NearTestStep, 0.0, 90000.0)));
+    Seats->UpdateBounds();
+    const TMap<AActor*, TSharedPtr<FJsonObject>> Own = {{Pair, MakeShared<FJsonObject>()}};
+    AddCoplanarToRows(Own, MakeShared<FJsonObject>());
+    FString Said;
+    Own[Pair]->TryGetStringField(TEXT("placementWarning"), Said);
+    TestTrue(FString::Printf(TEXT("two parts of one actor are named by part (%s)"), *Said), Said.Contains(TEXT("of Seats instance ")) && Said.Contains(TEXT("its own Seats instance ")));
+    Pair->Destroy();
 
     // A wall of a thousand round pieces, each of two hundred flat faces, under a sky dome whose box holds all of them: of each
     // piece only the faces that reach the next one are read, or such a wall alone took longer than a call may.

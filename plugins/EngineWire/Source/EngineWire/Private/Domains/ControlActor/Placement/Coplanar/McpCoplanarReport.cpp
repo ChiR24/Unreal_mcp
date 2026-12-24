@@ -150,10 +150,14 @@ int32 AddCoplanarToRows(const TMap<AActor*, TSharedPtr<FJsonObject>>& Rows, cons
             {
                 continue; // the warning names the largest pair; coplanarFaces lists the rest
             }
+            // Two parts of one actor are named by part: its label on both sides told nobody what to move.
+            const bool bOwn = Self == Other;
             const FString Note = FString::Printf(
-                TEXT("has a face pointing %s in the same plane as '%s', overlapping %.0f x %.0f units, which flickers "
+                TEXT("has a face%s pointing %s in the same plane as %s, overlapping %.0f x %.0f units, which flickers "
                      "there (z-fighting): move one about 2 units apart"),
-                *Direction, *McpActorRef(Other), Hit.OverlapU, Hit.OverlapV);
+                bOwn ? *FString::Printf(TEXT(" of %s"), *PieceName(Hit.Component, Hit.Instance)) : TEXT(""), *Direction,
+                bOwn ? *FString::Printf(TEXT("its own %s"), *PieceName(Hit.OtherComponent, Hit.OtherInstance)) : *FString::Printf(TEXT("'%s'"), *McpActorRef(Other)),
+                Hit.OverlapU, Hit.OverlapV);
             FString Warning;
             if ((*Row)->TryGetStringField(TEXT("placementWarning"), Warning) && !Warning.IsEmpty())
             {
