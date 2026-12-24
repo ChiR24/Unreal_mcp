@@ -208,7 +208,7 @@ bool HandleAddTransformTrack(const TSharedPtr<FJsonObject> &Params,
 bool HandleAddEventTrack(const TSharedPtr<FJsonObject> &Params,
                          TSharedPtr<FJsonObject> &OutResult) {
   ULevelSequence *Sequence = LoadSequence(Params, OutResult);
-  if (!Sequence || !CheckRequestedBinding(Params, Sequence->GetMovieScene(), TEXT("add_event_track"), OutResult))
+  if (!Sequence || !CheckRequestedBinding(Params, Sequence, TEXT("add_event_track"), OutResult))
     return true;
   // No resolvable actorName/bindingGuid still yields an unbound master track.
   FNewBinding NewBinding;

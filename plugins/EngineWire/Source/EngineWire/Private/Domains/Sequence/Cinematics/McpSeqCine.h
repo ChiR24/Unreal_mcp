@@ -82,7 +82,7 @@ void SetSectionRange(UMovieScene *MovieScene, UMovieSceneSection *Section,
 bool ReadBindingGuid(const TSharedPtr<FJsonObject> &Params, FGuid &OutGuid);
 // False with OutResult set (BINDING_NOT_FOUND naming it) when bindingGuid parses but names no binding of MovieScene: a
 // camera cut stores any id, and the cut bound no camera under a success reply.
-bool CheckRequestedBinding(const TSharedPtr<FJsonObject> &Params, UMovieScene *MovieScene, const TCHAR *Action,
+bool CheckRequestedBinding(const TSharedPtr<FJsonObject> &Params, ULevelSequence *Sequence, const TCHAR *Action,
                            TSharedPtr<FJsonObject> &OutResult);
 // A possessable's class default object, else a spawnable's template; null when neither resolves.
 UObject *GetBindingTemplate(UMovieScene *MovieScene, const FGuid &Guid);

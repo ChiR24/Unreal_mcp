@@ -116,6 +116,16 @@ TSharedPtr<FJsonObject> HandleSequenceNotifyStateAction(const TSharedPtr<FJsonOb
     float EndTime = static_cast<float>(EndFrame) / FrameRate;
     float Duration = EndTime - StartTime;
 
+    FString NoPlace = NotifyPlaceRefusal(*AnimAsset, StartTime, TrackIndex);
+    if (NoPlace.IsEmpty())
+    {
+        NoPlace = NotifyPlaceRefusal(*AnimAsset, EndTime, TrackIndex);
+    }
+    if (!NoPlace.IsEmpty())
+    {
+        ANIM_ERROR_RESPONSE(NoPlace, TEXT("INVALID_ARGUMENT"));
+    }
+
     // The notify state object first, so a refusal leaves the asset as it was.
     UAnimNotifyState* NewNotifyState = ResolvedNotifyStateClass
         ? NewObject<UAnimNotifyState>(AnimAsset, ResolvedNotifyStateClass, NAME_None, RF_Transactional) : nullptr;
@@ -125,6 +135,7 @@ TSharedPtr<FJsonObject> HandleSequenceNotifyStateAction(const TSharedPtr<FJsonOb
     }
     {
         const FMcpAssetEdit Edit(TEXT("Add Notify State"), {AnimAsset}, Response);
+        EnsureNotifyTrack(*AnimAsset, TrackIndex);
         FAnimNotifyEvent& NotifyEvent = AnimAsset->Notifies.AddDefaulted_GetRef();
         NotifyEvent.Link(AnimAsset, StartTime);
         NotifyEvent.SetDuration(Duration);

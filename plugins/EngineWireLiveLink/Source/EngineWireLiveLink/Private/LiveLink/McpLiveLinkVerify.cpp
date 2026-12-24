@@ -38,7 +38,11 @@ TSharedPtr<FJsonObject> Verify(const TArray<FSubject>& Subjects, const TArray<FB
 	TMap<FString, const FSubject*> ByName;
 	for (const FSubject& Subject : Subjects)
 	{
-		ByName.Add(Subject.Name, &Subject);
+		// Two sources may send one name; the one switched on is what a component gets.
+		if (Subject.bEnabled || !ByName.Contains(Subject.Name))
+		{
+			ByName.Add(Subject.Name, &Subject);
+		}
 	}
 	TSet<FString> Bound;
 	TMap<FString, TSet<FString>> DrivenBy;  // target path -> controller components driving it

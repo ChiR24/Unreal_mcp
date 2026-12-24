@@ -304,6 +304,11 @@ TSharedPtr<FJsonObject> HandleBlendSpaceRebuild(const TSharedPtr<FJsonObject>& P
 // add_footsteps (Analysis/McpAnimFootsteps.cpp): a Play Sound notify wherever a foot is set down in a walk or run cycle.
 TSharedPtr<FJsonObject> HandleAddFootsteps(const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject> Response);
 
+// Why a notify cannot stand at Time on Track (past the end it never fires); empty when it can.
+FString NotifyPlaceRefusal(const UAnimSequenceBase& Anim, float Time, int32 Track);
+// Makes the tracks up to Track, as the editor makes one: a notify on a track that is not there trips an ensure.
+void EnsureNotifyTrack(UAnimSequenceBase& Anim, int32 Track);
+
 UEdGraph* GetAnimGraphFromBlueprint(UAnimBlueprint* AnimBP);
 UAnimGraphNode_StateMachine* FindStateMachineNode(UEdGraph* Graph, const FString& Name);
 TArray<UAnimGraphNode_StateMachine*> FindStateMachineNodes(UEdGraph* Graph, const FString& Name);

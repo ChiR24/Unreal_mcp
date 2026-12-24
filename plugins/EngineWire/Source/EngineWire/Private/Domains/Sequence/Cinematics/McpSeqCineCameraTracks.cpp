@@ -56,7 +56,7 @@ bool HandleAddCameraCutTrack(const TSharedPtr<FJsonObject> &Params,
                              TSharedPtr<FJsonObject> &OutResult) {
   ULevelSequence *Sequence = LoadSequence(Params, OutResult);
   if (!Sequence ||
-      !CheckRequestedBinding(Params, Sequence->GetMovieScene(), TEXT("add_camera_cut_track"), OutResult))
+      !CheckRequestedBinding(Params, Sequence, TEXT("add_camera_cut_track"), OutResult))
     return true;
   FNewBinding NewBinding;
   const FGuid Guid = ResolveRequestBinding(Params, Sequence, NewBinding);

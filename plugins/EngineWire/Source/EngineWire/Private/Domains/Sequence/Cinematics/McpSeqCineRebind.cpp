@@ -26,11 +26,26 @@ FGuid BindActor(ULevelSequence *Sequence, AActor *Actor, FNewBinding &New) {
   return Made;
 }
 
-bool CheckRequestedBinding(const TSharedPtr<FJsonObject> &Params, UMovieScene *MovieScene, const TCHAR *Action,
+bool CheckRequestedBinding(const TSharedPtr<FJsonObject> &Params, ULevelSequence *Sequence, const TCHAR *Action,
                            TSharedPtr<FJsonObject> &OutResult) {
   FGuid Guid;
-  if (!ReadBindingGuid(Params, Guid) || MovieScene->FindBinding(Guid)) {
+  if (!ReadBindingGuid(Params, Guid)) {
     return true;
+  }
+  UMovieScene *MovieScene = Sequence->GetMovieScene();
+  if (MovieScene->FindBinding(Guid)) {
+    // An actor named beside it is the one its checks are made of (its skeleton, its mesh): it has to be the one bound.
+    AActor *Actor = ResolveActor(Params);
+    const FGuid Own = Actor ? FindExistingBinding(Sequence, Actor, Actor->GetWorld()) : Guid;
+    const FMovieScenePossessable *Bound = MovieScene->FindPossessable(Guid);
+    if (Own == Guid || (Own.IsValid() && Bound && Bound->GetParent() == Own)) {
+      return true;
+    }
+    OutResult = MakeResult(false, Action,
+                           FString::Printf(TEXT("bindingGuid %s is not the binding of %s%s. Give one of the two."), *Guid.ToString(),
+                                           *Actor->GetActorLabel(), Own.IsValid() ? *(TEXT(", which is ") + Own.ToString()) : TEXT(", which has none here")),
+                           TEXT("BINDING_MISMATCH"));
+    return false;
   }
   OutResult = MakeResult(false, Action,
                          FString::Printf(TEXT("bindingGuid %s names no binding of this sequence (get_bindings lists them)."),

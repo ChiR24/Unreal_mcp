@@ -80,22 +80,14 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
 {
     FGuid Guid;
     const bool bIsGuid = FGuid::Parse(Requested, Guid);
-    const TArray<UEdGraph*> Graphs = AnimGraphsOf(AnimBP);
-    // What the caller was handed (the object name, the nodeId) wins outright, in any graph, before any alias.
-    for (UEdGraph* Graph : Graphs)
-    {
-        for (UEdGraphNode* Node : Graph->Nodes)
-        {
-            if (Node && (Node->GetName().Equals(Requested, ESearchCase::IgnoreCase) || (bIsGuid && Node->NodeGuid == Guid)))
-            {
-                return Node;
-            }
-        }
-    }
     const FString AsObjectName = AnimNodeObjectName(Requested);
+    // What the caller was handed comes before any alias: the nodeId, then the object name. A name is unique in its own
+    // graph only (each state can hold an AnimGraphNode_SequencePlayer_0), so one that several nodes have names none.
+    TArray<UEdGraphNode*> ByName;
+    TArray<UEdGraphNode*> ByGivenName;
     TArray<UEdGraphNode*> ByComment;
     TArray<UEdGraphNode*> ByTitle;
-    for (UEdGraph* Graph : Graphs)
+    for (UEdGraph* Graph : AnimGraphsOf(AnimBP))
     {
         for (UEdGraphNode* Node : Graph->Nodes)
         {
@@ -103,14 +95,22 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
             {
                 continue;
             }
-            // The name add_blend_node was given, which NameAnimGraphNode keeps under the prefix.
-            if (!AsObjectName.IsEmpty() && Node->GetName().Equals(AsObjectName, ESearchCase::IgnoreCase))
+            if (bIsGuid && Node->NodeGuid == Guid)
             {
                 return Node;
             }
+            if (Node->GetName().Equals(Requested, ESearchCase::IgnoreCase))
+            {
+                ByName.Add(Node);
+            }
+            // The name add_blend_node was given, which NameAnimGraphNode keeps under the prefix.
+            else if (!AsObjectName.IsEmpty() && Node->GetName().Equals(AsObjectName, ESearchCase::IgnoreCase))
+            {
+                ByGivenName.Add(Node);
+            }
             // A custom name in NodeComment outranks the title, which many nodes share. add_blend_node now names the node
             // object itself (NameAnimGraphNode), so this is for nodes it made before that and for comments set by hand.
-            if (Node->NodeComment.Contains(Requested))
+            else if (Node->NodeComment.Contains(Requested))
             {
                 ByComment.Add(Node);
             }
@@ -120,12 +120,18 @@ UEdGraphNode* FindAnimGraphNode(UAnimBlueprint* AnimBP, const FString& Requested
             }
         }
     }
-    const TArray<UEdGraphNode*>& Candidates = ByComment.Num() > 0 ? ByComment : ByTitle;
-    if (Candidates.Num() == 1)
+    for (const TArray<UEdGraphNode*>* Candidates : {&ByName, &ByGivenName, &ByComment, &ByTitle})
     {
-        return Candidates[0];
+        if (Candidates->Num() == 1)
+        {
+            return (*Candidates)[0];
+        }
+        if (Candidates->Num() > 1)
+        {
+            OutAmbiguous = *Candidates;
+            return nullptr;
+        }
     }
-    OutAmbiguous = Candidates;
     return nullptr;
 }
 

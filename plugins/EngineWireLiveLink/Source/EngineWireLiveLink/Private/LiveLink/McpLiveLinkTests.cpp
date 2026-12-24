@@ -59,6 +59,13 @@ bool FMcpLiveLinkBindingsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("following bindings are ok"), Ok->GetStringField(TEXT("verdict")), FString(TEXT("ok")));
 	TestEqual(TEXT("nothing unbound"), LlCounts(Ok, TEXT("notes")).FindRef(TEXT("unbound_subject")), 0);
 
+	// Two sources send Tracker, the second switched off: a component gets the one that is on.
+	TArray<McpLiveLink::FSubject> Twice = Stage;
+	Twice.Add(LlSubject(TEXT("Tracker"), TEXT("Transform"), {TEXT("Transform")}));
+	Twice.Last().bEnabled = false;
+	TestEqual(TEXT("one name from two sources, one of them off"),
+		LlCounts(McpLiveLink::Verify(Twice, {LlBinding(TEXT("Prop"), TEXT("Tracker"), TEXT("Transform"), TEXT("Root"))}, {}, false), TEXT("problems")).FindRef(TEXT("disabled_subject")), 0);
+
 	TArray<McpLiveLink::FSubject> Broken = Stage;
 	Broken[0].bEnabled = false;
 	Broken.Add(LlSubject(TEXT("Silent"), TEXT("Transform"), {TEXT("Transform")}));

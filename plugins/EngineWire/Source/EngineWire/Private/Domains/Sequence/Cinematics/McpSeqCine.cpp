@@ -176,7 +176,7 @@ bool LoadSequenceAndBinding(const TSharedPtr<FJsonObject> &Params, const TCHAR *
                             ULevelSequence *&OutSequence, FGuid &OutGuid,
                             TSharedPtr<FJsonObject> &OutResult, FNewBinding &New) {
   OutSequence = LoadSequence(Params, OutResult);
-  if (!OutSequence || !CheckRequestedBinding(Params, OutSequence->GetMovieScene(), Action, OutResult))
+  if (!OutSequence || !CheckRequestedBinding(Params, OutSequence, Action, OutResult))
     return false;
   OutGuid = ResolveRequestBinding(Params, OutSequence, New);
   if (OutGuid.IsValid())

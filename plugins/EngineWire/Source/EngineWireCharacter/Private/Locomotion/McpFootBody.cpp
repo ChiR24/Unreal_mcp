@@ -22,6 +22,7 @@ void PlanBody(const FFootInput& In, const FLegs& Legs, FFootPlan& Plan)
 	const int32 NP = In.Points.Num(), NK = In.Pose.Num(), NB = In.Pose[0].Num();
 	const double Dt = In.Dt;
 	TArray<double> Want;
+	double Turn = 0.0;
 	for (int32 K = 0; K < NK; ++K)
 	{
 		double V = In.Carry.Velocity.Size(), W = In.Carry.TurnRate;
@@ -31,7 +32,14 @@ void PlanBody(const FFootInput& In, const FLegs& Legs, FFootPlan& Plan)
 			const FVector3d V0 = (In.Pose[B][0].GetLocation() - In.Pose[A][0].GetLocation()) / FMath::Max((B - A) * Dt, 1e-6);
 			const FVector3d V1 = (In.Pose[C][0].GetLocation() - In.Pose[K][0].GetLocation()) / FMath::Max((C - K) * Dt, 1e-6);
 			V = FVector2D(V0.X, V0.Y).Size();
-			W = FMath::UnwindRadians(FMath::Atan2(V1.Y, V1.X) - FMath::Atan2(V0.Y, V0.X)) / Dt;
+			// A turn needs a direction before and after: nothing comes after the last key, and a root that stands has none.
+			// Each direction is the one half way between its two keys: a key apart, but half a key at either end.
+			const int32 Halves = K + C - A - B;
+			if (C > K && Halves > 0 && V0.SizeSquared2D() > 1.0 && V1.SizeSquared2D() > 1.0)
+			{
+				Turn = FMath::UnwindRadians(FMath::Atan2(V1.Y, V1.X) - FMath::Atan2(V0.Y, V0.X)) / (0.5 * Halves * Dt);
+			}
+			W = Turn;
 		}
 		Want.Add(In.bBank ? BankAngleDeg(V, W, StandardGravity, In.MaxBankDeg) : 0.0);
 	}

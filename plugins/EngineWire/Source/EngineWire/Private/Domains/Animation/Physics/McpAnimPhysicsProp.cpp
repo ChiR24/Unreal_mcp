@@ -8,8 +8,8 @@
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
+#include "PhysicsEngine/BodySetup.h"
 
 namespace McpAnimationHandlers {
 // A crate or barrel handed here by actorName was refused ("does not have a SkeletalMeshComponent"), though this is
@@ -18,8 +18,9 @@ namespace McpAnimationHandlers {
 bool SimulatePlacedProp(FActionContext &Context, AActor *Actor, const TSharedPtr<FJsonObject> &Payload) {
   UPrimitiveComponent *Body = Cast<UPrimitiveComponent>(Actor->GetRootComponent());
   Body = Body ? Body : Actor->FindComponentByClass<UStaticMeshComponent>();
-  const UStaticMeshComponent *Mesh = Cast<UStaticMeshComponent>(Body);
-  if (!Body || (Mesh && (!Mesh->GetStaticMesh() || !Mesh->GetStaticMesh()->GetBodySetup()))) {
+  // Physics moves simple shapes only, and none on a component whose collision answers queries alone.
+  const UBodySetup *Setup = Body ? Body->GetBodySetup() : nullptr;
+  if (!Setup || Setup->AggGeom.GetElementCount() == 0 || !CollisionEnabledHasPhysics(Body->GetCollisionEnabled())) {
     return false;
   }
   double MassKg = 0.0; // in range: HandleSetupPhysicsSimulation refused any other

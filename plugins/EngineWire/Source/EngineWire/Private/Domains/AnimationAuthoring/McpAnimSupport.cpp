@@ -132,6 +132,25 @@ UEdGraph* GetAnimGraphFromBlueprint(UAnimBlueprint* AnimBP)
     return nullptr;
 }
 
+FString NotifyPlaceRefusal(const UAnimSequenceBase& Anim, float Time, int32 Track)
+{
+    const float Length = Anim.GetPlayLength();
+    const int32 LastTrack = FMath::Max(20, Anim.AnimNotifyTracks.Num() - 1); // a slip in the number makes no thousand tracks
+    if (Time >= 0.0f && Time <= Length + KINDA_SMALL_NUMBER && Track >= 0 && Track <= LastTrack)
+    {
+        return FString();
+    }
+    return FString::Printf(TEXT("%s is %.3f s long and takes notify tracks 0 to %d: %.3f s on track %d is no place in it. Nothing was added."), *Anim.GetName(), Length, LastTrack, Time, Track);
+}
+
+void EnsureNotifyTrack(UAnimSequenceBase& Anim, int32 Track)
+{
+    while (!Anim.AnimNotifyTracks.IsValidIndex(Track))
+    {
+        Anim.AnimNotifyTracks.Add(FAnimNotifyTrack(*FString::FromInt(Anim.AnimNotifyTracks.Num() + 1), FLinearColor::White));
+    }
+}
+
 // Helper to find a State Machine node by name in a graph
 UAnimGraphNode_StateMachine* FindStateMachineNode(UEdGraph* Graph, const FString& Name)
 {
@@ -144,9 +163,8 @@ UAnimGraphNode_StateMachine* FindStateMachineNode(UEdGraph* Graph, const FString
     {
         if (UAnimGraphNode_StateMachine* SMNode = Cast<UAnimGraphNode_StateMachine>(Node))
         {
-            // Check node title for matching name
-            FString NodeName = SMNode->GetNodeTitle(ENodeTitleType::ListView).ToString();
-            if (NodeName.Contains(Name) || SMNode->GetStateMachineName() == Name)
+            // The whole name: "Run" is not there because "RunAndGun" is.
+            if (SMNode->GetStateMachineName().Equals(Name, ESearchCase::IgnoreCase))
             {
                 return SMNode;
             }
@@ -159,7 +177,7 @@ UAnimGraphNode_StateMachine* FindStateMachineNode(UEdGraph* Graph, const FString
 // Helper to collect all state machine nodes that match a requested name.
 TArray<UAnimGraphNode_StateMachine*> FindStateMachineNodes(UEdGraph* Graph, const FString& Name)
 {
-    TArray<UAnimGraphNode_StateMachine*> Matches;
+    TArray<UAnimGraphNode_StateMachine*> Matches, Partly; // by a part of the name: taken where no machine has the whole
     if (!Graph)
     {
         return Matches;
@@ -172,15 +190,18 @@ TArray<UAnimGraphNode_StateMachine*> FindStateMachineNodes(UEdGraph* Graph, cons
             const FString MachineName = SMNode->GetStateMachineName();
             const FString Title = SMNode->GetNodeTitle(ENodeTitleType::ListView).ToString();
             const bool bExactNameMatch = MachineName.Equals(Name, ESearchCase::IgnoreCase);
-            const bool bTitleMatch = Title.Equals(Name, ESearchCase::IgnoreCase) || Title.Contains(Name);
-            if (bExactNameMatch || bTitleMatch)
+            if (bExactNameMatch || Title.Equals(Name, ESearchCase::IgnoreCase))
             {
                 Matches.Add(SMNode);
+            }
+            else if (Title.Contains(Name))
+            {
+                Partly.Add(SMNode);
             }
         }
     }
 
-    return Matches;
+    return Matches.Num() > 0 ? Matches : Partly;
 }
 
 // Helper to find a State node within a State Machine graph

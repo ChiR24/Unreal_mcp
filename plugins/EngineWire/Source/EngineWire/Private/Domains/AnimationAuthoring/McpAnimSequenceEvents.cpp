@@ -129,6 +129,12 @@ TSharedPtr<FJsonObject> HandleSequenceEventActions(const FString& SubAction, con
             Frame = FMath::RoundToInt(TriggerTime * FrameRate);
         }
 
+        const FString NoPlace = NotifyPlaceRefusal(*AnimAsset, TriggerTime, TrackIndex);
+        if (!NoPlace.IsEmpty())
+        {
+            ANIM_ERROR_RESPONSE(NoPlace, TEXT("INVALID_ARGUMENT"));
+        }
+
         // The notify object first, so a refusal leaves the asset as it was.
         UAnimNotify* NewNotify = ResolvedNotifyClass ? NewObject<UAnimNotify>(AnimAsset, ResolvedNotifyClass, NAME_None, RF_Transactional) : nullptr;
         if (ResolvedNotifyClass && !NewNotify)
@@ -137,6 +143,7 @@ TSharedPtr<FJsonObject> HandleSequenceEventActions(const FString& SubAction, con
         }
         {
             const FMcpAssetEdit Edit(TEXT("Add Notify"), {AnimAsset}, Response);
+            EnsureNotifyTrack(*AnimAsset, TrackIndex);
             FAnimNotifyEvent& NotifyEvent = AnimAsset->Notifies.AddDefaulted_GetRef();
             // Link the event to the asset: SetTime alone leaves LinkedSequence null and
             // GetTime() reads back 0 (every notify landed at 0.00s).

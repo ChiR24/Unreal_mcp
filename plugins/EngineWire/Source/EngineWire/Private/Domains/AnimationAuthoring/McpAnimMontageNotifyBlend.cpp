@@ -102,11 +102,10 @@ if (SubAction == TEXT("add_montage_notify"))
     {
         return Response;
     }
-    // A notify past the end never fired, and one on a negative track sat on no track at all.
-    if (Time < 0.0f || Time > Montage->GetPlayLength() + KINDA_SMALL_NUMBER || TrackIndex < 0)
+    const FString NoPlace = NotifyPlaceRefusal(*Montage, Time, TrackIndex);
+    if (!NoPlace.IsEmpty())
     {
-        ANIM_ERROR_RESPONSE(FString::Printf(TEXT("time must lie in 0..%.3f s (the montage's length) and trackIndex be 0 or more; nothing was added."),
-            Montage->GetPlayLength()), TEXT("INVALID_ARGUMENT"));
+        ANIM_ERROR_RESPONSE(NoPlace, TEXT("INVALID_ARGUMENT"));
     }
 
     // The notify object first, so a refusal leaves the montage as it was.
@@ -117,10 +116,7 @@ if (SubAction == TEXT("add_montage_notify"))
     }
     {
         const FMcpAssetEdit Edit(TEXT("Add Montage Notify"), {Montage}, Response);
-        while (!Montage->AnimNotifyTracks.IsValidIndex(TrackIndex))
-        {
-            Montage->AnimNotifyTracks.Add(FAnimNotifyTrack(*FString::FromInt(Montage->AnimNotifyTracks.Num() + 1), FLinearColor::White));
-        }
+        EnsureNotifyTrack(*Montage, TrackIndex);
         FAnimNotifyEvent& NotifyEvent = Montage->Notifies.AddDefaulted_GetRef();
         NotifyEvent.Link(Montage, Time);
         NotifyEvent.TrackIndex = TrackIndex;

@@ -75,7 +75,9 @@ bool HandleAnimationSetupPhysicsSimulationAction(FActionContext &Context,
           return false;
         } else {
           Message = FString::Printf(
-              TEXT("Actor '%s' has neither a skeletal mesh nor a static mesh with collision to simulate."),
+              TEXT("Actor '%s' has no body physics can move: that takes a skeletal mesh, or a part with a simple collision shape "
+                   "(manage_geometry generate_collision, or the static mesh's own) whose collision has physics "
+                   "(control_actor set_actor_collision, profile PhysicsActor). Nothing was changed."),
               *FoundActor->GetName());
           ErrorCode = TEXT("ACTOR_NO_SKELETAL_MESH_COMPONENT");
           UE_LOG(LogEngineWireSubsystem, Error, TEXT("%s"), *Message);

@@ -42,7 +42,7 @@ bool UEngineWireSubsystem::HandleSequenceSetMetadata(
         TEXT("INVALID_ARGUMENT"));
     return true;
   }
-  UObject *SeqObj = McpLoadAsset(SeqPath);
+  UObject *SeqObj = Cast<ULevelSequence>(McpLoadAsset(SeqPath)); // of any asset the tags were written, and answered as a sequence's
   if (!SeqObj) {
     SendAutomationError(Socket, RequestId, TEXT("Sequence not found"),
                         TEXT("INVALID_SEQUENCE"));

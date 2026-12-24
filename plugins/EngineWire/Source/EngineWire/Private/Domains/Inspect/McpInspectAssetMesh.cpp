@@ -174,6 +174,14 @@ void McpDescribeStaticMesh(UStaticMesh *Mesh, TSharedPtr<FJsonObject> Resp)
     Resp->SetNumberField(TEXT("socketCount"), Mesh->Sockets.Num());
 }
 
+// A skeletal mesh's Nanite switch, read by name: an engine without skinned Nanite has no such setting.
+static bool McpSkeletalNaniteEnabled(const USkeletalMesh *Mesh)
+{
+    const FStructProperty *Settings = FindFProperty<FStructProperty>(USkeletalMesh::StaticClass(), TEXT("NaniteSettings"));
+    const FBoolProperty *Enabled = Settings ? FindFProperty<FBoolProperty>(Settings->Struct, TEXT("bEnabled")) : nullptr;
+    return Enabled && Enabled->GetPropertyValue_InContainer(Settings->ContainerPtrToValuePtr<void>(Mesh));
+}
+
 void McpDescribeSkeletalMesh(USkeletalMesh *Mesh, TSharedPtr<FJsonObject> Resp)
 {
     Resp->SetStringField(TEXT("assetType"), TEXT("SkeletalMesh"));
@@ -200,7 +208,7 @@ void McpDescribeSkeletalMesh(USkeletalMesh *Mesh, TSharedPtr<FJsonObject> Resp)
     Resp->SetNumberField(TEXT("materialSlotCount"), Slots.Num());
     Resp->SetBoolField(TEXT("slotBoundsAvailable"), bHasSlotBounds);
     Resp->SetObjectField(TEXT("bounds"), McpMakeBoundsObject(Mesh->GetBounds().GetBox()));
-    Resp->SetBoolField(TEXT("naniteEnabled"), false);
+    Resp->SetBoolField(TEXT("naniteEnabled"), McpSkeletalNaniteEnabled(Mesh));
     const USkeleton *Skeleton = Mesh->GetSkeleton();
     Resp->SetStringField(TEXT("skeleton"), Skeleton ? Skeleton->GetPathName() : TEXT(""));
     const UPhysicsAsset *PhysicsAsset = Mesh->GetPhysicsAsset();

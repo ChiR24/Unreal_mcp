@@ -75,6 +75,25 @@ bool FMcpAnimGraphNodeLookupTest::RunTest(const FString& Parameters)
     UAnimGraphNode_TwoWayBlend* Alias = AddTwoWayBlend(*AnimGraph);
     NameAnimGraphNode(*Alias, Legacy->NodeGuid.ToString());
     TestTrue(TEXT("a nodeId finds its node before a node named after it"), FindAnimGraphNode(AnimBP, Legacy->NodeGuid.ToString(), Ambiguous) == Legacy);
+
+    // Two state machines each hold an entry node of the same object name: the name picks neither, a nodeId its own.
+    FString Error, Code;
+    UAnimGraphNode_StateMachine* Machines[] = {CreateStateMachineNode(*AnimGraph, TEXT("Legs"), 0, 0, Error, Code), CreateStateMachineNode(*AnimGraph, TEXT("Arms"), 0, 300, Error, Code)};
+    TArray<UEdGraphNode*> Entries;
+    for (UAnimGraphNode_StateMachine* Machine : Machines)
+    {
+        if (Machine && Machine->EditorStateMachineGraph && Machine->EditorStateMachineGraph->Nodes.Num() > 0)
+        {
+            Entries.Add(Machine->EditorStateMachineGraph->Nodes[0]);
+        }
+    }
+    if (TestTrue(TEXT("two state machines, their entries named alike"), Entries.Num() == 2 && Entries[0]->GetName() == Entries[1]->GetName()))
+    {
+        Ambiguous.Reset();
+        TestNull(TEXT("a name two nodes have names neither"), FindAnimGraphNode(AnimBP, Entries[0]->GetName(), Ambiguous));
+        TestEqual(TEXT("and both are listed"), Ambiguous.Num(), 2);
+        TestTrue(TEXT("a nodeId picks one"), FindAnimGraphNode(AnimBP, Entries[1]->NodeGuid.ToString(), Ambiguous) == Entries[1]);
+    }
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS

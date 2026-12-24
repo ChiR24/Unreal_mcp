@@ -54,7 +54,7 @@ FString McpResolveListEntryClass(const FString& EntryPath, UClass*& OutClass, FS
                                *EntryPath);
     }
     // A native class cannot be given the interface here, as a Widget Blueprint can.
-    if (!OutClass->ImplementsInterface(UUserListEntry::StaticClass()) && !Cast<UWidgetBlueprint>(OutClass->ClassGeneratedBy))
+    if (!OutClass->ImplementsInterface(UUserObjectListEntry::StaticClass()) && !Cast<UWidgetBlueprint>(OutClass->ClassGeneratedBy))
     {
         const FString Name = OutClass->GetName();
         OutClass = nullptr;
@@ -67,7 +67,7 @@ void McpPrepareListEntryClass(UClass*& EntryClass, const TSharedPtr<FJsonObject>
 {
     bool bInterfaceAdded = false;
     UWidgetBlueprint* EntryBP = Cast<UWidgetBlueprint>(EntryClass->ClassGeneratedBy);
-    if (EntryBP && !EntryClass->ImplementsInterface(UUserListEntry::StaticClass()))
+    if (EntryBP && !EntryClass->ImplementsInterface(UUserObjectListEntry::StaticClass()))
     {
         // Another Blueprint's change, compiled and saved here: it is kept out of the undo step of the edit that needs
         // it (one handed over is paused), so undoing the list view does not take the interface off a saved Blueprint.

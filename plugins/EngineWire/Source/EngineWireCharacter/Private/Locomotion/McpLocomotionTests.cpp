@@ -1,11 +1,41 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Locomotion/McpFootPlan.h"
 #include "Locomotion/McpLocomotion.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLocomotionTest, "EngineWire.Character.Locomotion", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFootBankTest, "EngineWire.Character.FootBank", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A body that root motion takes round a circle leans the same at every key, the first and the last too, where fewer keys say
+// how it turns.
+bool FMcpFootBankTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	using namespace McpLocomotion;
+	constexpr double Radius = 300.0, Speed = 300.0;
+	FFootInput In;
+	In.bRootMotion = true;
+	In.bLoop = false;
+	In.Dt = 1.0 / 30.0;
+	for (int32 K = 0; K <= 30; ++K)
+	{
+		const double At = Speed / Radius * K * In.Dt;
+		In.Pose.Add({FTransform(FVector(Radius * FMath::Sin(At), Radius * (1.0 - FMath::Cos(At)), 100.0))});
+		In.Frames.Key.Add(FTransform::Identity);
+	}
+	FFootPlan Plan;
+	PlanBody(In, FLegs(), Plan);
+	const double Lean = BankAngleDeg(Speed, Speed / Radius, 980.0, In.MaxBankDeg);
+	if (TestEqual(TEXT("a lean a key"), Plan.Bank.Num(), 31))
+	{
+		TestTrue(FString::Printf(TEXT("%.2f degrees at the first key, %.2f in the middle, %.2f at the last (%.2f asked)"), Plan.Bank[0], Plan.Bank[15], Plan.Bank[30], Lean),
+			FMath::IsNearlyEqual(Plan.Bank[0], Lean, 0.1) && FMath::IsNearlyEqual(Plan.Bank[15], Lean, 0.1) && FMath::IsNearlyEqual(Plan.Bank[30], Lean, 0.1));
+	}
+	return true;
+}
 
 bool FMcpLocomotionTest::RunTest(const FString& Parameters)
 {

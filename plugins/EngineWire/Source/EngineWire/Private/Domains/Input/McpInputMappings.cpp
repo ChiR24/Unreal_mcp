@@ -107,8 +107,8 @@ bool HandleAddInputMapping(
         return true;
     }
 
-    // replaceKey moves the action's mapping off that key: its triggers and modifiers come along unless this call sends
-    // its own. A remove-then-add lost them, so W moved to Up dropped SwizzleAxis and Up strafed instead of walking.
+    // replaceKey moves the action's mapping off that key: all of it comes along (its player-mappable settings too), but for the
+    // trigger and modifier this call sends. A remove-then-add lost them, so W moved to Up dropped SwizzleAxis and Up strafed instead of walking.
     const FString ReplaceName = GetJsonStringField(Payload, TEXT("replaceKey"));
     const FKey ReplaceKey = InputKeyFromName(ReplaceName);
     FEnhancedActionKeyMapping* Replaced = ReplaceName.IsEmpty() ? nullptr : FindInputMapping(Context, InAction, ReplaceKey);
@@ -133,12 +133,11 @@ bool HandleAddInputMapping(
     // MapKey always appends, and a second mapping of the same action+key fires the action twice, so naming the
     // pair again reuses that mapping and this call defines its triggers and modifiers.
     Context->Modify();
-    decltype(FEnhancedActionKeyMapping::Triggers) Triggers;
-    decltype(FEnhancedActionKeyMapping::Modifiers) Modifiers;
+    TOptional<FEnhancedActionKeyMapping> Moved;
     if (Replaced)
     {
-        Triggers = Replaced->Triggers;
-        Modifiers = Replaced->Modifiers;
+        Moved = *Replaced;
+        Moved->Key = Key;
         if (ReplaceKey != Key)
         {
             Context->UnmapKey(InAction, ReplaceKey); // Replaced dangles from here on
@@ -148,18 +147,26 @@ bool HandleAddInputMapping(
     const bool bReusedExistingMapping = ExistingMapping != nullptr;
     FEnhancedActionKeyMapping& Mapping =
         bReusedExistingMapping ? *ExistingMapping : Context->MapKey(InAction, Key);
+    if (Moved)
+    {
+        Mapping = Moved.GetValue();
+    }
+    if (!Moved || TriggerClass)
+    {
+        Mapping.Triggers.Reset();
+    }
+    if (!Moved || ModifierClass)
+    {
+        Mapping.Modifiers.Reset();
+    }
     if (TriggerClass)
     {
-        Triggers.Reset();
-        Triggers.Add(NewObject<UInputTrigger>(Context, TriggerClass));
+        Mapping.Triggers.Add(NewObject<UInputTrigger>(Context, TriggerClass));
     }
     if (ModifierClass)
     {
-        Modifiers.Reset();
-        Modifiers.Add(NewObject<UInputModifier>(Context, ModifierClass));
+        Mapping.Modifiers.Add(NewObject<UInputModifier>(Context, ModifierClass));
     }
-    Mapping.Triggers = Triggers;
-    Mapping.Modifiers = Modifiers;
     const bool bSaved = SaveLoadedAssetThrottled(Context, true);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();

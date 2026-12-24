@@ -16,41 +16,34 @@
 #include "Domains/Sequence/Validation/McpSeqFrameMath.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
-#include "Channels/MovieSceneBoolChannel.h"
-#include "Channels/MovieSceneByteChannel.h"
 #include "Channels/MovieSceneChannelProxy.h"
-#include "Channels/MovieSceneDoubleChannel.h"
-#include "Channels/MovieSceneFloatChannel.h"
-#include "Channels/MovieSceneIntegerChannel.h"
 #include "MovieSceneSection.h"
-#include "Sections/MovieSceneParticleSection.h"
 
 namespace McpSequenceTracks {
 
 namespace {
 
-/** Delete keys on one channel family; returns how many went. */
-template <typename ChannelType>
-int32 RemoveChannelKeys(FMovieSceneChannelProxy &Proxy, bool bAllFrames,
-                        const TArray<FFrameNumber> &TargetTicks) {
+/** Delete a section's keys at Ticks, or all of them, whatever its channels hold; returns how many went. The keys of an event,
+ *  a text or an object track used to stay put under "Removed 0 key(s)". */
+int32 RemoveSectionKeys(FMovieSceneChannelProxy &Proxy, bool bAllFrames, const TArray<FFrameNumber> &Ticks) {
   int32 Removed = 0;
-  for (ChannelType *Channel : Proxy.GetChannels<ChannelType>()) {
-    if (!Channel) {
-      continue;
-    }
-    auto Data = Channel->GetData();
-    if (bAllFrames) {
-      Removed += Data.GetTimes().Num();
-      Channel->Reset();
-      continue;
-    }
-    // Walk backwards: deleting by index invalidates the indices after it.
-    const TArrayView<const FFrameNumber> Times = Data.GetTimes();
-    for (int32 Index = Times.Num() - 1; Index >= 0; --Index) {
-      if (TargetTicks.Contains(Times[Index])) {
-        Data.RemoveKey(Index);
-        ++Removed;
+  for (const FMovieSceneChannelEntry &Entry : Proxy.GetAllEntries()) {
+    for (FMovieSceneChannel *Channel : Entry.GetChannels()) {
+      if (bAllFrames) {
+        Removed += Channel->GetNumKeys();
+        Channel->Reset();
+        continue;
       }
+      TArray<FFrameNumber> Times;
+      TArray<FKeyHandle> Handles, Hit;
+      Channel->GetKeys(TRange<FFrameNumber>::All(), &Times, &Handles);
+      for (int32 Index = 0; Index < Times.Num(); ++Index) {
+        if (Ticks.Contains(Times[Index])) {
+          Hit.Add(Handles[Index]);
+        }
+      }
+      Channel->DeleteKeys(Hit);
+      Removed += Hit.Num();
     }
   }
   return Removed;
@@ -147,13 +140,7 @@ bool HandleRemoveKeyframe(UEngineWireSubsystem *Subsystem,
       }
       Section->Modify();
       FMovieSceneChannelProxy &Proxy = Section->GetChannelProxy();
-      // Every key family: a Visibility (bool) or particle key used to stay put under "Removed 0 key(s)".
-      RemovedKeys += RemoveChannelKeys<FMovieSceneDoubleChannel>(Proxy, !bHasFrame, TargetTicks);
-      RemovedKeys += RemoveChannelKeys<FMovieSceneFloatChannel>(Proxy, !bHasFrame, TargetTicks);
-      RemovedKeys += RemoveChannelKeys<FMovieSceneBoolChannel>(Proxy, !bHasFrame, TargetTicks);
-      RemovedKeys += RemoveChannelKeys<FMovieSceneByteChannel>(Proxy, !bHasFrame, TargetTicks);
-      RemovedKeys += RemoveChannelKeys<FMovieSceneIntegerChannel>(Proxy, !bHasFrame, TargetTicks);
-      RemovedKeys += RemoveChannelKeys<FMovieSceneParticleChannel>(Proxy, !bHasFrame, TargetTicks);
+      RemovedKeys += RemoveSectionKeys(Proxy, !bHasFrame, TargetTicks);
     }
   }
 
