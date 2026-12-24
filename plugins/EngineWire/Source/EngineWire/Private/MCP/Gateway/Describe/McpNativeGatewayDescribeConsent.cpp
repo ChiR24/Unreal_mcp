@@ -6,11 +6,8 @@
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 
-// The exact `consent` sibling execute demands for this capability, so a grant is
-// discoverable BEFORE the first refusal — the gateway tool description points
-// clients at `describe.consentGrant`. Absent when policy.consent is "none". Asked about a parameter that raises the
-// consent (policy.consentRaisedBy: sample_motion's calls), the grant is at that raised level, so the call that sends
-// it can run.
+// A full describe lists conditional triggers in onlyWith. A parameter describe returns a grant at the level
+// required for that parameter, or no grant when neither the capability nor that parameter requires consent.
 TSharedPtr<FJsonObject> McpDescribeConsentGrant(const FMcpCapabilityRecord& Record, const FString& Param)
 {
 	FString Consent;

@@ -35,7 +35,7 @@ TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord
 
 /**
  * One search row. Its nextCall describes the capability, or enables a disabled tool through configure first;
- * runnable is false for a disabled tool or an engine older than the record needs.
+ * runnable is false for a disabled parent or an unavailable build feature, engine role or integration.
  */
 TSharedPtr<FJsonObject> McpSearchRow(const FMcpCapabilityRecord& Record, bool bEnabled);
 

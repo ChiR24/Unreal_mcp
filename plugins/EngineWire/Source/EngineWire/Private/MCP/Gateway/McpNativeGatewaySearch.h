@@ -53,7 +53,7 @@ struct FMcpDiscoveryQuery
 	bool bHasCursor = false;
 	int32 Limit = McpSearchDefaultLimit;
 	int32 Offset = 0;
-	int32 MaxBytes = 0; // 0 -> McpMaxResultBytes; the schema accepted maxBytes but native ignored it
+	int32 MaxBytes = 0; // search uses McpMaxResultBytes when omitted; describe sets a separate family threshold
 	/** search: the caller may read project data (Read scope or Admin), so saved recipes are listed as list_recipes would. */
 	bool bMayReadProject = false;
 	/** search: each sent integer that was clamped, {parameter, requested, applied, reason}. */
@@ -103,8 +103,8 @@ constexpr int32 McpSearchReadIntentBonus = 40;
 /** The same for a query that opens with a delete word and a record whose effect is destructive. */
 constexpr int32 McpSearchDeleteIntentBonus = 40;
 /**
- * A first hit whose runner-up scores at most this percentage of it, and that needs no consent, carries its signature
- * and execute call so a caller can skip describe. Scores are reranker probabilities (Search/McpSearchRerank.h), so
+ * A first hit with no base consent can carry a signature when the runner-up scores at most this percentage of it.
+ * Conditional parameters can still require consent. Scores are reranker probabilities (Search/McpSearchRerank.h), so
  * this is the runner-up's probability against the first's; held to 95% precision by tests/eval/confident-hit.test.ts on the
  * lexical ranking.
  */
@@ -122,8 +122,7 @@ constexpr int32 McpSearchHybridConfidentRatioPercent = 3;
 constexpr int32 McpSearchKeepRatioPercent = 1;
 /** A describe page's ceiling, and a browse level's page when no limit is sent (MAX_DESCRIBE_LIMIT, DEFAULT_BROWSE_LIMIT). */
 constexpr int32 McpDescribeMaxLimit = 50;
-// Search result byte budget (24 KB); a page that would pass it is cut short and
-// reported as truncated by "byte-budget".
+// Character budget for the serialized rows, not the whole response. The wire reason remains "byte-budget".
 constexpr int32 McpMaxResultBytes = 24576;
 
 /** Typed error emitted when the generated capability catalog failed to load. */

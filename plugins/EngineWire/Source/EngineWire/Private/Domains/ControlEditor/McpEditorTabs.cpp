@@ -154,12 +154,8 @@ bool HandleCloseEditorTabForMcp(UEngineWireSubsystem *Self, const FString &Reque
   return true;
 }
 
-// configure_editor window: restores the main frame, or with `minimize` puts it away, never
-// taking focus. A minimized editor runs PIE at about 3 fps however the throttle preference
-// is set, so timed tests need the frame back on screen; restoring it by hand from outside
-// the editor is exactly the kind of side channel the tool exists to replace. The rest of the
-// time a minimized, throttled editor costs the machine next to nothing, so `minimize` also
-// turns the background throttle back on.
+// Restore or minimize the main frame without taking focus. This sets the background CPU preference;
+// McpPlaySession can temporarily suppress throttling during tool-started Play and timed runs.
 bool UEngineWireSubsystem::HandleControlEditorRestoreWindow(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {

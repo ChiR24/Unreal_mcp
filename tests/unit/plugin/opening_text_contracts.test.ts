@@ -76,6 +76,43 @@ describe('what a model reads before its first call', () => {
     expect(parents.filter((tool) => !(DESCRIBED[tool] && areas.includes(DESCRIBED[tool])))).toEqual([]);
   });
 
+  it('keeps workflow and playbook steps on matching capabilities, actions and readable resources', () => {
+    const root = join(PLUGIN, 'Source', 'EngineWire', 'Private', 'MCP');
+    const catalog = readFileSync(join(root, 'Resources', 'McpResourceCatalog.h'), 'utf8');
+    const listed = sliceBetween(catalog, 'AllListedResources()', 'return Defs;');
+    const resources = new Set([...listed.matchAll(/TEXT\("(ue:\/\/[^"{}]+)"\)/gu)].map((m) => m[1]));
+    for (const [, name, uri] of catalog.matchAll(/const FString& (\w+Uri)\(\)\s*\{\s*static const FString Uri = TEXT\("([^"]+)"\)/gu)) {
+      if (listed.includes(`${name}()`)) resources.add(uri);
+    }
+    for (const file of ['McpPromptCatalog.cpp', 'McpPromptPlaybooks.cpp']) {
+      const source = readFileSync(join(root, 'Primitives', file), 'utf8');
+      // Each prompt has one array of six-string FMcpPromptStep rows. Match that structure,
+      // not the spelling of a capability ID: a missing namespace must still reach the resolver.
+      const strings: string[] = [];
+      const data = source.replace(/TEXT\("((?:[^"\\]|\\.)*)"\)/gu, (_, text: string) => String(strings.push(text) - 1))
+        .replace(/\s+/gu, '');
+      const groups = [...data.matchAll(/\{((?:\{\d+(?:,\d+){5}\},?)+)\}/gu)];
+      expect(groups.length, file).toBeGreaterThan(0);
+      expect(groups.length, file).toBe([...data.matchAll(/FMcpWorkflowPrompt\{/gu)].length);
+      const steps = groups.flatMap(([, group]) => [...group.matchAll(/\{([\d,]+)\}/gu)]
+        .map(([, row]) => row.split(',').map((index) => strings[Number(index)])));
+      for (const [, id, tool, action, uri] of steps) {
+        const target = resolveCapability(id);
+        const pair = resolveLegacyPair(tool, action);
+        expect(target.kind, id).not.toBe('unknown');
+        expect(pair.kind, `${tool}.${action}`).not.toBe('unknown');
+        if (target.kind !== 'unknown' && pair.kind !== 'unknown') {
+          expect(target.record.id, id).toBe(pair.record.id);
+          const { legacyIds } = target.record;
+          const named = legacyIds.find((p) => p.aliases?.some((alias) => alias === id))
+            ?? legacyIds.find((p) => id.endsWith(`.${p.action}`)) ?? legacyIds[0];
+          expect(named.action, id).toBe(action);
+        }
+        if (uri) expect(resources.has(uri), `${id}: ${uri}`).toBe(true);
+      }
+    }
+  });
+
   it('names only capabilities the catalogue has', () => {
     const called = [...instructions.matchAll(/\b(control_actor|control_editor) ([a-z_]+)(?: or ([a-z_]+))?/gu)]
       .flatMap(([, tool, first, second]) => [first, second].flatMap((action) => (tool && action ? [[tool, action] as const] : [])));

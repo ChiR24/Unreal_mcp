@@ -1,6 +1,7 @@
 // McpNativeGatewayDefinition.cpp — static 'unreal' gateway tool definition
 
 #include "MCP/Gateway/McpNativeGatewayDefinition.h"
+#include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Registry/McpSchemaBuilder.h"
 #include "MCP/Protocol/McpJsonRpc.h"
 
@@ -13,7 +14,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 			{ TEXT("search"), TEXT("describe"), TEXT("execute"), TEXT("configure") },
 			TEXT("search finds capabilities by plain words. describe returns one capability's exact contract, "
 				"or browses one level when given no selector. execute runs one validated action. "
-				"configure enables or disables internal tool groups."))
+				"configure runs a manage_tools action, such as listing or enabling internal tool groups."))
 		.String(TEXT("query"), TEXT("2-4 plain words naming the verb and the object, e.g. 'spawn actor', 'add variable blueprint', 'save level'. Matched against action names, topics, family, domain and summary; full sentences and filler words rank worse."))
 		.String(TEXT("goal"), TEXT("search: the whole task in the user's own words, beside query. It is ranked too, and the capabilities that do the whole job come back under forGoal, so a search for one step still shows them."))
 		// Read by describe and execute; undeclared here, the ID every search row and nextCall carries was no legal field.
@@ -31,24 +32,22 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 				"model's call to it, so the call names only declared parameters with values of their declared types."))
 		.StringEnum(TEXT("effect"), { TEXT("read"), TEXT("write"), TEXT("destructive") },
 			TEXT("Filter search results by declared behavior effect."))
-		.String(TEXT("tool"), TEXT("Exact parent tool name copied from a describe response (parentTool) or a nextCall. Always paired with action; never guessed."))
+		.String(TEXT("tool"), TEXT("Exact parent tool name from describe or nextCall. Use alone to browse its actions, or with action to select one."))
 		.String(TEXT("action"), TEXT("Exact action name copied from a describe response or a nextCall. For configure, this is a manage_tools action."))
-		.String(TEXT("param"), TEXT("Exact parameter name to inspect on one capability. Use with describe plus capability (or tool and action); returns that single parameter's schema plus, when the capability needs consent, a fresh consentGrant, in a reply far smaller than a full describe: the cheap way to a new grant after CONSENT_REUSED."))
+		.String(TEXT("param"), TEXT("Use with describe plus capability (or tool and action) for one parameter's schema and a fresh consentGrant if the capability or this parameter requires consent."))
 		.OpenObject(TEXT("params"), TEXT("Parameters for execute or configure: an object whose keys are exactly the parameter names describe listed for this action, with the same casing. Never include action or subAction here."))
 		.ClosedObject(TEXT("consent"),
-			TEXT("Per-call consent grant for a capability whose policy.consent is not 'none'. Bound to one "
-				"capability and one call; never persisted, inherited or reused. Read the exact grant from "
-				"describe.consentGrant — including its nonce — and echo it back verbatim. Replaying a grant "
-				"is refused with CONSENT_REUSED, and one whose nonce this server did not mint for that capability "
-				"with CONSENT_NOT_ISSUED. A fresh grant needs no full describe: describe with capability and param "
-				"(any one parameter it takes) returns one in a small reply. Use with execute only."),
+			TEXT("For execute only. When the capability or a parameter needs consent, copy capability, acknowledge "
+				"and nonce from describe.consentGrant unchanged. onlyWith lists the parameters that need the grant. "
+				"For a fresh grant, describe the capability with the parameter that raises consent, or any parameter "
+				"if consent is always required. A spent grant is refused with CONSENT_REUSED; a nonce not issued "
+				"for this capability is refused with CONSENT_NOT_ISSUED."),
 			[](FMcpSchemaBuilder& Sub)
 			{
 				Sub.String(TEXT("capability"),
 					TEXT("Exact canonical capability ID this grant authorizes, as returned by describe."))
 					.StringEnum(TEXT("acknowledge"), { TEXT("explicit"), TEXT("elevated") },
-						TEXT("Acknowledgement strength. 'explicit' satisfies an explicit policy; 'elevated' "
-							"is required by a destructive policy and also satisfies explicit."))
+						TEXT("Copy the grant's acknowledgement level. An elevated grant also satisfies explicit consent, not the reverse."))
 					.String(TEXT("nonce"),
 						TEXT("Single-use token describe minted for this capability. Required: echo it back "
 							"exactly as received. One already used is CONSENT_REUSED; a missing, made-up or "
@@ -58,16 +57,17 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 		// Read by McpNativeGatewayExecuteRequest.cpp; undeclared here, a schema-driven
 		// client had no legal way to send an idempotency key or a timeout.
 		.ClosedObject(TEXT("options"),
-			TEXT("Execution controls for execute only; never put these inside params. Honored keys: "
+			TEXT("Execution controls for execute only; never put these inside params. Accepted keys: "
 				"idempotencyKey, expectedCatalogRevision, expectedRevisions, timeoutMs, pageCursor, expect, require, aggregate, select, omit, maxReplyChars, verify, generateTest, afterPlay."),
 			[](FMcpSchemaBuilder& Sub)
 			{
 				Sub.String(TEXT("idempotencyKey"),
-					TEXT("Client-chosen key. A repeated execute with the same key and params returns the "
-						"recorded receipt instead of running the action again."))
+					TEXT("For editor actions, replay a retained success for the same caller, capability, key, effective params "
+						"and matching request options. In-flight or mismatched requests conflict. After eviction or an editor "
+						"restart the action can run again."))
 					.String(TEXT("expectedCatalogRevision"),
-						TEXT("Refuse to run unless the catalog revision still equals this value; read it "
-							"from any search or describe response."))
+						TEXT("Refuse to run if the catalog has changed. Copy catalogRevision from a successful search "
+							"or a capability contract."))
 					.ClosedObject(TEXT("expectedRevisions"),
 						TEXT("Live editor-state revisions to pin, as the ue://state/revisions resource reports them; "
 							"the call is refused with STALE_STATE when one has moved."),
@@ -78,7 +78,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 								.Integer(TEXT("assetRegistry"), FString(), 1)
 								.Integer(TEXT("package"), FString(), 1);
 						})
-					.Integer(TEXT("timeoutMs"), TEXT("Deadline for this call in milliseconds."), 1, 600000)
+					.Integer(TEXT("timeoutMs"), TEXT("Validated for compatibility, not enforced as a deadline. Use the action's own timeout when available."), 1, 600000)
 					.String(TEXT("pageCursor"),
 						TEXT("Read the next page of a result too large for one reply: the cursor its page block named, sent with "
 							"the same capability and params (page.nextCall is that call). Nothing runs again. To filter, sort, count or "
@@ -93,7 +93,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 							"counts) and noWarnings, combined with not, and, or and parentheses; inPlay A is judged in the running game "
 							"only (by the Play test the call keeps); names with spaces in double quotes. The reply's expectations[] "
 							"gives each verdict (ok, failed, unknown, or deferred for inPlay) with what was found and, for a failure, "
-							"the call that fixes it. A failed expectation never undoes the call."), 1, 16, 300)
+							"a suggested fix when known. A failed expectation never undoes the call."), 1, 16, 300)
 					.StringArray(TEXT("require"),
 						TEXT("What must hold before the call runs, in the same language as expect (without noWarnings). When one "
 							"fails or cannot be judged yet, nothing runs: PRECONDITION_FAILED names each unmet requirement."),
@@ -123,10 +123,11 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 							"has ended, before anything else (the next Play too): for an editor several sessions or a player share. It is answered "
 							"at once with a task; manage_tools get_task_result reads its result, cancel_task takes it back."));
 			})
-		.Integer(TEXT("limit"), TEXT("Maximum rows per page. search: 12 by default. describe: a listing of domains, families or a family's capabilities shows 50 rows unless limit is set, and a tool's action list is whole."), 1, 25)
+		.Integer(TEXT("limit"), TEXT("Rows per page. search defaults to 12 and clamps to 25. describe accepts up to 50; "
+			"without a limit it lists up to 50 domains, families or capabilities, or all matching actions for a tool."), 1, McpDescribeMaxLimit)
 		.Integer(TEXT("offset"), TEXT("Zero-based offset into search results or into a describe listing (domains, families, a family's capabilities or a tool's actions). Defaults to 0."), 0)
 		.String(TEXT("cursor"), TEXT("Opaque search cursor from a previous response nextCursor. Supersedes offset."))
-		.Integer(TEXT("maxBytes"), TEXT("search: the most characters a page may take; rows are dropped from the end until it fits. describe: the longest contract a family of actions answers whole (12000 by default); a longer one lists its members instead, each with what it does, its parameters and the nextCall that describes it."), 512, 262144)
+		.Integer(TEXT("maxBytes"), TEXT("search: character budget for the serialized rows, not the whole reply (24576 by default). describe: threshold for indexing a family instead of returning its full contract (12000 by default)."), 512, 262144)
 		.Required({ TEXT("operation") })
 		.Closed()
 		.Build();
@@ -137,17 +138,17 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 	// cut it (2,048 characters in one), and some show a model nothing else, so it names what the editor's areas are.
 	// tests/unit/plugin/opening_text_contracts.test.ts holds both the length and the areas.
 	Tool->SetStringField(TEXT("description"),
-		TEXT("Unreal Engine editor automation for levels, actors, Blueprints, widgets, materials, meshes, animation, Niagara, landscape, lighting, PCG, AI, gameplay abilities, characters, combat, inventory, interaction, input, networking, Sequencer, audio, data tables, save games, builds, performance and Play tests: one tool, four operations. Always in this order: "
-			"(1) search with query = 2-4 plain words naming the verb and the object, e.g. 'spawn actor', 'save level'; every result row carries a one-line summary, its effect and a ready-made nextCall. "
-			"(2) describe: send the chosen row's nextCall unchanged; the reply is the exact contract: parameters (name, type, required), inputSchema, a working example and, when required, consentGrant; a long family of actions lists its members instead: send the nextCall of the one you need. "
-			"A first row that carries signature may skip describe: fill params from its signature and send its executeCall. "
+		TEXT("Unreal Engine editor automation for levels, actors, Blueprints, widgets, materials, meshes, animation, Niagara, landscape, lighting, PCG, AI, gameplay abilities, characters, combat, inventory, interaction, input, networking, Sequencer, audio, data tables, save games, builds, performance and Play tests: one tool, four operations. To run an editor action:"
+			" (1) search with query = 2-4 plain words naming the verb and object, e.g. 'spawn actor', 'save level'. Rows include a summary, effect and nextCall. "
+			"(2) describe: send the chosen row's nextCall for its parameters, inputSchema, examples and any consentGrant. For a long family, follow the member's nextCall. "
+			"A first row with signature and executeCall can save a describe, but parameters may still require consent. "
 			"(3) execute: send describe's nextCall with params filled in, using ONLY the parameter names describe listed. "
-			"(4) read warnings[] on a successful reply: they name what the call left wrong (an actor sunk, floating or z-fighting; a default grid material; placeholder text), so fix those before the next step. "
+			"(4) check warnings[] even on success, for example for a floating actor, overlapping surfaces, or a default material. Verify the result before the next step. "
 			"Rules: never guess capability ids, tool names, action names or parameter names; never put action or subAction inside params; a failed call names its errorCode and message, and carries an executable nextCall wherever the gateway can name the next step: send that nextCall instead of retrying blindly. "
-			"A building of several storeys with stairs between them, from any mesh (even a flat plane), is one build_environment compile_floor_plan; "
-			"any other structure of parts placed from given meshes (rooms on one level, a street, rows of props) is one control_actor spawn_batch with attachTo and repeat; a sequence of capability calls is one run_script. "
+			"For a multi-storey building with stairs, see build_environment compile_floor_plan. "
+			"For repeated or attached props, see control_actor spawn_batch with attachTo and repeat. For a sequence of capability calls, see run_script. "
 			"To browse, call describe with no selector. "
-			"configure only switches the server's own tool groups; it never edits."));
+			"configure runs manage_tools actions such as listing internal tools or checking a task. Use execute for consent-gated actions."));
 	Tool->SetStringField(TEXT("category"), TEXT("core"));
 	Tool->SetObjectField(TEXT("inputSchema"), InputSchema);
 	return Tool;
@@ -179,10 +180,9 @@ TArray<TSharedPtr<FJsonObject>> BuildRemoteGatewayToolDefinitions()
 	Look->SetStringField(TEXT("title"), TEXT("Look in the Unreal editor"));
 	Look->SetObjectField(TEXT("annotations"), GatewayAnnotations(TEXT("Look in the Unreal editor"), true));
 	Look->SetStringField(TEXT("description"),
-		TEXT("Read-only Unreal Engine editor access: the same search, describe and execute as the unreal tool, but execute "
-			"runs only capabilities whose effect is read (find actors, read properties, list assets, inspect a level). Search "
-			"and describe here, then send each read's nextCall here and each change's nextCall to the unreal tool. A change "
-			"sent here is refused with READ_ONLY_TOOL and changes nothing."));
+		TEXT("Search and describe the same catalog as unreal. Execute only capabilities classified as read. "
+			"Some reads affect the editor view, and parameters can require additional permissions. Use unreal "
+			"to configure tools or execute write or destructive actions; those calls return READ_ONLY_TOOL here."));
 	// configure changes which tool groups are enabled: not a read.
 	const TSharedPtr<FJsonObject>* Properties = nullptr;
 	const TSharedPtr<FJsonObject>* Operation = nullptr;

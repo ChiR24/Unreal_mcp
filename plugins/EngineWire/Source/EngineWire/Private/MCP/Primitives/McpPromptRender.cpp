@@ -7,7 +7,7 @@ namespace
 	const TCHAR* Disclaimer =
 		TEXT("Guidance only. Nothing here runs on its own, no conversation state is kept, and you decide ")
 		TEXT("whether to run each call. Discover exact parameters with the gateway `describe` operation, ")
-		TEXT("then run one `execute` call at a time and review each receipt yourself.");
+		TEXT("then fill each example's empty params and supply consent when required. Review each receipt before continuing.");
 
 	const FMcpWorkflowPrompt* FindPrompt(const FString& Name)
 	{
@@ -64,7 +64,7 @@ namespace
 			Lines.Add(FString::Printf(TEXT("   safety:   %s"), *Step.Safety));
 		}
 		Lines.Add(TEXT(""));
-		Lines.Add(TEXT("Finish: re-read the relevant resource and confirm the outcome before moving on."));
+		Lines.Add(TEXT("Finish: read back the result with the relevant capability and confirm the outcome before moving on."));
 		Lines.Add(TEXT("Nothing above is executed for you; run each call yourself."));
 		return FString::Join(Lines, TEXT("\n"));
 	}

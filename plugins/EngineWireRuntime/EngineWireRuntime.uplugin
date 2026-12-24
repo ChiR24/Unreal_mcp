@@ -3,7 +3,7 @@
   "Version": 601,
   "VersionName": "0.6.1-beta-c",
   "FriendlyName": "EngineWire Runtime",
-  "Description": "Loopback MCP reads of a running Development or Test game (actors, transforms, frame cost, screenshots), started only with -EngineWireRuntime. Never part of a Shipping build.",
+  "Description": "Loopback MCP for a Development or Test game: inspect actors, measure frame cost, request screenshots and send key presses. Starts only with -EngineWireRuntime. Not for Shipping builds.",
   "Category": "Developer|Automation|AI",
   "CreatedBy": "ChiR24",
   "CreatedByURL": "https://github.com/ChiR24/Unreal_mcp",
