@@ -129,14 +129,15 @@ bool FMcpDailyBlueprintsTest::RunTest(const FString& Parameters)
 (let lit (control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.PointLight" :actorName "DAILY_S" :location (list 0 1800 330000) :properties (obj :Intensity 5000)))
 (let p (inspect.get_property :actorName "DAILY_P" :propertyName "Charge"))
 (let q (inspect.get_property :actorName "DAILY_Q" :propertyName "Charge"))
-(return (list (len found.nodes) (> parts.componentCount 0) (len all.variables) p.value q.value b.value (== lit.actorName "DAILY_S")))
+(let parents (map part parts.components part.parentComponent))
+(return (list (len found.nodes) (> parts.componentCount 0) (len all.variables) p.value q.value b.value (== lit.actorName "DAILY_S") (== (len parents) parts.componentCount)))
 )"));
     const UBlueprint* Blueprint = Daily.Asset<UBlueprint>(TEXT("BP_"));
     if (Daily.bOff || !TestTrue(TEXT("a Blueprint is there"), Blueprint && Blueprint->GeneratedClass))
     {
         return Daily.bOff;
     }
-    TestEqual(TEXT("its node, its parts, its variable and the copies' values are read"), Read, FString(TEXT("1 1 1 2.5 1 4 1")));
+    TestEqual(TEXT("its node, its parts and the parent of each, its variable and the copies' values are read"), Read, FString(TEXT("1 1 1 2.5 1 4 1 1")));
     const USCS_Node* Lamp = Blueprint->SimpleConstructionScript->FindSCSNode(TEXT("Lamp"));
     const UPointLightComponent* Light = Lamp ? Cast<UPointLightComponent>(Lamp->ComponentTemplate) : nullptr;
     TestTrue(TEXT("the lamp shines as asked"), Light && Light->Intensity == 123.0f && Blueprint->Status == BS_UpToDate);

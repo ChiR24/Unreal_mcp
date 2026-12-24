@@ -161,12 +161,11 @@ bool HandleScsGet(const FBlueprintActionContext &Context) {
                                            : TEXT("Unknown"));
 
           // SCS-owned parents are found through the tree; ParentComponentOrVariableName
-          // only names inherited native parents (reparented nodes showed no parent).
-          if (USCS_Node *ParentNode = SCS->FindParentNode(Node)) {
-            ComponentObj->SetStringField(TEXT("parentComponent"), ParentNode->GetVariableName().ToString());
-          } else if (!Node->ParentComponentOrVariableName.IsNone()) {
-            ComponentObj->SetStringField(TEXT("parentComponent"), Node->ParentComponentOrVariableName.ToString());
-          }
+          // only names inherited native parents (reparented nodes showed no parent). Empty for a part with none: left out,
+          // it stopped a script that read it of every row.
+          const USCS_Node *ParentNode = SCS->FindParentNode(Node);
+          const FName ParentName = ParentNode ? ParentNode->GetVariableName() : Node->ParentComponentOrVariableName;
+          ComponentObj->SetStringField(TEXT("parentComponent"), ParentName.IsNone() ? FString() : ParentName.ToString());
           // A non-scene component (RotatingMovementComponent, a movement or
           // audio component) is a top-level SCS node but is not the Blueprint's
           // root: reporting isRoot for both made a pickup look like it had two
