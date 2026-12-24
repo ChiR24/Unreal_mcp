@@ -373,6 +373,7 @@ const testCases = [
     { scenario: 'CONFIG: configure_voice_settings refuses an unsupported sample rate', toolName: 'manage_networking', arguments: { action: 'configure_voice_settings', voiceEnabled: true, sampleRate: 44100 }, expected: 'error|INVALID_ARGUMENT' },
     { scenario: 'ACTION: join_lan_server outside PIE is refused', toolName: 'manage_networking', arguments: { action: 'host_lan_server', serverOp: 'join', serverAddress: '127.0.0.1', serverPort: 7777, travelOptions: 'Name=McpJoin' }, expected: 'error|PIE_NOT_RUNNING' },
     { scenario: 'ACTION: join_lan_server refuses an address carrying a port', toolName: 'manage_networking', arguments: { action: 'join_lan_server', serverAddress: '127.0.0.1:7777' }, expected: 'error|INVALID_ARGUMENT' },
+    { scenario: 'ACTION: join_lan_server refuses an address the engine reads as a map name', toolName: 'manage_networking', arguments: { action: 'join_lan_server', serverAddress: 'L_Arena#x' }, expected: 'error|INVALID_ARGUMENT' },
 
     // === PIE-ONLY LOCAL MULTIPLAYER ===
     { scenario: 'PLAYBACK: start PIE for local players', toolName: 'control_editor', arguments: { action: 'play' }, expected: 'success' },

@@ -57,6 +57,9 @@ FString McpLanTravelRefusal(const FString& MapName, const FString& MapPath, cons
 // The part of it that reads the travel options, for any travel of a held caller (a join as well): an option that has the
 // engine load another map or package, record a replay or remove a player setting is refused by name.
 FString McpLanOptionRefusal(const FString& TravelURL);
+// Whether the engine reads a server to connect to from HostAndPort (no options). Without a host in it UEngine::Browse
+// loads a map instead: FURL takes a name with no dot before the port for a protocol, and the port for a map's name.
+bool McpLanNamesServer(const FString& HostAndPort);
 // Whether MapPath, a package path, holds no map a held caller could host: nothing there, another kind of asset, or a
 // redirector to a map elsewhere. The engine's travel ends the session's world before it finds that out, and then loads
 // the project's default map. False for a caller that is not held; loads nothing.

@@ -5,7 +5,8 @@
  * last game= option names, through the project's game mode aliases. So such a caller's map must be a package path
  * inside its paths that holds a map, and its game mode a class inside them or the engine's, judged before any URL is
  * travelled. Some travel options (closed, restart, DemoRec, "-Name"...) have the engine load something else, record a
- * replay or remove a project setting; those are refused for a host and a join alike.
+ * replay or remove a project setting; those are refused for a host and a join alike. A join's address the engine reads no
+ * host from would have it load a map by name, so it is refused for every caller.
  *
  * EngineWire.PathGate.LanTravel proves the behaviour; these fail if the judgement moves after the travel, stops
  * reading the game mode as the engine does, or makes a FURL of a "-Name" option.
@@ -66,6 +67,16 @@ describe('host_lan_server for a caller held to paths', () => {
     const travel = reach.slice(reach.indexOf('FString McpLanTravelRefusal('));
     expect(travel.indexOf('McpLanOptionRefusal(TravelURL)')).toBeGreaterThan(-1);
     expect(travel.indexOf('McpLanOptionRefusal(TravelURL)')).toBeLessThan(travel.indexOf('const FURL Url('));
+  });
+
+  it('refuses an address the engine reads no host from, "#" before a FURL is made of it', () => {
+    const join = lan.slice(lan.indexOf('bool HandleJoinLanServer('));
+    const cut = join.search(/Address\.FindChar\(TEXT\('#'\), AddressBadChar\)/u);
+    const judged = join.search(/if\s*\(\s*!McpLanNamesServer\(URL\)\s*\)\s*\{[^}]*TEXT\("INVALID_ARGUMENT"\)\);\s*return true;/u);
+    expect(cut).toBeGreaterThan(-1);
+    expect(judged).toBeGreaterThan(cut);
+    expect(judged).toBeLessThan(join.indexOf('ClientTravel('));
+    expect(reach).toMatch(/return Url\.Valid && Url\.IsInternal\(\) && !Url\.Host\.IsEmpty\(\);/u);
   });
 
   it('judges a join by the same options before it travels', () => {

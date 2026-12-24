@@ -71,10 +71,11 @@ FMcpCapturedResponse Host(UEngineWireSubsystem& Bridge, const FMcpCapabilityPrin
 }
 
 // join_lan_server as Caller with Options, refused before it looks for a session to join from.
-FMcpCapturedResponse Join(UEngineWireSubsystem& Bridge, const FMcpCapabilityPrincipal* Caller, const TCHAR* Options, const TCHAR* Id)
+FMcpCapturedResponse Join(UEngineWireSubsystem& Bridge, const FMcpCapabilityPrincipal* Caller, const TCHAR* Options, const TCHAR* Id,
+	const TCHAR* Address = TEXT("127.0.0.1"))
 {
 	const TSharedPtr<FJsonObject> Body = MakeShared<FJsonObject>();
-	Body->SetStringField(TEXT("serverAddress"), TEXT("127.0.0.1"));
+	Body->SetStringField(TEXT("serverAddress"), Address);
 	Body->SetStringField(TEXT("travelOptions"), Options);
 	const McpCapabilityPrincipal::FActiveRequestScope Scope(Caller);
 	return McpCaptureResponse(Id, [&Bridge, Id, &Body]() { HandleJoinLanServer(&Bridge, Id, Body, nullptr); }, false);
@@ -221,6 +222,15 @@ bool FMcpPathGateLanTravelTest::RunTest(const FString&)
 	TestTrue(TEXT("naming the option"), Recording.Message.Contains(TEXT("'DemoRec'")));
 	TestEqual(TEXT("and so is a join that loads the default map"),
 		Join(*Bridge, &Fixture.A, TEXT("closed"), TEXT("lan-travel-join")).ErrorCode, FString(TEXT("PATH_NOT_PERMITTED")));
+	// An address the engine reads no host from has it load a map by name: refused for every caller.
+	for (const FMcpCapabilityPrincipal* Caller : {static_cast<const FMcpCapabilityPrincipal*>(&Fixture.A), static_cast<const FMcpCapabilityPrincipal*>(nullptr)})
+	{
+		for (const TCHAR* Address : {TEXT("L_B#x"), TEXT("#x"), TEXT("127.0.0.1#x"), TEXT("unreal"), TEXT("localhost"), TEXT("C")})
+		{
+			TestEqual(FString::Printf(TEXT("a join of '%s' is refused"), Address),
+				Join(*Bridge, Caller, TEXT(""), TEXT("lan-travel-join-map"), Address).ErrorCode, FString(TEXT("INVALID_ARGUMENT")));
+		}
+	}
 	TestTrue(TEXT("the owner's URL for a file is built"), Host(*Bridge, nullptr, FileOf(OtherMap), TEXT("lan-travel-owner")).bSuccess);
 	TestTrue(TEXT("and one for a map that is not there, with any option"),
 		Host(*Bridge, nullptr, NoMap, TEXT("lan-travel-owner-missing"), TEXT("?DemoRec=Take")).bSuccess);

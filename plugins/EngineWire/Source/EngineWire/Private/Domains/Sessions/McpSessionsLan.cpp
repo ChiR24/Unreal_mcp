@@ -164,8 +164,8 @@ bool HandleJoinLanServer(
     const FString Address = GetJsonStringField(Payload, TEXT("serverAddress"), TEXT("")).TrimStartAndEnd();
     int32 AddressBadChar = INDEX_NONE;
     const bool bBadAddress = Address.IsEmpty() || Address.FindChar(TEXT(':'), AddressBadChar) ||
-        Address.FindChar(TEXT('?'), AddressBadChar) || Address.FindChar(TEXT('/'), AddressBadChar) ||
-        Address.FindChar(TEXT(' '), AddressBadChar);
+        Address.FindChar(TEXT('?'), AddressBadChar) || Address.FindChar(TEXT('#'), AddressBadChar) ||
+        Address.FindChar(TEXT('/'), AddressBadChar) || Address.FindChar(TEXT(' '), AddressBadChar);
     if (bBadAddress)
     {
         Subsystem->SendAutomationError(Socket, RequestId,
@@ -181,8 +181,16 @@ bool HandleJoinLanServer(
             TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    const FString Options = GetJsonStringField(Payload, TEXT("travelOptions"), TEXT("")).TrimStartAndEnd();
     FString URL = FString::Printf(TEXT("%s:%d"), *Address, Port);
+    if (!McpLanNamesServer(URL))
+    {
+        Subsystem->SendAutomationError(Socket, RequestId,
+            FString::Printf(TEXT("serverAddress '%s' is no server to the engine, which reads a host only from an IP address or a name with a dot in it ")
+                            TEXT("(127.0.0.1 for this machine). Nothing was travelled to."), *Address),
+            TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    const FString Options = GetJsonStringField(Payload, TEXT("travelOptions"), TEXT("")).TrimStartAndEnd();
     if (!Options.IsEmpty())
     {
         URL += Options.StartsWith(TEXT("?")) ? Options : TEXT("?") + Options;

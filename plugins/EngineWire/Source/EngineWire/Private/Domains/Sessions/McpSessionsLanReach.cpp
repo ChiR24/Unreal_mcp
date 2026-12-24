@@ -119,6 +119,12 @@ FString McpLanTravelRefusal(const FString& MapName, const FString& MapPath, cons
                            TEXT("a game mode inside them or the engine's. Nothing was hosted."), *GameParam);
 }
 
+bool McpLanNamesServer(const FString& HostAndPort)
+{
+    const FURL Url(nullptr, *HostAndPort, TRAVEL_Absolute);
+    return Url.Valid && Url.IsInternal() && !Url.Host.IsEmpty();
+}
+
 bool McpLanMapMissing(const FString& MapPath)
 {
     if (!McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
