@@ -5,6 +5,7 @@
 #include "Orbits/McpOrbitSpec.h"
 
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/Actor.h"
 
