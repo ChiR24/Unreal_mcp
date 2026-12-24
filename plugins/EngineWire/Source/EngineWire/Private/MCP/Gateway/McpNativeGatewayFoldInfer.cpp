@@ -128,12 +128,26 @@ static void TakeNeighbourNames(const FMcpCapabilityRecord& Record, const TShared
 	}
 }
 
+// A listing asked for more rows than its page holds answers a full page: each says how many more there are. Refused, the same
+// question came again with the page's own size, 11 times in four days.
+static void TakeFullPage(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
+{
+	const TSharedPtr<FJsonObject> Limit = McpHandlerUtils::GetObjectFieldOrNull(McpHandlerUtils::GetObjectFieldOrNull(Record.InputSchema, TEXT("properties")), TEXT("limit"));
+	double Asked = 0.0, Most = 0.0;
+	if (Record.Effect == TEXT("read") && Limit.IsValid() && Limit->TryGetNumberField(TEXT("maximum"), Most) && Params.IsValid() &&
+		Params->HasTypedField<EJson::Number>(TEXT("limit")) && Params->TryGetNumberField(TEXT("limit"), Asked) && Asked > Most)
+	{
+		Params->SetNumberField(TEXT("limit"), Most);
+	}
+}
+
 // A call that omits the selector runs the variant its parameters point to:
 // every sent parameter the variants do not all share must be declared by one
 // and the same variant.
 void McpInferParams(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
 {
 	TakeNeighbourNames(Record, Params);
+	TakeFullPage(Record, Params);
 	if (Record.DispatchBySelector.IsEmpty() || !Params.IsValid() || Params->HasField(Record.DispatchBySelector))
 	{
 		return;

@@ -130,15 +130,17 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (let graph (asset.query_asset :lookup "graph" :assetPath "/Game/DAILY/M_DAILY"))
 (return (list (== made.blueprintPath "/Game/DAILY/BP_DAILY") at.location.x at.location.y at.location.z at.rotation.yaw graph.nodeCount))
 )ew")), FString(TEXT("1 10 20 500300 45 2")));
-        // What to look for by another word than the action's, a mesh for its path, and the fields of an object counted.
+        // What to look for by another word than the action's, a mesh for its path, the fields of an object counted, and more rows
+        // than a page holds.
         TestEqual(TEXT("five by their name with a property each, one of the mesh by its label, one function, and a place of three"), Daily.Run(TEXT(R"ew(
 (let named (control_actor.list :query "DAILY_" :propertyNames (list "bHidden")))
 (let shaped (control_actor.find_by_mesh :mesh "/Engine/BasicShapes/Cube.Cube" :limit 200))
 (let found (blueprint.inspect_graph :info "functions" :search "print string" :limit 1))
 (let kinds (blueprint.list_node_types :query "Fog Cutoff"))
 (let first (nth named.actors 0))
-(return (list (len (filter a named.actors (> (len a.properties) 0))) (len (filter a shaped.actors (== a.label "DAILY_B"))) (len found.functions) (len first.location)))
-)ew")), FString(TEXT("5 1 1 3")));
+(let page (asset.list :path "/Engine/BasicShapes" :limit 5000))
+(return (list (len (filter a named.actors (> (len a.properties) 0))) (len (filter a shaped.actors (== a.label "DAILY_B"))) (len found.functions) (len first.location) (> (len page.assets) 4)))
+)ew")), FString(TEXT("5 1 1 3 1")));
     }
     return true;
 }

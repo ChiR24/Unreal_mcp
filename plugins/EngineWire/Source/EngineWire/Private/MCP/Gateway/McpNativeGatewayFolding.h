@@ -52,7 +52,8 @@ bool McpApplyFoldedPins(
 FString McpDeclaredName(const FMcpCapabilityRecord& Record, const FString& Name, const FString& Variant = FString());
 
 /**
- * Take a parameter sent under a neighbour of its name (widgetName for widget),
+ * Take a parameter sent under a neighbour of its name (widgetName for widget)
+ * and a listing's limit over its page as a full page,
  * then fill in an omitted selector when the sent parameters that the variants
  * do not all share are declared by exactly one variant; otherwise leave the
  * params alone so the default variant runs as before.

@@ -283,7 +283,7 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenNotToUse: ['The call answered with its result.'],
     inputProps: {
       taskId: { type: 'string', description: 'The task.taskId the still-running answer gave. Every such call still working, and up to 32 in all for each caller, are kept across editor restarts.' },
-      waitSeconds: { type: 'number', minimum: 0, maximum: 25, description: 'Hold the answer until the task ends, for at most this many seconds, instead of asking again; default 0 answers at once with where it stands.' },
+      waitSeconds: { type: 'number', minimum: 0, maximum: 600, description: 'Hold the answer until the task ends, for at most this many seconds, and never over 25, which many clients would not wait for; default 0 answers at once with where it stands.' },
     },
     required: ['taskId'],
     outputProps: {
