@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-// The sound of a control_editor video capture: the main submix of the play world's audio device, recorded from the first
+// The sound of a control_editor video capture: the main submix of the play world's audio device, taken from the first
 // frame to the stop and written as <name>.wav beside the video.
 
 #include "Domains/ControlEditor/McpEditorVideoCapture.h"
@@ -10,15 +10,40 @@
 #include "AudioDeviceManager.h"
 #include "AudioMixerDevice.h"
 #include "AudioMixerPlatformNonRealtime.h"
+#include "AudioThread.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
+#if __has_include("ISubmixBufferListener.h")
+#include "ISubmixBufferListener.h"  // AudioDevice.h held it before
+#endif
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeLock.h"
 #include "SampleBuffer.h"
 #include "Sound/SampleBufferIO.h"
 
 namespace McpVideoCapture {
+
+// The main submix as it goes out, silence included. The engine's own recording leaves silence out: a submix with nothing to
+// mix for a tenth of a second switches itself off and records no more, so each quiet moment was cut out of the sound and what
+// came after it ran ahead of the pictures. Its listeners are handed the silent buffers all the same.
+class FMcpSoundTape : public ISubmixBufferListener {
+ public:
+  FCriticalSection Lock;
+  TArray<int16> Samples;
+  int32 Channels = 0, Rate = 0;
+  float Peak = 1e-6f;  // -120 dB: no sound at all
+  virtual void OnNewSubmixBuffer(const USoundSubmix *, float *Data, int32 Num, int32 InChannels, const int32 InRate, double) override {
+    FScopeLock Guard(&Lock);
+    Channels = InChannels;
+    Rate = InRate;
+    for (int32 Index = 0; Index < Num; ++Index) {
+      Peak = FMath::Max(Peak, FMath::Abs(Data[Index]));
+      Samples.Add(int16(FMath::Clamp(Data[Index], -1.0f, 1.0f) * 32767.0f));
+    }
+  }
+};
 
 namespace {
 Audio::FMixerDevice *MixerForMcp(uint32 DeviceId) {
@@ -35,6 +60,22 @@ Audio::FMixerPlatformNonRealtime *NonRealtimeForMcp(uint32 DeviceId) {
 }
 
 IConsoleVariable *RenderEveryTickForMcp() { return IConsoleManager::Get().FindConsoleVariable(TEXT("au.nrt.RenderEveryTick")); }
+
+void ListenForMcp(FAudioDevice &Device, const TSharedRef<FMcpSoundTape, ESPMode::ThreadSafe> &Tape, bool bListen) {
+#if MCP_HAS_SUBMIX_LISTENER_SHARED_REF
+  const TSharedRef<ISubmixBufferListener, ESPMode::ThreadSafe> Listener = Tape;
+  if (bListen) Device.RegisterSubmixBufferListener(Listener, Device.GetMainSubmixObject());
+  else Device.UnregisterSubmixBufferListener(Listener, Device.GetMainSubmixObject());
+#else
+  if (bListen) Device.RegisterSubmixBufferListener(&Tape.Get(), nullptr);
+  else Device.UnregisterSubmixBufferListener(&Tape.Get(), nullptr);
+#endif
+  // The audio thread takes a listener up and lets it go: wait for it, so that no buffer is missed at the start and none is
+  // written once the tape is read.
+  FAudioCommandFence Done;
+  Done.BeginFence();
+  Done.Wait();
+}
 }  // namespace
 
 void RecordSilencedForMcp(FMcpVideoCapture &C, bool bSilenced) {
@@ -92,8 +133,10 @@ bool StartAudioForMcp(FMcpVideoCapture &C, UWorld *PlayWorld, double Now, FStrin
     }
     C.AudioClock = Now;
   }
-  // The duration only reserves the buffer (FMixerSubmix::OnStartRecordingOutput): recording runs on past it to the stop.
-  static_cast<Audio::FMixerDevice *>(Device)->StartRecording(nullptr, C.MaxSeconds > 0.0 ? float(C.MaxSeconds) : 600.0f);
+  C.Tape = MakeShared<FMcpSoundTape, ESPMode::ThreadSafe>();
+  // Room for the whole capture, ten minutes at most, so that the audio thread does not move it as it grows.
+  C.Tape->Samples.Reserve(FMath::CeilToInt((C.MaxSeconds > 0.0 ? FMath::Min(C.MaxSeconds, 600.0) : 600.0) * Device->GetSampleRate() * 2.0));
+  ListenForMcp(*Device, C.Tape.ToSharedRef(), true);
   C.bAudio = true;
   RecordSilencedForMcp(C, FApp::GetVolumeMultiplier() <= 0.0f);
   return true;
@@ -106,22 +149,17 @@ void FinishAudioForMcp(FMcpVideoCapture &C) {
   if (C.bAudioNonRealtime) {
     if (IConsoleVariable *Cvar = RenderEveryTickForMcp()) Cvar->Set(C.PrevRenderEveryTick, ECVF_SetByConsole);
   }
-  Audio::FMixerDevice *Mixer = MixerForMcp(C.AudioDeviceId);
-  if (!Mixer) {
-    C.AudioError = TEXT("the audio device closed before the recording was stopped");
-    return;
-  }
-  float Channels = 0.f, SampleRate = 0.f;
-  Audio::FAlignedFloatBuffer &Recorded = Mixer->StopRecording(nullptr, Channels, SampleRate);
-  if (Recorded.Num() == 0 || Channels < 1.f || SampleRate <= 0.f) {
+  const TSharedRef<FMcpSoundTape, ESPMode::ThreadSafe> Tape = C.Tape.ToSharedRef();
+  C.Tape.Reset();
+  // A device that closed before the stop took its listeners with it: what it had played until then is kept.
+  if (FAudioDevice *Device = MixerForMcp(C.AudioDeviceId)) ListenForMcp(*Device, Tape, false);
+  if (Tape->Samples.Num() == 0 || Tape->Channels < 1 || Tape->Rate < 1) {
     C.AudioError = TEXT("the audio device rendered no sound while recording");
     return;
   }
-  const Audio::TSampleBuffer<int16> Buffer(Recorded, int32(Channels), int32(SampleRate));
+  const Audio::TSampleBuffer<int16> Buffer(Tape->Samples.GetData(), Tape->Samples.Num(), Tape->Channels, Tape->Rate);
   C.AudioSeconds = Buffer.GetSampleDuration();
-  float Peak = 1e-6f;  // -120 dB: no sound at all
-  for (const float Sample : Recorded) Peak = FMath::Max(Peak, FMath::Abs(Sample));
-  C.AudioPeakDb = 20.0 * FMath::LogX(10.0, double(Peak));
+  C.AudioPeakDb = 20.0 * FMath::LogX(10.0, double(Tape->Peak));
   FString Written;
 #if MCP_HAS_SOUND_WAVE_SYNC_WAV_WRITE
   Audio::FSoundWavePCMWriter Writer;

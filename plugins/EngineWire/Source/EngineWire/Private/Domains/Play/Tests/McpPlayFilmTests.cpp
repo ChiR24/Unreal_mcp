@@ -1,6 +1,6 @@
 // McpPlayFilmTests.cpp — a Play for a video moves the game on by one picture a frame, whatever the frame took, and computes its
-// sound for just that time; a level change keeps both, and they end with the Play. Its picture is of the size asked for and
-// holds nothing but the game.
+// sound for just that time, silence too; a level change keeps both, and they end with the Play. Its picture is of the size
+// asked for and holds nothing but the game.
 
 #include "Domains/Play/McpPlaySession.h"
 
@@ -11,10 +11,12 @@
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayFilmTest, "EngineWire.Play.Film",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -50,10 +52,12 @@ struct FRun
     int32 MuteWas = NeverMute();
     bool bWasFixed = FApp::UseFixedTimeStep(), bMessagesWere = GAreScreenMessagesEnabled;
     uint64 Frame = 0;
-    double GameSeconds = 0.0, Clock = 0.0;
+    double GameSeconds = 0.0, Clock = 0.0, SoundFrom = 0.0;
     TWeakObjectPtr<UWorld> First;
     McpVideoCapture::FMcpVideoCapture Capture;
     bool Late() const { return FPlatformTime::Seconds() > Until; }
+    // Takes the sound up to now, as the capture does each frame.
+    void Listen() { McpVideoCapture::TickAudioForMcp(Capture, McpVideoCapture::ClockForMcp(Capture)); }
 };
 } // namespace McpPlayFilmTest
 
@@ -76,12 +80,18 @@ bool FMcpPlayFilmTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Run]() -> bool
     {
         UWorld* Game = McpHandlerUtils::GetPlayWorld();
+        Run->Listen();
         if (!Game || !Game->HasBegunPlay() || (Run->Frame > 0 && GFrameCounter < Run->Frame + 12))
         {
             return Run->Late();
         }
         if (Run->Frame == 0)
         {
+            Run->Capture.Name = TEXT("McpFilmTest");
+            Run->Capture.VideoPath = FPaths::ProjectSavedDir() / TEXT("Automation/McpFilmTest.mp4");
+            Run->SoundFrom = McpVideoCapture::ClockForMcp(Run->Capture);
+            FString Why;
+            TestTrue(TEXT("its sound is taken, where the editor has any"), McpVideoCapture::StartAudioForMcp(Run->Capture, Game, Run->SoundFrom, Why) == (Game->GetAudioDeviceRaw() != nullptr));
             Run->Frame = GFrameCounter;
             Run->GameSeconds = Game->GetRealTimeSeconds();
             McpPlaySession::FitWindow();
@@ -101,6 +111,7 @@ bool FMcpPlayFilmTest::RunTest(const FString& Parameters)
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Run]() -> bool
     {
         UWorld* Game = McpHandlerUtils::GetPlayWorld();
+        Run->Listen();
         if (!Game || Game == Run->First || !Game->HasBegunPlay())
         {
             return Run->Late();
@@ -109,6 +120,14 @@ bool FMcpPlayFilmTest::RunTest(const FString& Parameters)
         TestTrue(FString::Printf(TEXT("another level, and the capture's clock goes on (%.2f s, then %.2f s)"), Run->Clock, Clock), Clock >= Run->Clock && Clock < Run->Clock + 2.0);
         const FAudioDevice* Device = Game->GetAudioDeviceRaw();
         TestTrue(TEXT("with the same computed sound"), !McpPlaySession::FilmHasSound() || (Device && Device->IsNonRealtime()));
+        if (Run->Capture.bAudio)
+        {
+            McpVideoCapture::FinishAudioForMcp(Run->Capture);
+            McpVideoCapture::RecordSilencedForMcp(Run->Capture, false); // the output back too, a call after the volume
+            TestEqual(FString::Printf(TEXT("two levels with nothing to hear are as much silence as pictures (%s)"), *Run->Capture.AudioError),
+                Run->Capture.AudioSeconds, Clock - Run->SoundFrom, 0.05);
+            IFileManager::Get().Delete(*Run->Capture.AudioPath);
+        }
         GEditor->RequestEndPlayMap();
         return true;
     }));

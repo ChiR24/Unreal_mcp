@@ -38,8 +38,9 @@ struct FMcpVideoCapture {
   bool bGameClock = false;  // stamp frames with the play world's clock (a game on a fixed step plays back at game speed)
   TWeakObjectPtr<UWorld> ClockWorld;  // the level that clock was read from last, its zero on the capture's clock, and what it said
   double ClockZero = 0.0, ClockNow = 0.0;
-  // Sound: the main submix of the play world's audio device, recorded from the first frame to the stop.
+  // Sound: the main submix of the play world's audio device, taken from the first frame to the stop.
   bool bAudio = false, bAudioNonRealtime = false;
+  TSharedPtr<class FMcpSoundTape, ESPMode::ThreadSafe> Tape;
   uint32 AudioDeviceId = 0;
   // A non-realtime device (a Play with filmFrameRate, or -DeterministicAudio) is stepped by the capture: each tick renders exactly the capture clock's
   // advance, so sound and frames share one timeline however slowly the editor runs.
@@ -70,7 +71,7 @@ void DrainFramesForMcp(FMcpVideoCapture &C);
 void ShutdownGrabberForMcp(FMcpVideoCapture &C, bool bFlush);
 /** Frame list with each frame shown until the next one was drawn, so the video plays at the game's real pace. */
 bool WriteConcatListForMcp(FMcpVideoCapture &C, int32 &OutFrames, double &OutSeconds);
-/** Start recording the main submix of the play world's audio device; false (with OutError) if it has none. */
+/** Start taking the main submix's sound of the play world's audio device; false (with OutError) if it has none. */
 bool StartAudioForMcp(FMcpVideoCapture &C, UWorld *PlayWorld, double Now, FString &OutError);
 /** The editor turns every sound down to nothing while its window is not in front, and does it before the main submix, so
  *  the sound track came out silent. While bSilenced the mixer leaves that volume out and the finished output is muted
