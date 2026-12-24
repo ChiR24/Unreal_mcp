@@ -138,7 +138,8 @@ TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId,
 	Out->SetBoolField(TEXT("cancelRequested"), Task.bCancelRequested);
 	FString Work = LiveTaskMessage(TaskId);
 	Work.RemoveFromStart(TEXT("Queued: ")); // the sentence says it
-	Out->SetStringField(TEXT("message"), !Said.IsEmpty() ? Said : FString::Printf(TEXT("Task %s is %s%s%s."), *TaskId,
-		bWaiting ? TEXT("queued") : TEXT("still running"), Work.IsEmpty() ? TEXT("") : TEXT(": "), *Work));
+	Out->SetStringField(TEXT("message"), !Said.IsEmpty() ? Said : FString::Printf(TEXT("Task %s is %s %.0f s%s%s."), *TaskId,
+		bWaiting ? TEXT("queued for") : TEXT("still running after"), (FDateTime::UtcNow() - Task.CreatedAt).GetTotalSeconds(),
+		Work.IsEmpty() ? TEXT("") : TEXT(": "), *Work));
 	return Out;
 }

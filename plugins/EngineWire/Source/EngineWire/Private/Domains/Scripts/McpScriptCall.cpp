@@ -136,7 +136,8 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
 
 bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FString& StepId, TSharedPtr<FJsonValue>& Out)
 {
-    EngineWire::ReportInFlightProgress(RequestId, -1.0f, FString::Printf(TEXT("script step %d (line %d): %s"), Steps.Num(), Line, *Plan.CapabilityId));
+    const FString Where = FString::Printf(TEXT("script step %d (line %d): %s"), Steps.Num(), Line, *Plan.CapabilityId);
+    EngineWire::ReportInFlightProgress(RequestId, -1.0f, Where);
     const int32 ErrorsBefore = Subsystem.GetCapturedErrorCount();
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
     // The caller's principal under the step's id too, as this request's step: work a step does later in a bracket of its
@@ -161,6 +162,9 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
         Waiting = StepId;
         bTried = bTrying;
         WaitSchema = Plan.OutputSchema;
+        // Kept for whoever asks while the run waits, outside this request's brackets: 69 of a day's 160 questions about a
+        // script were answered "still working" and nothing more.
+        Subsystem.SendProgressUpdate(RequestId, -1.0f, Where);
         return false;
     }
     McpPrequeueGate::ForgetRequestPrincipal(StepId);

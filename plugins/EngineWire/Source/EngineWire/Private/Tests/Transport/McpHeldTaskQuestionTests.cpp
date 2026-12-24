@@ -42,7 +42,7 @@ bool FMcpHeldTaskQuestionTest::RunTest(const FString& Parameters)
 	const FString Principal = TEXT("held-question-test"), Task = TEXT("held-question-a");
 	const TStrongObjectPtr<UEngineWireSubsystem> Queue(NewObject<UEngineWireSubsystem>());
 	FMcpNativeTransport Transport(Queue.Get());
-	Transport.TaskResults.NoteRunning(Task, Principal, TEXT("a test call"), FDateTime::UtcNow());
+	Transport.TaskResults.NoteRunning(Task, Principal, TEXT("a test call"), FDateTime::UtcNow() - FTimespan::FromMinutes(100));
 	McpBridgeSocketTest::FPair Short = McpBridgeSocketTest::OpenPair(), Long = McpBridgeSocketTest::OpenPair();
 	if (!TestTrue(TEXT("two connections"), Short.Accepted && Long.Accepted))
 	{
@@ -53,7 +53,9 @@ bool FMcpHeldTaskQuestionTest::RunTest(const FString& Parameters)
 	Transport.ParkTaskQuestion(Task, Principal, Id, Long.Accepted, FString(), FString(), 20.0);
 	FPlatformProcess::Sleep(0.05f);
 	Transport.SweepTaskWaiters(); // the keepalive thread's own round
-	TestTrue(TEXT("its time over, the first hears that the task still runs"), SaysState(Heard(Short.Client), TEXT("running")));
+	const FString Said = Heard(Short.Client);
+	TestTrue(TEXT("its time over, the first hears that the task still runs, and for how long"),
+		SaysState(Said, TEXT("running")) && Said.Contains(TEXT("still running after 600")));
 	TestFalse(TEXT("the second is still held"), Heard(Long.Client).Contains(TEXT("state")));
 
 	const TSharedPtr<FJsonObject> Outcome = MakeShared<FJsonObject>();

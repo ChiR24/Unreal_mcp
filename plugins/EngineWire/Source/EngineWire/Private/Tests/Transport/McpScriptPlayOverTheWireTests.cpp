@@ -39,6 +39,7 @@ bool FMcpScriptPlayOverTheWireTest::RunTest(const FString& Parameters)
 		const TArray<FString> Replies = Job->Get();
 		TestTrue(*FString::Printf(TEXT("a script plays the game from start to stop (%s)"), *Replies[0].Right(300)),
 			Replies[0].Contains(TEXT("The script ran 3 step(s)")) && Replies[0].Contains(TEXT("\"returned\":true")));
+		TestTrue(TEXT("while it waits for a step, its client hears which"), Replies[0].Contains(TEXT("script step 1 (line 1): control_editor.play")));
 		TestTrue(*FString::Printf(TEXT("one that stops halfway says why, its Play ended (%s)"), *Replies[1].Right(500)),
 			Replies[1].Contains(TEXT("EXPECTATION_FAILED")) && Replies[1].Contains(TEXT("The Play it had started was ended.")));
 		TestFalse(TEXT("and no Play is left running"), McpHandlerUtils::IsPlaySessionRunning());
