@@ -4,6 +4,7 @@
 
 #include "Domains/BlueprintGraph/McpBPGraphBatchSteps.h"
 
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Domains/Blueprint/Variables/McpBPVariableObjectDefault.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -29,7 +30,7 @@ TSharedPtr<FJsonObject> Addition(const FBatchState& State, int32 Index)
 
 bool HoldsCompile(const FActionContext& Context, FBatchState& State, int32 Index)
 {
-    const TSharedPtr<FJsonObject> Step = BatchHoldParts::Addition(State, Index);
+    const TSharedPtr<FJsonObject> Step = McpMayHoldCompiles() ? BatchHoldParts::Addition(State, Index) : nullptr;
     if (!Step.IsValid() || !BatchHoldParts::Addition(State, Index + 1).IsValid())
     {
         return false;
