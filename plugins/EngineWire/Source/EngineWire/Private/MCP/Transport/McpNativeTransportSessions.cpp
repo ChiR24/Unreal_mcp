@@ -1,4 +1,5 @@
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "Core/Requests/McpInflightLedger.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 
 FMcpNativeTransport::ESessionValidationResult FMcpNativeTransport::ValidateSession(
@@ -165,8 +166,12 @@ bool FMcpNativeTransport::QueueAutomationRequestForSession(
 	// A game thread that may never come back (a hang) is refused with a typed code. One held by another call of this server
 	// comes back: 186 of 197 such refusals fell within a minute and had to be sent again, so the request waits in the queue,
 	// answered with its task when that takes long. So it does before the editor's first frame, while its level still opens
-	// (a dialog up meanwhile answers it, McpModalRefusal.cpp).
-	const int32 StallSeconds = EngineWire::GetInFlightAction().IsEmpty() ? UEngineWireSubsystem::GameThreadStallSeconds : UEngineWireSubsystem::OwnCallStallSeconds;
+	// (a dialog up meanwhile answers it, McpModalRefusal.cpp). A call that answers later holds it too, outside any handler: an
+	// import built its meshes for half a minute, and the call beside it was refused after 15 s.
+	FString Later;
+	double LaterSeconds = 0.0;
+	const bool bOwnCall = !EngineWire::GetInFlightAction().IsEmpty() || FMcpInflightLedger::Get().NewestWaiting(Later, LaterSeconds);
+	const int32 StallSeconds = bOwnCall ? UEngineWireSubsystem::OwnCallStallSeconds : UEngineWireSubsystem::GameThreadStallSeconds;
 	const double Heartbeat = LastGameThreadHeartbeat.load(); if (GFrameCounter > 0 && Heartbeat > 0.0 && FPlatformTime::Seconds() - Heartbeat > StallSeconds) { OutRejection = EAutomationQueueRejection::GameThreadStalled; return false; }
 	// A native request carries no socket, so the MCP session id is the
 	// only thing that keeps its queue fairness lane and per-session cap distinct

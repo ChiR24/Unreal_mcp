@@ -280,7 +280,7 @@ void UEngineWireSubsystem::DescribeQueueRejection(
             if (Work.IsEmpty() && FMcpInflightLedger::Get().NewestWaiting(Waiting, WaitingSeconds))
             {
                 Message = FString::Printf(TEXT("Not run: the editor game thread has not ticked for over %d s while %s, a call that answers later, is still running (sent %.0f s ago). If its work holds the editor, send this call again once it has answered; otherwise a modal dialog or a blocking operation holds it."),
-                    GameThreadStallSeconds, *Waiting, WaitingSeconds);
+                    OwnCallStallSeconds, *Waiting, WaitingSeconds);
                 break;
             }
             Message = Work.IsEmpty()
