@@ -166,6 +166,16 @@ bool FTranspiler::Bind(const FSExpr& Statement, FBindings& Bindings, FFlow& Flow
     {
         return Fail(TEXT("(bind) needs a target and an expression."));
     }
+    // (bind hit ok (Trace ...)): several names with no list of their own around them, which can mean nothing else.
+    const int32 Last = Statement.Items.Num() - 1;
+    if (Last > 2 && Statement.Items[Last].Type == FSExpr::EType::List &&
+        Algo::AllOf(MakeArrayView(Statement.Items).Slice(1, Last - 1), [](const FSExpr& Name) { return Name.Type == FSExpr::EType::Symbol; }))
+    {
+        FSExpr Named = Statement;
+        Named.Items = {Statement.Items[0], FSExpr(), Statement.Items[Last]};
+        Named.Items[1].Items.Append(Statement.Items.GetData() + 1, Last - 1);
+        return Bind(Named, Bindings, Flow);
+    }
     const FSExpr& Target = Statement.Items[1];
     const FSExpr& Value = Statement.Items[2];
     TArray<FString> Names;
@@ -206,9 +216,15 @@ bool FTranspiler::Bind(const FSExpr& Statement, FBindings& Bindings, FFlow& Flow
     {
         return false;
     }
+    if (!Out && Value.Type != FSExpr::EType::List && Value.Type != FSExpr::EType::Symbol)
+    {
+        // A value under a name, as a Make Literal node that two nodes read is printed: refused, no edit of an event that has
+        // one was taken, for a line its caller had not touched.
+        Out = MakeLiteral(Value);
+    }
     if (!Out)
     {
-        return Fail(FString::Printf(TEXT("(bind %s ...) needs a node call with an output, not a literal."), *Names[0]));
+        return Error.IsEmpty() ? Fail(FString::Printf(TEXT("(bind %s ...) needs a node call with an output, or a value."), *Names[0])) : false;
     }
     Bindings.Add(Names[0], Out);
     return true;

@@ -231,7 +231,10 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
 
 UEdGraphPin* FTranspiler::MakeLiteral(const FSExpr& Value)
 {
-    UEdGraphNode* Node = Create(WriteValueParts::LiteralNode(Value.Type));
+    // A whole number written where a Make Literal Float stood keeps that node.
+    const TCHAR* Kind = WriteValueParts::LiteralNode(Value.Type);
+    const TCHAR* Decimal = WriteValueParts::LiteralNode(FSExpr::EType::Float);
+    UEdGraphNode* Node = Create(Value.Type == FSExpr::EType::Int && ReusableOf(Decimal) ? Decimal : Kind);
     const TArray<UEdGraphPin*> Ins = DataPins(Node, true);
     const TArray<UEdGraphPin*> Outs = DataPins(Node, false);
     if (Ins.Num() > 0 && !SetValue(Ins[0], LiteralText(Value)))

@@ -202,6 +202,37 @@ bool FMcpGraphCodeOperandTypesTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeBindTest, "EngineWire.BlueprintGraph.Code.Bind",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A value under a name is a Make Literal node, as the reader prints one that two nodes read: refused, no event with one could be
+// written back. Several names need no list of their own around them.
+bool FMcpGraphCodeBindTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeWriteCases;
+    FScratch Scratch;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Scratch.Events))
+    {
+        return false;
+    }
+    Scratch.List();
+    TestEqual(TEXT("a value takes a name"), WriteInto(Scratch.Blueprint, Scratch.Events,
+        TEXT("(event Custom|Named\n  (bind wait 2.5)\n  (Utilities|FlowControl|Delay wait)\n  (Utilities|FlowControl|Delay wait))")), FString());
+    const int32 Nodes = Scratch.Events->Nodes.Num();
+    const FString Text = ReadOf(Scratch.Blueprint, Scratch.Events, TEXT("Custom|Named"));
+    TestTrue(FString::Printf(TEXT("and is read with one:\n%s"), *Text), Text.Contains(TEXT(" 2.5)  ; n")));
+    TestEqual(TEXT("what was read is written, another value in it"),
+              WriteInto(Scratch.Blueprint, Scratch.Events, Text.Replace(TEXT(" 2.5)  ; n"), TEXT(" 3)  ; n"))), FString());
+    const UEdGraphPin* Value = InputOf(Scratch.Events, TEXT("MakeLiteralDouble"), TEXT("Value"));
+    TestTrue(TEXT("into the nodes that were there"), Scratch.Events->Nodes.Num() == Nodes && Value && FCString::Atod(*Value->DefaultValue) == 3.0);
+    TestEqual(TEXT("three outputs take their names"), WriteInto(Scratch.Blueprint, Scratch.Events,
+        TEXT("(event Custom|Parts\n  (bind x y z (Math|Vector|BreakVector (Transformation|GetActorLocation)))\n  (Utilities|FlowControl|RetriggerableDelay y))")), FString());
+    const UEdGraphPin* Wait = InputOf(Scratch.Events, TEXT("RetriggerableDelay"), TEXT("Duration"));
+    TestTrue(TEXT("each its own"), Wait && Wait->LinkedTo.Num() == 1 && Wait->LinkedTo[0]->PinName == TEXT("Y"));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeEventElsewhereTest, "EngineWire.BlueprintGraph.Code.EventElsewhere",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
