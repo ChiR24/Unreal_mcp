@@ -255,10 +255,15 @@ TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool
 	// The offending field is the pointer's last segment: "/locaton" for an undeclared one, "/location/x" for a value.
 	TArray<FString> Segments;
 	Pointer.ParseIntoArray(Segments, TEXT("/"), /*InCullEmpty=*/true);
-	const TArray<FString> Suggestions = GatewayClosestMatches(Segments.Num() > 0 ? Segments.Last() : FString(), Declared, 3);
+	// A wrong value of a parameter that is there: the refusal says what it takes, and the names of others are no help.
+	const bool bValue = Segments.Num() > 0 && Sent.IsValid() && Sent->HasField(Segments[0]) && Declared.Contains(Segments[0]);
+	const TArray<FString> Suggestions = bValue ? TArray<FString>{Segments[0]} : GatewayClosestMatches(Segments.Num() > 0 ? Segments.Last() : FString(), Declared, 3);
 	TSharedPtr<FJsonObject> Guidance = GatewaySchemaGuidance(ParentTool, Action, Pointer);
-	Guidance->SetArrayField(TEXT("suggestions"), McpHandlerUtils::ToJsonStringArray(Suggestions));
-	Guidance->SetArrayField(TEXT("allowedParameters"), McpHandlerUtils::ToJsonStringArray(Declared));
+	if (!bValue)
+	{
+		Guidance->SetArrayField(TEXT("suggestions"), McpHandlerUtils::ToJsonStringArray(Suggestions));
+		Guidance->SetArrayField(TEXT("allowedParameters"), McpHandlerUtils::ToJsonStringArray(Declared));
+	}
 	Guidance->SetObjectField(TEXT("nextCall"), GatewayBuildNextCall(TEXT("describe"), ParentTool, Action,
 		Suggestions.Num() > 0 ? Suggestions[0] : FString()));
 	// Of the offending choice of a family more can be said than where its contract is; hint is the refusal's to put into words.

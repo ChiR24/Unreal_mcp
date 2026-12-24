@@ -80,8 +80,9 @@ TSharedPtr<FJsonObject> GatewayActionProperties(const FMcpCapabilityRecord& Reco
 /**
  * A params refusal: the schema guidance plus the declared parameter names (allowedParameters; of a family, those the
  * member Action runs reads), the ones closest to the field the pointer names (suggestions), and a describe of the
- * closest one, or of that member's contract. With Sent (the params as sent) and
- * a pointer at a second params object inside them, the next call is instead that call with its keys moved up.
+ * closest one, or of that member's contract. With Sent (the params as sent), a wrong value of a parameter that is there
+ * names that parameter's describe alone, and a pointer at a second params object inside them has that call with its keys
+ * moved up as the next call.
  */
 TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool, const FString& Action,
 	const FString& Pointer, const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Sent = nullptr);

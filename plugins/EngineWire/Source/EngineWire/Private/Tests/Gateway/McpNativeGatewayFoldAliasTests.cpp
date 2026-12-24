@@ -110,6 +110,15 @@ bool FMcpNativeFoldAliasTest::RunTest(const FString& Parameters)
 		Allowed.Sort();
 		TestEqual(TEXT("the text and allowedParameters list the same names"), FString::Join(Names, TEXT(" ")), FString::Join(Allowed, TEXT(" ")));
 	}
+	// A wrong value of a parameter that is there is told what it takes, not the names of others.
+	const TSharedPtr<FJsonObject> Wrong = MakeShared<FJsonObject>();
+	Wrong->SetStringField(TEXT("capability"), TEXT("control_actor.set_actor_collision"));
+	Wrong->SetObjectField(TEXT("params"), MakeShared<FJsonObject>());
+	Wrong->GetObjectField(TEXT("params"))->SetStringField(TEXT("actorName"), TEXT("Probe"));
+	Wrong->GetObjectField(TEXT("params"))->SetStringField(TEXT("collisionEnabled"), TEXT("Sometimes"));
+	const TSharedPtr<FJsonObject> Value = FoldAliasRefusal(Wrong, Unread);
+	TestTrue(TEXT("a wrong value names no other parameter, and its own describe"), Value.IsValid() && !Value->HasField(TEXT("suggestions")) && !Value->HasField(TEXT("allowedParameters")) &&
+		Value->HasField(TEXT("nextCall")) && Value->GetObjectField(TEXT("nextCall"))->GetStringField(TEXT("param")) == TEXT("collisionEnabled"));
 
 	// Unchanged: a pair the action names, the primary's own alias, and an alias whose last segment names a pair.
 	const FMcpCapabilityRecord* Scs = Index.FindById(TEXT("blueprint.edit_scs"));
