@@ -77,9 +77,9 @@ FFeetSample SampleFeet(UAnimSequence* Sequence, const TSharedPtr<FJsonObject>& P
     FAnimPose Pose;
     for (int32 Index = 0; Index < Count; ++Index)
     {
-        // Spread evenly, the first and the last frame always in.
-        const int32 Frame = FMath::RoundToInt(double(Index) * (Keys - 1) / (Count - 1));
-        UAnimPoseExtensions::GetAnimPoseAtFrame(Sequence, Frame, Options, Pose);
+        // Spread evenly, the first and the last frame always in; by time, as HandleAnalyzeAnimation reads them.
+        const double Time = FMath::RoundToInt(double(Index) * (Keys - 1) / (Count - 1)) * Length / (Keys - 1);
+        UAnimPoseExtensions::GetAnimPoseAtTime(Sequence, Time, Options, Pose);
         if (Index == 0)
         {
             TArray<FName> Bones;
@@ -96,7 +96,7 @@ FFeetSample SampleFeet(UAnimSequence* Sequence, const TSharedPtr<FJsonObject>& P
             }
             Sample.Paths.SetNum(Sample.Feet.Num());
         }
-        Sample.Times.Add(Frame * Length / (Keys - 1));
+        Sample.Times.Add(Time);
         Sample.RootLast = UAnimPoseExtensions::GetBonePose(Pose, Root, EAnimPoseSpaces::World).GetLocation();
         Sample.RootFirst = Index == 0 ? Sample.RootLast : Sample.RootFirst;
         for (int32 Foot = 0; Foot < Sample.Feet.Num(); ++Foot)

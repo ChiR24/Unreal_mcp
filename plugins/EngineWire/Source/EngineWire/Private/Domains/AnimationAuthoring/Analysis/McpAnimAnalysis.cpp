@@ -88,9 +88,10 @@ TSharedPtr<FJsonObject> HandleAnalyzeAnimation(const TSharedPtr<FJsonObject>& Pa
     TArray<double> PeakTime;
     for (int32 Sample = 0; Sample < Count; ++Sample)
     {
-        // Spread evenly, with the first and the last frame always in.
-        const int32 Frame = FMath::RoundToInt(double(Sample) * (Keys - 1) / (Count - 1));
-        UAnimPoseExtensions::GetAnimPoseAtFrame(Sequence, Frame, Options, Pose);
+        // Spread evenly, with the first and the last frame always in. By time: the engine reads a frame number at the source
+        // data's rate, and Keys is counted at the target rate.
+        const double Time = FMath::RoundToInt(double(Sample) * (Keys - 1) / (Count - 1)) * Length / (Keys - 1);
+        UAnimPoseExtensions::GetAnimPoseAtTime(Sequence, Time, Options, Pose);
         if (Sample == 0)
         {
             UAnimPoseExtensions::GetBoneNames(Pose, Bones);
@@ -106,7 +107,6 @@ TSharedPtr<FJsonObject> HandleAnalyzeAnimation(const TSharedPtr<FJsonObject>& Pa
             PeakSpeed.Init(0.0, Bones.Num());
             PeakTime.Init(0.0, Bones.Num());
         }
-        const double Time = Frame * Length / (Keys - 1);
         RootPath.Add(UAnimPoseExtensions::GetBonePose(Pose, Root, EAnimPoseSpaces::World));
         for (int32 Index = 0; Index < Feet.Num(); ++Index)
         {
