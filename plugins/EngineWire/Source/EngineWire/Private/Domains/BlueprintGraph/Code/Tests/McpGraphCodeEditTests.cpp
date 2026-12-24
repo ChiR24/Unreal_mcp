@@ -76,6 +76,12 @@ bool FMcpGraphCodeEditTextTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("two names each as theirs"), Older(TEXT("(- _x_4 _x_2)"), TEXT("(- _x_2 _x_4)")) && Code.Contains(TEXT("(- _x _x_1)")));
     TestFalse(TEXT("a name only the replacement holds could be any"), Older(TEXT("(>= _returnvalue_3 0)"), TEXT("(>= _x_4 0)")));
     TestFalse(TEXT("one that stands in more places too"), Older(TEXT("_x_4"), TEXT("0.0")));
+    // The same call with other values keeps the id behind it, which the edit need not repeat; another call is another node.
+    TestTrue(TEXT("a statement changed keeps its id"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))  ; n00f9b7"), TEXT("(SetDir 1.0))")) &&
+             Code.Contains(TEXT("(SetDir 1.0))  ; n00f9b7\n")));
+    TestTrue(TEXT("a value under a name too"), Older(TEXT("(bind _x_1 (.x (RiderPlace)))  ; n86da42"), TEXT("(bind _x_1 (.x (DoorPlace)))")) && Code.Contains(TEXT("(bind _x_1 (.x (DoorPlace)))  ; n86da42\n")));
+    TestTrue(TEXT("another call does not"), Older(TEXT("(bind _x_1 (.x (RiderPlace)))  ; n86da42"), TEXT("(bind _x_1 (RiderWidth))")) && !Code.Contains(TEXT("n86da42")));
+    TestTrue(TEXT("nor do two for one"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))  ; n00f9b7"), TEXT("(SetDir 1.0) (SetDir 2.0))")) && !Code.Contains(TEXT("n00f9b7")));
     // Worded as its author wrote it, not as it is read: the lines that hold what it names are shown.
     TestFalse(TEXT("a find worded another way is refused"), Older(TEXT("(SetDir (select (>= (- (.x (RiderPlace)) (.x (DoorPlace))) 0) 1.0 -1.0))"), TEXT("")));
     TestTrue(*FString::Printf(TEXT("with the line that is meant (%s)"), *Error), Error.Contains(TEXT("What it names stands in EventTick as:")) && Error.Contains(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))")));
@@ -176,6 +182,18 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
     }
     TestTrue(TEXT("both print nodes are the ones that were there, one with the new text"), Wanted.Num() == 2 && Prints().OrderIndependentCompareEqual(Wanted));
     TestEqual(TEXT("and no node was made or left over"), Events->Nodes.Num(), Nodes);
+    // The whole statement with another text, the id behind it left out.
+    TArray<FString> Lines;
+    Code.ParseIntoArrayLines(Lines);
+    const FString* const Said = Lines.FindByPredicate([](const FString& Line) { return Line.Contains(TEXT("\"Door open\"")); });
+    FString Shut = Said ? *Said : FString();
+    Shut = Shut.Left(Shut.Find(TEXT("  ; n"))).Replace(TEXT("Door open"), TEXT("Door shut"));
+    for (TPair<FGuid, FString>& Each : Wanted)
+    {
+        Each.Value = Each.Value.Replace(TEXT("Door open"), TEXT("Door shut"));
+    }
+    TestTrue(FString::Printf(TEXT("nor by a statement changed without its id (%s)"), *Shut), Said && Ask(**Said, *Shut) && McpGraphCodeTestKit::WriteInto(Blueprint, Events, Code, Taken).IsEmpty() &&
+             Prints().OrderIndependentCompareEqual(Wanted) && Events->Nodes.Num() == Nodes);
     Context.Payload->SetStringField(TEXT("code"), TEXT("(event EventBeginPlay)"));
     TestFalse(TEXT("code and edits together are refused"), Write::CodeToWrite(Context, Code, Error, ErrorCode, Taken));
 

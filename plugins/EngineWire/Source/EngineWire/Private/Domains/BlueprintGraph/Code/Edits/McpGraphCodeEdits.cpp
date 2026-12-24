@@ -115,13 +115,58 @@ void TakeNamesOfNow(int32 At, const TArray<FForm>& Forms, TPair<FString, FString
         }
     }
 }
+
+// Text, which begins with a bracket, as one statement or the beginning of one: nothing but brackets of what it stands in follows.
+bool IsOne(const FString& Text)
+{
+    int32 Depth = 0;
+    bool bString = false, bOver = false;
+    for (int32 At = 0; At < Text.Len(); ++At)
+    {
+        const TCHAR C = Text[At];
+        if (bOver && C != TEXT(')'))
+        {
+            return false;
+        }
+        bString ^= C == TEXT('"') && (At == 0 || Text[At - 1] != TEXT('\\'));
+        Depth += bString ? 0 : C == TEXT('(') ? 1 : C == TEXT(')') ? -1 : 0;
+        bOver |= !bString && Depth <= 0;
+    }
+    return true;
+}
+
+// The same call with other values keeps its node, whether or not the edit repeats the id behind it: one that left it out was
+// refused as removing the node, and sent again with nothing but the id added.
+void KeepId(TPair<FString, FString>& Edit)
+{
+    FRegexMatcher Id(FRegexPattern(TEXT("\\s*; n[0-9a-f]{4,}\\s*$")), Edit.Key);
+    const FString With = Edit.Value.TrimStartAndEnd(), Was = Id.FindNext() ? Edit.Key.Left(Id.GetMatchBeginning()).TrimStart() : FString();
+    // What it calls: (bind _x (Call ...)) names a value of it.
+    const auto Head = [](const FString& Text)
+    {
+        const FString Call = Text.StartsWith(TEXT("(bind ")) ? Text.Mid(FMath::Max(0, Text.Find(TEXT("("), ESearchCase::CaseSensitive, ESearchDir::FromStart, 1))) : Text;
+        int32 End = 0;
+        while (End < Call.Len() && !FChar::IsWhitespace(Call[End]) && Call[End] != TEXT(')')) ++End;
+        return Call.Left(End);
+    };
+    const FString Both = Was + With;
+    if (Was.StartsWith(TEXT("(")) && With.StartsWith(TEXT("(")) && !Both.Contains(TEXT("\n")) && !Both.Contains(TEXT("; n")) && Head(Was) == Head(With) && IsOne(Was) && IsOne(With))
+    {
+        Edit.Value = With + Id.GetCaptureGroup(0);
+    }
+}
 } // namespace EditParts
 
 bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits, FString& OutCode, FString& OutError, FString& OutErrorCode, TArray<FString>& OutTaken)
 {
     using namespace EditParts;
     TArray<FForm> Forms = FormsOf(Text);
-    if (!McpTextEdits::Apply(Forms, Edits, TEXT("in no event or function of this Blueprint: give the text exactly as read_graph_as_code prints it, spaces and ; comments included"), OutError, OutErrorCode,
+    TArray<TPair<FString, FString>> Kept = Edits;
+    for (TPair<FString, FString>& Each : Kept)
+    {
+        KeepId(Each);
+    }
+    if (!McpTextEdits::Apply(Forms, Kept, TEXT("in no event or function of this Blueprint: give the text exactly as read_graph_as_code prints it, spaces and ; comments included"), OutError, OutErrorCode,
                              [&](int32 At, TPair<FString, FString>& Edit) { TakeNamesOfNow(At, Forms, Edit, OutTaken); }))
     {
         return false;
