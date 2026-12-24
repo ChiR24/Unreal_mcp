@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// (expect ...) in a script (McpScript.h): a condition the script holds, or an assertion in execute's expect language.
+// What a script (McpScript.h) does where something does not hold: (expect ...), a condition the script holds or an assertion
+// in execute's expect language, stops it; (try value instead) goes on with another value.
 
 #include "Domains/Scripts/McpScript.h"
 
@@ -42,5 +43,41 @@ bool FRunner::Expect(const McpGraphCode::FSExpr& Form, FNames& Names)
     const McpContracts::FVerdict Verdict = McpContracts::Judge(Root, McpHandlerUtils::GetPlayOrEditorWorld(), nullptr);
     return Verdict.Verdict == TEXT("ok") ? Remember(nullptr) :
            Fail(Form.Line, TEXT("EXPECTATION_FAILED"), FString::Printf(TEXT("expected '%s': %s (%s)."), *Assertion, *Verdict.Verdict, *Verdict.Actual));
+}
+
+// A measurement of minutes was lost to its last step: the player gone for a moment, between a death and the level that comes
+// again. value, or instead (null when left out) where a step in it answers with an error.
+bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
+{
+    {
+        const TGuardValue<bool> Tries(bTrying, true);
+        if (Eval(Expr.Items[1], Names, Out))
+        {
+            return true;
+        }
+    }
+    if (!Caught())
+    {
+        return false;
+    }
+    Out = MakeShared<FJsonValueNull>();
+    return Expr.Items.Num() < 3 || Eval(Expr.Items[2], Names, Out);
+}
+
+// Only a step's own answer: a refused parameter is a mistake in the script, and an engine error, a change outside the caller's
+// paths, the step budget and the deadline end the run wherever they are met.
+bool FRunner::Caught()
+{
+    if (!bStepFailed || !Contained())
+    {
+        return false;
+    }
+    bStepFailed = false;
+    Error.Reset();
+    ErrorCode.Reset();
+    StepDetail.Reset();
+    Bound.Reset();
+    Gathered.Reset();
+    return true;
 }
 } // namespace McpScript

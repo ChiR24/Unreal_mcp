@@ -44,8 +44,8 @@ TArray<FString> StepRows(const TArray<FStep>& Steps)
     TArray<TPair<const FStep*, int32>> Found;
     for (const FStep& Step : Steps)
     {
-        TPair<const FStep*, int32>* Known = !Step.bSuccess ? nullptr : Found.FindByPredicate([&Step](const TPair<const FStep*, int32>& Row)
-            { return Row.Key->bSuccess && Row.Key->Line == Step.Line && Row.Key->Capability == Step.Capability; });
+        TPair<const FStep*, int32>* Known = Found.FindByPredicate([&Step](const TPair<const FStep*, int32>& Row)
+            { return Row.Key->bSuccess == Step.bSuccess && Row.Key->Line == Step.Line && Row.Key->Capability == Step.Capability && (Step.bSuccess || Row.Key->Message == Step.Message); });
         if (Known)
         {
             ++Known->Value;
@@ -58,7 +58,7 @@ TArray<FString> StepRows(const TArray<FStep>& Steps)
     {
         const FStep& Step = *Row.Key;
         Rows.Add(FString::Printf(TEXT("line %d %s "), Step.Line, *Step.Capability) +
-                 (!Step.bSuccess ? Step.ErrorCode + TEXT(": ") + Step.Message : Row.Value > 1 ? FString::Printf(TEXT("ok x%d"), Row.Value) : FString(TEXT("ok"))));
+                 (Step.bSuccess ? FString(TEXT("ok")) : Step.ErrorCode + TEXT(": ") + Step.Message) + (Row.Value > 1 ? FString::Printf(TEXT(" x%d"), Row.Value) : FString()));
     }
     return Rows;
 }

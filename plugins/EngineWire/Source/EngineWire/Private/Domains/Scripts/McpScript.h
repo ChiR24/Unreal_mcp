@@ -146,6 +146,7 @@ public:
     FNames Bound;           // the names bound where the run stopped, or where it waits
     TArray<TSharedPtr<FJsonValue>> Gathered; // what the finished turns of the (map ...) it stopped in gave
     FString Waiting;        // while the run waits: the captured id of the step that answers later
+    bool bTried = false;    // that step was met inside a (try ...), which takes its failure too
     bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by
     bool bDeferred = false; // that step still ran at the deadline: what it does is past any rollback
     bool bOutside = false;  // a step answered later outside any request's brackets: undo may not reach what it made
@@ -188,6 +189,12 @@ private:
     bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames Names);
     bool Stmt(const McpGraphCode::FSExpr& Form, FNames& Names);
     bool Expect(const McpGraphCode::FSExpr& Form, FNames& Names); // McpScriptExpect.cpp
+    // McpScriptExpect.cpp: (try value instead). Caught, after a failure: true, the failure forgotten, when it is one a try takes.
+    bool Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
+    bool Caught();
+    bool bTrying = false;     // inside the first value of one
+    bool bStepFailed = false; // the failure under way is a step's own answer, which Memo keeps as Failed
+    const TSharedPtr<FJsonValue> Failed = MakeShared<FJsonValueNull>();
     // Work's value. Inside (return ...), where a value is only read, a part that is not there or cannot be worked out is
     // null and warned of: it stopped the script, and all the script had done was undone for it.
     bool Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);

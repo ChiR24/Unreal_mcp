@@ -70,7 +70,8 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     // Nothing runs, is validated or is authorized twice.
     if (Recall(Out))
     {
-        return true;
+        bStepFailed = Out == Failed; // it failed inside a (try ...), which takes its other value again
+        return !bStepFailed;
     }
     // mcp-cap: input (refused with an error that names the limit)
     if (Steps.Num() >= Limits.MaxSteps)
@@ -158,6 +159,7 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
         // It answers later (an import lands on a later tick): the run waits for it within the deadline, the capture open
         // to take its reply (McpScriptAwait.cpp); Resume takes that reply, and the run goes on from its first form.
         Waiting = StepId;
+        bTried = bTrying;
         WaitSchema = Plan.OutputSchema;
         return false;
     }
@@ -213,7 +215,7 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     TSharedPtr<FJsonValue> Out;
     if (!Settle(Reply, Reply.LoggedErrors.Num(), Reply.LoggedErrors, WaitSchema, Out) || !Contained())
     {
-        return false;
+        return bTried && Caught(); // the next pass meets the failure again, inside its (try ...)
     }
     return true; // past the deadline as well: the next call refuses to start, and with none left the script is done
 }
@@ -283,6 +285,7 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
             Said->SetStringField(TEXT("errorCode"), Reply.ErrorCode);
             StepDetail = McpJsonRpcReplyFields::CompactDetail(McpJsonRpcReplyFields::Without(Reply.Result, TEXT("warnings")), Said);
         }
+        bStepFailed = !Reply.bSuccess && NewErrors <= 0 && Remember(Failed);
         return Fail(Step.Line, Step.ErrorCode, FString::Printf(TEXT("%s failed: %s"), *Step.Capability, *Step.Message));
     }
     // What a direct execute returns: masked first, while each value stands beside its name, then the declared output fields,

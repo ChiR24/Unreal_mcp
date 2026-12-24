@@ -90,6 +90,40 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     const bool bDetail = Batch.Result.IsValid() && Batch.Result->TryGetObjectField(TEXT("stepDetail"), Detail) && Detail;
     TestTrue(FString::Printf(TEXT("a batch refused in a script says at which step (%s)"), *Batch.Message), bDetail && (*Detail)->HasField(TEXT("failedIndex")));
     TestFalse(TEXT("and nothing the message said"), bDetail && ((*Detail)->HasField(TEXT("success")) || (*Detail)->HasField(TEXT("message"))));
+
+    // A step that fails inside a (try ...) does not stop the script: its other value is taken, and the reply still tells the failure.
+    Payload->SetStringField(TEXT("script"), TEXT(R"((let got (map n (range 3) (try (control_actor.get_transform :actorName "NoSuchActorToTry") (+ n 7))))
+(let none (try (control_actor.get_transform :actorName "NoSuchActorToTry")))
+(return (+ got.0 got.2 (if (== none null) 100 0))))"));
+    const FMcpCapturedResponse Tried = Answer();
+    double Sum = 0.0;
+    TArray<FString> Rows;
+    TestTrue(FString::Printf(TEXT("a script goes on past a step it only tries (%s)"), *Tried.Message), Tried.bSuccess && Tried.Result.IsValid() && Tried.Result->TryGetNumberField(TEXT("returned"), Sum));
+    TestEqual(TEXT("with the other value, null where none is given"), Sum, 116.0);
+    TestTrue(TEXT("a loop's failures are one row, with how often"), Tried.Result.IsValid() && Tried.Result->TryGetStringArrayField(TEXT("steps"), Rows) && Rows.Num() == 2 &&
+             Rows[0].Contains(TEXT("ACTOR_NOT_FOUND")) && Rows[0].EndsWith(TEXT(" x3")));
+
+    // The same for a step that answers later: the pass after the wait meets its failure again and takes the other value.
+    using namespace McpScript;
+    TArray<McpGraphCode::FSExpr> Forms;
+    FString Error;
+    FRunLimits Limits;
+    Limits.DeadlineSeconds = FPlatformTime::Seconds() + 5.0;
+    TestTrue(TEXT("parses"), McpGraphCode::ParseScript(TEXT("(let a (try (control_actor.get_transform :actorName \"X\") 7))\n(return a)"), Forms, Error));
+    for (const bool bTry : {true, false})
+    {
+        FRunner Later(*Subsystem, TEXT("script-test-tried"), nullptr, Owner, TSet<FString>(), Limits);
+        Later.Steps.AddDefaulted();
+        Later.Waiting = TEXT("script-test-tried#step1");
+        Later.bTried = bTry;
+        FMcpCapturedResponse Gone;
+        Gone.bCaptured = Gone.bInRequest = true;
+        Gone.ErrorCode = TEXT("ACTOR_NOT_FOUND");
+        const bool bGoesOn = Later.Resume(Gone);
+        TestEqual(bTry ? TEXT("its failure inside a try lets the run go on") : TEXT("outside one it stops it"), bGoesOn, bTry);
+        TestEqual(TEXT("with its own code when it stops"), Later.ErrorCode, bTry ? FString() : FString(TEXT("ACTOR_NOT_FOUND")));
+        TestTrue(TEXT("to the other value"), !bTry || (Later.Run(Forms) && Later.Returned.IsValid() && Later.Returned->AsNumber() == 7.0));
+    }
     return true;
 }
 #endif

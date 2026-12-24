@@ -143,9 +143,9 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         }
         return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), Why);
     }
-    if (IsCall(Expr))
+    if (IsCall(Expr) || HeadIs(Expr, TEXT("try")))
     {
-        return Call(Expr, Names, Out);
+        return IsCall(Expr) ? Call(Expr, Names, Out) : Try(Expr, Names, Out);
     }
     if (Expr.Items.Num() == 0 || Expr.Items[0].Type != FSExpr::EType::Symbol)
     {
