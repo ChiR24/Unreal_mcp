@@ -113,7 +113,7 @@ export const PERFORMANCE_RECORDS: readonly CapabilityRecordSource[] = [
       gpuMs: { type: 'number', description: 'Mean GPU time.' },
       worldTickMs: { type: 'number', description: 'During Play: the running game\'s own tick (actors, components, physics), averaged over the last 30 frames or so.' },
       blueprintTickMs: { type: 'number', description: 'During Play: what the Event Ticks of all its Blueprints took of a frame, the functions they call included.' },
-      tickingClasses: { type: 'number', description: 'During Play: how many Blueprint classes ticked; tickCosts lists the 12 costliest.' },
+      tickingClasses: { type: 'number', description: 'During Play: how many Blueprint classes ticked; tickCosts lists the 12 costliest. A caller held to content paths is told of its own Blueprints alone, in these three fields.' },
       tickCosts: { type: 'array', items: BOUNDARY_ROW, description: 'During Play, the costliest first: class, count (actors or components that ticked), ms (of a frame, all of them together) and outsidePictureMs, the share of those that stand outside the player\'s picture at the end: what switching their tick off by distance (SetActorTickEnabled) saves.' },
     },
     outputRequired: ['frames'],

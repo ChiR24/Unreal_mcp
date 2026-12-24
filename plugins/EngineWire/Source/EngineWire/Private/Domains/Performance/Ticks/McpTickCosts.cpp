@@ -4,6 +4,7 @@
 
 #include "Foundation/Diagnostics/McpWorldTickTimer.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Viewport/McpPlayerPicture.h"
 
 #include "Components/ActorComponent.h"
@@ -106,12 +107,21 @@ void FMcpTickCosts::DescribeInto(const TSharedRef<FJsonObject>& Result, const UW
     const bool bPicture = McpPlayerPicture(World, Picture);
     uint64 All = 0;
     TMap<FName, FClass> Classes;
+    const bool bHeld = McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
     for (const TPair<TWeakObjectPtr<UObject>, FSpent>& One : Spent)
     {
+        // A caller held to content paths hears of its own alone: another team's Blueprint, or a copy in that team's level,
+        // is neither named, counted nor in the sum.
+        const UObject* Ticked = One.Key.Get();
+        if (bHeld && (!Ticked || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Ticked) ||
+                      !McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Ticked->GetClass())))
+        {
+            continue;
+        }
         FClass& Class = Classes.FindOrAdd(One.Value.Class);
         ++Class.Count;
         Class.Cycles += One.Value.Cycles;
-        Class.Unseen += bPicture && OutsidePicture(One.Key.Get(), Picture) ? One.Value.Cycles : 0;
+        Class.Unseen += bPicture && OutsidePicture(Ticked, Picture) ? One.Value.Cycles : 0;
         All += One.Value.Cycles;
     }
     Classes.ValueSort([](const FClass& A, const FClass& B) { return A.Cycles > B.Cycles; });

@@ -10,6 +10,7 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_Event.h"
@@ -51,6 +52,7 @@ bool FMcpTickCostsTest::RunTest(const FString& Parameters)
         const FNativeFuncPtr Own = Event->GetNativeFunc();
         const TSharedRef<FJsonObject> Result = MakeShared<FJsonObject>();
         const TSharedRef<FJsonObject> Beside = MakeShared<FJsonObject>();
+        const TSharedRef<FJsonObject> Others = MakeShared<FJsonObject>(), Mine = MakeShared<FJsonObject>();
         {
             const FMcpTickCosts Costs;
             const FMcpTickCosts Second; // two benchmarks at once: the first one times, the second leaves the functions alone
@@ -62,9 +64,19 @@ bool FMcpTickCostsTest::RunTest(const FString& Parameters)
             }
             Costs.DescribeInto(Result, nullptr, 1);
             Second.DescribeInto(Beside, nullptr, 1);
+            FMcpCapabilityPrincipal Held;
+            Held.Identity = TEXT("test:tick-costs");
+            Held.AllowedPathPrefixes = {TEXT("/Game/McpTickCostsOfAnotherTeam")};
+            const McpCapabilityPrincipal::FActiveRequestScope Scope(&Held);
+            Costs.DescribeInto(Others, nullptr, 1);
+            Held.AllowedPathPrefixes = {Package->GetName()};
+            Costs.DescribeInto(Mine, nullptr, 1);
         }
         TestTrue(TEXT("and through its own function again after"), Event->GetNativeFunc() == Own);
         TestTrue(TEXT("the second says why it has no costs"), Beside->HasField(TEXT("warnings")) && !Beside->HasField(TEXT("tickCosts")));
+        TestTrue(TEXT("a caller held to other paths is told neither its name nor that it is there"), Others->GetArrayField(TEXT("tickCosts")).IsEmpty()
+            && Others->GetNumberField(TEXT("tickingClasses")) == 0.0 && Others->GetNumberField(TEXT("blueprintTickMs")) == 0.0);
+        TestEqual(TEXT("one held to its folder is told of it alone"), Mine->GetArrayField(TEXT("tickCosts")).Num(), 1);
         const FString Class = Blueprint->GeneratedClass->GetName();
         const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
         const TSharedPtr<FJsonValue>* Row = Result->TryGetArrayField(TEXT("tickCosts"), Rows)

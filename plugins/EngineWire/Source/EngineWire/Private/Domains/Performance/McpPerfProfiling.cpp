@@ -245,7 +245,6 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
                     Resp->SetNumberField(TEXT("gameThreadMs"), Samples->GameMs / Frames);
                     Resp->SetNumberField(TEXT("renderThreadMs"), Samples->RenderMs / Frames);
                 }
-                if (Ticks.IsValid()) { Ticks->DescribeInto(Resp.ToSharedRef(), McpHandlerUtils::GetPlayWorld(), Samples->Frames); }
                 if (bGpu)
                 {
                     Resp->SetNumberField(TEXT("gpuMs"), Samples->GpuMs / Frames);
@@ -259,7 +258,8 @@ bool HandleProfilingAction(const FPerformanceActionContext& Context)
                 }
                 // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal,
                 // change watch, undo block, journal), which a reply sent straight from here would skip.
-                Subsystem->RunLatentReply(RequestId, TEXT("system_control run_benchmark"), [Subsystem, RequestingSocket, RequestId, ResponseOrigin, Samples, Resp]() {
+                Subsystem->RunLatentReply(RequestId, TEXT("system_control run_benchmark"), [Subsystem, RequestingSocket, RequestId, ResponseOrigin, Samples, Ticks, Resp]() {
+                    if (Ticks.IsValid()) { Ticks->DescribeInto(Resp.ToSharedRef(), McpHandlerUtils::GetPlayWorld(), Samples->Frames); } // of its caller's own
                     Subsystem->SendAutomationResponse(RequestingSocket, RequestId, true,
                         FString::Printf(TEXT("Benchmark completed: %d frames over %.1fs"), Samples->Frames, Samples->Elapsed),
                         Resp, FString(), ResponseOrigin);
