@@ -19,6 +19,69 @@ int32 TimesIn(const FString& Text, const FString& Find)
     return Times;
 }
 
+// The three lines that share most with Find, in the piece that has the best of them, and those that read a name such a line binds
+// ((bind _bbig (Class|Game|GetbBig ...)): an edit worded as its author wrote the code is not worded as the code is read.
+FString Alike(const TArray<FPiece>& Pieces, const FString& Find)
+{
+    FString Plain = Find;
+    for (TCHAR& C : Plain.GetCharArray())
+    {
+        C = C && FCString::Strchr(TEXT("()\"';,"), C) ? TEXT(' ') : C;
+    }
+    TArray<FString> Words;
+    Plain.ParseIntoArrayWS(Words);
+    const TSet<FString> Each(Words);
+    const auto Shared = [&Each](const FString& Line)
+    {
+        int32 Chars = 0;
+        for (const FString& Word : Each)
+        {
+            Chars += Word.Len() > 1 && Line.Contains(Word, ESearchCase::CaseSensitive) ? Word.Len() : 0;
+        }
+        return Chars;
+    };
+    constexpr int32 Least = 5; // characters shared: less is chance
+    int32 Best = Least - 1;
+    FString Home;
+    TArray<FString> Lines;
+    for (const FPiece& Piece : Pieces)
+    {
+        TArray<FString> Here;
+        Piece.Text.ParseIntoArrayLines(Here, false);
+        for (const FString& Line : Here)
+        {
+            if (const int32 Chars = Shared(Line); Chars > Best)
+            {
+                Best = Chars;
+                Home = Piece.Name;
+                Lines = Here;
+            }
+        }
+    }
+    TArray<FString> Ranked = Lines.FilterByPredicate([&Shared](const FString& Line) { return Shared(Line) >= Least; });
+    Ranked.StableSort([&Shared](const FString& A, const FString& B) { return Shared(A) > Shared(B); });
+    Ranked.SetNum(FMath::Min(3, Ranked.Num()));
+    TArray<FString> Wanted = Ranked;
+    for (const FString& Line : Ranked)
+    {
+        FString Name = Line.TrimStart();
+        if (Name.RemoveFromStart(TEXT("(bind _")) && Name.Split(TEXT(" "), &Name, nullptr))
+        {
+            Wanted.Append(Lines.FilterByPredicate([&Name](const FString& Reader)
+                { return Reader.Contains(TEXT("_") + Name + TEXT(" "), ESearchCase::CaseSensitive) || Reader.Contains(TEXT("_") + Name + TEXT(")"), ESearchCase::CaseSensitive); }));
+        }
+    }
+    TArray<FString> Shown;
+    for (const FString& Line : Lines)
+    {
+        if (Shown.Num() < 6 && Wanted.Contains(Line))
+        {
+            Shown.Add(Line.TrimStartAndEnd().Left(400));
+        }
+    }
+    return Shown.Num() > 0 ? FString::Printf(TEXT(" What it names stands in %s as:\n%s"), *Home, *FString::Join(Shown, TEXT("\n"))) : FString();
+}
+
 // Where Find's first line stands, with what really follows it there: what a find that is nearly right has to be.
 FString Near(const TArray<FPiece>& Pieces, const FString& Find)
 {
@@ -39,7 +102,7 @@ FString Near(const TArray<FPiece>& Pieces, const FString& Find)
             return FString::Printf(TEXT(" Its first line stands in %s, where the code reads:\n%s"), *Piece.Name, *FString::Join(There, TEXT("\n")));
         }
     }
-    return FString();
+    return Alike(Pieces, Find);
 }
 } // namespace
 

@@ -61,7 +61,7 @@ bool FMcpGraphCodeEditTextTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("each name was taken as it was written"), Taken.IsEmpty());
 
     // The names of values are numbered anew at each read: an edit written from an older one is taken with those of now.
-    const FString Now = TEXT("(event EventTick (DeltaSeconds)  ; n2d03ff\n  (bind _x (.x (Here)))  ; ncff657\n  (bind _x_1 (.x (There)))  ; n86da42\n"
+    const FString Now = TEXT("(event EventTick (DeltaSeconds)  ; n2d03ff\n  (bind _x (.x (DoorPlace)))  ; ncff657\n  (bind _x_1 (.x (RiderPlace)))  ; n86da42\n"
                              "  (bind _returnvalue_7 (- _x_1 _x))  ; n4451b1\n  (SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))  ; n00f9b7\n");
     const auto Older = [&](const TCHAR* Find, const TCHAR* ReplaceWith)
     {
@@ -76,6 +76,12 @@ bool FMcpGraphCodeEditTextTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("two names each as theirs"), Older(TEXT("(- _x_4 _x_2)"), TEXT("(- _x_2 _x_4)")) && Code.Contains(TEXT("(- _x _x_1)")));
     TestFalse(TEXT("a name only the replacement holds could be any"), Older(TEXT("(>= _returnvalue_3 0)"), TEXT("(>= _x_4 0)")));
     TestFalse(TEXT("one that stands in more places too"), Older(TEXT("_x_4"), TEXT("0.0")));
+    // Worded as its author wrote it, not as it is read: the lines that hold what it names are shown.
+    TestFalse(TEXT("a find worded another way is refused"), Older(TEXT("(SetDir (select (>= (- (.x (RiderPlace)) (.x (DoorPlace))) 0) 1.0 -1.0))"), TEXT("")));
+    TestTrue(*FString::Printf(TEXT("with the line that is meant (%s)"), *Error), Error.Contains(TEXT("What it names stands in EventTick as:")) && Error.Contains(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))")));
+    TestFalse(TEXT("another"), Older(TEXT("(> (.x (DoorPlace)) 5)"), TEXT("")));
+    TestTrue(*FString::Printf(TEXT("with those that read the name such a line binds, and no other (%s)"), *Error), Error.Contains(TEXT("(bind _x (.x (DoorPlace)))")) &&
+             Error.Contains(TEXT("(- _x_1 _x)")) && !Error.Contains(TEXT("(RiderPlace)")));
     return true;
 }
 
