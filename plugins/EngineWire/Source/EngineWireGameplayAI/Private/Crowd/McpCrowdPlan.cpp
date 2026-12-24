@@ -139,8 +139,6 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	const FDay Day = Plan(Site, Schedule, Homes, PeriodAt(Schedule, FMath::RoundToInt(StartHour * 60.0)));
 
 	const FString Name = GetJsonStringField(Options, TEXT("name"), TEXT("Crowd"));
-	// One undo step for what the level gets: the plan actor, the earlier agents removed and the new ones placed.
-	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PlanCrowdSchedule", "Plan Crowd Schedule"));
 	UBlueprint* PlanBlueprint = McpActorStore::ActorBlueprint(PlanPath, TEXT("a crowd schedule"), Error);
 	if (!PlanBlueprint)
 	{
@@ -178,16 +176,32 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	{
 		return Refuse(TEXT("WRITE_FAILED"), PutBack(Error));
 	}
-	const TSharedPtr<FJsonObject> PlanReport = MakeShared<FJsonObject>();
+	const TSharedPtr<FJsonObject> PlanReport = MakeShared<FJsonObject>(), AgentReport = MakeShared<FJsonObject>();
 	if (!Author(PlanBlueprint, TEXT("CrowdSchedule"), {}, PlanReport))
 	{
 		return true;
 	}
+	const FString ClassPath = PlanBlueprint->GeneratedClass->GetPathName();
+	if (Agent && !Author(Agent, TEXT("FollowCrowdSchedule"), {
+			{TEXT("ScheduleType"), MakeShared<FJsonValueString>(TEXT("Object:") + ClassPath)},
+			{TEXT("ScheduleClass"), MakeShared<FJsonValueString>(ClassPath)},
+			{TEXT("ObstacleClass"), MakeShared<FJsonValueString>(Obstacle->GeneratedClass->GetPathName())},
+		}, AgentReport))
+	{
+		return true;
+	}
+	PlanReport->SetBoolField(TEXT("saved"), McpSafeAssetSave(PlanBlueprint));
+	AgentReport->SetBoolField(TEXT("saved"), Agent && McpSafeAssetSave(Agent));
+	// One undo step for what the level gets: the plan actor, the earlier agents removed and the new ones placed. Opened once
+	// both Blueprints are compiled and saved: undo would leave a Blueprint made inside it dead over its file, and take out
+	// the level's earlier agents, which the compile makes anew.
+	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PlanCrowdSchedule", "Plan Crowd Schedule"));
 	const FString Label = TEXT("CrowdSchedule_") + Name;
-	AActor* PlanActor = PlanBlueprint->GeneratedClass ? McpActorStore::Place(World, PlanBlueprint->GeneratedClass, PlanTag, Label) : nullptr;
+	AActor* PlanActor = McpActorStore::Place(World, PlanBlueprint->GeneratedClass, PlanTag, Label);
 	if (!PlanActor)
 	{
-		return Refuse(TEXT("SPAWN_FAILED"), PutBack(FString::Printf(TEXT("Could not place a %s in the level."), *PlanBlueprint->GetName())));
+		return Refuse(TEXT("SPAWN_FAILED"), FString::Printf(TEXT("Could not place a %s in the level. Its Blueprint is written%s."), *PlanBlueprint->GetName(),
+			Agent ? TEXT(", and the agents'") : TEXT("")));
 	}
 	WritePlan(PlanActor, Site, Schedule, Day, SecondsPerHour, StartHour, ArrivePercent);
 
@@ -195,28 +209,16 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 	Result->SetStringField(TEXT("plan"), PlanActor->GetActorLabel());
 	Result->SetStringField(TEXT("blueprint"), PlanBlueprint->GetPathName());
 	Result->SetBoolField(TEXT("compiled"), PlanReport->HasField(TEXT("compiled")) && PlanReport->GetBoolField(TEXT("compiled")));
-	Result->SetBoolField(TEXT("saved"), McpSafeAssetSave(PlanBlueprint));
+	Result->SetBoolField(TEXT("saved"), PlanReport->GetBoolField(TEXT("saved")));
 	Result->SetNumberField(TEXT("agents"), Agents);
 	Result->SetNumberField(TEXT("periods"), Schedule.Periods.Num());
 
 	int32 Spawned = 0;
 	if (Agent)
 	{
-		const FString ClassPath = PlanBlueprint->GeneratedClass->GetPathName();
-		const TMap<FString, TSharedPtr<FJsonValue>> Values = {
-			{TEXT("ScheduleType"), MakeShared<FJsonValueString>(TEXT("Object:") + ClassPath)},
-			{TEXT("ScheduleClass"), MakeShared<FJsonValueString>(ClassPath)},
-			{TEXT("ObstacleClass"), MakeShared<FJsonValueString>(Obstacle->GeneratedClass->GetPathName())},
-		};
-		const TSharedPtr<FJsonObject> AgentReport = MakeShared<FJsonObject>();
-		if (!Author(Agent, TEXT("FollowCrowdSchedule"), Values, AgentReport))
-		{
-			return true;
-		}
 		AgentReport->SetStringField(TEXT("blueprint"), Agent->GetPathName());
 		AgentReport->SetStringField(TEXT("navmesh"), CrowdNavmeshCutsObstacles(World));
 		AgentReport->SetStringField(TEXT("obstacle"), Obstacle->GetPathName());
-		AgentReport->SetBoolField(TEXT("saved"), McpSafeAssetSave(Agent));
 		Result->SetObjectField(TEXT("agent"), AgentReport);
 		if (GetJsonBoolField(Options, TEXT("spawnAgents"), true))
 		{

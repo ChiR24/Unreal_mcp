@@ -1,19 +1,26 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Crowd/McpCrowd.h"
+#include "Crowd/McpSmartObjects.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/StaticMeshComponent.h"
 #include "EdGraphSchema_K2.h"
+#include "Editor.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "GameFramework/Character.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
 #include "NavModifierComponent.h"
+#include "Safety/McpSafeOperations.h"
+#include "ScopedTransaction.h"
 #include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdTest, "EngineWire.GameplayAI.Crowd.KnownAnswers",
@@ -124,6 +131,43 @@ bool FMcpCrowdHomesShortTest::RunTest(const FString& Parameters)
 	const FString Why = McpCrowd::HomesShortWhy(FVector::ZeroVector, 64, 80, 100.0);
 	TestTrue(TEXT("homes: the search's reach is stated"), Why.Contains(TEXT("out to 6300 cm each way, found 64")));
 	TestFalse(TEXT("homes: no capacity is claimed for the navmesh"), Why.Contains(TEXT("has room for")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdDefinitionUndoTest, "EngineWire.GameplayAI.Crowd.DefinitionUndo",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The definition place_smart_objects makes inside its undo step outlives an undo. It was left dead over its file: the same
+// call was then refused, and the next undo ended the editor on the component that named it.
+bool FMcpCrowdDefinitionUndoTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!FindObject<UClass>(nullptr, McpSmartObjects::DefinitionClassPath) || !World)
+	{
+		AddInfo(TEXT("The SmartObjects plugin is off in this project, or no level is open: nothing to check."));
+		return true;
+	}
+	const bool bWasDirty = World->GetOutermost()->IsDirty();
+	const FString Path = TEXT("/Game/McpCrowdUndo/SOD_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+	AActor* Owner = World->SpawnActor<AStaticMeshActor>();
+	const auto Place = [this, Owner, &Path]()
+	{
+		const FScopedTransaction Step(FText::FromString(TEXT("Crowd definition undo test")));
+		FString Used, Error;
+		UObject* Definition = McpSmartObjects::WriteDefinition(Path, {McpSmartObjects::FSlotSpec()}, FString(), Used, Error);
+		const bool bPlaced = Definition && McpSmartObjects::Attach(Owner, Definition, Error);
+		TestTrue(FString::Printf(TEXT("undo: the definition is written and attached (%s)"), *Error), bPlaced);
+		return Definition;
+	};
+	const TWeakObjectPtr<UObject> First = Place();
+	TestTrue(TEXT("undo: one undo"), GEditor->UndoTransaction());
+	TestTrue(TEXT("undo: the definition can still be loaded"), First.IsValid());
+	TestTrue(TEXT("undo: the same call writes it again"), Place() == First.Get());
+	TestTrue(TEXT("undo: and is undone too"), GEditor->UndoTransaction());
+	World->EditorDestroyActor(Owner, false);
+	GEditor->ResetTransaction(FText::FromString(TEXT("crowd definition undo test")));
+	McpSafeOperations::McpDeleteAssetAndFile(Path);
+	World->GetOutermost()->SetDirtyFlag(bWasDirty);
 	return true;
 }
 

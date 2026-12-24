@@ -109,6 +109,9 @@ UObject* WriteDefinition(const FString& Path, const TArray<FSlotSpec>& Specs, co
 		{
 			return nullptr;
 		}
+		// No part of the open undo step: undo would leave a dead object over the file saved below, and the next call would be
+		// told that the asset exists and find none.
+		const TGuardValue<ITransaction*> NoStep(GUndo, nullptr);
 		Definition = NewObject<UObject>(Package, DefinitionClass, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
 		FAssetRegistryModule::AssetCreated(Definition);
 	}
