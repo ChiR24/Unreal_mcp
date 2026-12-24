@@ -353,7 +353,7 @@ describe('Task 40 Blocker 9 — a confined write must prove an in-prefix target'
     const coverage = authorization();
     expect(coverage).toContain('Scan.TargetKeys.ContainsByPredicate');
     expect(coverage).toContain('Demand.TargetParams.ContainsByPredicate');
-    expect(pathScan(), 'the scan keeps the top-level key each target is under').toMatch(/State\.Out->TargetKeys\.AddUnique\(State\.TopKey\)/u);
+    expect(pathScan(), 'the scan keeps the top-level key each target is under').toMatch(/State\.Out->TargetKeys\.Add\(State\.TopKey\)/u);
   });
 
   it('the coverage rule only fires for a mutating, path-declaring capability', () => {

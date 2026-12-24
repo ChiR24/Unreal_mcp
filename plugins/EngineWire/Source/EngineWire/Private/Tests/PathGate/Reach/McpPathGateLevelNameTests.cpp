@@ -8,11 +8,13 @@
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "HAL/FileManager.h"
+#include "Materials/Material.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
+#include "UObject/ObjectRedirector.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPathGateLevelNameTest, "EngineWire.PathGate.LevelName",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -96,9 +98,15 @@ bool FMcpPathGateLevelNameTest::RunTest(const FString& Parameters)
 	// A sublevel of each team's in the open level, named by its plain name.
 	List(*Open, Fixture.TeamA + TEXT("/L_NameOurs"));
 	List(*Open, Fixture.TeamB + TEXT("/L_NameTheirs"));
+	// And one whose entry names a redirector in Team A's folder, which leads to content of Team B's.
+	UObjectRedirector* Alias = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("L_NameAlias"));
+	Alias->DestinationObject = Fixture.Make<UMaterial>(Fixture.TeamB, TEXT("M_NameTheirs"));
+	List(*Open, Fixture.TeamA + TEXT("/L_NameAlias"));
 	TestEqual(TEXT("Team B's sublevel is not found by its name"), Volumes(*Bridge, &Own, TEXT("L_NameTheirs")).ErrorCode, NotFound);
 	TestEqual(TEXT("nor to be removed"),
 		Ask(*Bridge, &Own, TEXT("manage_level"), TEXT("remove_sublevel"), TEXT("levelPath"), TEXT("L_NameTheirs")).ErrorCode, FString(TEXT("SUBLEVEL_NOT_FOUND")));
+	TestEqual(TEXT("nor one its own folder only redirects to"), Volumes(*Bridge, &Own, TEXT("L_NameAlias")).ErrorCode, NotFound);
+	TestTrue(TEXT("which the owner finds"), Volumes(*Bridge, nullptr, TEXT("L_NameAlias")).bSuccess);
 	TestTrue(TEXT("Team A's own is"), Volumes(*Bridge, &Own, TEXT("L_NameOurs")).bSuccess);
 	TestTrue(TEXT("the owner finds Team A's"), Volumes(*Bridge, nullptr, TEXT("L_NameOurs")).bSuccess);
 	TestTrue(TEXT("and Team B's"), Volumes(*Bridge, nullptr, TEXT("L_NameTheirs")).bSuccess);

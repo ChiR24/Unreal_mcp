@@ -3,6 +3,7 @@
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Security/McpRedirectChain.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "UObject/Package.h"
@@ -29,21 +30,33 @@ TArray<ULevel*> GetAllLevelsFromWorld(UWorld* World) {
   return Levels;
 }
 
+// Whether the active caller may reach the level of Streaming, whose entry names Package: by that name, by the level it has
+// loaded, and by where a redirector at that name leads (the engine follows one and can leave the entry's name as it was).
+static bool MayReachStreamed(const ULevelStreaming& Streaming, const FString& Package) {
+  using namespace McpCapabilityPrincipal;
+  return !ActiveRequestIsPathRestricted() ||
+         (ActiveRequestPermitsPath(Package) && ActiveRequestPermitsObject(Streaming.GetLoadedLevel()) &&
+          McpRedirectChain::Follow(Package, [](const FString& Hop) { return ActiveRequestPermitsPath(Hop); }) ==
+              McpRedirectChain::EVerdict::Ends);
+}
+
 // A bare suffix used to match too, so "Sub01" could stream "BigSub01" when that one came first.
 TArray<ULevelStreaming*> FindStreamingLevels(UWorld* World, const FString& Name) {
   TArray<ULevelStreaming*> Matches;
   for (ULevelStreaming* Streaming : World->GetStreamingLevels()) {
     const FString Package = Streaming ? UWorld::RemovePIEPrefix(Streaming->GetWorldAssetPackageName()) : FString();
-    // A bare name says nothing to the gate of whose level it is: another caller's is not found by it.
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(Package)) {
+    const bool bExact = !Package.IsEmpty() && Package.Equals(Name, ESearchCase::IgnoreCase);
+    if (!bExact && (Package.IsEmpty() || !Package.EndsWith(TEXT("/") + Name, ESearchCase::IgnoreCase))) {
       continue;
     }
-    if (!Package.IsEmpty() && Package.Equals(Name, ESearchCase::IgnoreCase)) {
+    // A bare name says nothing to the gate of whose level it is: another caller's is not found by it.
+    if (!MayReachStreamed(*Streaming, Package)) {
+      continue;
+    }
+    if (bExact) {
       return {Streaming};
     }
-    if (!Package.IsEmpty() && Package.EndsWith(TEXT("/") + Name, ESearchCase::IgnoreCase)) {
-      Matches.Add(Streaming);
-    }
+    Matches.Add(Streaming);
   }
   return Matches;
 }

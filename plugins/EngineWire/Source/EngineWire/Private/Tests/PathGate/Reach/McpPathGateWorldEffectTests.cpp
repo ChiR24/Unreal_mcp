@@ -84,7 +84,10 @@ bool FMcpPathGateWorldEffectTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Team A may not set the world grid"), World.ErrorCode, Refused);
 		TestTrue(TEXT("and is told what it may set"), World.Message.Contains(TEXT("'component'")));
 		const FMcpCapturedResponse Component = Ask(*Bridge, &Own, TEXT("manage_pcg"), Grid(TEXT("component")));
-		TestFalse(TEXT("the grid of one component is not refused it"), Component.bSuccess || Component.ErrorCode == Refused);
+		// Its handler is reached and asks which component is meant; UE 5.2's component has no such grid.
+		TestTrue(TEXT("the grid of one component is not refused it (") + Component.ErrorCode + TEXT(")"),
+			Component.ErrorCode == TEXT("NOT_SUPPORTED") ||
+			(Component.ErrorCode == TEXT("INVALID_ARGUMENT") && Component.Message.Contains(TEXT("requires actorName"))));
 	}
 
 	// A light of Team A's own, in its level beside the open map.

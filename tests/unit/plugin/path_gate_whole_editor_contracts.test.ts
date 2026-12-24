@@ -195,8 +195,14 @@ describe("a confined variant that names no content path reaches nothing past the
     const judgedAt = find.search(/MayLookForLevelAt\s*\(\s*Candidate\s*\)/u);
     expect(judgedAt).toBeGreaterThan(-1);
     expect(judgedAt).toBeLessThan(find.search(/DoesPackageExist\s*\(/u));
-    expect(sliceBetween(code('Domains/Level/World/McpLevelWorld.cpp'), 'TArray<ULevelStreaming*> FindStreamingLevels(', '\n}\n')).toMatch(
-      /if\s*\(\s*!\s*McpCapabilityPrincipal::ActiveRequestPermitsPath\s*\(\s*Package\s*\)\s*\)\s*\{\s*continue;/u);
+    const streamed = code('Domains/Level/World/McpLevelWorld.cpp');
+    expect(sliceBetween(streamed, 'TArray<ULevelStreaming*> FindStreamingLevels(', '\n}\n')).toMatch(
+      /if\s*\(\s*!\s*MayReachStreamed\s*\(\s*\*Streaming\s*,\s*Package\s*\)\s*\)\s*\{\s*continue;/u);
+    // Its entry's name, the level it has loaded and where a redirector at that name leads.
+    const reach = sliceBetween(streamed, 'bool MayReachStreamed(', '\n}\n');
+    for (const asked of [/ActiveRequestPermitsPath\s*\(\s*Package\s*\)/u, /ActiveRequestPermitsObject\s*\(\s*Streaming\.GetLoadedLevel\s*\(/u, /McpRedirectChain::Follow\s*\(/u]) {
+      expect(reach).toMatch(asked);
+    }
   });
 
   it("refuses the PCG world grid before anything is set, and leaves one component's open", () => {

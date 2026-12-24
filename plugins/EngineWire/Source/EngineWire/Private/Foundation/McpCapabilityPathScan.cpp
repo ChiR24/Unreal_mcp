@@ -36,13 +36,14 @@ struct FScanState
 	// canonical form, so an unrestricted principal keeps its previous behaviour.
 	bool bStrict = false;
 	TSet<FString> Seen;
-	// The payload's top-level key the scan is under (FMcpPayloadPathScan::TargetKeys).
+	// The payload's top-level key the scan is under (FMcpPayloadPathScan::TargetKeys), and those already listed there.
 	FString TopKey;
+	TSet<FString> SeenKeys;
 };
 
 void AddPath(const FString& Path, FScanState& State, bool bTarget = true)
 {
-	// A set beside the ordered list: AddUnique searched the whole list per value, quadratic in a large payload.
+	// A set beside each ordered list: AddUnique searched the whole list per value, quadratic in a large payload.
 	bool bSeen = false;
 	State.Seen.Add(Path, &bSeen);
 	if (!bSeen)
@@ -52,7 +53,12 @@ void AddPath(const FString& Path, FScanState& State, bool bTarget = true)
 	State.Out->Targets += bTarget ? 1 : 0;
 	if (bTarget && !State.TopKey.IsEmpty())
 	{
-		State.Out->TargetKeys.AddUnique(State.TopKey);
+		bool bKeySeen = false;
+		State.SeenKeys.Add(State.TopKey, &bKeySeen);
+		if (!bKeySeen)
+		{
+			State.Out->TargetKeys.Add(State.TopKey);
+		}
 	}
 }
 

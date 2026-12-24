@@ -159,6 +159,9 @@ bool FMcpPathGateDispatchedParamsTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("positive control: the declared path is read whatever its case"),
 			Code(Bridge(A, TEXT("manage_ai"), McpTestFields({ { TEXT("subAction"), TEXT("create_behavior_tree") },
 				{ TEXT("name"), TEXT("BT_R12") }, { TEXT("PATH"), TEXT("/Game/TeamA/AI") } }))), Allowed);
+		TestEqual(TEXT("positive control: nor by savePath, which it reads when path is absent"),
+			Code(Bridge(A, TEXT("manage_ai"), McpTestFields({ { TEXT("subAction"), TEXT("create_behavior_tree") },
+				{ TEXT("name"), TEXT("BT_R12") }, { TEXT("savePath"), TEXT("/Game/TeamA/AI") } }))), Allowed);
 	}
 
 	// Old names a family took in, which are none of its variants' actions: create_blackboard_asset pins kind blackboard,
