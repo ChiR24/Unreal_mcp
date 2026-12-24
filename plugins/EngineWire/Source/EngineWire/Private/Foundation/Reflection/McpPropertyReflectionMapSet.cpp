@@ -1,5 +1,7 @@
 #include "Foundation/Reflection/McpPropertyReflectionPrivate.h"
 
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+
 namespace McpPropertyReflection
 {
 namespace Private
@@ -8,7 +10,7 @@ namespace
 {
 FString MapKeyToString(FProperty* KeyProp, const uint8* KeyPtr, int32 Index)
 {
-    if (CastField<FStrProperty>(KeyProp)) return *reinterpret_cast<const FString*>(KeyPtr);
+    if (CastField<FStrProperty>(KeyProp)) return McpFieldNameOf(*reinterpret_cast<const FString*>(KeyPtr));
     if (CastField<FNameProperty>(KeyProp)) return reinterpret_cast<const FName*>(KeyPtr)->ToString();
     if (CastField<FIntProperty>(KeyProp)) return FString::FromInt(*reinterpret_cast<const int32*>(KeyPtr));
     return FString::Printf(TEXT("key_%d"), Index);

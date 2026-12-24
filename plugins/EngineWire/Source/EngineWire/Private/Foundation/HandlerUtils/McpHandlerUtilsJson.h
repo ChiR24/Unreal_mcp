@@ -13,6 +13,17 @@ FString McpJsonKey(const KeyType& Key)
     return FString(Key.Len(), *Key);
 }
 
+// A reply's field name out of a map's text key. An entry just added in the editor has an empty key, and the engine's JSON
+// writer before 5.4 asserts on a field with no name: reading the map's owner ended the editor.
+inline FString McpFieldNameOf(const FString& Key)
+{
+#if MCP_HAS_JSON_EMPTY_FIELD_NAME
+    return Key;
+#else
+    return Key.IsEmpty() ? FString(TEXT("(empty)")) : Key;
+#endif
+}
+
 namespace McpHandlerUtils
 {
 /**

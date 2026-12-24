@@ -141,12 +141,13 @@ bool HandleInventoryInfoActions(UEngineWireSubsystem& Bridge, const FString& Req
         for (const TPair<FString, FString>& Pair : GenericAsset->Properties) {
           // Generic data-asset values are stored as text; project them typed.
           double Number = 0.0;
+          const FString Field = McpFieldNameOf(Pair.Key);
           if (Pair.Value.Equals(TEXT("true"), ESearchCase::IgnoreCase) || Pair.Value.Equals(TEXT("false"), ESearchCase::IgnoreCase)) {
-            PropertiesObject->SetBoolField(Pair.Key, Pair.Value.Equals(TEXT("true"), ESearchCase::IgnoreCase));
+            PropertiesObject->SetBoolField(Field, Pair.Value.Equals(TEXT("true"), ESearchCase::IgnoreCase));
           } else if (Pair.Value.IsNumeric() && LexTryParseString(Number, *Pair.Value)) {
-            PropertiesObject->SetNumberField(Pair.Key, Number);
+            PropertiesObject->SetNumberField(Field, Number);
           } else {
-            PropertiesObject->SetStringField(Pair.Key, Pair.Value);
+            PropertiesObject->SetStringField(Field, Pair.Value);
           }
         }
         // set_item_properties writes Description/ItemName to the typed UPROPERTYs, not the map.
