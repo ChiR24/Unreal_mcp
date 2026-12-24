@@ -7,6 +7,7 @@
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "UObject/UnrealType.h"
@@ -63,7 +64,10 @@ bool FMcpAnimPoseReadTest::RunTest(const FString& Parameters)
     // An animation whose keys are counted at another rate than its source's is the same movement at the same seconds.
     if (const FIntProperty* Keys = FindFProperty<FIntProperty>(UAnimSequence::StaticClass(), TEXT("NumberOfSampledKeys")))
     {
-        const TGuardValue<int32> Fewer(*Keys->ContainerPtrToValuePtr<int32>(Sequence), 4);
+        int32& KeyCount = *Keys->ContainerPtrToValuePtr<int32>(Sequence);
+        const int32 OriginalCount = KeyCount;
+        ON_SCOPE_EXIT { KeyCount = OriginalCount; };
+        KeyCount = 4;
         const FVector Same = PlaceOf(Ask(TEXT(R"(, "times": [0, 0.5], "boneNames": ["foot_l"])")), 1, TEXT("foot_l"));
         TestTrue(FString::Printf(TEXT("the foot is there whatever the keys' rate (%s)"), *Same.ToString()), FVector::Dist(Same, Later) < 0.1);
         TestTrue(FString::Printf(TEXT("and its last frame is its last (%s, %s)"), *Before.ToString(), *Seam().ToString()), Before.X >= 0.0 && Seam().Equals(Before, 0.11));

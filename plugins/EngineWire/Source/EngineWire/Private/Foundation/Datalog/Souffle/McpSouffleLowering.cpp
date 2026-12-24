@@ -4,6 +4,7 @@
 // registered as relations, and LoadSouffle.
 
 #include "Foundation/Datalog/Souffle/McpSouffleLowering.h"
+#include "Misc/ScopeExit.h"
 
 namespace McpDatalog
 {
@@ -43,7 +44,8 @@ int32 FSouffleLowering::Const(const FValue& Value)
 
 int32 FSouffleLowering::Expr(const Souffle::FTerm& Term)
 {
-	const TGuardValue<int32> Inner(Nested, Nested + 1);
+	++Nested;
+	ON_SCOPE_EXIT { --Nested; };
 	// mcp-cap: input (refused with the line and the limit)
 	if (Nested > MaxNested)
 	{
