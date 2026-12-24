@@ -119,6 +119,20 @@ bool FMcpExecuteSelectTest::RunTest(const FString& Parameters)
 		McpExecuteSelect::FieldsAt(Envelope, TEXT("rows")), FString(TEXT(" The data holds: count.")));
 	Warnings.Reset();
 
+	// What the contract does not declare stands under details: a path that names it alone finds it there.
+	const TSharedPtr<FJsonObject> Folds = MakeShared<FJsonObject>(), Under = MakeShared<FJsonObject>();
+	Under->SetStringField(TEXT("exportedText"), TEXT("Begin Actor"));
+	Under->SetNumberField(TEXT("count"), 9.0);
+	Folds->SetNumberField(TEXT("count"), 2.0);
+	Folds->SetObjectField(TEXT("details"), Under);
+	const TSharedPtr<FJsonObject> Found = McpExecuteSelect::Apply(
+		Options(TEXT("select"), {TEXT("exportedText"), TEXT("count"), TEXT("details.exportedText")}), Folds, Warnings);
+	TestTrue(TEXT("a field folded under details is found by its own name"),
+		Warnings.Num() == 0 && Found->HasTypedField<EJson::Object>(TEXT("details")) && Found->GetObjectField(TEXT("details"))->HasField(TEXT("exportedText")));
+	TestTrue(TEXT("one at the top is the one there"), Found->GetNumberField(TEXT("count")) == 2.0 && Found->GetObjectField(TEXT("details"))->Values.Num() == 1);
+	const TSharedPtr<FJsonObject> Without = McpExecuteSelect::Apply(Options(TEXT("omit"), {TEXT("exportedText")}), Folds, Warnings);
+	TestTrue(TEXT("and left out by it"), Warnings.Num() == 0 && !Without->GetObjectField(TEXT("details"))->HasField(TEXT("exportedText")));
+
 	// A picture rides in its own content block, so select keeps one it did not name; omit is how it is left out.
 	Data->SetStringField(TEXT("imageBase64"), TEXT("QUJD"));
 	Data->SetStringField(TEXT("mimeType"), TEXT("image/png"));

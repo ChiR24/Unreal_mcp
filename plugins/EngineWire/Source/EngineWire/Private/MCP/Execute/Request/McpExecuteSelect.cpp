@@ -50,13 +50,19 @@ TArray<FString> ReadPaths(const TSharedPtr<FJsonObject>& Options, const TCHAR* K
     return Paths;
 }
 
-// Each path once, in its plain dotted form (actors[].label is actors.label), so two spellings share one leaf.
-TArray<FString> UniquePaths(const TSharedPtr<FJsonObject>& Options, const TCHAR* Key)
+// Each path once, in its plain dotted form (actors[].label is actors.label), so two spellings share one leaf. A field the
+// contract does not declare stands under details: named alone it is found there, as a script finds it (exportedText of an
+// export was picked as its contract names it, and came back as nothing).
+TArray<FString> UniquePaths(const TSharedPtr<FJsonObject>& Options, const TCHAR* Key, const TSharedPtr<FJsonObject>& Data)
 {
     TArray<FString> Unique;
+    const TSharedPtr<FJsonObject>* Details = nullptr;
+    const bool bFolds = Data->TryGetObjectField(TEXT("details"), Details);
     for (const FString& Path : ReadPaths(Options, Key))
     {
-        Unique.AddUnique(FString::Join(Segments(Path), TEXT(".")));
+        TArray<FString> Parts = Segments(Path);
+        if (bFolds && Parts.Num() > 0 && !Data->HasField(Parts[0]) && (*Details)->HasField(Parts[0])) Parts.Insert(TEXT("details"), 0);
+        Unique.AddUnique(FString::Join(Parts, TEXT(".")));
     }
     return Unique;
 }
@@ -251,7 +257,7 @@ TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSha
         return Data;
     }
     TSharedPtr<FJsonValue> Shaped = MakeShared<FJsonValueObject>(Data);
-    const TArray<FString> Selected = UniquePaths(Options, TEXT("select"));
+    const TArray<FString> Selected = UniquePaths(Options, TEXT("select"), Data);
     if (Selected.Num() > 0)
     {
         TSet<int32> Matched;
@@ -260,7 +266,7 @@ TSharedPtr<FJsonObject> Apply(const TSharedPtr<FJsonObject>& Options, const TSha
         KeepPicture(Data, Shaped->AsObject()); // before omit, which is how a caller leaves a picture out
         WarnUnmatched(TEXT("select"), Selected, Matched, Data, OutputSchema, OutWarnings);
     }
-    const TArray<FString> Omitted = UniquePaths(Options, TEXT("omit"));
+    const TArray<FString> Omitted = UniquePaths(Options, TEXT("omit"), Shaped->AsObject());
     if (Omitted.Num() > 0)
     {
         TSet<int32> Matched;

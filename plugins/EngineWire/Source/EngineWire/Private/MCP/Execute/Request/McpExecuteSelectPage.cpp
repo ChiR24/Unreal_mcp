@@ -50,8 +50,9 @@ int64 CharsRead(const TSharedPtr<FJsonObject>& Options, const TSharedPtr<FJsonOb
 	}
 	const TSharedPtr<FJsonObject> Folded = MakeShared<FJsonObject>();
 	Folded->SetObjectField(TEXT("details"), Data);
-	// {"details": } around the part is 12 characters, which are not the part's own.
-	return FMath::Min(Whole, CharsAsRead(Options, Data) + FMath::Max<int64>(0, CharsAsRead(Options, Folded) - 12));
+	// {"details": } around the part is 12 characters, which are not the part's own. A path that names a field alone reads it in
+	// either place, so the larger of the two is the part's size, not their sum.
+	return FMath::Min(Whole, FMath::Max(CharsAsRead(Options, Data), CharsAsRead(Options, Folded) - 12));
 }
 
 int64 ListCharsRead(const TSharedPtr<FJsonObject>& Options, const FString& Field, const TArray<TSharedPtr<FJsonValue>>& Items)
