@@ -16,22 +16,22 @@
       "environmentVariables": [
         {
           "name": "UE_PROJECT_PATH",
-          "description": "Your Unreal project folder or its .uproject file. The server reads the capability token from <project>/Saved/MCP/capability-token.",
+          "description": "Unreal project folder or .uproject file. Used to discover the editor endpoint and token in Saved/MCP.",
           "isRequired": true,
           "format": "filepath",
           "placeholder": "C:/Users/YourName/Documents/Unreal Projects/MyGame"
         },
         {
           "name": "MCP_AUTOMATION_CAPABILITY_TOKEN",
-          "description": "Capability token to present to the editor. Only needed when the server cannot read the project folder.",
+          "description": "Override the project token file, for example with a scoped token. Leave unset to read the file.",
           "isRequired": false,
           "isSecret": true
         },
         {
           "name": "UNREAL_MCP_URL",
-          "description": "The editor's native MCP endpoint (Project Settings > EngineWire > Native MCP Port).",
+          "description": "Optional fixed endpoint. Leave unset to discover the editor's port from the project.",
           "isRequired": false,
-          "default": "http://127.0.0.1:3000/mcp"
+          "placeholder": "http://127.0.0.1:3000/mcp"
         },
         {
           "name": "LOG_LEVEL",
@@ -54,7 +54,6 @@
     "modelcontextprotocol",
     "unreal-engine",
     "ue5",
-    "ue6",
     "game-development",
     "automation",
     "3d",

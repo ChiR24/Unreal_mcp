@@ -13,8 +13,8 @@ const CANONICAL = (JSON.parse(readText('package.json')) as { version: string }).
 const UPLUGIN = 'plugins/EngineWire/EngineWire.uplugin';
 
 // The plugins released beside EngineWire (the bridge plugins and EngineWireRuntime): plugins/EngineWire<Name>/
-// EngineWire<Name>.uplugin. They ship in the same archive as EngineWire and carry its version, so a bridge left over
-// from an earlier release can be told apart. bump-version.yml rewrites them through the same glob.
+// EngineWire<Name>.uplugin. Bridges ship with EngineWire; EngineWireRuntime has its own archive.
+// All carry the same version. bump-version.yml rewrites them through the same glob.
 const PLUGIN_GLOB = 'plugins/EngineWire*/EngineWire*.uplugin';
 const SIBLING_UPLUGINS = readdirSync(resolve(process.cwd(), 'plugins'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && entry.name.startsWith('EngineWire') && entry.name !== 'EngineWire')
@@ -66,6 +66,23 @@ describe('version source consistency', () => {
       }
     });
   }
+
+  it('identifies the npm proxy without overriding project discovery or embedding a token', () => {
+    const pkg = JSON.parse(readText('package.json'));
+    const server = JSON.parse(readText('server.json'));
+    expect(server.name).toBe(pkg.mcpName);
+    expect(server.engines.node).toBe(pkg.engines.node);
+    const entry = server.packages.find((p: { registryType: string }) => p.registryType === 'npm');
+    expect(entry.identifier).toBe(pkg.name);
+    expect(entry.transport.type).toBe('stdio');
+    const env = Object.fromEntries(entry.environmentVariables.map((v: { name: string }) => [v.name, v]));
+    expect(env.MCP_AUTOMATION_CAPABILITY_TOKEN.isSecret).toBe(true);
+    for (const name of ['UNREAL_MCP_URL', 'MCP_AUTOMATION_CAPABILITY_TOKEN']) {
+      expect(env[name].isRequired, name).toBe(false);
+      expect(env[name].default, name).toBeUndefined();
+      expect(env[name].value, name).toBeUndefined();
+    }
+  });
 
   it('keeps the .uplugin numeric Version in step with its VersionName', () => {
     // Unreal compares the integer Version; VersionName is display only.

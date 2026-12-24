@@ -24,7 +24,7 @@
     "build": "npm run clean && npm run build:core",
     "build:watch": "tsc -p tsconfig.json --watch",
     "start": "node dist/cli.js",
-    "dev": "ts-node-esm src/cli.ts",
+    "dev": "node --loader ts-node/esm src/cli.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:cpp": "echo \"Running C/C++ lint (cpplint)\" && (python -m cpplint --recursive plugins || echo 'cpplint not found; skipping C/C++ lint')",
