@@ -4,7 +4,10 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
+#include "Particles/ParticleSystemComponent.h"
 #include "SceneView.h"
+#include "UObject/UObjectIterator.h"
 #include "UnrealClient.h"
 
 bool McpPlayerPicture(const UWorld *World, FMatrix &OutViewProjection) {
@@ -32,6 +35,15 @@ FMatrix McpViewportPicture(FEditorViewportClient &Client) {
                             FMatrix(FPlane(0, 0, 1, 0), FPlane(1, 0, 0, 0), FPlane(0, 1, 0, 0), FPlane(0, 0, 0, 1));
   View.ProjectionMatrix = FReversedZPerspectiveMatrix(FMath::DegreesToRadians(Client.ViewFOV * 0.5f), 16.0f, 9.0f, GNearClippingPlane);
   return View.ComputeViewProjectionMatrix();
+}
+
+FString McpEffectInPicture(const UWorld *World, const FMatrix &ViewProjection) {
+  for (TObjectIterator<UFXSystemComponent> It; It; ++It) {
+    if (It->GetWorld() == World && It->IsRegistered() && It->IsVisible() && !McpPastPictureEdge(It->Bounds.GetBox(), ViewProjection)) {
+      return It->GetOwner() ? McpActorRef(It->GetOwner()) : It->GetName();
+    }
+  }
+  return FString();
 }
 
 const TCHAR *McpPastPictureEdge(const FBox &Box, const FMatrix &ViewProjection) {

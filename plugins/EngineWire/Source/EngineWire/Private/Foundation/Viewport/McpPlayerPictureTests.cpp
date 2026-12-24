@@ -1,7 +1,12 @@
 #include "Foundation/Viewport/McpPlayerPicture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Editor.h"
+#include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
+#include "GameFramework/Actor.h"
 #include "Misc/AutomationTest.h"
+#include "Particles/ParticleSystemComponent.h"
 #include "SceneView.h"
 
 // A 16 by 9 picture 90 degrees across is 58.7 degrees high, so what lies 35 degrees below the line of sight is out of
@@ -31,6 +36,20 @@ bool FMcpPlayerPictureTest::RunTest(const FString &Parameters) {
   TestEqual(TEXT("behind the camera"), Edge(FVector(-1000, 0, 500), 50), FString(TEXT("behind")));
   TestEqual(TEXT("cut by the bottom edge: some of it is inside"), Edge(FVector(1000, 0, -62), 50), FString());
   TestEqual(TEXT("a box around the camera"), Edge(FVector(0, 0, 500), 300), FString());
+
+  // An effect is named only while the picture takes it in: every picture of a still viewport was warned of.
+  UWorld *World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+  AActor *Fire = World ? World->SpawnActor<AActor>() : nullptr;
+  if (TestNotNull(TEXT("an actor for the effect"), Fire)) {
+    UParticleSystemComponent *Flame = NewObject<UParticleSystemComponent>(Fire);
+    Fire->SetRootComponent(Flame);
+    Flame->RegisterComponent();
+    Fire->SetActorLocation(FVector(1000, 0, 500));
+    TestEqual(TEXT("an effect ahead is in it"), McpEffectInPicture(World, Picture), McpActorRef(Fire));
+    Fire->SetActorLocation(FVector(-1000, 0, 500));
+    TestEqual(TEXT("one behind the camera is not"), McpEffectInPicture(World, Picture), FString());
+    Fire->Destroy();
+  }
   return true;
 }
 

@@ -97,6 +97,17 @@ bool FMcpBPGraphBatchHoldTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("each under its parent, with what it was given"), Base && Light && Base->ChildNodes.Contains(Lamp) && Light->Intensity == 123.0f && Light->AttenuationRadius == 321.0f);
     TestTrue(TEXT("and on the class"), Blueprint->GeneratedClass->FindPropertyByName(TEXT("Base")) && Blueprint->GeneratedClass->FindPropertyByName(TEXT("Lamp")));
 
+    // A mesh put on a hidden part is told of, but not to one who hides it in the same step.
+    const auto ToldHidden = [](const FMcpCapturedResponse& Reply)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Said = nullptr;
+        return Reply.Result.IsValid() && Reply.Result->TryGetArrayField(TEXT("warnings"), Said) &&
+               Said->ContainsByPredicate([](const TSharedPtr<FJsonValue>& Each) { return Each->AsString().Contains(TEXT("is hidden")); });
+    };
+    TestFalse(TEXT("one who hides a part with its mesh is not told"), ToldHidden(Run(TEXT("modify_scs"), TEXT(R"({"type": "add_component", "componentName": "Box", "componentClass": "StaticMeshComponent"},
+        {"type": "modify_component", "componentName": "Box", "meshPath": "/Engine/BasicShapes/Cube.Cube", "properties": {"bVisible": false}})"))));
+    TestTrue(TEXT("a mesh for a part hidden before is"), ToldHidden(Run(TEXT("modify_scs"), TEXT(R"({"type": "modify_component", "componentName": "Box", "meshPath": "/Engine/BasicShapes/Sphere.Sphere"})"))));
+
     McpLetGoBlueprint(Blueprint);
     Blueprint->GetPackage()->MarkAsGarbage();
     return true;

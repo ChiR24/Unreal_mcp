@@ -5,18 +5,20 @@
 // Nanite mesh as blobs of its coarsest clusters, which read as a broken mesh. The capture compares the frame with
 // the one it recorded on its previous pass and takes the picture again a beat later until two in a row match.
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
+#include "Foundation/Viewport/McpPlayerPicture.h"
 
 #include "EditorViewportClient.h"
 #include "Misc/Parse.h"
 #include "RHI.h"
 
-TArray<TSharedPtr<FJsonValue>> ViewCaptureWarningsForMcp(const FEditorViewportClient* Client)
+TArray<TSharedPtr<FJsonValue>> ViewCaptureWarningsForMcp(FEditorViewportClient* Client)
 {
     TArray<TSharedPtr<FJsonValue>> Warnings;
-    // Nothing that ticks moves in a viewport that is not realtime: a placed fire showed no flame at all.
-    if (Client && !Client->IsRealtime())
+    // Nothing that ticks moves in a viewport that is not realtime: a placed fire showed no flame at all. Said of an effect the
+    // picture takes in, by its name: said of every picture, 214 replies in three days had it and none was acted on.
+    if (const FString Still = Client && !Client->IsRealtime() ? McpEffectInPicture(Client->GetWorld(), McpViewportPicture(*Client)) : FString(); !Still.IsEmpty())
     {
-        Warnings.Add(MakeShared<FJsonValueString>(TEXT("The level viewport is not realtime: effects and anything else that ticks stand still or are missing here (control_editor configure_viewport turns it on).")));
+        Warnings.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("The level viewport is not realtime, so the effect %s stands still or is missing in this picture (control_editor configure_viewport turns it on)."), *Still)));
     }
     // Over budget the renderer drops texture mips and every frame slows: a capture came back soft after 27 s, and only
     // the red line drawn into the picture said why.

@@ -113,7 +113,9 @@ if (Rejected.Num() > 0) {
 }
 // A mesh or material given to an instanced component: its materials get the instanced mesh usage, saved.
 if (bAnySuccess && Template->IsA<UInstancedStaticMeshComponent>()) { McpMaterialUsage::EnsureForBlueprintInstances(LocalBP, true, *OpSummary); }
-const FString HiddenHint = bAssetsApplied ? McpScsHiddenHint(Template, ComponentName) : FString();
+// Not to one who hides it in the same step: 52 of 83 such hints told a caller what it had just done.
+const bool bHides = PropertiesObj.IsValid() && (PropertiesObj->HasField(TEXT("bVisible")) || PropertiesObj->HasField(TEXT("bHiddenInGame")));
+const FString HiddenHint = bAssetsApplied && !bHides ? McpScsHiddenHint(Template, ComponentName) : FString();
 if (!HiddenHint.IsEmpty()) { OpSummary->SetStringField(TEXT("hint"), HiddenHint); }
 McpScsPropagate::PropagateAndReport(Defaults, OpSummary);
 McpScsPropagate::Pending().Emplace(Template, Defaults);

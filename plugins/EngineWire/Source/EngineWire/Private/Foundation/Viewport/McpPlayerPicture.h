@@ -17,3 +17,6 @@ FMatrix McpViewportPicture(FEditorViewportClient &Client);
 /** The edge of the picture all of Box lies past: left, right, top, bottom or behind (the camera). Null while any of the
  *  box may be inside. */
 const TCHAR *McpPastPictureEdge(const FBox &Box, const FMatrix &ViewProjection);
+
+/** The actor of a visible particle effect of World that the picture takes in; empty when there is none. */
+FString McpEffectInPicture(const UWorld *World, const FMatrix &ViewProjection);

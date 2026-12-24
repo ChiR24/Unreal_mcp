@@ -161,8 +161,8 @@ struct FMcpCameraGameViewScope {
 // streaming that lands over engine ticks (Nanite pages, texture mips) is in the picture. At most five passes.
 bool ViewFrameSettledForMcp(FViewport *Viewport, const TSharedPtr<FJsonObject> &Payload);
 
-// What a level viewport capture cannot show as it is: a viewport that is not realtime, video memory over budget.
-TArray<TSharedPtr<FJsonValue>> ViewCaptureWarningsForMcp(const FEditorViewportClient *Client);
+// What a level viewport capture cannot show as it is: an effect in a viewport that is not realtime, video memory over budget.
+TArray<TSharedPtr<FJsonValue>> ViewCaptureWarningsForMcp(FEditorViewportClient *Client);
 // Camera/McpViewRender.cpp, screenshot renderSize ("WxH"): sends the refusal of a renderSize the capture cannot honour
 // (malformed, a window capture, a player in the game) and returns true when it did.
 bool RefuseRenderSizeForMcp(UEngineWireSubsystem *Bridge, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString &RequestId,
