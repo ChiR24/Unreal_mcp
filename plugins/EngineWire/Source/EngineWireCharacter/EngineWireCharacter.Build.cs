@@ -3,8 +3,6 @@
 using System.IO;
 using UnrealBuildTool;
 
-#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
-
 /**
  * The Character domain pack (v2 L3): facial animation (verify, clean, retarget and lip-sync: engine only), auto-rigging
  * and hard-surface modeling. The modular rig assembly and the foot lock's Full Body IK link Control Rig and the IK Rig,
@@ -58,6 +56,6 @@ public class EngineWireCharacter : ModuleRules
     // A FeatureDetection.json row, as EngineWire.Build.cs's shared EngineWireFeatures reads it.
     private bool Detect(string EngineDir, string Name)
     {
-        return EngineWireFeatures.Detect(this, EngineDir, Name);
+        return EngineWireFeatureTable.Detect(this, EngineDir, Name);
     }
 }

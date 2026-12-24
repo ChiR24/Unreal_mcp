@@ -5,12 +5,6 @@ using System.Linq;
 using System.Reflection;
 using EpicGames.Core;
 
-// RunUAT BuildPlugin compiles these rules twice: in the host project's rules assembly, and again as the plugin's own,
-// which references the first. A class one rules file takes from another (EngineWirePluginState, EngineWireFeatures,
-// EngineWireVendoredModule) is then in both, and every use of it is warning CS0436. The copy compiled with the file is
-// the one used, which is the one meant, so each rules file that names such a class turns that warning off.
-#pragma warning disable CS0436
-
 public class EngineWire : ModuleRules {
     private const BindingFlags InstanceFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
@@ -189,7 +183,7 @@ public class EngineWire : ModuleRules {
 
     // Every row marked "define": MCP_HAS_<name>, decided as Detect() decides it, for the C++ to test instead of a version.
     private void DefineDetectedFeatures(string EngineDir) {
-        foreach (JsonObject Row in EngineWireFeatures.Rows(this)) {
+        foreach (JsonObject Row in EngineWireFeatureTable.Rows(this)) {
             if (Row.TryGetBoolField("define", out bool bDefine) && bDefine && Row.TryGetStringField("name", out string Name))
                 PublicDefinitions.Add(string.Format("MCP_HAS_{0}={1}", Name, Detect(EngineDir, Name) ? 1 : 0));
         }
@@ -197,7 +191,7 @@ public class EngineWire : ModuleRules {
 
     // A FeatureDetection.json row, as EngineWire.Build.cs's shared EngineWireFeatures reads it.
     private bool Detect(string EngineDir, string Name) {
-        return EngineWireFeatures.Detect(this, EngineDir, Name);
+        return EngineWireFeatureTable.Detect(this, EngineDir, Name);
     }
 
     private void AddOptionalModules(ReadOnlyTargetRules Target, string EngineDir, string[] specs) {
@@ -282,7 +276,7 @@ public class EngineWire : ModuleRules {
 // own rule: the project's reference to the plugin decides; without one, an engine plugin marked EnabledByDefault is on
 // (unless the project sets DisableEnginePluginsByDefault). Reading only the references missed every plugin an engine
 // turns on by default (PCG in 5.8.3), so the pack built without it while the editor loaded the plugin.
-public static class EngineWirePluginState {
+internal static class EngineWirePluginState {
     private static readonly System.Collections.Generic.Dictionary<string, bool> DefaultOn = new System.Collections.Generic.Dictionary<string, bool>();
 
     public static bool Enabled(ProjectDescriptor Project, string EngineDir, string Name) {
@@ -302,12 +296,16 @@ public static class EngineWirePluginState {
     }
 }
 
-// FeatureDetection.json, EngineWire's table of engine features, read by every module of EngineWire and of its bridge
-// plugins (UBT compiles every Build.cs of the plugins beside each other into one rules assembly, so they share this
-// class as they share EngineWirePluginState). A row names paths under the engine; the first that exists must hold the
-// row's marker (markerCount times, for a declaration two classes of one header spell alike), or just exist when it has
-// none.
+// Bridge plugins may compile in a separate rules assembly. Only they use this public entry point.
 public static class EngineWireFeatures {
+    public static bool Detect(ModuleRules Rules, string EngineDir, string Name) {
+        return EngineWireFeatureTable.Detect(Rules, EngineDir, Name);
+    }
+}
+
+// BuildPlugin compiles these rules both into the host and into a plugin assembly that references the host.
+// Keep shared implementation types internal so UBT sees only the local copy even when it reports suppressed diagnostics.
+internal static class EngineWireFeatureTable {
     private static readonly System.Collections.Generic.Dictionary<string, JsonObject[]> Tables = new System.Collections.Generic.Dictionary<string, JsonObject[]>();
 
     // The table in EngineWire's module folder: a module of the EngineWire plugin finds it under its own plugin, a bridge

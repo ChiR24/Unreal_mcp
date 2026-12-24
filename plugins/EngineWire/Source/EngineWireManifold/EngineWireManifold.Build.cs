@@ -3,8 +3,6 @@
 using System.IO;
 using UnrealBuildTool;
 
-#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
-
 // Manifold v3.5.5 (guaranteed-manifold mesh booleans, Apache-2.0), built from its sources under ThirdParty/manifold. The
 // module holds upstream code only (and its one-line module file), so it is built as upstream builds it
 // (EngineWireVendoredModule in EngineWireClingo.Build.cs: exceptions, no unity, upstream's warnings off; Manifold uses no RTTI).

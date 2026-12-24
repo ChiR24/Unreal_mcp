@@ -4,8 +4,6 @@ using System.IO;
 using System.Linq;
 using UnrealBuildTool;
 
-#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
-
 /**
  * The Online domain pack (v2 L3): Iris replication, lag compensation and rollback, online services, LiveOps remote
  * config and hotfixes, UGC packs. Matchmaking, which links the Online Subsystem, is the EngineWireOnlineSessions pack.
@@ -60,6 +58,6 @@ public class EngineWireOnline : ModuleRules
     // A FeatureDetection.json row, as EngineWire.Build.cs's shared EngineWireFeatures reads it.
     private bool Detect(string EngineDir, string Name)
     {
-        return EngineWireFeatures.Detect(this, EngineDir, Name);
+        return EngineWireFeatureTable.Detect(this, EngineDir, Name);
     }
 }
