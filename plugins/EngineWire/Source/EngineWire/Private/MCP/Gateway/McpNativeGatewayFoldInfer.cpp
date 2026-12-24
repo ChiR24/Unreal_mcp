@@ -63,19 +63,40 @@ TArray<FString> McpFoldSelectorCandidates(const FMcpCapabilityRecord& Record, co
 }
 
 // widgetName for widget, property for propertyName, one className for the list classNames, and path for the savePath of what makes
-// an asset: a neighbour of a declared name that can mean nothing else. 32 of 415 calls refused for a parameter's name had sent
-// one. A name that merely holds the other is none: excludeFilter is no filter. Nor is action one: it says what runs, and no
-// parameter sets that.
-FString McpDeclaredName(const FMcpCapabilityRecord& Record, const FString& Name)
+// an asset: a neighbour of a declared name that can mean nothing else. A name that merely holds the other is none: excludeFilter is
+// no filter. Nor is action one: it says what runs, and no parameter sets that. Where no such neighbour is, mesh is a meshPath, and
+// the words to look for go by eight names and an object's path by four, of which the action, or the variant asked for, reads one.
+// What deletes takes its own names alone.
+FString McpDeclaredName(const FMcpCapabilityRecord& Record, const FString& Name, const FString& Variant)
 {
+	static const TCHAR* const Same[][2] = {{TEXT(" query search searchText text nameContains nameFilter words filter "), TEXT("query searchText nameFilter words filter")},
+		{TEXT(" assetPath blueprintPath classPath "), TEXT("objectPath")}};
 	const TSharedPtr<FJsonObject> Declared = McpHandlerUtils::GetObjectFieldOrNull(Record.InputSchema, TEXT("properties"));
 	if (!Declared.IsValid() || Declared->HasField(Name))
 	{
 		return Name;
 	}
-	TArray<FString> Near = {Name + TEXT("Name"), Name + TEXT("s")};
-	Near.Add(Name.EndsWith(TEXT("Name"), ESearchCase::CaseSensitive) ? Name.LeftChop(4) : Name == TEXT("path") ? TEXT("savePath") : Name == TEXT("savePath") ? TEXT("path") : TEXT(""));
-	Near.RemoveAll([&Declared](const FString& Each) { return !Declared->HasField(Each) || Each == TEXT("action"); });
+	const auto Read = [&](const TArray<FString>& Names)
+	{
+		return Names.FilterByPredicate([&](const FString& Each)
+		{
+			const TArray<FString>* const Readers = Variant.IsEmpty() ? nullptr : Record.DispatchByDeclaredBy.Find(Each);
+			return Declared->HasField(Each) && Each != TEXT("action") && (!Readers || Readers->Contains(Variant));
+		});
+	};
+	TArray<FString> Near = Read({Name + TEXT("Name"), Name + TEXT("s"), Name.EndsWith(TEXT("Name"), ESearchCase::CaseSensitive) ? Name.LeftChop(4) :
+		Name == TEXT("path") ? TEXT("savePath") : Name == TEXT("savePath") ? TEXT("path") : TEXT("")});
+	if (Near.Num() == 0 && Record.Effect != TEXT("destructive"))
+	{
+		Near.Add(Name == TEXT("save") ? FString() : Name + TEXT("Path")); // save is a switch elsewhere
+		for (const TCHAR* const* Each : Same)
+		{
+			TArray<FString> Words;
+			FString(Each[1]).ParseIntoArrayWS(Words);
+			Near.Append(FString(Each[0]).Contains(TEXT(" ") + Name + TEXT(" "), ESearchCase::CaseSensitive) ? Words : TArray<FString>());
+		}
+		Near = Read(Near);
+	}
 	const TSharedPtr<FJsonObject> Schema = Near.Num() == 1 ? McpHandlerUtils::GetObjectFieldOrNull(Declared, Near[0]) : nullptr;
 	const TSharedPtr<FJsonObject> Items = McpHandlerUtils::GetObjectFieldOrNull(Schema, TEXT("items")); // of a list
 	FString Type;
@@ -87,9 +108,10 @@ static void TakeNeighbourNames(const FMcpCapabilityRecord& Record, const TShared
 	TMap<FString, FString> Meant;
 	if (Params.IsValid())
 	{
+		const FString Variant = Record.DispatchBySelector.IsEmpty() ? FString() : GetJsonStringField(Params, Record.DispatchBySelector);
 		for (const auto& Param : Params->Values)
 		{
-			const FString Name(*Param.Key), Declared = McpDeclaredName(Record, Name);
+			const FString Name(*Param.Key), Declared = McpDeclaredName(Record, Name, Variant);
 			if (Declared != Name && !Params->HasField(Declared) && Param.Value.IsValid() && Param.Value->Type == EJson::String)
 			{
 				Meant.Add(Name, Declared);

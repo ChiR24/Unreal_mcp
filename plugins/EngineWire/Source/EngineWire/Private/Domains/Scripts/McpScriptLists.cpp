@@ -249,11 +249,11 @@ bool FRunner::Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJso
 
 bool FRunner::Len(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
 {
-    if (Args[0]->Type != EJson::Array && Args[0]->Type != EJson::String)
+    if (Args[0]->Type != EJson::Array && Args[0]->Type != EJson::String && Args[0]->Type != EJson::Object)
     {
-        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), TEXT("(len list) counts the items of a list, or the characters of a text."));
+        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), TEXT("(len list) counts the items of a list, the fields of an object, or the characters of a text."));
     }
-    Out = MakeShared<FJsonValueNumber>(Args[0]->Type == EJson::Array ? Args[0]->AsArray().Num() : Args[0]->AsString().Len());
+    Out = MakeShared<FJsonValueNumber>(Args[0]->Type == EJson::Array ? Args[0]->AsArray().Num() : Args[0]->Type == EJson::Object ? Args[0]->AsObject()->Values.Num() : Args[0]->AsString().Len());
     return true;
 }
 } // namespace McpScript

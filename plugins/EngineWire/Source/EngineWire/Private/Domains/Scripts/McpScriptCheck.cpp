@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeEmit.h"
 #include "Domains/Scripts/McpScript.h"
 
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
@@ -83,25 +84,23 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
     {
         return Fail(Form.Line, TEXT("UNKNOWN_CAPABILITY"), UnknownCapability(Head));
     }
-    const TSharedPtr<FJsonObject>* Properties = nullptr;
-    if (Record->InputSchema.IsValid())
-    {
-        Record->InputSchema->TryGetObjectField(TEXT("properties"), Properties);
-    }
+    const TSharedPtr<FJsonObject> Properties = McpHandlerUtils::GetObjectFieldOrNull(Record->InputSchema, TEXT("properties"));
+    const int32 Chosen = Form.Items.IndexOfByPredicate([Record](const McpGraphCode::FSExpr& Each) { return IsKey(Each) && Each.Text.Mid(1) == Record->DispatchBySelector; });
+    const FString Variant = Chosen > 0 && Chosen + 1 < Form.Items.Num() ? Form.Items[Chosen + 1].Text : FString();
     TSet<FString> Sent;
     const TSharedPtr<FJsonObject> Values = MakeShared<FJsonObject>();
     for (int32 At = 1; At < Form.Items.Num(); At += 2)
     {
         const McpGraphCode::FSExpr& Key = Form.Items[At];
-        const FString Param = McpDeclaredName(*Record, Key.Text.Mid(1)); // as the gateway takes the step's parameters
+        const FString Param = McpDeclaredName(*Record, Key.Text.Mid(1), Variant); // as the gateway takes the step's parameters
         if (!IsKey(Key) || At + 1 >= Form.Items.Num())
         {
             return Fail(Key.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s :param value ...) takes :param and value pairs."), *Head));
         }
-        if (Param == TEXT("action") || Param == TEXT("subAction") || !Properties || !(*Properties)->HasField(Param))
+        if (Param == TEXT("action") || Param == TEXT("subAction") || !Properties.IsValid() || !Properties->HasField(Param))
         {
             return Fail(Key.Line, TEXT("UNDECLARED_PARAMETER"), FString::Printf(TEXT("%s takes no parameter %s; it takes: %s."), *Id, *Param,
-                        *FString::Join(ParamNames(Properties), TEXT(", "))));
+                        *FString::Join(ParamNames(&Properties), TEXT(", "))));
         }
         if (Sent.Contains(Param))
         {
