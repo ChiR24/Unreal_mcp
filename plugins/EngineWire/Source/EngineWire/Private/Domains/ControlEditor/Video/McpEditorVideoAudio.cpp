@@ -28,7 +28,7 @@ namespace McpVideoCapture {
 // The main submix as it goes out, silence included. The engine's own recording leaves silence out: a submix with nothing to
 // mix for a tenth of a second switches itself off and records no more, so each quiet moment was cut out of the sound and what
 // came after it ran ahead of the pictures. Its listeners are handed the silent buffers all the same.
-class FMcpSoundTape : public ISubmixBufferListener {
+class FMcpSoundTape final : public ISubmixBufferListener {
  public:
   FCriticalSection Lock;
   TArray<int16> Samples;
