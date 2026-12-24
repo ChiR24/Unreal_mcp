@@ -23,7 +23,7 @@ const SWEEP: Record<string, JsonObject> = {
 };
 
 const CHECKS: Record<string, JsonObject> = {
-  verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: no problem found (notes may remain).' },
+  verdict: { type: 'string', enum: ['ok', 'partial', 'problems'], description: 'ok: no problem found (notes may remain). partial: none among the instances generated, but some option pairs were not (pairs_not_covered: raise maxInstances or timeoutSeconds).' },
   problems: ROWS('Each problem: check (compile_failed, generation_failed, empty_mesh, dead_option, over_budget), count, text, at (up to 10).'),
   notes: ROWS('Worth knowing: compile_warnings, slow_update, unswept (parameters with no options to step), pairs_not_covered; check, count, text, at.'),
   objectPath: STR('The customizable object.'),

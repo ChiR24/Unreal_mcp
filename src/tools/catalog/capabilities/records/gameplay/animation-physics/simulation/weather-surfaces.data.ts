@@ -49,7 +49,7 @@ const WEATHER_OUT: Record<string, JsonObject> = {
   budgetSeconds: { type: 'number', description: 'The time the analysis was given, seconds.' },
   seconds: { type: 'number', description: 'The time the analysis took, seconds.' },
   coveredUpwardPct: { type: 'number', description: 'Of the upward-facing area, the percent fully covered (exposure 0): it gets no snow and stays dry.' },
-  snow: OBJ('Snow: fallenM3 (laid before stability), slidM3 (moved by stability), lostM3 (fell off onto nothing laid), openDepthCm (what open level ground gets).'),
+  snow: OBJ('Snow: fallenM3 (laid before stability), slidM3 (moved by stability), lostM3 (fell off onto nothing laid), openDepthCm (what open level ground gets), settled (false: it was still sliding when the sweeps ended, so some of it lies steeper than its angle of repose).'),
   skipped: { type: 'array', items: { type: 'string' }, description: 'Meshes not laid (no collision against visibility traces, or instanced).' },
   points: ROWS('Per asked point: actor, distanceCm (to the nearest site), exposure, catch, snowCm or wetness.'),
 };

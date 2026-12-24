@@ -91,7 +91,7 @@ export const VEGETATION_RECORDS: readonly CapabilityRecordSource[] = [
       seed: int('Seed (default 1): the same ground, species and seed grow the same.'),
       maxPlants: { type: 'integer', minimum: 1, maximum: 50000, description: 'The most plants grown (default 20000); seeds past it are not sown.' },
       groundCellCm: { type: 'number', minimum: 10, maximum: 1000, description: 'Spacing of the ground traces (default the smallest seedling\'s radius, 25-200 cm; at most 512 x 512 traces).' },
-      clear: bool('Remove the species\' instances in the area first (default false: they stay and win).'),
+      clear: bool('Replace the species\' instances in the area: the new growth ignores them and they go once it is grown; growth that runs out of time is refused with nothing cleared (default false: they stay and win).'),
       wind: { type: 'object', additionalProperties: false, properties: {
         name: str('Label of the directional wind source (default Wind; made when missing).'), yawDeg: num('Direction it blows, degrees about Z.'),
         strength: { type: 'number', minimum: 0, maximum: 10 }, speed: { type: 'number', minimum: 0, maximum: 100 },
@@ -103,7 +103,7 @@ export const VEGETATION_RECORDS: readonly CapabilityRecordSource[] = [
       placed: int('Instances written.'), verdict: str('The proof\'s verdict: pass, fail or inconclusive.'),
       proof: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'audit_vegetation on the area after writing: verdict, rules, species, violations.' },
       perSpecies: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{foliageType, grown, placed}.' }, description: 'Each species.' },
-      standing: int('Instances that stood in the area before and were kept.'), cleared: int('Instances clear removed.'), years: int('Years grown.'),
+      standing: int('Instances that stood in the area before and were kept.'), cleared: int('Instances clear removed (dryRun: would remove).'), years: int('Years grown.'),
       seeded: int('Seeds that took root.'), crowdedOut: int('Plants that lost a collision.'), shadedOut: int('Plants that died in shade.'), diedOfAge: int('Plants past their lifespan.'),
       seedsOnBadGround: int('Seeds that fell where they could not grow.'), capped: bool('maxPlants held seeds back.'), timedOut: bool('The years stopped at the time limit.'),
       unplaced: int('Grown plants with no ground found at their exact spot.'), groundCellCm: num('Spacing of the ground traces used.'), windSource: str('The wind source set.'),

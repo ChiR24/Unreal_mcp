@@ -17,7 +17,7 @@ const bool = (description: string): JsonObject => ({ type: 'boolean', descriptio
 const PLATFORM_PROBLEMS = 'no_targeted_shader_platform, sdk_not_installed, material_compile_error, lumen_unsupported, lumen_forward_shading';
 const PLATFORM_NOTES = 'no_platform_support, shader_format_missing, material_timed_out, lumen_uses_built_lighting, lumen_reflections_unsupported, virtual_shadows_unsupported, ray_tracing_unsupported, mobile_deferred, nanite_fallback';
 const PLATFORM_OUT: Record<string, JsonObject> = {
-  verdict: { type: 'string', enum: ['ok', 'problems', 'not_compiled'], description: 'ok: the project cooks for the platform and renders there as set. not_compiled: materials were asked for but this editor can compile none of the targeted shader platforms (shader_format_missing), so nothing was proven.' },
+  verdict: { type: 'string', enum: ['ok', 'problems', 'not_compiled'], description: 'ok: the project cooks for the platform and renders there as set. not_compiled: materials were asked for but this editor can compile none of the targeted shader platforms (shader_format_missing), or the time ran out on some materials (material_timed_out: raise timeoutSeconds), so not everything was proven.' },
   problems: ROWS(`Each problem: check (${PLATFORM_PROBLEMS}), count, text, at (shader platforms, materials as "<material> @ <shader platform>: <first error>", meshes).`),
   notes: ROWS(`Worth knowing: ${PLATFORM_NOTES}; check, count, text, at.`),
   platform: str('The platform judged.'),
