@@ -243,6 +243,10 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     {
         Result->SetObjectField(TEXT("values"), Values);
     }
+    if (Runner.Gathered.Num() > 0)
+    {
+        Result->SetArrayField(TEXT("gathered"), Runner.Gathered);
+    }
     const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, TEXT("rollback"));
     RestorePoint(Subsystem, RequestId, TEXT("end"));
     const TSharedPtr<FJsonObject>* Cleanup = nullptr;

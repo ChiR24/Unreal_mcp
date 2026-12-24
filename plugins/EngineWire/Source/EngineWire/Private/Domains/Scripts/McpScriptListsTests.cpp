@@ -24,6 +24,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     }
     FString Code, Warned;
     TSharedPtr<FJsonObject> Held;
+    int32 Gathered = 0;
     const auto Picks = [&](const FString& Text)
     {
         TArray<McpGraphCode::FSExpr> Script;
@@ -40,6 +41,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
         Code = Runner.ErrorCode;
         Warned = FString::Join(Runner.Warnings, TEXT(" "));
         Held = PlainValues(Runner.Bound);
+        Gathered = Runner.Gathered.Num();
         return Picked;
     };
     TestEqual(TEXT("operators take more than two; or stops at the first true, and needs all"),
@@ -64,6 +66,8 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     // One script that tries settings: what an item takes goes before its value, bound for that item alone.
     TestEqual(TEXT("a map runs statements for each item before its value"),
               Picks(TEXT("(let xs (map a (list 1 2 3) (let b (* a a)) (let c (+ b 1)) (* c 2)))\n(return xs.2)")), 20.0);
+    TestEqual(TEXT("one that stops in its third turn"), Picks(TEXT("(let xs (map a (range 5) (nth (list 7 8) a)))\n(return xs.0)")), -1.0);
+    TestEqual(TEXT("keeps what the first two gave"), Gathered, 2);
     TestEqual(TEXT("a return among them ends the script"), Picks(TEXT("(let xs (map a (list 1 2 3) (if (> a 1) (return a)) a))\n(return 0)")), 2.0);
     const auto Checked = [](const TCHAR* Text)
     {

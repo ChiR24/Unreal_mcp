@@ -38,6 +38,7 @@ export const SCRIPT_RECORDS: readonly CapabilityRecordSource[] = [
       hint: { type: 'string', description: 'Present when destructive was sent for nothing: no step of the script asks for consent, so the next run can leave it out and needs no grant.' },
       stepDetail: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: what the call that stopped the script said beside its message, as a direct call of it would (the outputs a node does have, the step a batch stopped at, the packages that are not saved).' },
       values: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: what the script\'s names held where it stopped, in numbers (how far a loop got, where an actor stood): each number, true or false and list of up to four numbers, and of an object its fields of those kinds. Text is left out.' },
+      gathered: { type: 'array', items: {}, description: 'On a failure inside a (map ...): the values its finished turns gave, in order, so a long measurement is not lost with its last step.' },
       rolledBack: { type: 'boolean', description: 'On a failure: whether everything the script changed was undone.' },
       rollback: { type: 'string', description: 'On a failure: what undoing the script did, or why it could not undo everything.' },
       cleanupCall: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: the manage_asset bulk_delete call that removes the assets the script created, which undo does not remove.' },

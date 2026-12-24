@@ -1,6 +1,7 @@
 #include "Domains/Scripts/McpScript.h"
 
 #include "HAL/PlatformTime.h"
+#include "Misc/ScopeExit.h"
 
 namespace McpScript
 {
@@ -170,6 +171,8 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
             return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s %s ...) goes over a list, and this value is not one."), *Expr.Items[0].Text, *Expr.Items[1].Text));
         }
         TArray<TSharedPtr<FJsonValue>> Made;
+        // A run that stops in a later turn still tells what the finished ones gave: minutes of measuring were lost with it.
+        ON_SCOPE_EXIT { if (!ErrorCode.IsEmpty() && Made.Num() > 0) { Gathered = Made; } };
         int64 Nodes = 1;
         for (const TSharedPtr<FJsonValue>& Item : Over->AsArray())
         {
