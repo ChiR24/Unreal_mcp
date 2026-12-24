@@ -80,6 +80,9 @@ FString McpAdvanceMotionRun(FMcpMotionRun &Run) {
 bool UEngineWireSubsystem::HandleControlActorSampleMotion(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
+  const auto Again = [Weak = TWeakObjectPtr<UEngineWireSubsystem>(this), RequestId, Socket](const TSharedPtr<FJsonObject> &Named) {
+    if (Weak.IsValid()) Weak->HandleControlActorSampleMotion(RequestId, Named, Socket);
+  };
   // startPlay with no Play running: start one, enter here again once it has begun, end it after the run.
   if (GetJsonBoolField(Payload, TEXT("startPlay")) && GEditor && !McpHandlerUtils::IsPlaySessionRunning()) {
     // spawnOf waits past this call's entry for a spawn, so the Play it started would end before the run began.
@@ -89,10 +92,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
                                      "start Play first (control_editor play)."));
       return true;
     }
-    TWeakObjectPtr<UEngineWireSubsystem> Weak(this);
-    McpSampleMotionInOwnPlay(this, RequestId, Socket, [Weak, RequestId, Payload, Socket]() {
-      if (Weak.IsValid()) Weak->HandleControlActorSampleMotion(RequestId, Payload, Socket);
-    });
+    McpSampleMotionInOwnPlay(this, RequestId, Socket, [Again, Payload]() { Again(Payload); });
     return true;
   }
   FString TargetName;
@@ -105,10 +105,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
     return true;
   }
   if (Payload->HasField(TEXT("spawnOf"))) {
-    TWeakObjectPtr<UEngineWireSubsystem> Weak(this);
-    McpSampleMotionOfNextSpawn(this, RequestId, Payload, Socket, [Weak, RequestId, Socket](const TSharedPtr<FJsonObject> &Named) {
-      if (Weak.IsValid()) Weak->HandleControlActorSampleMotion(RequestId, Named, Socket);
-    });
+    McpSampleMotionOfNextSpawn(this, RequestId, Payload, Socket, Again);
     return true;
   }
   if (TargetName.IsEmpty()) {
@@ -126,6 +123,9 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
     return true;
   }
   AActor *Found = FindActorByName(TargetName);
+  if (!Found && McpSampleMotionWhenPawnComes(this, RequestId, TargetName, Payload, Socket, Again)) {
+    return true;
+  }
   UWorld *World = Found ? Found->GetWorld() : nullptr;
   if (!Found || !World) {
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("ACTOR_NOT_FOUND"),
