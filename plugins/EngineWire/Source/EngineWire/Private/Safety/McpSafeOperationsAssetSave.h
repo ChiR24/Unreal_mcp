@@ -2,6 +2,7 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Security/McpReplyJudge.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
@@ -238,6 +239,7 @@ inline bool McpSafeAssetSave(UObject* Asset)
         return false;
     }
 
+    const FMcpSlowPhase Timed(TEXT("saving ") + PackageName, 0.2);
     Package->SetDirtyFlag(true);
     if (AssetToSave && AssetToSave != Package)
     {

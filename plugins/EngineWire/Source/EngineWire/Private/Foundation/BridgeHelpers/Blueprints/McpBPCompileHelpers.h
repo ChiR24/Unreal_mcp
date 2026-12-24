@@ -6,6 +6,7 @@
 #include "Engine/Blueprint.h"
 #include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/Properties/McpComponentLookup.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "Kismet2/CompilerResultsLog.h"
 #include "Kismet2/KismetEditorUtilities.h"
@@ -29,6 +30,7 @@ static inline void McpCompileBlueprint(UBlueprint *Blueprint, FCompilerResultsLo
                                        EBlueprintCompileOptions Options = EBlueprintCompileOptions::SkipGarbageCollection) {
   // A step handed over for the request ends before the compile, and the next begins after it (FMcpOwnTransaction).
   const FMcpOwnTransaction::FPause StepPause;
+  const FMcpSlowPhase Timed(TEXT("compiling ") + Blueprint->GetName(), 0.2);
   FlushRenderingCommands();
   FKismetEditorUtilities::CompileBlueprint(Blueprint, Options, Results);
   FlushRenderingCommands();

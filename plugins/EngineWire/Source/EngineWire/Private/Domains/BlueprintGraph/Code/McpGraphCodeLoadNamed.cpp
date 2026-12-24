@@ -78,7 +78,7 @@ const UClass* FirstTaken(const UFunction* Function)
 
 void LoadBlueprintsNamedIn(const TArray<FSExpr>& Forms)
 {
-    const FMcpSlowPhase Timed(TEXT("loading the Blueprints the code names"));
+    const FMcpSlowPhase Timed(TEXT("loading the Blueprints the code names"), 0.1);
     TSet<FString> Names;
     for (const FSExpr& Form : Forms)
     {
@@ -116,7 +116,7 @@ void FTranspiler::FollowMenu()
         return;
     }
     FirstOwn = Now;
-    const FMcpSlowPhase Timed(TEXT("the node menu of ") + Blueprint->GetName());
+    const FMcpSlowPhase Timed(TEXT("the node menu of ") + Blueprint->GetName(), 0.1);
     const auto IsOwn = [Owner](const FMenuEntry& Each) { return Each.Owner == Owner; };
     if (!bMenuTaken)
     {

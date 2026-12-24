@@ -67,7 +67,7 @@ public:
     TArray<FString> TakenAs;
 
 private:
-    const FMcpSlowPhase WholeWrite{TEXT("making the nodes of the code")};
+    const FMcpSlowPhase WholeWrite{TEXT("making the nodes of the code"), 0.1};
     /** Menu as the graph offers it now: taken anew once the engine lists other actions for the Blueprint
      *  (McpGraphCodeLoadNamed.cpp). */
     void FollowMenu();
