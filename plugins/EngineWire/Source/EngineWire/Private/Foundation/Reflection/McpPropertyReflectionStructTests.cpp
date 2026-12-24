@@ -3,6 +3,7 @@
 #include "Foundation/Reflection/McpPropertyReflection.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Blueprint.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialInterface.h"
@@ -53,6 +54,30 @@ bool FMcpStructJsonTest::RunTest(const FString& Parameters)
     }
     TestTrue(FString::Printf(TEXT("the list is taken by another mesh (%s)"), *Error), McpPropertyReflection::ApplyJsonValueToAnyProperty(Other, Of(Other, TEXT("StaticMaterials")), Slots, Error));
     TestEqual(TEXT("which then reads the same, the empty reference too"), Text(Read(Other, TEXT("StaticMaterials"))), Text(Slots));
+
+    // A place far out, in full: a float holds eight units there. Four numbers are none, and leave it.
+    const auto Place = [](std::initializer_list<double> Numbers)
+    {
+        TArray<TSharedPtr<FJsonValue>> Out;
+        for (const double Number : Numbers) Out.Add(MakeShared<FJsonValueNumber>(Number));
+        return TSharedPtr<FJsonValue>(MakeShared<FJsonValueArray>(Out));
+    };
+    FProperty* const Extension = Of(Mesh, TEXT("PositiveBoundsExtension"));
+    TestTrue(TEXT("a list is a place"), McpPropertyReflection::ApplyJsonValueToAnyProperty(Mesh, Extension, Place({123456789.25, 1, 2}), Error));
+    TestEqual(TEXT("kept to the quarter"), Extension->ContainerPtrToValuePtr<FVector>(Mesh)->X, 123456789.25);
+    TestFalse(TEXT("four numbers are no place"), McpPropertyReflection::ApplyJsonValueToAnyProperty(Mesh, Extension, Place({4, 5, 6, 7}), Error));
+    TestTrue(FString::Printf(TEXT("and leave it (%s)"), *Error), Extension->ContainerPtrToValuePtr<FVector>(Mesh)->X == 123456789.25 && Error.Contains(TEXT("three numbers")));
+
+    // A whole number JSON cannot hold goes as text both ways; as a number it would be another one.
+    FBPVariableDescription Variable, Copy;
+    Variable.PropertyFlags = 9007199254740993ull;
+    FProperty* const Flags = FBPVariableDescription::StaticStruct()->FindPropertyByName(TEXT("PropertyFlags"));
+    const TSharedPtr<FJsonValue> Large = McpPropertyReflection::ExportPropertyToJsonValue(&Variable, Flags);
+    TestEqual(TEXT("2^53 + 1 to its last digit"), Text(Large), FString(TEXT("\"9007199254740993\"")));
+    TestTrue(TEXT("and back"), McpPropertyReflection::ApplyJsonValueToAnyProperty(&Copy, Flags, Large, Error) && Copy.PropertyFlags == Variable.PropertyFlags);
+    TestFalse(TEXT("sent as a number it is refused"), McpPropertyReflection::ApplyJsonValueToAnyProperty(&Copy, Flags, MakeShared<FJsonValueNumber>(9007199254740993.0), Error));
+    Variable.PropertyFlags = 77;
+    TestEqual(TEXT("a small one is a number"), Text(McpPropertyReflection::ExportPropertyToJsonValue(&Variable, Flags)), FString(TEXT("77")));
 
     // One that says itself in a word of its own keeps it.
     UMaterialExpressionConstant* const Node = NewObject<UMaterialExpressionConstant>();

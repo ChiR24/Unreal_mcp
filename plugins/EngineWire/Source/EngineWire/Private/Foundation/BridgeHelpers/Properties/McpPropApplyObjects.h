@@ -155,24 +155,27 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
   // Structs (Vector/Rotator)
   if (FStructProperty *SP = CastField<FStructProperty>(Property)) {
     const FString TypeName = SP->Struct ? SP->Struct->GetName() : FString();
-    if (ValueField->Type == EJson::Array) {
+    // Three numbers and no others, in full: through a float a place 100 km out moved by 4 cm, and a fourth number was cut
+    // off without a word.
+    const bool bTurn = TypeName.Equals(TEXT("Rotator"), ESearchCase::IgnoreCase);
+    if (ValueField->Type == EJson::Array && (bTurn || TypeName.Equals(TEXT("Vector"), ESearchCase::IgnoreCase))) {
       const TArray<TSharedPtr<FJsonValue>> &Arr = ValueField->AsArray();
-      if (TypeName.Equals(TEXT("Vector"), ESearchCase::IgnoreCase) &&
-          Arr.Num() >= 3) {
-        FVector V((float)Arr[0]->AsNumber(), (float)Arr[1]->AsNumber(),
-                  (float)Arr[2]->AsNumber());
-        SP->Struct->CopyScriptStruct(
-            SP->ContainerPtrToValuePtr<void>(TargetContainer), &V);
-        return true;
+      double N[3] = {0.0, 0.0, 0.0};
+      bool bThree = Arr.Num() == 3;
+      for (int32 Index = 0; Index < 3 && bThree; ++Index) {
+        bThree = Arr[Index].IsValid() && Arr[Index]->TryGetNumber(N[Index]);
       }
-      if (TypeName.Equals(TEXT("Rotator"), ESearchCase::IgnoreCase) &&
-          Arr.Num() >= 3) {
-        FRotator R((float)Arr[0]->AsNumber(), (float)Arr[1]->AsNumber(),
-                   (float)Arr[2]->AsNumber());
-        SP->Struct->CopyScriptStruct(
-            SP->ContainerPtrToValuePtr<void>(TargetContainer), &R);
-        return true;
+      if (!bThree) {
+        OutError = bTurn ? TEXT("A rotator takes exactly three numbers, [pitch, yaw, roll], or {pitch, yaw, roll}.")
+                         : TEXT("A vector takes exactly three numbers, [x, y, z], or {x, y, z}.");
+        return false;
       }
+      if (bTurn) {
+        *SP->ContainerPtrToValuePtr<FRotator>(TargetContainer) = FRotator(N[0], N[1], N[2]);
+      } else {
+        *SP->ContainerPtrToValuePtr<FVector>(TargetContainer) = FVector(N[0], N[1], N[2]);
+      }
+      return true;
     }
 
     // Try import from string for other structs. Prefer JSON conversion via
@@ -244,7 +247,7 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
 		}
 		OutError = FString::Printf(
 				TEXT("Could not convert value to struct property of type '%s'. Accepted forms: a JSON object of its fields "
-						 "({%s}), UE export text ((%s)) -- the form get_property returns -- or, for Vector/Rotator, a "
+						 "({%s}), the form get_property returns, UE export text ((%s)) or, for Vector/Rotator, a "
 						 "3-element JSON array ([0, 0, 90]); a struct that holds one list (a gameplay tag container) takes "
 						 "a JSON list of its values ([\"Ability.Fire\"])."),
 				TypeName.IsEmpty() ? TEXT("<unknown>") : *TypeName, *FString::Join(JsonFields, TEXT(", ")),

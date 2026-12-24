@@ -16,11 +16,10 @@ bool JsonNumberOrStringToDouble(const TSharedPtr<FJsonValue>& ValueField, double
     return ValueField->Type == EJson::String && LexTryParseString(OutValue, *ValueField->AsString().TrimStartAndEnd());
 }
 
+// From 2^53 on a JSON number may have lost its last digits before it gets here: such a one is sent as text.
 bool DoubleToInt64(const double Value, int64& OutValue)
 {
-    constexpr double Int64UpperBound = 9223372036854775808.0;
-    if (!FMath::IsFinite(Value) || FMath::Frac(Value) != 0.0 ||
-        Value < static_cast<double>(MIN_int64) || Value >= Int64UpperBound)
+    if (!FMath::IsFinite(Value) || FMath::Frac(Value) != 0.0 || FMath::Abs(Value) >= 9007199254740992.0)
     {
         return false;
     }
@@ -103,7 +102,7 @@ bool JsonNumberOrStringToEnumValue(
     {
         if (!DoubleToInt64(ValueField->AsNumber(), OutValue))
         {
-            OutError = TEXT("Enum numeric value must be a finite integer in the int64 range");
+            OutError = TEXT("Enum numeric value must be a whole number below 2^53");
             return false;
         }
         EnumIndex = Enum->GetIndexByValue(OutValue);
@@ -203,7 +202,7 @@ bool ApplyJsonValueUnheld(void* TargetContainer, FProperty* Property, const TSha
     }
     if (FInt64Property* Int64Prop = CastField<FInt64Property>(Property))
     {
-        if (!JsonNumberOrStringToInt64(ValueField, IntValue)) { OutError = TEXT("Unsupported JSON type for int64 property"); return false; }
+        if (!JsonNumberOrStringToInt64(ValueField, IntValue)) { OutError = TEXT("Int64 property requires a whole number; one of 2^53 or more is sent as text (\"9007199254740993\"), which keeps its digits"); return false; }
         Int64Prop->SetPropertyValue_InContainer(TargetContainer, IntValue);
         return true;
     }

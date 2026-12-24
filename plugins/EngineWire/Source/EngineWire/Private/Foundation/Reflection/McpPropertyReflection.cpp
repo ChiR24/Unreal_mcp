@@ -5,6 +5,14 @@
 
 namespace McpPropertyReflection
 {
+// A JSON number holds every whole number below 2^53: a larger one is read as text, as a write takes it, not with other last digits.
+template <typename T>
+static TSharedPtr<FJsonValue> WholeNumber(T Value)
+{
+    const double Number = static_cast<double>(Value);
+    return FMath::Abs(Number) < 9007199254740992.0 ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueNumber>(Number)) : MakeShared<FJsonValueString>(LexToString(Value));
+}
+
 TSharedPtr<FJsonValue> ExportPropertyToJsonValue(void* TargetContainer, FProperty* Property)
 {
     if (!TargetContainer || !Property) return nullptr;
@@ -39,13 +47,13 @@ TSharedPtr<FJsonValue> ExportPropertyToJsonValue(void* TargetContainer, FPropert
     }
     if (FInt64Property* Int64Prop = CastField<FInt64Property>(Property))
     {
-        return MakeShared<FJsonValueNumber>(static_cast<double>(Int64Prop->GetPropertyValue_InContainer(TargetContainer)));
+        return WholeNumber<int64>(Int64Prop->GetPropertyValue_InContainer(TargetContainer));
     }
     // The other integer widths (int8, int16, uint16, uint32, uint64); a byte is read below, with its enum.
     if (FNumericProperty* Numeric = CastField<FNumericProperty>(Property); Numeric && Numeric->IsInteger() && !Numeric->IsEnum() && !Property->IsA<FByteProperty>())
     {
         const void* Value = Numeric->ContainerPtrToValuePtr<void>(TargetContainer);
-        return MakeShared<FJsonValueNumber>(Property->IsA<FUInt64Property>() ? static_cast<double>(Numeric->GetUnsignedIntPropertyValue(Value)) : static_cast<double>(Numeric->GetSignedIntPropertyValue(Value)));
+        return Property->IsA<FUInt64Property>() ? WholeNumber<uint64>(Numeric->GetUnsignedIntPropertyValue(Value)) : WholeNumber<int64>(Numeric->GetSignedIntPropertyValue(Value));
     }
 
     if (FByteProperty* ByteProp = CastField<FByteProperty>(Property))
