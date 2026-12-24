@@ -53,7 +53,9 @@ bool FRunner::Pairs(const McpGraphCode::FSExpr& Form, const FNames& Names, TShar
 // principal (scope, project, paths, console policy, quota); consent is this run's grant, for what it listed.
 bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
-    // Its values first: a pass after a wait meets the calls inside them again, in the order the first pass met them.
+    // Its values first: a pass after a wait meets the calls inside them again, in the order the first pass met them. One that
+    // cannot be read stops the script here in a (return ...) too: a call is never sent a null in its place.
+    const TGuardValue<bool> Strict(bReturning, false);
     TSharedPtr<FJsonObject> Params;
     if (!Pairs(Form, Names, Params))
     {

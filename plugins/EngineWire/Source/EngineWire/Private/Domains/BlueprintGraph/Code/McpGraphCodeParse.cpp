@@ -69,11 +69,6 @@ int32 StringEnd(const FString& Text, int32 Open)
     return At;
 }
 
-FString Unescape(const FString& Raw)
-{
-    return Raw.Replace(TEXT("\\\""), TEXT("\"")).Replace(TEXT("\\\\"), TEXT("\\"));
-}
-
 bool IsBreak(TCHAR Ch)
 {
     return Ch == TEXT(' ') || Ch == TEXT('\t') || Ch == TEXT('\n') || Ch == TEXT('\r') || Ch == TEXT(';') || Ch == TEXT('"') || Ch == TEXT(')');

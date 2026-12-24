@@ -10,7 +10,7 @@ namespace McpScript
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
-                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (map item list stmt ... value), "
+                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (map item list stmt ... value), (filter item list cond), "
                                       "(obj :key value ...), a literal or a name");
 
 bool IsKey(const McpGraphCode::FSExpr& Item)
@@ -154,14 +154,15 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
     {
         return CallForm(Form, Bound);
     }
-    // (map item list stmt ... value): the value once per item of the list, item and what the statements bind bound there only.
-    if (HeadIs(Form, TEXT("map")))
+    // (map item list stmt ... value) and (filter item list cond): the last once per item of the list, item and what the
+    // statements bind bound there only.
+    if (HeadIs(Form, TEXT("map")) || HeadIs(Form, TEXT("filter")))
     {
         TSet<FString> Inner = Bound;
         const bool bShaped = Form.Items.Num() >= 4 && IsPlainName(Form.Items[1]);
         Inner.Add(bShaped ? Form.Items[1].Text : FString());
         bool bOk = bShaped ? Expr(Form.Items[2], Bound)
-                           : Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(map item list stmt ... value) takes a plain name, a list and, last, the value to make of each item."));
+                           : Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(map item list stmt ... value) takes a plain name, a list and, last, the value to make of each item; (filter item list cond) the condition an item is kept by."));
         for (int32 At = 3; bOk && At < Form.Items.Num() - 1; ++At)
         {
             bOk = Stmt(Form.Items[At], Inner);

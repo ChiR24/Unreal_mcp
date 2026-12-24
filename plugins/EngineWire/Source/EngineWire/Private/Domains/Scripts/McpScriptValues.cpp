@@ -4,7 +4,7 @@ namespace McpScript
 {
 namespace ScriptValueParts
 {
-const TCHAR* const Operators[] = {TEXT("=="), TEXT("!="), TEXT("<"), TEXT("<="), TEXT(">"), TEXT(">="),
+const TCHAR* const Operators[] = {TEXT("=="), TEXT("="), TEXT("!="), TEXT("<"), TEXT("<="), TEXT(">"), TEXT(">="),
                                   TEXT("+"),  TEXT("-"),  TEXT("*"), TEXT("/"), TEXT("%")};
 
 // Equal by value: numbers by number, arrays and objects member by member.
@@ -151,9 +151,9 @@ TSharedPtr<FJsonValue> FRunner::Unsent(const FString& Path, const FNames& Names)
 TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B)
 {
     using namespace ScriptValueParts;
-    if (Op == TEXT("==") || Op == TEXT("!="))
+    if (Op == TEXT("==") || Op == TEXT("=") || Op == TEXT("!="))
     {
-        return MakeShared<FJsonValueBoolean>(Same(A, B) == (Op == TEXT("==")));
+        return MakeShared<FJsonValueBoolean>(Same(A, B) == (Op != TEXT("!=")));
     }
     const bool bText = (A.IsValid() && A->Type == EJson::String) || (B.IsValid() && B->Type == EJson::String);
     if (Op == TEXT("+") && bText)
@@ -200,7 +200,25 @@ bool IsTrue(const TSharedPtr<FJsonValue>& Value)
     default: return false;
     }
 }
-// Held here, beside the values it measures, to keep the runner under its line cap.
+// Both held here, beside the values they read and measure, to keep the runner under its line cap.
+bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
+{
+    if (Work(Expr, Names, Out))
+    {
+        return true;
+    }
+    if (!bOnlyRead)
+    {
+        return false;
+    }
+    bOnlyRead = false;
+    Warnings.AddUnique(Error + TEXT(" It is null in what the script returned."));
+    Error.Reset();
+    ErrorCode.Reset();
+    Out = MakeShared<FJsonValueNull>();
+    return true;
+}
+
 int64 FRunner::SizeOf(const TSharedPtr<FJsonValue>& Value)
 {
     if (const int64* Known = Sizes.Find(Value))

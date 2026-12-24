@@ -40,6 +40,9 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("bool"), Items[5].Type == FSExpr::EType::Bool && Items[5].bTrue);
         TestTrue(TEXT("escaped quotes"), Items[6].Type == FSExpr::EType::String && Items[6].Text == TEXT("say \"hi\""));
     }
+    TestEqual(TEXT("\\n and \\t in a string are a line break and a tab"), ItemText(TEXT("(f \"a;\\nb\\tc\")"), 1), FString(TEXT("a;\nb\tc")));
+    TestEqual(TEXT("an escaped backslash before an n is a backslash"), ItemText(TEXT("(f \"C:\\\\new\")"), 1), FString(TEXT("C:\\new")));
+    TestEqual(TEXT("any other backslash stays"), ItemText(TEXT("(f \"\\d+\")"), 1), FString(TEXT("\\d+")));
     TestEqual(TEXT("Equal(==) stays one symbol"), ItemText(TEXT("(Utilities|Operators|Equal(==) a b)"), 0), FString(TEXT("Utilities|Operators|Equal(==)")));
     TestEqual(TEXT("a formula that starts with a bracket goes on after it"), ItemText(TEXT("(|((A>B)&&(C<D))&&(E>(0-1)) x)"), 0), FString(TEXT("|((A>B)&&(C<D))&&(E>(0-1))")));
     TestEqual(TEXT("and its argument follows"), ItemText(TEXT("(|(A-B)*2 x)"), 1), FString(TEXT("x")));

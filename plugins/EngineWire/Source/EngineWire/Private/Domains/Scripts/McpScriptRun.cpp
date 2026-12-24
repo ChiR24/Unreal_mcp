@@ -7,6 +7,7 @@ namespace McpScript
 bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
 {
     ErrorCode = Code;
+    bOnlyRead = bReturning && (Code == TEXT("SCRIPT_VALUE") || Code == TEXT("SCRIPT_TYPE"));
     Error = Line > 0 ? FString::Printf(TEXT("Line %d: %s"), Line, *Message) : Message;
     return false;
 }
@@ -64,6 +65,7 @@ bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames
 bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
 {
     TSharedPtr<FJsonValue> Value;
+    const TGuardValue<bool> Reads(bReturning, HeadIs(Form, TEXT("return")));
     if (HeadIs(Form, TEXT("let")))
     {
         if (!Eval(Form.Items[2], Names, Value))
@@ -128,7 +130,7 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
     return Eval(Form, Names, Value);
 }
 
-bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
+bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
     using McpGraphCode::FSExpr;
     if (Expr.Type != FSExpr::EType::List)
@@ -154,8 +156,9 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         return Eval(Expr.Items[1], Names, Out) && Eval(Expr.Items[IsTrue(Out) ? 2 : 3], Names, Out);
     }
     // (map item list stmt ... value) collects a list: a loop's lets bind nothing outside it, so none could gather one. What
-    // an item takes before its value (set a sound, measure it) goes before it.
-    if (HeadIs(Expr, TEXT("map")))
+    // an item takes before its value (set a sound, measure it) goes before it. (filter item list cond) keeps the items cond holds for.
+    const bool bFilter = HeadIs(Expr, TEXT("filter"));
+    if (bFilter || HeadIs(Expr, TEXT("map")))
     {
         TSharedPtr<FJsonValue> Over;
         if (!Eval(Expr.Items[2], Names, Over))
@@ -164,7 +167,7 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         }
         if (!Over.IsValid() || Over->Type != EJson::Array)
         {
-            return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(map %s ...) goes over a list, and this value is not one."), *Expr.Items[1].Text));
+            return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s %s ...) goes over a list, and this value is not one."), *Expr.Items[0].Text, *Expr.Items[1].Text));
         }
         TArray<TSharedPtr<FJsonValue>> Made;
         int64 Nodes = 1;
@@ -183,11 +186,16 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
             {
                 break;
             }
-            if (!Eval(Expr.Items.Last(), Inner, Made.AddDefaulted_GetRef()))
+            TSharedPtr<FJsonValue> Value;
+            if (!Eval(Expr.Items.Last(), Inner, Value))
             {
                 return false;
             }
-            if ((Nodes += SizeOf(Made.Last())) > MaxValueNodes)
+            if (bFilter && !IsTrue(Value))
+            {
+                continue;
+            }
+            if ((Nodes += SizeOf(Made.Add_GetRef(bFilter ? Item : Value))) > MaxValueNodes)
             {
                 return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
             }

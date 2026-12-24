@@ -7,6 +7,24 @@
 
 namespace McpGraphCode
 {
+// \" and \\, and \n, \r and \t as every language reads them: shader code and Blueprint code sent inside a script kept a
+// backslash and an n for each line break. A backslash before anything else stays. The reader doubles each backslash of a
+// value, so what it prints reads back as it was.
+FString Unescape(const FString& Raw)
+{
+    const FString Written = TEXT("\"\\nrt"), Meant = TEXT("\"\\\n\r\t");
+    FString Out;
+    Out.Reserve(Raw.Len());
+    for (int32 At = 0; At < Raw.Len(); ++At)
+    {
+        int32 Which = INDEX_NONE;
+        const bool bEscape = Raw[At] == TEXT('\\') && At + 1 < Raw.Len() && Written.FindChar(Raw[At + 1], Which);
+        Out.AppendChar(bEscape ? Meant[Which] : Raw[At]);
+        At += bEscape ? 1 : 0;
+    }
+    return Out;
+}
+
 FString AsMeant(const FString& Text)
 {
     bool bBareQuote = false, bEscapedQuote = false, bBreak = false;

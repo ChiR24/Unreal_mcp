@@ -43,6 +43,9 @@ bool IsNodeTag(const FString& Word);
  *  any other as it is. */
 FString AsMeant(const FString& Text);
 
+/** The value of a string literal's text between its quotes (Edits/McpGraphCodeAsMeant.cpp). */
+FString Unescape(const FString& Raw);
+
 /** (if a x (elif b y) (else z)), the branches side by side, as (if a x (elif b y (else z))), the form the rest reads. */
 void NestBranches(TArray<FSExpr>& Forms);
 

@@ -22,7 +22,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     {
         return false;
     }
-    FString Code;
+    FString Code, Warned;
     TSharedPtr<FJsonObject> Held;
     const auto Picks = [&](const FString& Text)
     {
@@ -38,6 +38,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
             Runner.Returned->TryGetNumber(Picked);
         }
         Code = Runner.ErrorCode;
+        Warned = FString::Join(Runner.Warnings, TEXT(" "));
         Held = PlainValues(Runner.Bound);
         return Picked;
     };
@@ -47,7 +48,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and lists"), Picks(TEXT("(let xs (+ (list 1) (list 2 3) (list 4)))\n(return xs.3)")), 4.0);
     TestEqual(TEXT("(nth list i) reads by a number made as it runs"), Picks(TEXT("(let xs (list 5 6 7))\n(let i (+ 1 1))\n(return (nth xs i))")), 7.0);
     TestEqual(TEXT("(len list) counts it, and the characters of a text"), Picks(TEXT("(return (+ (len (list 5 6 7)) (len \"door\") (len (list))))")), 7.0);
-    TestEqual(TEXT("but no number"), Picks(TEXT("(return (len 5))")), -1.0);
+    TestEqual(TEXT("but no number"), Picks(TEXT("(let n (len 5))\n(return n)")), -1.0);
     TestEqual(TEXT("and says so"), Code, FString(TEXT("SCRIPT_TYPE")));
     // One reply gives a place as a list, another as x, y and z: a script reads both by name.
     TestEqual(TEXT("a place and a turn given as lists are read by name"),
@@ -74,8 +75,21 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and an (elif ...) with no (else ...)"), Checked(TEXT("(let n 1)\n(if (== n 1) (let a n) (elif (== n 2) (let b n)))")), FString(TEXT("ok")));
     TestEqual(TEXT("their names unknown after it"), Checked(TEXT("(let xs (map a (range 3) (let b a) b))\n(return b)")), FString(TEXT("SCRIPT_UNBOUND_NAME")));
     TestEqual(TEXT("and its last form a value"), Checked(TEXT("(let xs (map a (range 3) (let b a)))")), FString(TEXT("SCRIPT_INVALID")));
-    TestEqual(TEXT("past the end it stops the script"), Picks(TEXT("(return (nth (list 5 6 7) 3))")), -1.0);
+    TestEqual(TEXT("past the end it stops the script"), Picks(TEXT("(let n (nth (list 5 6 7) 3))\n(return n)")), -1.0);
     TestEqual(TEXT("saying so"), Code, FString(TEXT("SCRIPT_VALUE")));
+    // What a script returns is only read: all it had done was undone for a field that was not there.
+    TestEqual(TEXT("in what is returned a field that is not there is null, the rest as it is"),
+              Picks(TEXT("(let r (obj :a 1))\n(let back (map x (list r) (list x.a)))\n(return (+ 5 (len (list r.missing (nth back 7) (- r.a \"b\")))))")), 8.0);
+    TestTrue(FString::Printf(TEXT("each said in a warning, and no error (%s)"), *Warned), Code.IsEmpty() && Warned.Contains(TEXT("r has no missing")) &&
+             Warned.Contains(TEXT("the list holds 1 items")) && Warned.Contains(TEXT("takes two numbers")));
+    Picks(TEXT("(let r (obj :a 1))\n(return (map x (list r) (let y x.b) y))"));
+    TestEqual(TEXT("a statement inside it stops as anywhere"), Code, FString(TEXT("SCRIPT_VALUE")));
+    Picks(TEXT("(let r (obj :a 1))\n(return (list 1 (control_actor.delete :actorName r.name)))"));
+    TestEqual(TEXT("and so does a call: it is not left out unsaid"), Code, FString(TEXT("SCRIPT_VALUE")));
+    TestEqual(TEXT("(filter item list cond) keeps the items the condition holds for, = is =="),
+              Picks(TEXT("(let xs (filter e (list (obj :t \"a\" :n 1) (obj :t \"b\" :n 2) (obj :t \"a\" :n 4)) (= e.t \"a\")))\n(return (+ (* 10 (len xs)) xs.1.n))")), 24.0);
+    TestEqual(TEXT("a \\n in a text is a line break, a doubled backslash one"),
+              Picks(TEXT("(let two \"a\\nb\")\n(let path \"C:\\\\new\")\n(return (+ (* 10 (len two)) (len path)))")), 36.0);
     // What is joined is counted first, as a made list is: a thousand items, a long text and a list that holds one, each
     // doubled sixteen times, are past what a value may hold.
     const FString Long = TEXT("\"") + FString::ChrN(1000, TEXT('x')) + TEXT("\"");
@@ -90,7 +104,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("at its size, not the editor"), Code, FString(TEXT("SCRIPT_BUDGET")));
     }
     // A loop that plays the game was cut at its deadline with no word of how far it got.
-    Picks(TEXT("(let n 3)\n(for i (range 5)\n  (let at (obj :place (list 1 2 3) :key \"a text\" :hit true))\n  (if (> i 1) (return (/ 1 0))))"));
+    Picks(TEXT("(let n 3)\n(for i (range 5)\n  (let at (obj :place (list 1 2 3) :key \"a text\" :hit true))\n  (if (> i 1) (let x (/ 1 0))))"));
     TestEqual(TEXT("a run that stops"), Code, FString(TEXT("SCRIPT_TYPE")));
     const TSharedPtr<FJsonObject>* At = nullptr;
     if (TestTrue(TEXT("tells what its names held"), Held.IsValid() && Held->TryGetObjectField(TEXT("at"), At) && At))

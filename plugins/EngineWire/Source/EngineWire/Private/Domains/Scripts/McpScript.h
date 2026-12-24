@@ -58,7 +58,7 @@ struct FRunLimits
 bool HeadIs(const McpGraphCode::FSExpr& Form, const TCHAR* Word);
 /** A head that names a capability: a dot inside, no |, not a leading dot or a :keyword. */
 bool IsCall(const McpGraphCode::FSExpr& Form);
-/** == != < <= > >= + - * / */
+/** == (or =) != < <= > >= + - * / % */
 bool IsOperator(const McpGraphCode::FSExpr& Form);
 /** What Name is bound to: the name as written, else the only one that differs from it in case alone; null when none is. */
 const TSharedPtr<FJsonValue>* Named(const FNames& Names, const FString& Name);
@@ -187,7 +187,12 @@ private:
     bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames Names);
     bool Stmt(const McpGraphCode::FSExpr& Form, FNames& Names);
     bool Expect(const McpGraphCode::FSExpr& Form, FNames& Names); // McpScriptExpect.cpp
+    // Work's value. Inside (return ...), where a value is only read, a part that is not there or cannot be worked out is
+    // null and warned of: it stopped the script, and all the script had done was undone for it.
     bool Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
+    bool Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
+    bool bReturning = false; // a (return ...) is evaluated, and neither a call nor a statement inside it
+    bool bOnlyRead = false;  // the failure under way was met there
     // McpScriptLists.cpp: an operator, (range ...) and (nth list i), their arguments evaluated.
     bool Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
