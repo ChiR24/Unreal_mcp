@@ -9,8 +9,10 @@
 #include "GameFramework/Actor.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
+#include "Tests/AutomationEditorCommon.h"
 #include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBrokenBlueprintsTest, "EngineWire.Play.BrokenBlueprints",
@@ -91,6 +93,7 @@ bool FMcpBrokenBlueprintAskedTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Play starts past both"), bPlays);
         TestTrue(TEXT("the editor asks about the one again"), Unasked.IsValid() && Unasked->bDisplayCompilePIEWarning);
         TestFalse(TEXT("and still not about the one it was told yes for"), Accepted.IsValid() && Accepted->bDisplayCompilePIEWarning);
+        TestTrue(TEXT("a Play a call started is nobody's to disturb, unless somebody sits at the editor"), McpPlaySession::HeldThePlayer(1.0).IsEmpty() || FApp::HasFocus());
         GEditor->RequestEndPlayMap();
         return true;
     }));
@@ -103,6 +106,43 @@ bool FMcpBrokenBlueprintAskedTest::RunTest(const FString& Parameters)
         Discard(Unasked.Get());
         Discard(Accepted.Get());
         return true;
+    }));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpHeldThePlayerTest, "EngineWire.Play.HeldThePlayer",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A call that holds the game of somebody who pressed Play in the editor is told for how long; a short one is not.
+bool FMcpHeldThePlayerTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    TestEqual(TEXT("with no Play there is nobody to hold up"), McpPlaySession::HeldThePlayer(1.0), FString());
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        AddError(TEXT("a Play session runs already; this test starts and ends its own"));
+        return false;
+    }
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false)); // as the editor's own button starts it
+    const double Until = FPlatformTime::Seconds() + 60.0;
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until]() -> bool
+    {
+        const UWorld* World = McpHandlerUtils::GetPlayWorld();
+        const bool bPlays = World && World->HasBegunPlay();
+        if (!bPlays && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        TestTrue(TEXT("Play has begun"), bPlays);
+        const FString Said = McpPlaySession::HeldThePlayer(0.74);
+        TestTrue(FString::Printf(TEXT("a call that held it is told for how long, and what to do (%s)"), *Said), Said.Contains(TEXT("0.7 s")) && Said.Contains(TEXT("options.afterPlay")));
+        TestEqual(TEXT("a frame's share is not worth a word"), McpPlaySession::HeldThePlayer(0.03), FString());
+        GEditor->RequestEndPlayMap();
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Until]() -> bool
+    {
+        return !McpHandlerUtils::IsPlaySessionRunning() || FPlatformTime::Seconds() >= Until;
     }));
     return true;
 }

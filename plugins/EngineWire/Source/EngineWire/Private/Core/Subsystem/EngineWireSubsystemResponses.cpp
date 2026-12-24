@@ -17,6 +17,7 @@
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Foundation/McpTelemetryRegistry.h"
@@ -25,6 +26,7 @@
 #include "McpConnectionManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
@@ -227,6 +229,10 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // What the call expects (options.expect) is judged once its own warnings are in; a failed call judges nothing.
     if (bSuccess) { McpContracts::AddExpectations(RequestId, EffectiveResult); }
     else { McpContracts::Forget(RequestId); }
+    // Told after expect has judged: noWarnings asks what is wrong with a call, not how long it took. A reply sent later held
+    // the game a frame at a time.
+    const bool bHoldsTheEditor = bSuccess && bProcessingAutomationRequest && !EngineWire::GetInFlightAction().IsEmpty();
+    if (bHoldsTheEditor) { McpHandlerUtils::AppendWarning(EffectiveResult, McpPlaySession::HeldThePlayer(FMcpInflightLedger::Get().SecondsSinceCall())); }
 
     // Dozens of dispatch wrappers hand the handler's `error` sentence straight
     // to the ErrorCode parameter, so a failure rendered as

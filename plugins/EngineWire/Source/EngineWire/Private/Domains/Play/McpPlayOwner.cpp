@@ -15,6 +15,8 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Misc/App.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
 #include "UObject/Package.h"
@@ -191,6 +193,17 @@ bool RunsForCall()
 {
     FScopeLock Lock(&PlayOwnerParts::GStartedByMutex);
     return !PlayOwnerParts::GStartedBy.What.IsEmpty() && McpHandlerUtils::IsPlaySessionRunning();
+}
+
+// Reads beside somebody's Play held it for up to a second each, and nobody told their caller. A Play a call started is the
+// user's too once they take it over: a session started one at the level they had asked for.
+FString HeldThePlayer(double Seconds)
+{
+    const bool bTouched = FApp::HasFocus() && FSlateApplication::IsInitialized() &&
+        FSlateApplication::Get().GetCurrentTime() - FSlateApplication::Get().GetLastUserInteractionTime() < 5.0;
+    return Seconds < 0.1 || !McpHandlerUtils::IsPlaySessionRunning() || (RunsForCall() && !bTouched) ? FString()
+        : FString::Printf(TEXT("The user may be playing, and this call held their game for %.1f s, a freeze to them. Send what can wait "
+            "with options.afterPlay, or once Play has ended."), Seconds);
 }
 
 bool StartedByRequest(const FString& RequestId)
