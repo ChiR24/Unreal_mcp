@@ -62,6 +62,21 @@ bool FMcpImageContentTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a reply with a picture gets its block"), Images.Num() == 1 && Images[0]->GetStringField(TEXT("data")) == Picture);
 	TestFalse(TEXT("and its text does not carry the picture"), Blocks(Captured, TEXT("text"))[0]->GetStringField(TEXT("text")).Contains(Picture));
 
+	// Two pictures in a list, one of them mirrored elsewhere: a block each, in their order.
+	const FString Second = TEXT("iVBORw0KGgoAAAAA");
+	const auto Holding = [](const FString& Base64)
+	{
+		TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+		Out->SetStringField(TEXT("imageBase64"), Base64);
+		return Out;
+	};
+	TSharedPtr<FJsonObject> Both = MakeShared<FJsonObject>();
+	Both->SetArrayField(TEXT("returned"), {MakeShared<FJsonValueObject>(Holding(Picture)), MakeShared<FJsonValueObject>(Holding(Second))});
+	Both->SetObjectField(TEXT("mirror"), Holding(Second));
+	const TSharedPtr<FJsonObject> Shown = FMcpJsonRpc::BuildToolResult(true, TEXT("two"), Both);
+	const TArray<TSharedPtr<FJsonObject>> Two = Blocks(Shown, TEXT("image"));
+	TestTrue(TEXT("each of two pictures gets a block, once"), Two.Num() == 2 && Two[0]->GetStringField(TEXT("data")) == Picture && Two[1]->GetStringField(TEXT("data")) == Second);
+
 	// Cut short, or by a size limit, which ends it in a note.
 	for (const TCHAR* Cut : {TEXT("iVBORw0KGgo"), TEXT("iVBORw0KGgo=... [29000 more characters cut]")})
 	{

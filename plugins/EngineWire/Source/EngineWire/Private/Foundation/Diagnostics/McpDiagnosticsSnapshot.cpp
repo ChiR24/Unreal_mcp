@@ -133,14 +133,19 @@ void FMcpDiagnosticsSnapshot::RecordRefusal(const FString& RequestId, const FStr
 void FMcpDiagnosticsSnapshot::RecordTerminal(const FString& RequestId, const FString& TerminalClass)
 {
 	FScopeLock Lock(&Mutex);
+	const FString Coerced = McpDiagnosticsSchema::CoerceTerminalClass(TerminalClass);
+	// Counted whichever request it ended: of two under way, the earlier one's failure was lost, as only the later is shown.
+	if (State.bHasRequest && Coerced != TEXT("success") && Coerced != McpDiagnosticsSchema::UnknownValue())
+	{
+		++State.Failures;
+		bDirty = true;
+	}
 	if (!State.bHasRequest || (!RequestId.IsEmpty() && State.RequestId != RequestId.Left(McpDiagnosticsSchema::MaxIdLength)))
 	{
 		return;
 	}
-	const FString Coerced = McpDiagnosticsSchema::CoerceTerminalClass(TerminalClass);
 	State.TerminalClass = Coerced;
 	State.TerminalAt = Now();
-	if (Coerced != TEXT("success") && Coerced != McpDiagnosticsSchema::UnknownValue()) { ++State.Failures; }
 	State.QueueWaitMs = FMath::Max(0, FMath::TruncToInt((State.DispatchAt - State.EnqueueAt) * 1000.0));
 	bDirty = true;
 }

@@ -195,8 +195,10 @@ bool Run(const FQuery& Query, const McpResultTables::FTable& Table, const McpRes
     Kept.StableSort([&Query, &Table](int32 A, int32 B) {
         for (const FOrder& Order : Query.OrderBy)
         {
-            const int32 C = Compare(FieldOf(Table.Rows[A], Order.Field), FieldOf(Table.Rows[B], Order.Field));
-            if (C != 0) return Order.bDescending ? C > 0 : C < 0;
+            const TSharedPtr<FJsonValue> Left = FieldOf(Table.Rows[A], Order.Field), Right = FieldOf(Table.Rows[B], Order.Field);
+            const int32 C = Compare(Left, Right);
+            const bool bBoth = Left.IsValid() && !Left->IsNull() && Right.IsValid() && !Right->IsNull(); // a row without the field comes last either way
+            if (C != 0) return Order.bDescending && bBoth ? C > 0 : C < 0;
         }
         return false;
     });

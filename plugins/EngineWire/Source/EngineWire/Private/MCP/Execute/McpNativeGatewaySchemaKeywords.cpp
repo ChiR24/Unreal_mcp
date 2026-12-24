@@ -156,8 +156,10 @@ bool CheckBounds(
 			return false;
 		}
 	}
-	if (Value->Type == EJson::String && Schema->TryGetNumberField(TEXT("maxLength"), Bound) &&
-		Value->AsString().Len() > static_cast<int32>(Bound))
+	// Characters, as the schema counts them: one outside the basic plane (an emoji) is two units of text here.
+	int32 Characters = 0;
+	for (const TCHAR Unit : Value->Type == EJson::String ? Value->AsString() : FString()) Characters += (static_cast<uint32>(Unit) & 0xFC00u) == 0xDC00u ? 0 : 1;
+	if (Schema->TryGetNumberField(TEXT("maxLength"), Bound) && Characters > static_cast<int32>(Bound))
 	{
 		OutViolation = MakeViolation(EMcpSchemaViolation::Range, Pointer,
 			FString::Printf(TEXT("%s must be at most %d characters"), *Pointer, static_cast<int32>(Bound)));

@@ -45,13 +45,15 @@ bool UEngineWireSubsystem::HandleControlActorSetBlueprintVariables(
       const FMcpCapturedResponse Reply = McpCaptureResponse(ItemId, [&] {
         HandleControlActorSetBlueprintVariables(ItemId, One, Socket);
       });
-      // Reply envelope: { data: { updated: [...] }, warnings: [...] }.
+      // Reply envelope: { data: { updated: [...] }, warnings: [...] }; a run that failed in part has updated at its top, and
+      // the actor it did change was left out of what the batch says it changed.
       const TSharedPtr<FJsonObject> *ReplyData = nullptr;
       const TArray<TSharedPtr<FJsonValue>> *Updated = nullptr;
       const TArray<TSharedPtr<FJsonValue>> *Warnings = nullptr;
       if (Reply.Result.IsValid()) {
-        if (Reply.Result->TryGetObjectField(TEXT("data"), ReplyData))
-          (*ReplyData)->TryGetArrayField(TEXT("updated"), Updated);
+        if (!Reply.Result->TryGetObjectField(TEXT("data"), ReplyData))
+          ReplyData = &Reply.Result;
+        (*ReplyData)->TryGetArrayField(TEXT("updated"), Updated);
         Reply.Result->TryGetArrayField(TEXT("warnings"), Warnings);
       }
       const bool bAll = Reply.bSuccess && Updated && Wanted > 0 && Updated->Num() == Wanted;

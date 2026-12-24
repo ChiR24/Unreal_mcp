@@ -146,7 +146,8 @@ TSharedPtr<FJsonObject> McpProjectCanonicalOutput(
 			const TSharedPtr<FJsonObject>* ExistingObject = nullptr;
 			if ((*Existing)->TryGetObject(ExistingObject) && ExistingObject)
 			{
-				Details = *ExistingObject;
+				Details = MakeShared<FJsonObject>(); // a copy: what the handler answered is not added to
+				Details->Values = (*ExistingObject)->Values;
 			}
 		}
 		// The receipt carries the message, the expectations, the Play test they became and the changed packages (in changes)

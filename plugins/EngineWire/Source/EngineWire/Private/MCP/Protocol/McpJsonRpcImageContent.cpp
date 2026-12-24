@@ -30,58 +30,38 @@ bool IsPictureData(const FString& Text)
 	return true;
 }
 
-/** Deep search for the object actually holding imageBase64.
+/** Deep search for the objects holding imageBase64, each picture once.
  *
  *  A direct tool call puts it at the top level, but a gateway execute wraps the handler
  *  payload in a receipt, so it lands at data/imageBase64 and is mirrored again at
  *  receipt/data/imageBase64. Matching only the top level meant an execute receipt produced
- *  NO image content block at all and shipped the base64 as raw text instead — twice.
+ *  NO image content block at all and shipped the base64 as raw text instead — twice. A reply
+ *  of several pictures (a script's screenshots) showed its first alone, the others taken out of its text.
  */
-const TSharedPtr<FJsonObject>* FindImageCarrier(const TSharedPtr<FJsonObject>& Data, int32 Depth)
+void FindPictures(const TSharedPtr<FJsonObject>& Data, int32 Depth, TArray<TSharedPtr<FJsonObject>>& Out)
 {
 	if (!Data.IsValid() || Depth > McpMaxImageDepth)
 	{
-		return nullptr;
+		return;
 	}
 	FString Probe;
-	if (Data->TryGetStringField(TEXT("imageBase64"), Probe) && IsPictureData(Probe))
+	if (Data->TryGetStringField(TEXT("imageBase64"), Probe) && IsPictureData(Probe) &&
+		!Out.ContainsByPredicate([&Probe](const TSharedPtr<FJsonObject>& Had) { return Had->GetStringField(TEXT("imageBase64")).Equals(Probe, ESearchCase::CaseSensitive); }))
 	{
-		return &Data;
+		Out.Add(Data);
 	}
 	for (const auto& Field : Data->Values)
 	{
-		if (!Field.Value.IsValid())
+		const bool bList = Field.Value.IsValid() && Field.Value->Type == EJson::Array;
+		for (const TSharedPtr<FJsonValue>& Each : bList ? Field.Value->AsArray() : TArray<TSharedPtr<FJsonValue>>{Field.Value})
 		{
-			continue;
-		}
-		const TSharedPtr<FJsonObject>* Nested = nullptr;
-		if (Field.Value->TryGetObject(Nested) && Nested)
-		{
-			if (const TSharedPtr<FJsonObject>* Found = FindImageCarrier(*Nested, Depth + 1))
+			const TSharedPtr<FJsonObject>* Nested = nullptr;
+			if (Each.IsValid() && Each->TryGetObject(Nested) && Nested)
 			{
-				return Found;
-			}
-			continue;
-		}
-		const TArray<TSharedPtr<FJsonValue>>* Array = nullptr;
-		if (!Field.Value->TryGetArray(Array) || !Array)
-		{
-			continue;
-		}
-		for (const TSharedPtr<FJsonValue>& Element : *Array)
-		{
-			const TSharedPtr<FJsonObject>* ElementObject = nullptr;
-			if (!Element.IsValid() || !Element->TryGetObject(ElementObject) || !ElementObject)
-			{
-				continue;
-			}
-			if (const TSharedPtr<FJsonObject>* Found = FindImageCarrier(*ElementObject, Depth + 1))
-			{
-				return Found;
+				FindPictures(*Nested, Depth + 1, Out);
 			}
 		}
 	}
-	return nullptr;
 }
 
 /** Copy of Data with every imageBase64 replaced by a placeholder, at any depth. */
@@ -140,7 +120,9 @@ namespace McpJsonRpcImage
 TSharedPtr<FJsonObject> MakeToolTextData(const TSharedPtr<FJsonObject>& Data)
 {
 	// Untouched when there is no image, so the common path copies nothing.
-	if (FindImageCarrier(Data, 0) == nullptr)
+	TArray<TSharedPtr<FJsonObject>> Pictures;
+	FindPictures(Data, 0, Pictures);
+	if (Pictures.Num() == 0)
 	{
 		return Data;
 	}
@@ -150,26 +132,17 @@ TSharedPtr<FJsonObject> MakeToolTextData(const TSharedPtr<FJsonObject>& Data)
 void AddImageContentIfPresent(const TSharedPtr<FJsonObject>& Data,
 	TArray<TSharedPtr<FJsonValue>>& Content)
 {
-	const TSharedPtr<FJsonObject>* Carrier = FindImageCarrier(Data, 0);
-	if (Carrier == nullptr)
+	TArray<TSharedPtr<FJsonObject>> Pictures;
+	FindPictures(Data, 0, Pictures);
+	for (const TSharedPtr<FJsonObject>& Picture : Pictures)
 	{
-		return;
+		FString MimeType;
+		Picture->TryGetStringField(TEXT("mimeType"), MimeType);
+		TSharedPtr<FJsonObject> ImageContent = MakeShared<FJsonObject>();
+		ImageContent->SetStringField(TEXT("type"), TEXT("image"));
+		ImageContent->SetStringField(TEXT("data"), Picture->GetStringField(TEXT("imageBase64")));
+		ImageContent->SetStringField(TEXT("mimeType"), MimeType.IsEmpty() ? FString(TEXT("image/png")) : MimeType);
+		Content.Add(MakeShared<FJsonValueObject>(ImageContent));
 	}
-
-	FString ImageBase64;
-	(*Carrier)->TryGetStringField(TEXT("imageBase64"), ImageBase64);
-
-	FString MimeType;
-	(*Carrier)->TryGetStringField(TEXT("mimeType"), MimeType);
-	if (MimeType.IsEmpty())
-	{
-		MimeType = TEXT("image/png");
-	}
-
-	TSharedPtr<FJsonObject> ImageContent = MakeShared<FJsonObject>();
-	ImageContent->SetStringField(TEXT("type"), TEXT("image"));
-	ImageContent->SetStringField(TEXT("data"), ImageBase64);
-	ImageContent->SetStringField(TEXT("mimeType"), MimeType);
-	Content.Add(MakeShared<FJsonValueObject>(ImageContent));
 }
 }

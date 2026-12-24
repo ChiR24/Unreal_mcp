@@ -117,7 +117,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     requiredOneOf: ['actorName', 'actors', 'actorNames'],
     effect: 'write',
-    behavior: { idempotency: 'idempotent' },
+    behavior: { idempotency: 'non-idempotent', safeToRetry: false }, // offset moves on from where the actor stands
     exampleInput: { action: 'set_transform', actorName: 'Cube1', location: [10, 20, 30], rotation: [0, 90, 0], scale: [1, 1, 1] },
     outputProps: TRANSFORM_OUTPUT_PROPS,
     exampleOutput: TRANSFORM_OUTPUT,

@@ -75,6 +75,16 @@ bool FMcpReplyNamesProjectionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the projected reply passes a schema using deprecated and x-aliases"),
 		McpValidateObjectAgainstCanonicalSchema(Out, Schema, Violation));
 	TestEqual(TEXT("no violation"), Violation.Message, FString());
+
+	// What the handler answered under details is copied, not added to.
+	const TSharedPtr<FJsonObject> Held = ParseReplyNamesJson(TEXT(R"({"success":true,"details":{"a":1},"extra":2})"));
+	TestTrue(TEXT("a field beside details is folded into the reply's"), McpProjectCanonicalOutput(Held, Schema)->GetObjectField(TEXT("details"))->HasField(TEXT("extra")));
+	TestFalse(TEXT("and not into the handler's"), Held->GetObjectField(TEXT("details"))->HasField(TEXT("extra")));
+
+	// A length is counted in characters: two outside the basic plane are four units of text.
+	const TSharedPtr<FJsonObject> Short = ParseReplyNamesJson(TEXT(R"({"type":"object","properties":{"t":{"type":"string","maxLength":2}}})"));
+	TestTrue(TEXT("two such characters are two"), McpValidateObjectAgainstCanonicalSchema(ParseReplyNamesJson(TEXT("{\"t\":\"\\ud83d\\ude00\\ud83d\\ude00\"}")), Short, Violation));
+	TestFalse(TEXT("three letters are three"), McpValidateObjectAgainstCanonicalSchema(ParseReplyNamesJson(TEXT("{\"t\":\"abc\"}")), Short, Violation));
 	return true;
 }
 
