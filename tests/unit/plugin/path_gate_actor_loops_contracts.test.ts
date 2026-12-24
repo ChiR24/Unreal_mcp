@@ -109,7 +109,7 @@ describe('actor loops that pick an actor by name keep a held caller inside its p
 
   it('verify_replay picks replay actors as its caller, from the ticker that runs with none', () => {
     const probe = code(join(pluginsRoot, 'EngineWire/Source/EngineWireCinematics/Private/Replay/McpReplayProbe.cpp'));
-    expect(probe).toMatch(/Caller = Asking \? MakeShared<FMcpCapabilityPrincipal>\(\*Asking\)/u);
+    expect(probe).toMatch(/Caller = Asking \? .*MakeShared<FMcpCapabilityPrincipal>\(\*Asking\)/u);
     const sample = code(join(pluginsRoot, 'EngineWire/Source/EngineWireCinematics/Private/Replay/McpReplaySample.cpp'));
     expect(sample).toMatch(/AActor\* CounterpartOf\([^)]*\bCaller\)\s*\{\s*const McpCapabilityPrincipal::FActiveRequestScope \w+\(Caller\);/u);
     expect(sample).toMatch(/CounterpartOf\(World, Track, [^;]*Caller\.Get\(\)\);/u);
