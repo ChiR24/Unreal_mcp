@@ -282,7 +282,19 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 	const TSharedPtr<FJsonObject> Whole = Canonical; // a read-back is judged on the whole data, before select and omit
 	if (Context.Shape.IsValid())
 	{
-		Canonical = McpExecuteSelect::Apply(Context.Shape, Canonical, Shaped.GatewayWarnings, OutputSchema);
+		TArray<FString> Unmatched;
+		Canonical = McpExecuteSelect::Apply(Context.Shape, Canonical, Unmatched, OutputSchema);
+		// A field the size limit left out is named in cuts with its size: that a path into it matched nothing is no news of it.
+		Unmatched.RemoveAll([&Cuts](const FString& Warning)
+		{
+			return Cuts.ContainsByPredicate([&Warning](const FString& Cut)
+			{
+				FString Field = Cut;
+				return Field.RemoveFromStart(TEXT("left out ")) && Field.Split(TEXT(" ("), &Field, nullptr) &&
+					(Warning.Contains(TEXT(" path '") + Field + TEXT(".")) || Warning.Contains(TEXT(" path '") + Field + TEXT("'")));
+			});
+		});
+		Shaped.GatewayWarnings.Append(Unmatched);
 	}
 	const TSharedPtr<FJsonObject> Receipt = McpBuildSuccessReceipt(CapabilityId, Canonical, Shaped, Published, Message);
 	if (const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindById(CapabilityId))

@@ -185,10 +185,11 @@ void WarnUnmatched(const TCHAR* Key, const TArray<FString>& Paths, const TSet<in
 {
     for (int32 Index = 0; Index < Paths.Num(); ++Index)
     {
-        if (!Matched.Contains(Index) && (Matched.Num() == 0 || !Declares(Schema, Paths[Index])))
+        const bool bDeclared = Declares(Schema, Paths[Index]);
+        if (!Matched.Contains(Index) && (Matched.Num() == 0 || !bDeclared))
         {
-            OutWarnings.AddUnique(FString::Printf(TEXT("options.%s path '%s' matched nothing in the reply's data.%s"), Key, *Paths[Index],
-                                                  *FieldsAt(Data, Paths[Index])));
+            OutWarnings.AddUnique(bDeclared ? FString::Printf(TEXT("options.%s path '%s' is a field that comes only when it applies: this reply has none."), Key, *Paths[Index])
+                : FString::Printf(TEXT("options.%s path '%s' matched nothing in the reply's data.%s"), Key, *Paths[Index], *FieldsAt(Data, Paths[Index])));
         }
     }
 }

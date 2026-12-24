@@ -9,6 +9,8 @@
 #include "MCP/Execute/McpNativeReceiptRedaction.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
 #include "Misc/AutomationTest.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FMcpExecuteBudgetTest,
@@ -153,6 +155,13 @@ bool FMcpExecuteBudgetReceiptTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a read is answered with what fits"), McpReceiptSucceeded(Most));
     TestTrue(TEXT("and how to read the rest"), Most->TryGetArrayField(TEXT("cuts"), Trimmed) && Trimmed && Trimmed->Num() == 1 &&
         (*Trimmed)[0]->AsString().StartsWith(TEXT("left out proof (")) && (*Trimmed)[0]->AsString().Contains(TEXT("options.select [\"proof\"]")));
+    // A pick inside the field that was left out named it right: four warnings said that a graph's nodes had no title.
+    Context.Shape->SetArrayField(TEXT("select"), {MakeShared<FJsonValueString>(TEXT("proof.samples"))});
+    const TSharedPtr<FJsonObject> Picked = McpBuildGatewayExecuteReceipt(TEXT("asset.query_asset"), Schema, Context, true, TEXT("read"), Result, FString());
+    FString Said;
+    FJsonSerializer::Serialize(Picked.ToSharedRef(), TJsonWriterFactory<>::Create(&Said));
+    TestTrue(FString::Printf(TEXT("a pick inside what was left out is no wrong name (%s)"), *Said), Said.Contains(TEXT("left out proof (")) && !Said.Contains(TEXT("options.select path")));
+    Context.Shape->RemoveField(TEXT("select"));
     const TSharedPtr<FJsonObject> Alone = MakeShared<FJsonObject>();
     Alone->SetBoolField(TEXT("success"), true);
     Alone->SetObjectField(TEXT("proof"), Proof);
