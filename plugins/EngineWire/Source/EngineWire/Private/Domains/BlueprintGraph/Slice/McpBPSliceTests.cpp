@@ -131,6 +131,7 @@ bool FMcpBPSliceTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("asked about a child, the parent's two writers are its own"), WritersOf(Child), 2);
         TestEqual(TEXT("asked about the parent, a child's counts too"), WritersOf(Blueprint), 3);
         TestEqual(TEXT("a call of the parent's event can mean the child"), McpBPSlice::SliceCalls(Child, TEXT("OnReset"), All).Count, 1);
+        TestTrue(TEXT("the node of a variable is told as its variable"), McpBPSlice::SliceCalls(Child, TEXT("SetbOpen"), All).Error.Contains(TEXT("bOpen is a variable")));
         TestNull(TEXT("a Blueprint declares bOpen"), McpBPSlice::DeclaredInCode(Child, TEXT("bOpen")));
         TestTrue(TEXT("C++ declares CustomTimeDilation"), McpBPSlice::DeclaredInCode(Child, TEXT("CustomTimeDilation")) == AActor::StaticClass());
     }

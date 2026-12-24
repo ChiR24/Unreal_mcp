@@ -33,8 +33,15 @@ FCallSlice SliceCalls(UBlueprint* Owner, FName Function, FScope& Scope)
         {
             Names.Add(It->GetName() + TEXT(" (dispatcher)"));
         }
+        // Set Health and Get Health are the editor's names for the nodes of the variable Health.
+        const FString Asked = Function.ToString(), Variable = Asked.Mid(3);
+        if (Class && (Asked.StartsWith(TEXT("Set")) || Asked.StartsWith(TEXT("Get"))) && FindFProperty<FProperty>(Class, *Variable))
+        {
+            Out.Error = FString::Printf(TEXT("%s is no function: %s is a variable of %s, and slice_variable lists what writes and reads it."), *Asked, *Variable, *Owner->GetName());
+            return Out;
+        }
         Out.Error = FString::Printf(TEXT("%s has no function, custom event or dispatcher '%s'. Its own: %s."), *Owner->GetName(),
-                                    *Function.ToString(), Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none"));
+                                    *Asked, Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none"));
         return Out;
     }
     TArray<FFoundNode> Callers, Binders;
