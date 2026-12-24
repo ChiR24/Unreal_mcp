@@ -3,8 +3,21 @@
 #include "Groom/McpGroom.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Animation/SkeletalMeshActor.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Safety/McpSafeOperations.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGroomTest, "EngineWire.Character.Groom", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -103,4 +116,57 @@ bool FMcpGroomTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("no_surface"), GrCounts(McpGroom::Verify({Hair}, nullptr, Limits), TEXT("notes")).FindRef(TEXT("no_surface")), 1);
 	return true;
 }
+
+#if MCP_HAS_GROOM
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGroomUndoTest, "EngineWire.Character.GroomUndo", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A groom made and bound to a character: making it leaves no undo step, and an undo of the binding takes the component off
+// and leaves both assets whole. Recorded in the step, each was left dead over its file.
+bool FMcpGroomUndoTest::RunTest(const FString& Parameters)
+{
+	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	USkeletalMesh* Cube = LoadObject<USkeletalMesh>(nullptr, TEXT("/Engine/EngineMeshes/SkeletalCube.SkeletalCube"));
+	if (!TestTrue(TEXT("undo: a subsystem, a level and the engine's skeletal cube"), Bridge && World && Cube))
+	{
+		return false;
+	}
+	const bool bWasDirty = World->GetOutermost()->IsDirty();
+	const FString Name = TEXT("McpUndo_") + FGuid::NewGuid().ToString(EGuidFormats::Digits), Path = TEXT("/Game/McpGroomUndo/GR_") + Name, BindingPath = Path + TEXT("_Binding"), Id = TEXT("groom-undo");
+	ASkeletalMeshActor* Body = World->SpawnActor<ASkeletalMeshActor>();
+	Body->GetSkeletalMeshComponent()->SetSkeletalMeshAsset(Cube);
+	Body->SetActorLabel(Name);
+	GEditor->ResetTransaction(FText::FromString(TEXT("groom undo test")));
+	const TSharedPtr<FJsonObject> Make = MakeShared<FJsonObject>(), Bind = MakeShared<FJsonObject>();
+	Make->SetStringField(TEXT("meshPath"), Cube->GetPathName());
+	Make->SetStringField(TEXT("groomPath"), Path);
+	Make->SetNumberField(TEXT("strands"), 60);
+	Make->SetNumberField(TEXT("pointsPerStrand"), 4);
+	Make->SetNumberField(TEXT("lengthCm"), 3);
+	const FMcpCapturedResponse Made = McpCaptureResponse(Id, [&]() { McpGroom::HandleMakeGroom(*Bridge, Id, Make, nullptr); }, false);
+	const TWeakObjectPtr<UObject> Groom = FindObject<UObject>(nullptr, *(Path + TEXT(".GR_") + Name));
+	if (TestTrue(FString::Printf(TEXT("undo: a groom is made (%s)"), *Made.Message), Made.bSuccess && Groom.IsValid()))
+	{
+		TestFalse(TEXT("undo: which no step holds"), GEditor->Trans->CanUndo());
+		Bind->SetStringField(TEXT("groomPath"), Path);
+		Bind->SetStringField(TEXT("actorName"), Name);
+		Bind->SetStringField(TEXT("bindingPath"), BindingPath);
+		const FMcpCapturedResponse Bound = McpCaptureResponse(Id, [&]() { McpGroom::HandleBindGroom(*Bridge, Id, Bind, nullptr); }, false);
+		const auto Worn = [Body]() { return Body->GetInstanceComponents().Num(); };
+		if (TestTrue(FString::Printf(TEXT("undo: and bound to a character (%s)"), *Bound.Message), Bound.bSuccess && Worn() == 1))
+		{
+			const TWeakObjectPtr<UObject> Binding = FindObject<UObject>(nullptr, *(BindingPath + TEXT(".GR_") + Name + TEXT("_Binding")));
+			TestTrue(TEXT("undo: one undo"), Binding.IsValid() && GEditor->UndoTransaction());
+			TestEqual(TEXT("undo: takes the component off"), Worn(), 0);
+			TestTrue(TEXT("undo: both assets are whole"), Groom.IsValid() && Binding.IsValid());
+		}
+	}
+	World->EditorDestroyActor(Body, false);
+	GEditor->ResetTransaction(FText::FromString(TEXT("groom undo test")));
+	McpSafeOperations::McpDeleteAssetAndFile(BindingPath);
+	McpSafeOperations::McpDeleteAssetAndFile(Path);
+	World->GetOutermost()->SetDirtyFlag(bWasDirty);
+	return true;
+}
+#endif
 #endif

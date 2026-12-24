@@ -4,11 +4,21 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_CLOTH_ASSET
 #include "ChaosClothAsset/ClothSimulationModel.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Generators/RectangleMeshGenerator.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
 #include "ReferenceSkeleton.h"
+#include "Safety/McpSafeOperations.h"
+#include "UObject/Package.h"
 
 #include <limits>
 
@@ -85,6 +95,55 @@ bool FMcpClothTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a NaN is non-finite"), Problems.Contains(TEXT("non_finite")));
 	TestTrue(TEXT("a repeated corner is a bad index"), Problems.Contains(TEXT("bad_index")));
 	TestTrue(TEXT("a collapsed triangle is degenerate"), Problems.Contains(TEXT("degenerate")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpClothUndoTest, "EngineWire.Physics.ClothUndo", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A cloth made, saved and placed, by hand and by a Dataflow graph, then undone: the actor goes, the asset is whole. Recorded
+// in the step, it was left dead over its file.
+bool FMcpClothUndoTest::RunTest(const FString& Parameters)
+{
+	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!TestTrue(TEXT("undo: a subsystem and a level"), Bridge && World))
+	{
+		return false;
+	}
+	const bool bWasDirty = World->GetOutermost()->IsDirty();
+	for (const bool bGraph : {false, true})
+	{
+		const FString Name = TEXT("McpUndo_") + FGuid::NewGuid().ToString(EGuidFormats::Digits), Path = TEXT("/Game/McpClothUndo/CA_") + Name;
+		const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+		Payload->SetStringField(TEXT("path"), TEXT("/Game/McpClothUndo"));
+		Payload->SetStringField(TEXT("name"), TEXT("CA_") + Name);
+		Payload->SetStringField(TEXT("actorName"), Name);
+		Payload->SetNumberField(TEXT("resolution"), 6);
+		if (bGraph)
+		{
+			Payload->SetStringField(TEXT("staticMeshPath"), TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		}
+		const FString Id = TEXT("cloth-undo");
+		const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]()
+		{
+			bGraph ? McpCloth::HandleMakeClothDataflow(*Bridge, Id, Payload, nullptr) : McpCloth::HandleMakeClothAsset(*Bridge, Id, Payload, nullptr);
+		}, false);
+		if (TestTrue(FString::Printf(TEXT("undo: a cloth is made (%s)"), *Reply.Message), Reply.bSuccess))
+		{
+			const TWeakObjectPtr<UObject> Asset = FindObject<UObject>(nullptr, *(Path + TEXT(".CA_") + Name));
+			TestTrue(TEXT("undo: and placed"), Asset.IsValid() && FindActorByNameInWorldForMcp(World, Name, true));
+			TestTrue(TEXT("undo: one undo"), GEditor->UndoTransaction());
+			TestNull(TEXT("undo: the actor is gone"), FindActorByNameInWorldForMcp(World, Name, true));
+			TestTrue(TEXT("undo: the cloth asset is whole"), Asset.IsValid());
+		}
+		GEditor->ResetTransaction(FText::FromString(TEXT("cloth undo test")));
+		McpSafeOperations::McpDeleteAssetAndFile(Path);
+		if (bGraph)
+		{
+			McpSafeOperations::McpDeleteAssetAndFile(TEXT("/Game/McpClothUndo/DF_") + Name);
+		}
+	}
+	World->GetOutermost()->SetDirtyFlag(bWasDirty);
 	return true;
 }
 #endif

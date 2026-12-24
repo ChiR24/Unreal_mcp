@@ -4,11 +4,22 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_FLESH
 #include "ChaosFlesh/FleshCollection.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Generators/MinimalBoxMeshGenerator.h"
 #include "GeometryCollection/Facades/CollectionVertexBoneWeightsFacade.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Safety/McpSafeOperations.h"
+#include "UObject/Package.h"
 
 #include <limits>
 
@@ -92,6 +103,54 @@ bool FMcpFleshTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("isosurface stuffing makes a sound mesh"), Made->GetStringField(TEXT("verdict")), FString(TEXT("ok")));
 		TestEqual(TEXT("that fills the box"), Made->GetNumberField(TEXT("volumeCm3")), 100.0 * 100.0 * 200.0, 100.0 * 100.0 * 200.0 * 0.02);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFleshUndoTest, "EngineWire.Physics.FleshUndo", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A flesh asset made on a worker, saved and placed, then undone: its actor and solver go, the asset is whole. Recorded in the
+// step, it was left dead over its file.
+bool FMcpFleshUndoTest::RunTest(const FString& Parameters)
+{
+	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!TestTrue(TEXT("undo: a subsystem and a level"), Bridge && World))
+	{
+		return false;
+	}
+	const FString Name = TEXT("FA_McpUndo_") + FGuid::NewGuid().ToString(EGuidFormats::Digits), Path = TEXT("/Game/McpFleshUndo/") + Name, Id = TEXT("flesh-undo");
+	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+	Payload->SetStringField(TEXT("staticMeshPath"), TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Payload->SetStringField(TEXT("path"), TEXT("/Game/McpFleshUndo"));
+	Payload->SetStringField(TEXT("name"), Name);
+	Payload->SetStringField(TEXT("actorName"), Name + TEXT("_Placed"));
+	Payload->SetNumberField(TEXT("resolution"), 4);
+	FMcpResponseCaptureRegistry::Get().Begin(Id, false);
+	McpFlesh::HandleMakeFleshAsset(*Bridge, Id, Payload, nullptr);
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, World = TWeakObjectPtr<UWorld>(World), Name, Path, Id, bWasDirty = World->GetOutermost()->IsDirty(), Until = FPlatformTime::Seconds() + 60.0]()
+	{
+		if (!FMcpResponseCaptureRegistry::Get().HasReply(Id) && FPlatformTime::Seconds() < Until)
+		{
+			return false; // the tet mesh is filled on a worker
+		}
+		const FMcpCapturedResponse Reply = FMcpResponseCaptureRegistry::Get().End(Id);
+		const auto Placed = [&](const TCHAR* Which) { return FindActorByNameInWorldForMcp(World.Get(), Name + TEXT("_Placed") + Which, true); };
+		if (TestTrue(FString::Printf(TEXT("undo: a flesh asset is made (%s)"), *Reply.Message), Reply.bSuccess && World.IsValid()))
+		{
+			const TWeakObjectPtr<UObject> Asset = FindObject<UObject>(nullptr, *(Path + TEXT(".") + Name));
+			TestTrue(TEXT("undo: and placed with its solver"), Asset.IsValid() && Placed(TEXT("")) && Placed(TEXT("_Solver")));
+			TestTrue(TEXT("undo: one undo"), GEditor->UndoTransaction());
+			TestTrue(TEXT("undo: both are gone"), !Placed(TEXT("")) && !Placed(TEXT("_Solver")));
+			TestTrue(TEXT("undo: the flesh asset is whole"), Asset.IsValid());
+		}
+		GEditor->ResetTransaction(FText::FromString(TEXT("flesh undo test")));
+		McpSafeOperations::McpDeleteAssetAndFile(Path);
+		if (World.IsValid())
+		{
+			World->GetOutermost()->SetDirtyFlag(bWasDirty);
+		}
+		return true;
+	}));
 	return true;
 }
 #endif
