@@ -1,64 +1,19 @@
 // McpDailyUndoTests.cpp — every daily edit (McpDailyCallsTests.cpp) is one step for Undo: taken back once, the actors, the
-// Blueprint, the material and the widget are what they were before the call. What a call leaves out of its step stays behind
-// under the user's Ctrl+Z, and a second step takes back somebody else's work.
+// Blueprint, the material and the widget are what they were before the call (McpDailyUndo.h). Batches, sounds and sequences:
+// McpDailyUndoBatchTests.cpp.
 
-#include "Domains/Scripts/Tests/McpDailyCalls.h"
+#include "Domains/Scripts/Tests/McpDailyUndo.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanelSlot.h"
-#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
-#include "EdGraph/EdGraph.h"
-#include "EdGraph/EdGraphNode.h"
-#include "EdGraph/EdGraphPin.h"
-#include "Editor/TransBuffer.h"
 #include "Engine/Blueprint.h"
-#include "Engine/SCS_Node.h"
-#include "Engine/SimpleConstructionScript.h"
 #include "Engine/StaticMeshActor.h"
-#include "Kismet2/BlueprintEditorUtils.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "WidgetBlueprint.h"
-
-namespace
-{
-struct FEdit
-{
-    const TCHAR* What;
-    const TCHAR* Script;
-    bool bAsks = false; // the step asks for consent
-};
-
-int32 UndoSteps()
-{
-    return GEditor->Trans->GetQueueLength() - GEditor->Trans->GetUndoCount();
-}
-
-// Runs each edit alone and takes it back once; State tells all that must be as before.
-void UndoEach(FMcpDaily& Daily, TConstArrayView<FEdit> Edits, TFunctionRef<FString()> State)
-{
-    for (const FEdit& Edit : Edits)
-    {
-        const FString Before = State();
-        const int32 Steps = UndoSteps();
-        FString Capability = Edit.Script;
-        Capability.RemoveFromStart(TEXT("("));
-        Capability.LeftInline(Capability.Find(TEXT(" ")));
-        Daily.Run(Edit.Script, Edit.bAsks ? TArray<FString>{Capability} : TArray<FString>());
-        if (Daily.bOff)
-        {
-            return;
-        }
-        Daily.Test.TestNotEqual(FString::Printf(TEXT("%s: done"), Edit.What), State(), Before);
-        Daily.Test.TestEqual(FString::Printf(TEXT("%s: one step"), Edit.What), UndoSteps(), Steps + 1);
-        GEditor->UndoTransaction();
-        Daily.Test.TestEqual(FString::Printf(TEXT("%s: undone"), Edit.What), State(), Before);
-    }
-}
-} // namespace
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyUndoActorsTest, "EngineWire.Daily.Undone.Actors", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyUndoBlueprintsTest, "EngineWire.Daily.Undone.Blueprints", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -93,7 +48,7 @@ bool FMcpDailyUndoActorsTest::RunTest(const FString& Parameters)
         }
         return Said;
     };
-    UndoEach(Daily, {
+    McpDailyUndoEach(Daily, {
         {TEXT("moved"), TEXT(R"((control_actor.set_transform :transformMode "location" :actorName "DAILY_A" :location (list 100 50 300000)))")},
         {TEXT("two turned"), TEXT(R"((control_actor.set_transform :transformMode "rotation" :actorNames (list "DAILY_A" "DAILY_B") :rotation (list 0 90 0)))")},
         {TEXT("a property"), TEXT(R"((inspect.set_property :actorName "DAILY_A" :propertyName "InitialLifeSpan" :value 7))")},
@@ -134,44 +89,9 @@ bool FMcpDailyUndoBlueprintsTest::RunTest(const FString& Parameters)
         return Daily.bOff;
     }
     GEditor->ResetTransaction(FText::FromString(TEXT("daily undo test")));
-    const auto State = [Blueprint]
-    {
-        FString Said;
-        for (const FBPVariableDescription& Variable : Blueprint->NewVariables)
-        {
-            const FProperty* Property = Blueprint->GeneratedClass->FindPropertyByName(Variable.VarName);
-            FString Value;
-            if (Property)
-            {
-                MCP_PROPERTY_EXPORT_TEXT(Property, Value, Property->ContainerPtrToValuePtr<void>(Blueprint->GeneratedClass->GetDefaultObject()), nullptr, nullptr, PPF_None);
-            }
-            Said += FString::Printf(TEXT("%s %s = %s; "), *Variable.VarName.ToString(), *Variable.VarType.PinCategory.ToString(), *Value);
-        }
-        for (const USCS_Node* Node : Blueprint->SimpleConstructionScript->GetAllNodes())
-        {
-            const UPointLightComponent* Light = Cast<UPointLightComponent>(Node->ComponentTemplate);
-            Said += FString::Printf(TEXT("%s%s; "), *Node->GetVariableName().ToString(), Light ? *FString::Printf(TEXT(" %g"), Light->Intensity) : TEXT(""));
-        }
-        TArray<UEdGraph*> Graphs;
-        Blueprint->GetAllGraphs(Graphs);
-        for (const UEdGraph* Graph : Graphs)
-        {
-            Said += FString::Printf(TEXT("%s:"), *Graph->GetName());
-            for (const UEdGraphNode* Node : Graph->Nodes)
-            {
-                Said += TEXT(" ") + Node->GetName();
-                for (const UEdGraphPin* Pin : Node->Pins)
-                {
-                    Said += Pin->LinkedTo.Num() > 0 ? FString::Printf(TEXT(".%s-%d"), *Pin->PinName.ToString(), Pin->LinkedTo.Num()) : FString();
-                    Said += Pin->PinName == TEXT("InString") ? TEXT("'") + Pin->DefaultValue + TEXT("'") : FString();
-                }
-            }
-            Said += TEXT("; ");
-        }
-        return Said;
-    };
+    const auto State = [Blueprint] { return McpDailyStateOf(*Blueprint); };
     // The nodes' ids are the scripts' $1 and $2.
-    const TArray<FEdit> Edits = {
+    const TArray<FMcpDailyEdit> Edits = {
         {TEXT("a variable"), TEXT(R"((blueprint.edit_variable :edit "add_variable" :blueprintPath "/Game/DAILY/BP_DAILY" :variableName "Speed" :variableType "Float" :defaultValue 3))")},
         {TEXT("a default"), TEXT(R"((blueprint.edit_variable :edit "set_default" :blueprintPath "/Game/DAILY/BP_DAILY" :propertyName "Charge" :propertyValue 4))")},
         {TEXT("another name"), TEXT(R"((blueprint.edit_variable :edit "rename_variable" :blueprintPath "/Game/DAILY/BP_DAILY" :oldName "Charge" :newName "Energy"))")},
@@ -186,10 +106,10 @@ bool FMcpDailyUndoBlueprintsTest::RunTest(const FString& Parameters)
         {TEXT("a component removed"), TEXT(R"((blueprint.remove_scs_component :blueprintPath "/Game/DAILY/BP_DAILY" :componentName "Lamp"))"), true},
         {TEXT("a variable removed"), TEXT(R"((blueprint.remove_variable :blueprintPath "/Game/DAILY/BP_DAILY" :variableName "Charge"))"), true},
     };
-    for (const FEdit& Edit : Edits)
+    for (const FMcpDailyEdit& Edit : Edits)
     {
         const FString Script = FString(Edit.Script).Replace(TEXT("$1"), *One).Replace(TEXT("$2"), *Two);
-        UndoEach(Daily, {{Edit.What, *Script, Edit.bAsks}}, State);
+        McpDailyUndoEach(Daily, {{Edit.What, *Script, Edit.bAsks}}, State);
     }
     return true;
 }
@@ -221,7 +141,7 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
         float Glow = 0.0f;
         Instance->GetScalarParameterValue(FName(TEXT("Glow")), Glow);
         const FExpressionInput* Emissive = Material->GetExpressionInputForProperty(MP_EmissiveColor);
-        FString Said = FString::Printf(TEXT("%d nodes, emits %s, blend %d, two-sided %d; instance glows %g with %d of its own, the other has %d;"), Material->GetExpressions().Num(), Emissive ? *GetNameSafe(Emissive->Expression) : TEXT(""),
+        FString Said = FString::Printf(TEXT("%d nodes, emits %s, blend %d, two-sided %d; instance glows %g with %d of its own, the other has %d;"), MCP_GET_MATERIAL_EXPRESSIONS(Material).Num(), Emissive ? *GetNameSafe(Emissive->Expression) : TEXT(""),
             int32(Material->BlendMode), int32(Material->TwoSided), Glow, Instance->ScalarParameterValues.Num(), Other->ScalarParameterValues.Num());
         Widget->WidgetTree->ForEachWidget([&Said](UWidget* Each)
         {
@@ -230,7 +150,7 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
         });
         return Said;
     };
-    UndoEach(Daily, {
+    McpDailyUndoEach(Daily, {
         {TEXT("a glow"), TEXT(R"((material.set_material_parameter :parameterKind "scalar" :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Glow" :value 5))")},
         {TEXT("two parameters"), TEXT(R"((material.set_material_parameter :assetPath "/Game/DAILY/MI_DAILY" :parameters (list (obj :parameterName "Glow" :value 6) (obj :parameterName "Haze" :value 0.5))))")},
         {TEXT("one on two"), TEXT(R"((material.set_material_parameter :parameterKind "scalar" :parameterName "Glow" :value 7 :assets (list (obj :assetPath "/Game/DAILY/MI_DAILY") (obj :assetPath "/Game/DAILY/MJ_DAILY"))))")},
