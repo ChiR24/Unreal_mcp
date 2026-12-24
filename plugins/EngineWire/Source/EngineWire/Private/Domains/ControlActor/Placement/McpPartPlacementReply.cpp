@@ -55,11 +55,10 @@ void NoteParts(AActor* Actor, const TSet<FString>& Focus, TArray<FString>& OutNo
     }
     if (Hidden.Num() > 0)
     {
+        const TArray<FString> Named(Hidden.GetData(), FMath::Min(6, Hidden.Num()));
         OutNotes.Add(FString::Printf(
-            TEXT("%d part(s) were not judged: the Blueprint hides them when it is built (its construction script or "
-                 "their own visibility): %s. A part the game shows later (a rider, a held item) is judged only while it "
-                 "shows: set what shows it (a variable the construction script reads) and audit again."),
-            Hidden.Num(), *FString::Join(Hidden, TEXT(", "))));
+            TEXT("%d part(s) hidden as the Blueprint is built are not judged (%s%s): set what shows them and audit again."),
+            Hidden.Num(), *FString::Join(Named, TEXT(", ")), Hidden.Num() > Named.Num() ? TEXT(", ...") : TEXT("")));
     }
     TInlineComponentArray<USceneComponent*> Components(Actor);
     for (const USceneComponent* Component : Components)
