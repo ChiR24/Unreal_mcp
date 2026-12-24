@@ -109,6 +109,7 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 	TSharedPtr<FJsonObject> Out = McpHandlerUtils::CreateResultObject();
 	TArray<TSharedPtr<FJsonValue>> Rows;
 	TArray<FMcpIrOp> Accepted;
+	TArray<const FGraphResult*> Ran; // the accepted graphs that were run
 	FString TwinError, BaselineError;
 	TStrongObjectPtr<UBlueprint> Copy = All.Num() ? Twin(*Blueprint, *Adapter, All, TwinError) : TStrongObjectPtr<UBlueprint>();
 	const bool bCompiles = Copy && Copy->Status != BS_Error && Copy->GeneratedClass;
@@ -144,6 +145,10 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 			Run->SetStringField(TEXT("tolerance"), Result.bFastMath ? TEXT("1e-9 relative") : TEXT("bit for bit"));
 			Row->SetObjectField(TEXT("runCheck"), Run);
 			bAccept = Check.Mismatches == 0;
+			if (bAccept)
+			{
+				Ran.Add(&Result);
+			}
 			Verdict = bAccept ? FString::Printf(TEXT("%g -> %g pure calls, same outputs on %d runs"), CostBefore, Result.After.DagCost, Check.Samples)
 				: FString::Printf(TEXT("outputs differ (%s)"), *Check.FirstMismatch);
 		}
@@ -159,27 +164,35 @@ bool HandleSimplify(UEngineWireSubsystem* Bridge, const FString& RequestId, cons
 			Accepted.Append(Result.Ops);
 		}
 	}
-	for (TStrongObjectPtr<UBlueprint>* Held : {&Copy, &Baseline})
-	{
-		McpLetGoBlueprint(Held->Get());
-		Held->Reset();
-	}
-	// The twin compiled every graph's ops together; when only some graphs were accepted, the set that would be written
-	// is compiled on its own before it is.
+	McpLetGoBlueprint(Copy.Get());
+	Copy.Reset();
+	// The twin compiled and ran every graph's ops together; when only some graphs were accepted, the set that would be
+	// written is compiled and run on its own before it is: a graph may call one whose rewrite was turned down.
 	if (Accepted.Num() > 0 && Accepted.Num() != All.Num())
 	{
 		FString SubsetError;
 		TStrongObjectPtr<UBlueprint> Subset = Twin(*Blueprint, *Adapter, Accepted, SubsetError);
 		const bool bSubsetCompiles = Subset && Subset->Status != BS_Error && Subset->GeneratedClass;
+		FString Wrong = bSubsetCompiles ? FString() : SubsetError.IsEmpty() ? FString(TEXT("the accepted graphs' rewrite does not compile without the others")) : SubsetError;
+		for (int32 Index = 0; Index < Ran.Num() && Wrong.IsEmpty(); ++Index)
+		{
+			const FRunCheck Check = CompareFunction(*Baseline->GeneratedClass.Get(), *Subset->GeneratedClass.Get(), FName(*Ran[Index]->Graph), Samples, Ran[Index]->bFastMath);
+			if (Check.Mismatches > 0)
+			{
+				Wrong = FString::Printf(TEXT("without the graphs turned down, the outputs of %s differ (%s)"), *Ran[Index]->Graph, *Check.FirstMismatch);
+			}
+		}
 		McpLetGoBlueprint(Subset.Get());
 		Subset.Reset();
 		Out->SetBoolField(TEXT("acceptedSetCompiles"), bSubsetCompiles);
-		if (!bSubsetCompiles)
+		if (!Wrong.IsEmpty())
 		{
-			Out->SetStringField(TEXT("acceptedSetError"), SubsetError.IsEmpty() ? TEXT("the accepted graphs' rewrite does not compile without the others") : SubsetError);
+			Out->SetStringField(TEXT("acceptedSetError"), Wrong);
 			Accepted.Reset();
 		}
 	}
+	McpLetGoBlueprint(Baseline.Get());
+	Baseline.Reset();
 	Out->SetArrayField(TEXT("graphs"), Rows);
 	Out->SetBoolField(TEXT("improves"), Accepted.Num() > 0);
 

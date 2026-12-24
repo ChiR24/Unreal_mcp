@@ -114,7 +114,12 @@ void FRunner::Return(int32 Stack, const FState& State)
 
 void FRunner::Follow(const UEdGraphPin* Exit, const FState& State, int32 Stack, int32 Hops)
 {
-    if (!Exit || Exit->LinkedTo.Num() == 0 || Hops > MaxExecKnots)
+    if (Hops > MaxExecKnots)
+    {
+        bOver = true; // what runs there is unread, not the end of the chain
+        return;
+    }
+    if (!Exit || Exit->LinkedTo.Num() == 0)
     {
         Return(Stack, State);
         return;

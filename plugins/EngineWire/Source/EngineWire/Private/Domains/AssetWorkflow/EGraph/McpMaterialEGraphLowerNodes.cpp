@@ -152,7 +152,9 @@ FMcpEClassId FLowerer::Lower(const FMcpIrNode& Node, int32 OutputIndex)
 		const FString* Name = Node.Props.Find(TEXT("ParameterName"));
 		// Not kept when unused: a static switch that no longer selects anything still splits material instances
 		// into shader permutations while it is in the graph.
-		return Math(Node, SSwitch, {Graph.AddSym(FName(Name ? **Name : TEXT("None"))), In(0), In(1)});
+		// Its default is part of which switch it is, as for every static parameter (Opaque): the material draws that branch.
+		const FString Key = (Name ? *Name : FString(TEXT("None"))) + (BoolProp(Node, TEXT("DefaultValue")) ? TEXT("|on") : TEXT("|off"));
+		return Math(Node, SSwitch, {Graph.AddSym(FName(*Key)), In(0), In(1)});
 	}
 	return Opaque(Node, OutputIndex);
 }

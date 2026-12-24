@@ -106,7 +106,8 @@ bool Same(double A, double B, bool bTolerant)
 	{
 		return FMemory::Memcmp(&A, &B, sizeof(double)) == 0;
 	}
-	return A == B || FMath::Abs(A - B) <= 1e-9 * FMath::Max3(1.0, FMath::Abs(A), FMath::Abs(B));
+	// An infinity is near nothing but itself: a tolerance taken from it would let any value pass.
+	return A == B || (FMath::IsFinite(A) && FMath::IsFinite(B) && FMath::Abs(A - B) <= 1e-9 * FMath::Max3(1.0, FMath::Abs(A), FMath::Abs(B)));
 }
 } // namespace
 

@@ -97,6 +97,7 @@ bool HandleFindEquivalent(UEngineWireSubsystem* Bridge, const FString& RequestId
 						if (Leaf.IsSym())
 						{
 							Name = Leaf.Atom.ToString();
+							Name.LeftInline(Name.Find(TEXT("|"), ESearchCase::CaseSensitive, ESearchDir::FromEnd)); // the default's mark
 						}
 					}
 					Row->SetStringField(TEXT("parameter"), Name);

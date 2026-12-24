@@ -38,13 +38,18 @@ bool IsQuietLibraryCall(const UK2Node_CallFunction* Call)
 
 FRange EditedLength(const FString& Name, const UK2Node_CallFunction* Call, const FEval& Eval, const FRange& Old)
 {
-    if (Name == TEXT("Array_Add") || Name == TEXT("Array_Insert"))
+    if (Name == TEXT("Array_Add") || Name == TEXT("Array_AddUnique") || Name == TEXT("Array_Insert"))
     {
-        return Add(Old, FRange::Exactly(1.0));
-    }
-    if (Name == TEXT("Array_AddUnique"))
-    {
-        return Join(Old, Add(Old, FRange::Exactly(1.0)));
+        const FRange OneMore = Add(Old, FRange::Exactly(1.0));
+        bool bAdds = Name == TEXT("Array_Add");
+        if (Name == TEXT("Array_Insert"))
+        {
+            // Insert takes 0 to the length; at any other index the engine leaves the array as it was.
+            const FRange Index = Eval.Number(Call->FindPin(TEXT("Index"), EGPD_Input));
+            const FRange Length = Eval.Array(Call->FindPin(TEXT("TargetArray"), EGPD_Input)).Length;
+            bAdds = Index.Lo >= 0.0 && Compare(ECompare::LessEqual, Index, Length).IsExactly(1.0);
+        }
+        return bAdds ? OneMore : Join(Old, OneMore);
     }
     if (Name == TEXT("Array_Append"))
     {

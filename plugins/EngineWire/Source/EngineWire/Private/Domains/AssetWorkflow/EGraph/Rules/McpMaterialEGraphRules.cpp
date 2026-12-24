@@ -98,7 +98,6 @@ TArray<FMcpRewrite> Rules(const FRuleOptions& Options)
 	Rule(TEXT("div-1"), TEXT("(Div ?a 1)"), TEXT("?a"));
 	Rule(TEXT("pow-1"), TEXT("(PPow ?a 1)"), TEXT("?a")); // the translator folds this one itself: keep the forms equal
 	Both(TEXT("one-minus"), TEXT("(OneMinus ?a)"), TEXT("(Sub 1 ?a)"));
-	Rule(TEXT("one-minus-twice"), TEXT("(OneMinus (OneMinus ?a))"), TEXT("?a"));
 	Rule(TEXT("min-self"), TEXT("(Min ?a ?a)"), TEXT("?a"));
 	Rule(TEXT("max-self"), TEXT("(Max ?a ?a)"), TEXT("?a"));
 	Rule(TEXT("sat-twice"), TEXT("(Sat (Sat ?a))"), TEXT("(Sat ?a)"));
@@ -218,6 +217,8 @@ TArray<FMcpRewrite> Rules(const FRuleOptions& Options)
 		Both(TEXT("distribute-sub"), TEXT("(Mul ?a (Sub ?b ?c))"), TEXT("(Sub (Mul ?a ?b) (Mul ?a ?c))"), NoLwcIn({TEXT("?a"), TEXT("?b"), TEXT("?c")}));
 		Both(TEXT("sub-is-add-neg"), TEXT("(Sub ?a ?b)"), TEXT("(Add ?a (Mul ?b -1))"), NoLwcIn({TEXT("?a"), TEXT("?b")}));
 		Both(TEXT("lerp-expand"), TEXT("(Lerp ?a ?b ?t)"), TEXT("(Add ?a (Mul (Sub ?b ?a) ?t))"), NoLwcIn({TEXT("?a"), TEXT("?b"), TEXT("?t")}));
+		// 1 - (1 - a) rounds a small a away.
+		Rule(TEXT("one-minus-twice"), TEXT("(OneMinus (OneMinus ?a))"), TEXT("?a"));
 		// lerp(a, b, t) is a + t * (b - a): an infinity or NaN in b - a or t survives the multiply by 0, a + (b - a) is
 		// not b once rounded, and a * a overflows or underflows where |a| does not.
 		Rule(TEXT("lerp-same"), TEXT("(Lerp ?a ?a ?t)"), TEXT("?a"), SameWidth(TEXT("?a")));

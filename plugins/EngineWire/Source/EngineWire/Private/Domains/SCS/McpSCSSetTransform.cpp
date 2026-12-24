@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Domains/SCS/McpSCSHandlers.h"
 #include "Domains/SCS/McpSCSSupport.h"
 #include "Domains/SCS/McpSCSPropagate.h"
@@ -7,6 +8,7 @@
 
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "Components/SceneComponent.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
@@ -33,6 +35,7 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
                      ? Blueprint->GeneratedClass->GetDefaultObject()
                      : nullptr;
   bool bFoundComponent = false;
+  const bool bWasDirty = Blueprint->GetOutermost()->IsDirty();
   // One undo step from here (an inherited component's override is made as the template is found) to the compile; a
   // return before the compile leaves none.
   FMcpScsEditStep Step(TEXT("Set Component Transform"));
@@ -82,6 +85,18 @@ TSharedPtr<FJsonObject> FSCSHandlers::SetSCSComponentTransform(
   const bool bMoves = !NewTransform.GetLocation().Equals(CurrentLocation, 1.e-4f);
   const bool bTurns = !FRotator(Rotation[0], Rotation[1], Rotation[2]).Equals(CurrentRotation, 1.e-4f);
   const bool bScales = NewTransform.GetScale3D() != CurrentScale;
+  if (!bMoves && !bTurns && !bScales) {
+    // It stands there already. No override is left, so an inherited component goes on following its parent, and nothing
+    // compiles; changes the Blueprint had before are saved, as the call asks.
+    CreatedOverride.Rollback();
+    Blueprint->GetOutermost()->SetDirtyFlag(bWasDirty);
+    Result->SetBoolField(TEXT("success"), true);
+    Result->SetStringField(TEXT("message"), FString::Printf(TEXT("Component '%s' has that transform already: nothing was changed."), *ComponentName));
+    Result->SetBoolField(TEXT("compiled"), false);
+    Result->SetBoolField(TEXT("saved"), bSaveScsChanges && McpCompileHolds() == 0 && (!bWasDirty || McpSafeAssetSave(Blueprint)));
+    McpHandlerUtils::AddVerification(Result, Blueprint);
+    return Result;
+  }
 
   {
     // Placed actors keep their old component values across the recompile unless
