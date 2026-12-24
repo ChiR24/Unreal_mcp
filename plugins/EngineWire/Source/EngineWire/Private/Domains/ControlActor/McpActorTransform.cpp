@@ -5,6 +5,7 @@
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "ScopedTransaction.h"
 
 bool UEngineWireSubsystem::HandleControlActorSetTransform(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -32,6 +33,8 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
         }
       }
     }
+    // One undo step for the whole list, as set_material's: forty actors moved by one call left forty.
+    const FScopedTransaction Whole(FText::FromString(TEXT("Set Actor Transform")));
     TArray<TSharedPtr<FJsonValue>> Results;
     TArray<FString> Failures;
     for (int32 Index = 0; Index < Items.Num(); ++Index) {

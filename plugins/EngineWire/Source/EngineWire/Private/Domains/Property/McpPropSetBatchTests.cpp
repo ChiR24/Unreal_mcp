@@ -1,0 +1,72 @@
+// McpPropSetBatchTests.cpp — several values written by one call are one undo step, and one of them that is refused half-way
+// (a struct stops at the member it cannot take, the ones before it written) leaves nothing of itself, sent alone or beside
+// values that are taken.
+
+#include "CoreMinimal.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Dom/JsonObject.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Misc/AutomationTest.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "UObject/Package.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPropSetBatchTest, "EngineWire.Property.SetBatch",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPropSetBatchTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    UEngineWireSubsystem* Subsystem = GEditor && GEditor->Trans ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+    const bool bWasDirty = World && World->GetOutermost()->IsDirty();
+    APostProcessVolume* Volume = World && Subsystem ? World->SpawnActor<APostProcessVolume>() : nullptr;
+    if (!TestNotNull(TEXT("a volume in the editor's level"), Volume))
+    {
+        return false;
+    }
+    const float Warmth = Volume->Settings.WhiteTemp, Weight = Volume->BlendWeight, Radius = Volume->BlendRadius, Priority = Volume->Priority;
+    const auto Write = [Volume, Subsystem](const TCHAR* Json)
+    {
+        TSharedPtr<FJsonObject> Payload;
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Payload);
+        Payload->SetStringField(TEXT("action"), TEXT("set_property"));
+        Payload->SetStringField(TEXT("objectPath"), Volume->GetPathName());
+        const FString Id = TEXT("property-batch-test");
+        return McpCaptureResponse(Id, [&] { Subsystem->RunHandlerInProcess(Id, TEXT("inspect"), Payload, nullptr); }, false);
+    };
+    const auto Steps = [] { return GEditor->Trans->GetQueueLength() - GEditor->Trans->GetUndoCount(); };
+    GEditor->ResetTransaction(FText::FromString(TEXT("property batch test")));
+
+    const FMcpCapturedResponse Alone = Write(TEXT(R"({"propertyName": "Settings", "value": {"WhiteTemp": 3000, "AutoExposureMethod": "NoSuchMethod"}})"));
+    TestFalse(FString::Printf(TEXT("a struct with a member it cannot take is refused (%s)"), *Alone.Message), Alone.bSuccess);
+    TestEqual(TEXT("with nothing of it written"), Volume->Settings.WhiteTemp, Warmth);
+    TestEqual(TEXT("and no undo step"), Steps(), 0);
+
+    const FMcpCapturedResponse Beside = Write(TEXT(R"({"properties": {"BlendWeight": 0.5, "Settings": {"WhiteTemp": 3000, "AutoExposureMethod": "NoSuchMethod"}}})"));
+    TestEqual(TEXT("beside a value that is taken, the reply names the one that is not"), Beside.ErrorCode, FString(TEXT("PROPERTY_BATCH_INCOMPLETE")));
+    TestEqual(TEXT("nothing of it is written there either"), Volume->Settings.WhiteTemp, Warmth);
+    TestEqual(TEXT("the other stands"), Volume->BlendWeight, 0.5f);
+    TestEqual(TEXT("as one step"), Steps(), 1);
+    GEditor->UndoTransaction();
+    TestEqual(TEXT("which one undo takes back"), Volume->BlendWeight, Weight);
+
+    const FMcpCapturedResponse Three = Write(TEXT(R"({"properties": {"BlendWeight": 0.25, "BlendRadius": 10, "Priority": 3}})"));
+    TestTrue(FString::Printf(TEXT("three values are written (%s)"), *Three.Message), Three.bSuccess && Volume->BlendRadius == 10.0f && Volume->Priority == 3.0f);
+    TestEqual(TEXT("as one step too"), Steps(), 1);
+    GEditor->UndoTransaction();
+    TestTrue(TEXT("and one undo takes all three back"), Volume->BlendWeight == Weight && Volume->BlendRadius == Radius && Volume->Priority == Priority);
+
+    World->EditorDestroyActor(Volume, false);
+    World->GetOutermost()->SetDirtyFlag(bWasDirty);
+    GEditor->ResetTransaction(FText::FromString(TEXT("property batch test")));
+    return true;
+}
+#endif

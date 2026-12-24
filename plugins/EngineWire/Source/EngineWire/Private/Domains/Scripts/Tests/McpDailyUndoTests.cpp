@@ -99,9 +99,11 @@ bool FMcpDailyUndoActorsTest::RunTest(const FString& Parameters)
         {TEXT("a property"), TEXT(R"((inspect.set_property :actorName "DAILY_A" :propertyName "InitialLifeSpan" :value 7))")},
         {TEXT("a component's property"), TEXT(R"((inspect.set_property :actorName "DAILY_A" :propertyName "StaticMeshComponent.CastShadow" :value false))")},
         {TEXT("two filed"), TEXT(R"((control_actor.set_folder :actorNames (list "DAILY_A" "DAILY_B") :folder "DAILY"))")},
+        {TEXT("two values"), TEXT(R"((inspect.set_property :actorName "DAILY_A" :properties (obj :InitialLifeSpan 7 :bHidden true)))")},
+        {TEXT("two values on two"), TEXT(R"((inspect.set_property :objectPaths (list "DAILY_A" "DAILY_B") :properties (obj :InitialLifeSpan 7 :bHidden true)))")},
         {TEXT("tagged"), TEXT(R"((control_actor.add_tag :actorName "DAILY_A" :tag "Loud"))")},
         {TEXT("hidden"), TEXT(R"((control_actor.set_visibility :actorName "DAILY_A" :visible false))")},
-        {TEXT("another material"), TEXT(R"((control_actor.set_material :actorName "DAILY_A" :materialPath "/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial"))")},
+        {TEXT("another material"), TEXT(R"((control_actor.set_material :actorName "DAILY_A" :materialPath "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"))")},
         {TEXT("another collision"), TEXT(R"((control_actor.set_actor_collision :actorName "DAILY_A" :profile "OverlapAll"))")},
         {TEXT("a light on it"), TEXT(R"((control_actor.edit_component :edit "add" :actorName "DAILY_A" :componentType "PointLightComponent" :componentName "Glow"))")},
         {TEXT("one on the other"), TEXT(R"((control_actor.attach :childActor "DAILY_B" :parentActor "DAILY_A"))")},
@@ -122,7 +124,7 @@ bool FMcpDailyUndoBlueprintsTest::RunTest(const FString& Parameters)
 (blueprint.edit_scs :edit "modify" :blueprintPath made.blueprintPath :compile true :applyAndSave true :operations (list
   (obj :type "add_component" :componentName "Lamp" :componentClass "PointLightComponent" :properties (obj :Intensity 123))))
 (let one (blueprint.edit_graph :edit "create_node" :blueprintPath made.blueprintPath :graphName "EventGraph" :nodeType "CallFunction" :memberName "PrintString"))
-(let two (blueprint.edit_graph :edit "create_node" :blueprintPath made.blueprintPath :graphName "EventGraph" :nodeType "CallFunction" :memberName "PrintString" :x 600))
+(let two (blueprint.edit_graph :edit "create_node" :blueprintPath made.blueprintPath :graphName "EventGraph" :nodeType "CallFunction" :memberName "PrintString" :posX 600))
 (return (list one.nodeId two.nodeId))
 )"));
     UBlueprint* Blueprint = Daily.Asset<UBlueprint>(TEXT("BP_"));
@@ -174,7 +176,7 @@ bool FMcpDailyUndoBlueprintsTest::RunTest(const FString& Parameters)
         {TEXT("a default"), TEXT(R"((blueprint.edit_variable :edit "set_default" :blueprintPath "/Game/DAILY/BP_DAILY" :propertyName "Charge" :propertyValue 4))")},
         {TEXT("another name"), TEXT(R"((blueprint.edit_variable :edit "rename_variable" :blueprintPath "/Game/DAILY/BP_DAILY" :oldName "Charge" :newName "Energy"))")},
         {TEXT("a function"), TEXT(R"((blueprint.add_function :blueprintPath "/Game/DAILY/BP_DAILY" :functionName "Refill"))")},
-        {TEXT("a node"), TEXT(R"((blueprint.edit_graph :edit "create_node" :blueprintPath "/Game/DAILY/BP_DAILY" :graphName "EventGraph" :nodeType "CallFunction" :memberName "PrintString" :x 1200))")},
+        {TEXT("a node"), TEXT(R"((blueprint.edit_graph :edit "create_node" :blueprintPath "/Game/DAILY/BP_DAILY" :graphName "EventGraph" :nodeType "CallFunction" :memberName "PrintString" :posX 1200))")},
         {TEXT("a pin's value"), TEXT(R"((blueprint.edit_graph :edit "set_pin_default_value" :blueprintPath "/Game/DAILY/BP_DAILY" :graphName "EventGraph" :nodeId "$1" :pinName "InString" :value "Hi"))")},
         {TEXT("a wire"), TEXT(R"((blueprint.edit_graph :edit "connect_pins" :blueprintPath "/Game/DAILY/BP_DAILY" :graphName "EventGraph" :fromNodeId "$1" :fromPinName "then" :toNodeId "$2" :toPinName "execute"))")},
         {TEXT("a node deleted"), TEXT(R"((blueprint.delete_node :blueprintPath "/Game/DAILY/BP_DAILY" :graphName "EventGraph" :nodeId "$2"))"), true},
@@ -199,15 +201,17 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
     Daily.Run(TEXT(R"(
 (material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
 (material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list
-  (obj :edit "add_scalar_parameter" :id "glow" :parameterName "Glow" :defaultValue 2) (obj :edit "connect_nodes" :from "$glow" :to "Main.EmissiveColor")))
-(material.create_material_instance :parentMaterial "/Game/DAILY/M_DAILY" :savePath "/Game/DAILY" :instances (list (obj :name "MI_DAILY")))
+  (obj :edit "add_scalar_parameter" :id "glow" :parameterName "Glow" :defaultValue 2) (obj :edit "add_scalar_parameter" :id "haze" :parameterName "Haze" :defaultValue 1)
+  (obj :edit "connect_nodes" :from "$glow" :to "Main.EmissiveColor") (obj :edit "connect_nodes" :from "$haze" :to "Main.Roughness")))
+(material.create_material_instance :parentMaterial "/Game/DAILY/M_DAILY" :savePath "/Game/DAILY" :instances (list (obj :name "MI_DAILY") (obj :name "MJ_DAILY")))
 (blueprint.edit_widget_blueprint :edit "create" :widgetPath "/Game/DAILY/WBP_DAILY")
 (blueprint.add_panel_widget :widgetKind "widget_tree" :widgetPath "/Game/DAILY/WBP_DAILY" :tree (obj :type "CanvasPanel" :name "Root" :children (list (obj :type "TextBlock" :name "Word" :text "READY"))))
 )"));
     UMaterial* Material = Daily.Asset<UMaterial>(TEXT("M_"));
     const UMaterialInstanceConstant* Instance = Daily.Asset<UMaterialInstanceConstant>(TEXT("MI_"));
+    const UMaterialInstanceConstant* Other = Daily.Asset<UMaterialInstanceConstant>(TEXT("MJ_"));
     const UWidgetBlueprint* Widget = Daily.Asset<UWidgetBlueprint>(TEXT("WBP_"));
-    if (Daily.bOff || !TestTrue(TEXT("a material, its instance and a widget"), Material && Instance && Widget))
+    if (Daily.bOff || !TestTrue(TEXT("a material, its two instances and a widget"), Material && Instance && Other && Widget))
     {
         return Daily.bOff;
     }
@@ -217,8 +221,8 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
         float Glow = 0.0f;
         Instance->GetScalarParameterValue(FName(TEXT("Glow")), Glow);
         const FExpressionInput* Emissive = Material->GetExpressionInputForProperty(MP_EmissiveColor);
-        FString Said = FString::Printf(TEXT("%d nodes, emits %s, blend %d, two-sided %d; instance glows %g with %d of its own;"), Material->GetExpressions().Num(), Emissive ? *GetNameSafe(Emissive->Expression) : TEXT(""),
-            int32(Material->BlendMode), int32(Material->TwoSided), Glow, Instance->ScalarParameterValues.Num());
+        FString Said = FString::Printf(TEXT("%d nodes, emits %s, blend %d, two-sided %d; instance glows %g with %d of its own, the other has %d;"), Material->GetExpressions().Num(), Emissive ? *GetNameSafe(Emissive->Expression) : TEXT(""),
+            int32(Material->BlendMode), int32(Material->TwoSided), Glow, Instance->ScalarParameterValues.Num(), Other->ScalarParameterValues.Num());
         Widget->WidgetTree->ForEachWidget([&Said](UWidget* Each)
         {
             const UCanvasPanelSlot* Place = Cast<UCanvasPanelSlot>(Each->Slot);
@@ -228,6 +232,8 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
     };
     UndoEach(Daily, {
         {TEXT("a glow"), TEXT(R"((material.set_material_parameter :parameterKind "scalar" :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Glow" :value 5))")},
+        {TEXT("two parameters"), TEXT(R"((material.set_material_parameter :assetPath "/Game/DAILY/MI_DAILY" :parameters (list (obj :parameterName "Glow" :value 6) (obj :parameterName "Haze" :value 0.5))))")},
+        {TEXT("one on two"), TEXT(R"((material.set_material_parameter :parameterKind "scalar" :parameterName "Glow" :value 7 :assets (list (obj :assetPath "/Game/DAILY/MI_DAILY") (obj :assetPath "/Game/DAILY/MJ_DAILY"))))")},
         {TEXT("two nodes"), TEXT(R"((material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list (obj :edit "add_vector_parameter" :id "c" :parameterName "Tint" :defaultValue (list 1 0 0 1)) (obj :edit "connect_nodes" :from "$c" :to "Main.EmissiveColor") (obj :edit "set_two_sided" :twoSided true))))")},
         {TEXT("another blend"), TEXT(R"((material.set_material_property :materialProperty "blend_mode" :assetPath "/Game/DAILY/M_DAILY" :blendMode "Masked"))")},
         {TEXT("a widget moved"), TEXT(R"((blueprint.set_widget_layout :layoutProperty "position" :widgetPath "/Game/DAILY/WBP_DAILY" :slotName "Word" :position (obj :x 120 :y 64)))")},

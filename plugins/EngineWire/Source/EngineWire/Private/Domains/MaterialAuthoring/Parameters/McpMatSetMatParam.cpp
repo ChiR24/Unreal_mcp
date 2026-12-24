@@ -6,6 +6,8 @@ namespace McpMaterialAuthoringHandlers
 bool ApplyMaterialParameterList(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& AssetPath, const TArray<TSharedPtr<FJsonValue>>& Entries, const TSharedPtr<FJsonObject>& Shared, TSharedPtr<FMcpBridgeWebSocket> Socket, TArray<TSharedPtr<FJsonValue>>& OutResults, TArray<FString>& OutFailed, FString* OutChangedAssetPath)
 {
   FString Written;
+  TOptional<FScopedTransaction> Whole; // one undo step for all the values, closed before the save
+  Whole.Emplace(FText::FromString(TEXT("Set Material Parameters")));
   for (int32 Index = 0; Index < Entries.Num(); ++Index) {
     TSharedPtr<FJsonObject> One = MakeShared<FJsonObject>();
     const TSharedPtr<FJsonObject>* EntryObj = nullptr;
@@ -37,6 +39,7 @@ bool ApplyMaterialParameterList(UEngineWireSubsystem* Bridge, const FString& Req
       OutFailed.Add(FString::Printf(TEXT("%s: %s"), *Name, *Why));
     }
   }
+  Whole.Reset();
   if (OutChangedAssetPath) {
     *OutChangedAssetPath = Written;
   }
@@ -52,6 +55,7 @@ static bool SetMaterialParameterBatch(UEngineWireSubsystem* Bridge, const FStrin
   TArray<TSharedPtr<FJsonValue>> Rows;
   TArray<TSharedPtr<FJsonValue>> Changed;
   TArray<FString> Failed;
+  const FScopedTransaction Whole(FText::FromString(TEXT("Set Material Parameters"))); // one undo step for all of them
   for (int32 Index = 0; Index < Entries.Num(); ++Index) {
     TSharedPtr<FJsonObject> Item = MakeShared<FJsonObject>();
     Item->Values = Payload->Values;

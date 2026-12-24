@@ -2,6 +2,7 @@
 
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpOwnTransaction.h"
 
 namespace McpPropertyTarget
 {
@@ -145,15 +146,14 @@ bool RunSetBatch(const FString& RequestId, const TSharedPtr<FJsonObject>& Payloa
 {
   if (!Payload.IsValid()) return false;
   const TArray<TSharedPtr<FJsonValue>>* Paths = nullptr;
-  if (Payload->TryGetArrayField(TEXT("objectPaths"), Paths) && Paths->Num() > 0) {
-    RunTargets(RequestId, Payload, *Paths, RunOne, Out);
-    return true;
-  }
   const TSharedPtr<FJsonObject>* Properties = nullptr;
-  if (Payload->TryGetObjectField(TEXT("properties"), Properties) && (*Properties)->Values.Num() > 0) {
-    RunProperties(RequestId, Payload, **Properties, RunOne, Out);
-    return true;
-  }
-  return false;
+  const bool bTargets = Payload->TryGetArrayField(TEXT("objectPaths"), Paths) && Paths->Num() > 0;
+  if (!bTargets && !(Payload->TryGetObjectField(TEXT("properties"), Properties) && (*Properties)->Values.Num() > 0)) return false;
+  // One undo step for all of them: three values on an actor left three. Handed over, since a Blueprint compiled or an asset
+  // saved among them must not run inside an open step: it ends there and the next one begins.
+  const FMcpOwnTransaction::FHandOver Step(FText::FromString(TEXT("Set Property")), [] {});
+  if (bTargets) RunTargets(RequestId, Payload, *Paths, RunOne, Out);
+  else RunProperties(RequestId, Payload, **Properties, RunOne, Out);
+  return true;
 }
 }
