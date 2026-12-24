@@ -55,6 +55,7 @@ int32 McpMotionSampleCap(int32 Cap, const FMcpMotionPoints &Points);
 struct FMcpMotionPasses {
   TOptional<FVector> From;
   double FromTime = 0.0, FirstTime = -1.0;
+  double FromPace = 0.0; // its speed there, by its movement or by its positions: one moved by setting its place has only those
   TArray<TSharedPtr<FJsonValue>> Found; // at most three
   FString Warning;                      // about the first one
 };

@@ -20,6 +20,10 @@ void McpTrackMotionPasses(FMcpMotionPasses &Passes, AActor *Actor) {
   const FVector Here = Actor->GetActorLocation();
   const TOptional<FVector> From = Passes.From;
   const double Dt = Now - Passes.FromTime;
+  const double Pace = Actor->GetVelocity().Size();
+  const double Fastest = FMath::Max(Pace, Passes.FromPace);
+  const double Step = From.IsSet() ? FVector::Dist(From.GetValue(), Here) : 0.0;
+  Passes.FromPace = Dt > 0.0 ? FMath::Max(Pace, Step / Dt) : Pace;
   Passes.FirstTime = Passes.FirstTime < 0.0 ? Now : Passes.FirstTime;
   Passes.From = Here;
   Passes.FromTime = Now;
@@ -29,9 +33,9 @@ void McpTrackMotionPasses(FMcpMotionPasses &Passes, AActor *Actor) {
       Body->GetCollisionEnabled() == ECollisionEnabled::NoCollision) {
     return;
   }
-  // A step far longer than the actor's speed explains is a teleport or a respawn, not a pass.
-  const double Step = FVector::Dist(From.GetValue(), Here);
-  if (Step < 1.0 || Step > Actor->GetVelocity().Size() * Dt * 2.0 + 50.0) {
+  // A step longer than the actor's speed explains, before it or after, is a teleport or a respawn, not a pass: a pawn just
+  // put somewhere had gone through the wall beside it.
+  if (Step < 1.0 || Step > Fastest * Dt * 2.0 + 5.0) {
     return;
   }
   // Traced as the body itself collides: its own object channel against what blocks it, so a floor it falls through
@@ -57,11 +61,15 @@ void McpTrackMotionPasses(FMcpMotionPasses &Passes, AActor *Actor) {
   Entry->SetNumberField(TEXT("speed"), Speed);
   Passes.Found.Add(MakeShared<FJsonValueObject>(Entry));
   if (Passes.Warning.IsEmpty()) {
-    Passes.Warning = FString::Printf(
-        TEXT("%s went through %s (%s) %.2f s into the run at %.0f cm/s, between two frames: a fast physics body "
-             "crosses a thin surface between physics steps. Turn on continuous collision (bUseCCD on its body), or "
-             "give the surface thickness (a Plane mesh has none)."),
-        *McpActorRef(Actor), *Name, *Part, At, Speed);
+    // A surface the middle crosses in a step no longer than the body's half width along it was in the body the frame before:
+    // no speed took it through, and continuous collision would change nothing.
+    const double HalfWidth = FVector::DotProduct((Here - From.GetValue()).GetSafeNormal().GetAbs(), Body->Bounds.BoxExtent);
+    Passes.Warning = FString::Printf(TEXT("%s went through %s (%s) %.2f s into the run at %.0f cm/s, "), *McpActorRef(Actor), *Name, *Part, At, Speed);
+    Passes.Warning += Step > HalfWidth
+        ? TEXT("between two frames: a fast physics body crosses a thin surface between physics steps. Turn on continuous "
+               "collision (bUseCCD on its body), or give the surface thickness (a Plane mesh has none).")
+        : TEXT("in steps shorter than itself, so it was in it before: each blocks the other, so one of them is moved without "
+               "a sweep or ignores the other.");
   }
 }
 
