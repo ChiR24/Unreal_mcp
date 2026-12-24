@@ -84,6 +84,30 @@ EMatch Scalars(const FString& Sent, const FString& ReadBack, TFunctionRef<EMatch
 }
 } // namespace
 
+FString StructText(const TSharedPtr<FJsonValue>& Value)
+{
+    TArray<FString> Parts;
+    switch (Value.IsValid() ? Value->Type : EJson::Null)
+    {
+    case EJson::Object:
+        for (const auto& Field : Value->AsObject()->Values)
+        {
+            Parts.Add(FString(*Field.Key) + TEXT("=") + StructText(Field.Value));
+        }
+        return TEXT("(") + FString::Join(Parts, TEXT(",")) + TEXT(")");
+    case EJson::Array:
+        for (const TSharedPtr<FJsonValue>& Each : Value->AsArray())
+        {
+            Parts.Add(StructText(Each));
+        }
+        return Parts.Num() > 0 ? TEXT("(") + FString::Join(Parts, TEXT(",")) + TEXT(")") : FString();
+    case EJson::String: return TEXT("\"") + Value->AsString().Replace(TEXT("\""), TEXT("\\\"")) + TEXT("\"");
+    case EJson::Number: return FString::Printf(TEXT("%.17g"), Value->AsNumber());
+    case EJson::Boolean: return Value->AsBool() ? TEXT("True") : TEXT("False");
+    default: return TEXT("None");
+    }
+}
+
 EMatch CompareStructText(const FString& Sent, const FString& ReadBack, TFunctionRef<EMatch(const FString&, const FString&)> CompareScalar)
 {
     TArray<FItem> Left;
@@ -96,7 +120,8 @@ EMatch CompareStructText(const FString& Sent, const FString& ReadBack, TFunction
     // A list is the same only at the same length, none included; a struct read back with more fields than were sent still
     // is. "()" for a struct sends no field, so there is nothing to judge.
     const TArray<FItem>& Shown = Left.Num() > 0 ? Left : Right;
-    const bool bList = Shown.Num() > 0 && Shown[0].Key.IsEmpty();
+    // A place inside a struct is read back as a list: (X=1,Y=2,Z=3) against (1,2,3), in the engine's order.
+    const bool bList = Shown.Num() > 0 && (Shown[0].Key.IsEmpty() || (Right.Num() == 3 && Left.Num() == 3 && Right[0].Key.IsEmpty()));
     EMatch Total = bList && Left.Num() != Right.Num() ? EMatch::Differs : Left.Num() == 0 && Right.Num() > 0 ? EMatch::Unknown : EMatch::Same;
     for (int32 Index = 0; Index < Left.Num() && Total != EMatch::Differs; ++Index)
     {

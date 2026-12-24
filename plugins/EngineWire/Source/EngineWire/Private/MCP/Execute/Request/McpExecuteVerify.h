@@ -43,6 +43,9 @@ EMatch Compare(const TSharedPtr<FJsonValue>& Sent, const TSharedPtr<FJsonValue>&
  *  decimals, so an exact comparison called each struct write a mismatch. */
 EMatch CompareStructText(const FString& Sent, const FString& ReadBack, TFunctionRef<EMatch(const FString&, const FString&)> CompareScalar);
 
+/** A value read back as an object or a list, in that text form, for a caller that sent the text. */
+FString StructText(const TSharedPtr<FJsonValue>& Value);
+
 /** Stamps Receipt's receipt block with verified (and mismatches) from Data and Params as Behavior's readBack names
  *  them; nothing when the record declares no read-back, options.verify is false, or no field could be compared. */
 void Stamp(const TSharedPtr<FJsonObject>& Behavior, const TSharedPtr<FJsonObject>& Options,

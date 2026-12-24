@@ -535,10 +535,10 @@ A write whose reply carries what it wrote as read back afterwards (its record de
 <details>
 <summary><b>What counts as the same value</b></summary>
 
-- Numbers match within a small tolerance. A list of numbers matches an object of `X`/`Y`/`Z`, `R`/`G`/`B` or `Pitch`/`Yaw`/`Roll`.
+- Numbers match within a small tolerance. A list of numbers matches an object of `X`/`Y`/`Z`, `R`/`G`/`B` or `Pitch`/`Yaw`/`Roll`, whichever of the two was sent.
 - A string matches another spelling of the same value (an enum's scope, an object path's repeated name, a `Class'...'` wrapper).
 - Strings compare with their case, except an object path or a scoped enum value, which the engine matches in any case; a bare identifier that differs only in case (a name or enum value matches, a string property does not) gives no verdict.
-- Struct, list and map text (`(R=0.2,G=0.03)`) is compared field by field over what was sent, numbers as numbers: the read-back prints every field of the struct at six decimals, and that is the same value.
+- Struct, list and map text (`(R=0.2,G=0.03)`) is compared field by field over what was sent, numbers as numbers, with the struct read back, which holds every field.
 - A field that cannot be compared gives no verdict.
 
 </details>

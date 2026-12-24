@@ -182,13 +182,14 @@ EMatch Compare(const TSharedPtr<FJsonValue>& Sent, const TSharedPtr<FJsonValue>&
     {
         return Sent->AsBool() == ReadBack->AsBool() ? EMatch::Same : EMatch::Differs;
     }
-    if (Sent->Type == EJson::String && ReadBack->Type == EJson::String)
+    if (Sent->Type == EJson::String && (ReadBack->Type == EJson::String || (ReadBack->Type == EJson::Object && Sent->AsString().TrimStart().StartsWith(TEXT("(")))))
     {
-        return CompareText(Sent->AsString(), ReadBack->AsString());
+        return CompareText(Sent->AsString(), ReadBack->Type == EJson::String ? ReadBack->AsString() : StructText(ReadBack));
     }
-    if (Sent->Type == EJson::Array && ReadBack->Type == EJson::Object)
+    // A vector goes in as {x, y, z} or as a list and is read back as the other.
+    if ((Sent->Type == EJson::Array && ReadBack->Type == EJson::Object) || (Sent->Type == EJson::Object && ReadBack->Type == EJson::Array))
     {
-        return NumbersAgainstObject(Sent->AsArray(), ReadBack->AsObject());
+        return Sent->Type == EJson::Array ? NumbersAgainstObject(Sent->AsArray(), ReadBack->AsObject()) : NumbersAgainstObject(ReadBack->AsArray(), Sent->AsObject());
     }
     if (Sent->Type == EJson::Array && ReadBack->Type == EJson::Array)
     {

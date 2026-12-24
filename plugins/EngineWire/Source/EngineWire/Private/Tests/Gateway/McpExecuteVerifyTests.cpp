@@ -33,6 +33,11 @@ bool FMcpExecuteVerifyTest::RunTest(const FString& Parameters)
     Is(TEXT("a clamped number"), TEXT("5000"), TEXT("1000"), EMatch::Differs);
     Is(TEXT("a vector sent as a list"), TEXT("[1,2,3]"), TEXT("{\"X\":1,\"Y\":2,\"Z\":3}"), EMatch::Same);
     Is(TEXT("a rotator sent as a list"), TEXT("[0,90,0]"), TEXT("{\"Pitch\":0,\"Yaw\":90,\"Roll\":0}"), EMatch::Same);
+    Is(TEXT("a vector sent by its names, read back as a list"), TEXT("{\"x\":1,\"y\":2,\"z\":3}"), TEXT("[1,2,3]"), EMatch::Same);
+    Is(TEXT("one of its numbers did not take"), TEXT("{\"X\":1,\"Y\":2,\"Z\":3}"), TEXT("[1,2,0]"), EMatch::Differs);
+    Is(TEXT("struct text against the struct read back"), TEXT("\"(R=0.2,Name=\\\"a, b\\\",On=true,At=(X=1,Y=2,Z=3))\""), TEXT("{\"R\":0.2,\"G\":1,\"Name\":\"a, b\",\"On\":true,\"At\":[1,2,3]}"), EMatch::Same);
+    Is(TEXT("a place in it that did not take"), TEXT("\"(At=(X=1,Y=2,Z=3))\""), TEXT("{\"At\":[1,2,4]}"), EMatch::Differs);
+    Is(TEXT("a word against a struct cannot be judged"), TEXT("\"Ability.Fire\""), TEXT("{\"TagName\":\"Ability.Fire\"}"), EMatch::Unknown);
     Is(TEXT("a moved vector"), TEXT("[1,2,3]"), TEXT("{\"X\":1,\"Y\":2,\"Z\":0}"), EMatch::Differs);
     Is(TEXT("extra fields read back do not count"), TEXT("{\"X\":1}"), TEXT("{\"X\":1,\"Y\":7}"), EMatch::Same);
     Is(TEXT("an enum with its scope"), TEXT("\"EComponentMobility::Movable\""), TEXT("\"Movable\""), EMatch::Same);

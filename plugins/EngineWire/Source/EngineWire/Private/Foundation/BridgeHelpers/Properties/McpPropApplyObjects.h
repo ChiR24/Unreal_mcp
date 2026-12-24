@@ -219,7 +219,7 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
 			}
 			if (Object.IsValid() && SP->Struct) {
 				if (FJsonObjectConverter::JsonObjectToUStruct(
-					Object.ToSharedRef(), SP->Struct,
+					McpPropertyReflection::Private::StructJsonForEngine(Object, SP->Struct), SP->Struct,
 					SP->ContainerPtrToValuePtr<void>(TargetContainer), 0, 0)) {
 					return true;
 				}

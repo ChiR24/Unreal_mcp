@@ -20,6 +20,12 @@ FText ImportTextFromJsonString(const FString& TextValue);
 TSharedPtr<FJsonValue> ExportElementToJsonValue(FProperty* Inner, void* ElemPtr);
 TSharedPtr<FJsonValue> ExportMapToJsonValue(void* TargetContainer, FMapProperty* MapProp);
 TSharedPtr<FJsonValue> ExportSetToJsonValue(void* TargetContainer, FSetProperty* SetProp);
+/** Data's fields as JSON by their authored names (bEditable: those the Details panel edits); null for a vector or a rotator, which are
+ *  read as lists, for a struct with a text of its own, and for one with no field to show. */
+TSharedPtr<FJsonObject> ExportStructFields(const UScriptStruct* Struct, void* Data, bool bEditable = false);
+/** Sent as FJsonObjectConverter takes it: a vector or a rotator in it that is a list, as a read gives one, by its names, and an
+ *  empty reference as None. */
+TSharedRef<FJsonObject> StructJsonForEngine(const TSharedPtr<FJsonObject>& Sent, const UScriptStruct* Struct);
 bool TryImportNormalizedColor(const TSharedPtr<FJsonObject>& Object, FColor& OutColor);
 }
 // ApplyJsonValueToProperty's write itself (McpPropertyReflectionImport.cpp); that function holds what it references.

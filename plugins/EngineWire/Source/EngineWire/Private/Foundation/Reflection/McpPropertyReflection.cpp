@@ -2,7 +2,6 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/Reflection/McpPropertyReflectionPrivate.h"
-#include MCP_USER_DEFINED_STRUCT_HEADER
 
 namespace McpPropertyReflection
 {
@@ -113,18 +112,9 @@ TSharedPtr<FJsonValue> ExportPropertyToJsonValue(void* TargetContainer, FPropert
             return MakeShared<FJsonValueArray>(McpHandlerUtils::RotatorToJsonArray(*StructProp->ContainerPtrToValuePtr<FRotator>(TargetContainer)));
         }
 
-        // A Blueprint struct names its members <Name>_<n>_<GUID> inside, and its export text spelled that out
-        // ("PlayerName_2_0AD1...=\"Di\""): read it as an object under the names it was authored with, the keys a
-        // write takes.
-        if (const UUserDefinedStruct* UserStruct = Cast<UUserDefinedStruct>(StructProp->Struct))
+        if (const TSharedPtr<FJsonObject> Fields = Private::ExportStructFields(StructProp->Struct, StructProp->ContainerPtrToValuePtr<void>(TargetContainer)))
         {
-            TSharedPtr<FJsonObject> Members = MakeShared<FJsonObject>();
-            void* StructMemory = StructProp->ContainerPtrToValuePtr<void>(TargetContainer);
-            for (TFieldIterator<FProperty> It(UserStruct); It; ++It)
-            {
-                Members->SetField(It->GetAuthoredName(), ExportPropertyToJsonValueOrText(StructMemory, *It));
-            }
-            return MakeShared<FJsonValueObject>(Members);
+            return MakeShared<FJsonValueObject>(Fields);
         }
         // The value as its own defaults writes every field: with no defaults the export compares each field
         // to zero and leaves zeros out, so a damping set to 0 (struct default 1) read as never set.
@@ -163,29 +153,6 @@ TSharedPtr<FJsonValue> ExportPropertyToJsonValueOrText(void* TargetContainer, FP
     return Json;
 }
 
-namespace
-{
-// A struct's editable fields as export text; "" when none is left out or none is editable, so a vector, a colour or
-// any all-editable struct keeps the full export.
-FString EditableStructText(const UScriptStruct* Struct, void* Data)
-{
-    TArray<FString> Fields;
-    bool bLeftOut = false;
-    for (TFieldIterator<FProperty> It(Struct); It; ++It)
-    {
-        if (!It->HasAnyPropertyFlags(CPF_Edit))
-        {
-            bLeftOut = true;
-            continue;
-        }
-        FString Text;
-        MCP_PROPERTY_EXPORT_TEXT(*It, Text, It->ContainerPtrToValuePtr<void>(Data), nullptr, nullptr, PPF_Delimited);
-        Fields.Add(It->GetName() + TEXT("=") + Text);
-    }
-    return bLeftOut && !Fields.IsEmpty() ? TEXT("(") + FString::Join(Fields, TEXT(",")) + TEXT(")") : FString();
-}
-}
-
 // Runtime state a reader wants (a pontoon's LocalForce, CenterLocation, WaterHeight ...) is not what a caller wrote:
 // four written pontoons echoed 4 KB of it. Reads keep the full export.
 TSharedPtr<FJsonValue> ExportWrittenValueToJson(void* TargetContainer, FProperty* Property)
@@ -195,15 +162,15 @@ TSharedPtr<FJsonValue> ExportWrittenValueToJson(void* TargetContainer, FProperty
     if (!TargetContainer || !StructProp || !StructProp->Struct) return ExportPropertyToJsonValue(TargetContainer, Property);
     if (!ArrayProp)
     {
-        const FString Text = EditableStructText(StructProp->Struct, StructProp->ContainerPtrToValuePtr<void>(TargetContainer));
-        return Text.IsEmpty() ? ExportPropertyToJsonValue(TargetContainer, Property) : MakeShared<FJsonValueString>(Text);
+        const TSharedPtr<FJsonObject> Fields = Private::ExportStructFields(StructProp->Struct, StructProp->ContainerPtrToValuePtr<void>(TargetContainer), true);
+        return Fields.IsValid() ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueObject>(Fields)) : ExportPropertyToJsonValue(TargetContainer, Property);
     }
     TArray<TSharedPtr<FJsonValue>> Out;
     FScriptArrayHelper Helper(ArrayProp, ArrayProp->ContainerPtrToValuePtr<void>(TargetContainer));
     for (int32 Index = 0; Index < Helper.Num(); ++Index)
     {
-        const FString Text = EditableStructText(StructProp->Struct, Helper.GetRawPtr(Index));
-        Out.Add(Text.IsEmpty() ? Private::ExportElementToJsonValue(ArrayProp->Inner, Helper.GetRawPtr(Index)) : MakeShared<FJsonValueString>(Text));
+        const TSharedPtr<FJsonObject> Fields = Private::ExportStructFields(StructProp->Struct, Helper.GetRawPtr(Index), true);
+        Out.Add(Fields.IsValid() ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueObject>(Fields)) : Private::ExportElementToJsonValue(ArrayProp->Inner, Helper.GetRawPtr(Index)));
     }
     return MakeShared<FJsonValueArray>(Out);
 }
