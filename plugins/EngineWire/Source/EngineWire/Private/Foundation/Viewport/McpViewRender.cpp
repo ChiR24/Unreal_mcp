@@ -149,7 +149,7 @@ bool ReadViewFrameForMcp(FViewport* Viewport, const TSharedPtr<FJsonObject>& Pay
                          FIntPoint& InOutSize, FString& OutCode, FString& OutError)
 {
     FString Text;
-    FIntPoint Size;
+    FIntPoint Size = FIntPoint::ZeroValue;
     OutCode = TEXT("CAPTURE_FAILED");
     if (Payload->TryGetStringField(TEXT("renderSize"), Text) && ParseRenderSize(Text, Size, OutError))
     {

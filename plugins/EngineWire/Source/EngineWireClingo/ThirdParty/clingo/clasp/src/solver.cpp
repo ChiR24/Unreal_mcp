@@ -1584,7 +1584,7 @@ uint32 Solver::finalizeConflictClause(LitVec& cc, ConstraintInfo& info, uint32 c
 			// replace cc with all uip clause
 			uint32 marked = sizeVec(cc) - 1;
 			while (cc.size() > 1) { markSeen(~cc.back()); cc.pop_back(); }
-			for (LitVec::const_iterator tr = assign_.trail.end(), next, stop; marked;) {
+			for (LitVec::const_iterator tr = assign_.trail.end(), next = tr, stop; marked;) {
 				while (!seen(*--tr)) { ; }
 				bool n = --marked != 0 && !reason(*tr).isNull();
 				clearSeen(tr->var());

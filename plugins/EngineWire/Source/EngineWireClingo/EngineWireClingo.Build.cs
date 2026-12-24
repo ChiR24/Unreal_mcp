@@ -44,6 +44,8 @@ public static class EngineWireVendoredModule {
         Rules.bUseUnity = false;
         Rules.bEnableExceptions = true;
         Rules.bUseRTTI = bUseRtti;
+        // Both upstream libraries read environment variables through the standard getenv API.
+        Rules.PrivateDefinitions.Add("_CRT_SECURE_NO_WARNINGS");
         foreach (string Name in new string[] { "ShadowVariableWarningLevel", "UndefinedIdentifierWarningLevel", "UnreachableCodeWarningLevel" }) {
             SetWhereFound(Rules, Name, Enum.Parse(typeof(WarningLevel), "Off"));
         }

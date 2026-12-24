@@ -18,6 +18,10 @@
 #if defined(MANIFOLD_BUILD_LIBRARY) && defined(__clang__)
 #pragma clang diagnostic ignored "-Wunused"
 #endif
+// Manifold uses 32-bit mesh indices, constant template branches and debug-only locals.
+#if defined(MANIFOLD_BUILD_LIBRARY) && defined(_MSC_VER)
+#pragma warning(disable : 4100 4127 4189 4267 4457)
+#endif
 #include <cmath>
 #include <functional>
 #include <limits>

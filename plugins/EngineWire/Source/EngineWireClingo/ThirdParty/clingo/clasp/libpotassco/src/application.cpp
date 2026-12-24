@@ -209,7 +209,6 @@ void Application::processSignal(int sig) {
 bool Application::onSignal(int x) {
 	info("INTERRUPTED by signal!");
 	exit(EXIT_FAILURE | (128+x));
-	return false;
 }
 
 // Kill any pending alarm.

@@ -18,6 +18,8 @@ public class EngineWireManifold : ModuleRules {
         PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "ThirdParty", "manifold", "include"));
         // Serial build; EngineWire runs its own work in parallel around Manifold's calls.
         PrivateDefinitions.AddRange(new string[] { "MANIFOLD_PAR=-1", "MANIFOLD_BUILD_LIBRARY" });
+        // Upstream uses the shared_ptr atomic free functions shared by C++17 and C++20.
+        PrivateDefinitions.Add("_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING");
         // MANIFOLD_API is dllexport here and dllimport in its users on Windows, default visibility elsewhere; in a
         // monolithic build everything links into one binary, so it is empty.
         if (Target.LinkType != TargetLinkType.Monolithic) PublicDefinitions.Add("MANIFOLD_SHARED");

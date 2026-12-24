@@ -5,6 +5,8 @@ Manifold, guaranteed-manifold mesh booleans: https://github.com/elalish/manifold
 - Version: v3.5.5, commit 32271a1a999ce721ffaf5ab10e9746ceeb696547
 - License: Apache-2.0 (LICENSE, AUTHORS)
 - Taken: `include/manifold/*.h` and `src/*.{h,cpp}`, unchanged except for the patches below.
+- For Win64, return a quiet NaN directly for out-of-domain acos, brace debug checks that expand to empty statements
+  and scope the MSVC warning settings in `common.h` to the library's own compilation units.
 - Built by the EngineWireManifold module, an Unreal module of its own, so the public interface carries its linkage:
   `include/manifold/common.h` defines `MANIFOLD_API` (with `MANIFOLD_SHARED`: dllexport in the library, which defines
   `MANIFOLD_BUILD_LIBRARY`, and dllimport in its users on Windows, default visibility elsewhere; empty without it), and

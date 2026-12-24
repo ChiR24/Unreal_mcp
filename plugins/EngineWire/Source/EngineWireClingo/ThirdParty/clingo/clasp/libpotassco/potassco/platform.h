@@ -23,6 +23,13 @@
 //
 #ifndef POTASSCO_PLATFORM_H_INCLUDED
 #define POTASSCO_PLATFORM_H_INCLUDED
+
+// EngineWire: only clingo's own translation units use upstream's warning policy.
+// Its callbacks have unused parameters, its generated parser has unused locals
+// and constant conditions, and its indices are 32-bit even on 64-bit hosts.
+#if defined(_MSC_VER) && defined(CLINGO_BUILD_LIBRARY)
+#pragma warning(disable : 4100 4101 4127 4189 4267 4389 4457)
+#endif
 #include <cstddef>
 #include <cassert>
 #include <cstdlib>

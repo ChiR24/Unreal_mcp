@@ -604,9 +604,11 @@ void TheoryData::printTerm(std::ostream &out, Potassco::Id_t termId) const {
                 if (term.size() <= 2) {
                     auto const &name = data_.getTerm(term.function());
                     char buf[2] = {*name.symbol(), 0};
-                    if ((isOp = std::strpbrk(buf, "/!<=>+-*\\?&@|:;~^.") != nullptr)) {
+                    if (std::strpbrk(buf, "/!<=>+-*\\?&@|:;~^.") != nullptr) {
+                        isOp = true;
                         op = name.symbol();
-                    } else if ((isOp = strcmp(name.symbol(), "not") == 0)) {
+                    } else if (strcmp(name.symbol(), "not") == 0) {
+                        isOp = true;
                         op = term.size() == 1 ? "not " : " not ";
                     }
                 }

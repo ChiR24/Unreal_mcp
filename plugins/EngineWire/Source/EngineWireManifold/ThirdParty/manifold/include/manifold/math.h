@@ -34,6 +34,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 
 namespace manifold {
 namespace math {
@@ -175,7 +176,7 @@ inline double acos(double x) {
       if (hx >> 31) return 2 * pio2_hi + 0x1p-120f;
       return 0;
     }
-    return 0 / (x - x);
+    return std::numeric_limits<double>::quiet_NaN();
   }
   if (ix < 0x3fe00000) {
     if (ix <= 0x3c600000) return pio2_hi + 0x1p-120f;
