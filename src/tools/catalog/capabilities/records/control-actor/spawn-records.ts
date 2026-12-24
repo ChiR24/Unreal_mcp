@@ -31,6 +31,24 @@ const SPAWN_ORGANISATION = {
   },
 } as const;
 
+// What an item of a batch takes beside these, on a single spawn too.
+const SPAWN_DRESS = {
+  variables: {
+    type: 'object',
+    additionalProperties: true,
+    'x-unreal-reflection-boundary': true,
+    description: 'Blueprint variables of the new actor, {name: value}, as set_blueprint_variables sets them; in a running game they are set before its BeginPlay.',
+  },
+  properties: {
+    type: 'object',
+    additionalProperties: true,
+    'x-unreal-reflection-boundary': true,
+    description: 'Properties of its root component, {name: value}, as edit_component sets them (a light\'s Intensity, LightColor); a key may start with another component\'s name (PointLightComponent.Intensity).',
+  },
+  materialPath: str('Material for its meshes, as set_material applies it.'),
+  attachTo: str('The actor it rides, as attach does, staying where it stands.'),
+} as const;
+
 export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_actor',
@@ -56,6 +74,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
       rotation: P.rotation,
       scale: P.scale,
       ...SPAWN_ORGANISATION,
+      ...SPAWN_DRESS,
     },
     required: [],
     // The handler places a mesh actor for a bare meshPath; the schema refused that call before it got there.
@@ -100,6 +119,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
       rotation: P.rotation,
       scale: P.scale,
       ...SPAWN_ORGANISATION,
+      ...SPAWN_DRESS,
     },
     required: ['blueprintPath'],
     // `required` already demands blueprintPath; declaring it as the variant's

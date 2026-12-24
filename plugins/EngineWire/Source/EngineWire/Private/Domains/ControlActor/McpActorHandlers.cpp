@@ -48,6 +48,9 @@ bool UEngineWireSubsystem::HandleControlActorAction(
     return true;
   }
 
+  if ((LowerSub == TEXT("spawn") || LowerSub == TEXT("spawn_actor") || LowerSub == TEXT("spawn_blueprint")) &&
+      McpSpawnOneDressed(*this, RequestId, Payload, RequestingSocket))
+    return true;
   if (LowerSub == TEXT("spawn") || LowerSub == TEXT("spawn_actor"))
     return HandleControlActorSpawn(RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("spawn_blueprint"))

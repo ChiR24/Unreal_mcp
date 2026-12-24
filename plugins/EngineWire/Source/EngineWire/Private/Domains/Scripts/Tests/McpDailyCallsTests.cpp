@@ -124,22 +124,29 @@ bool FMcpDailyBlueprintsTest::RunTest(const FString& Parameters)
   (obj :blueprintPath made.blueprintPath :actorName "DAILY_P" :location (list 0 0 330000))
   (obj :blueprintPath made.blueprintPath :actorName "DAILY_Q" :location (list 900 0 330000) :variables (obj :Charge 1))))
 (control_actor.set_blueprint_variables :actorName "DAILY_P" :variables (obj :Charge 2.5))
+(control_actor.spawn :spawnKind "blueprint" :blueprintPath made.blueprintPath :actorName "DAILY_B" :location (list 0 900 330000) :variables (obj :Charge 4) :attachTo "DAILY_P")
+(let b (inspect.get_property :actorName "DAILY_B" :propertyName "Charge"))
+(let lit (control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.PointLight" :actorName "DAILY_S" :location (list 0 1800 330000) :properties (obj :Intensity 5000)))
 (let p (inspect.get_property :actorName "DAILY_P" :propertyName "Charge"))
 (let q (inspect.get_property :actorName "DAILY_Q" :propertyName "Charge"))
-(return (list (len found.nodes) (> parts.componentCount 0) (len all.variables) p.value q.value))
+(return (list (len found.nodes) (> parts.componentCount 0) (len all.variables) p.value q.value b.value (== lit.actorName "DAILY_S")))
 )"));
     const UBlueprint* Blueprint = Daily.Asset<UBlueprint>(TEXT("BP_"));
     if (Daily.bOff || !TestTrue(TEXT("a Blueprint is there"), Blueprint && Blueprint->GeneratedClass))
     {
         return Daily.bOff;
     }
-    TestEqual(TEXT("its node, its parts, its variable and both copies' values are read"), Read, FString(TEXT("1 1 1 2.5 1")));
+    TestEqual(TEXT("its node, its parts, its variable and the copies' values are read"), Read, FString(TEXT("1 1 1 2.5 1 4 1")));
     const USCS_Node* Lamp = Blueprint->SimpleConstructionScript->FindSCSNode(TEXT("Lamp"));
     const UPointLightComponent* Light = Lamp ? Cast<UPointLightComponent>(Lamp->ComponentTemplate) : nullptr;
     TestTrue(TEXT("the lamp shines as asked"), Light && Light->Intensity == 123.0f && Blueprint->Status == BS_UpToDate);
     const AActor* Placed = Daily.Actor<AActor>(TEXT("_P"));
     TestTrue(TEXT("the placed copy is of the class it is now, lamp and all"), Placed && Placed->GetClass() == Blueprint->GeneratedClass && Placed->FindComponentByClass<UPointLightComponent>() &&
              Placed->GetFolderPath() == FName(*Daily.Name));
+    const AActor* Rider = Daily.Actor<AActor>(TEXT("_B"));
+    const AActor* Lit = Daily.Actor<AActor>(TEXT("_S"));
+    const UPointLightComponent* Glow = Lit ? Lit->FindComponentByClass<UPointLightComponent>() : nullptr;
+    TestTrue(TEXT("one placed alone rides the other, a light shines as it was placed"), Rider && Rider->GetAttachParentActor() == Placed && Glow && Glow->Intensity == 5000.0f);
     return true;
 }
 
