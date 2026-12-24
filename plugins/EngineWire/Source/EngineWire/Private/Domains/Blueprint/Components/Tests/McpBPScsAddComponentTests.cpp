@@ -60,7 +60,7 @@ bool FMcpBPScsAddComponentTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("with what it was given"), Lamp && Lamp->Intensity == 123.0f && Lamp->AttenuationRadius == 321.0f && !Lamp->GetVisibleFlag());
 
     const FMcpCapturedResponse Wrong = Add(TEXT(R"("componentName": "Spark", "properties": {"Intensity": 5, "NoSuchThing": 1})"));
-    TestTrue(FString::Printf(TEXT("a property it has not got is named (%s)"), *Wrong.Message), !Wrong.bSuccess && Wrong.Message.Contains(TEXT("NoSuchThing")));
+    TestTrue(FString::Printf(TEXT("a property it has not got is named (%s)"), *Wrong.Message), !Wrong.bSuccess && Wrong.ErrorCode == TEXT("SCS_PROPERTY_FAILED") && Wrong.Message.Contains(TEXT("NoSuchThing (")));
     const UPointLightComponent* Spark = LightOf(TEXT("Spark"));
     TestTrue(TEXT("the component is there all the same, compiled, with the other"), Spark && Spark->Intensity == 5.0f && Blueprint->Status == BS_UpToDate);
 

@@ -2,6 +2,7 @@
 #include "Domains/Blueprint/Components/McpBPScsOpFields.h"
 #include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Domains/SCS/McpSCSHandlers.h"
+#include "Domains/SCS/McpSCSSupport.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPAssetLoad.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 #include "Foundation/McpCapabilityAuthorization.h"
@@ -114,7 +115,7 @@ bool HandleScsAddComponent(const FBlueprintActionContext &Context) {
       const TSharedPtr<FJsonObject> Applied = FSCSHandlers::SetSCSComponentProperty(
           BlueprintPath, ComponentName, PropName, Pair.Value);
       if (!GetJsonBoolField(Applied, TEXT("success"))) {
-        Rejected.Add(PropName);
+        Rejected.Add(FString::Printf(TEXT("%s (%s)"), *PropName, *GetJsonStringField(Applied, TEXT("error"))));
         continue;
       }
       AppliedNames.Add(MakeShared<FJsonValueString>(PropName));
@@ -136,12 +137,11 @@ bool HandleScsAddComponent(const FBlueprintActionContext &Context) {
       // The component exists but is not configured the way the caller asked.
       // Reporting success here is the silent default-value bug this path was
       // written to end.
-      Result->SetBoolField(TEXT("success"), false);
-      Result->SetStringField(
-          TEXT("message"),
-          FString::Printf(TEXT("Component '%s' was added but these properties did not apply: %s"),
-                          *ComponentName, *FString::Join(Rejected, TEXT(", "))));
-      Result->SetStringField(TEXT("error"), TEXT("SCS_PROPERTY_FAILED"));
+      // The sentence is the error, which SendScsResult answers with: it stood in message, and the caller heard the code alone.
+      const FString Why = FString::Printf(TEXT("Component '%s' was added, but these properties did not apply: %s"),
+                                          *ComponentName, *FString::Join(Rejected, TEXT("; ")));
+      McpSCSHandlers::SCSFail(Result, Why, TEXT("SCS_PROPERTY_FAILED"));
+      Result->SetStringField(TEXT("message"), Why);
     }
   }
   Hold.Reset();

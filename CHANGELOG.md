@@ -159,7 +159,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Receipts**: a package a call made and renamed away before it answered is no longer listed under `changes` (a rig build listed the engine factory's package beside the mesh as well as the rig it was asked for).
 - **Material batches**: a blend mode, shading model, domain or two-sided step of `build_material_graph` saved the material before the batch had compiled it, and the thumbnail that save draws could stop the editor. The batch compiles and saves once, at its end.
 - **Profiles and traces** can be listed, read and deleted as output files (`Saved/Profiling`): what `start_profiling` and an Insights trace write could not be removed again.
-- **Small refusals gone**: `options.maxReplyChars` below 1000 counts as 1000 instead of refusing the call, a script knows `(% a b)`, and a script step refused for a value names the parameter, not `[path redacted]`; what a refusal lists beside its message (the outputs a node does have) reaches a script's caller too, as `stepDetail`.
+- **Small refusals gone**: `options.maxReplyChars` below 1000 counts as 1000 instead of refusing the call, a script knows `(% a b)`, and a script step refused for a value names the parameter, not `[path redacted]`; what a refusal lists beside its message (the outputs a node does have) reaches a script's caller too, as `stepDetail`; `add_component` with a property that does not fit names it and says why, where only a code came back.
 
 </details>
 
