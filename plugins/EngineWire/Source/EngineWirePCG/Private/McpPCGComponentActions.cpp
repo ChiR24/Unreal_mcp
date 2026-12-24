@@ -236,6 +236,16 @@ bool HandleSetPCGPartitionGridSize(UEngineWireSubsystem* Bridge, const FString& 
     {
         return HandleSetComponentGridSize(Bridge, RequestId, Payload, Socket, World, GridSize, bSave);
     }
+    // The engine answers a new world grid by regenerating every partitioned PCG component in the world, other callers'
+    // included, and goes on doing so after this request has ended, when nothing holds the changes to its paths.
+    if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+    {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("The world's partition grid regenerates every partitioned PCG component "
+            "in it, other callers' too, so a caller held to content paths may not set it; nothing was changed. Pass scope "
+            "'component' with actorName or componentName for the generation grid of one PCG component of your own."),
+            TEXT("PATH_NOT_PERMITTED"));
+        return true;
+    }
     // Clamped to 400 by the engine only from 5.7: below it a small world grid re-created the partition actors of every
     // partitioned component on that grid.
     if (GridSize < 400)

@@ -8,6 +8,8 @@
 #include "Engine/LevelScriptBlueprint.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/BridgeHelpers/Security/McpRedirectChain.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "EngineWireSubsystem.h"
 #include "Safety/McpSafeOperationsLevelSave.h"
 #include "Engine/LevelStreamingAlwaysLoaded.h"
@@ -19,6 +21,21 @@
 
 namespace LevelStructureHelpers
 {
+namespace
+{
+// Whether the caller may look for a level at Package, a path rooted here from a plain level name. The gate reads no
+// content path in such a name ("TeamB/Maps/L_Secret"), so a caller held to paths is held to them here, before the disk
+// is asked: it learns nothing of a level outside them. A ".." or a backslash would pass the prefix by the letters before
+// it and lead out again, and a redirector inside the prefixes may point outside.
+bool MayLookForLevelAt(const FString& Package)
+{
+    using namespace McpCapabilityPrincipal;
+    return !ActiveRequestIsPathRestricted() ||
+           (!Package.Contains(TEXT("..")) && !Package.Contains(TEXT("\\")) && ActiveRequestPermitsPath(Package) &&
+            McpRedirectChain::Follow(Package, [](const FString& Hop) { return ActiveRequestPermitsPath(Hop); }) ==
+                McpRedirectChain::EVerdict::Ends);
+}
+} // namespace
 
 ULevel* ResolveTargetLevelForBlueprintRequest(
     UWorld* World, const TSharedPtr<FJsonObject>& Payload, FString& OutError, bool bAllowTransient)
@@ -166,7 +183,8 @@ ULevelStreaming* FindOrAddStreamingLevelOrReply(UEngineWireSubsystem* Subsystem,
     Candidates.Add(FString(TEXT("/Game/")) / LevelName);
     for (const FString& Candidate : Candidates)
     {
-        if (bAddFromDisk && !Candidate.EndsWith(TEXT(".umap")) && FPackageName::DoesPackageExist(Candidate))
+        if (bAddFromDisk && !Candidate.EndsWith(TEXT(".umap")) && MayLookForLevelAt(Candidate) &&
+            FPackageName::DoesPackageExist(Candidate))
         {
             ULevelStreamingDynamic* NewStreamingLevel = NewObject<ULevelStreamingDynamic>(World, ULevelStreamingDynamic::StaticClass());
             NewStreamingLevel->SetWorldAssetByPackageName(FName(*Candidate));
