@@ -11,6 +11,8 @@
 
 namespace VisitAssetsParts // named: a unity blob merges files, and anonymous helper names collide
 {
+constexpr double SecondsInPlay = 0.02; // a running game keeps its frames
+
 struct FVisit
 {
     TArray<FSoftObjectPath> Assets;
@@ -41,8 +43,8 @@ struct FVisit
 // One frame's turn. False once the request is answered.
 bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, FVisit& Visit)
 {
-    // A running game keeps its frames. An editor in the background draws three a second and sleeps in between: that time is taken.
-    const bool bDone = !Visit.bCancelled && Visit.Turn(McpHandlerUtils::IsPlaySessionRunning() ? 0.02 : FApp::HasFocus() ? 0.1 : 0.25);
+    // An editor in the background draws three frames a second and sleeps in between: that time is taken.
+    const bool bDone = !Visit.bCancelled && Visit.Turn(McpHandlerUtils::IsPlaySessionRunning() ? SecondsInPlay : FApp::HasFocus() ? 0.1 : 0.25);
     if (Visit.bCancelled || (bDone && !Bridge.CommitAutomationRequest(RequestId)))
     {
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Cancelled after %d of %d assets; nothing was changed."),
@@ -73,7 +75,8 @@ void McpVisitAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
     Visit->Assets = MoveTemp(Assets);
     Visit->Each = MoveTemp(Each);
     Visit->Then = MoveTemp(Then);
-    if (Visit->Turn(FMcpResponseCaptureRegistry::Get().IsBatchStep(RequestId) ? TNumericLimits<double>::Max() : FirstSeconds))
+    if (Visit->Turn(FMcpResponseCaptureRegistry::Get().IsBatchStep(RequestId) ? TNumericLimits<double>::Max()
+                    : McpHandlerUtils::IsPlaySessionRunning()                 ? SecondsInPlay : FirstSeconds))
     {
         Visit->Then(Bridge);
         return;
