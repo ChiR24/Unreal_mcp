@@ -56,6 +56,11 @@ ENGINEWIRE_API UWorld* GetPlayWorld();
 // for every caller alike. Reach the world itself through GetPlayWorld.
 ENGINEWIRE_API bool IsPlaySessionRunning();
 
+// Whether Object is the running game's: of its level, or of its game instance, which owns every widget on screen and lies
+// with them in the transient package. Undo must hold none of it. As Play ends the engine empties a history that holds an
+// object of a Play package, but these it misses, and then it ends the editor over the game still referred to.
+ENGINEWIRE_API bool IsOfRunningGame(const UObject* Object);
+
 // The Play In Editor world while a session runs, else the editor world; null without an editor.
 ENGINEWIRE_API UWorld* GetPlayOrEditorWorld();
 

@@ -4,6 +4,7 @@
 
 #include "Editor.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/Level.h"
 #include "Engine/Selection.h"
 #include "Engine/World.h"
@@ -94,6 +95,17 @@ UWorld* GetPlayWorld()
 bool IsPlaySessionRunning()
 {
 	return GEditor && GEditor->PlayWorld;
+}
+
+bool IsOfRunningGame(const UObject* Object)
+{
+	if (!Object || Object->GetPackage()->HasAnyPackageFlags(PKG_PlayInEditor))
+	{
+		return Object != nullptr;
+	}
+	const UGameInstance* Own = Cast<UGameInstance>(Object);
+	const UGameInstance* Game = Own ? Own : Object->GetTypedOuter<UGameInstance>();
+	return Game && !Game->IsTemplate(); // a game instance Blueprint's defaults are an asset's
 }
 
 bool CanOpenEditorWindows()

@@ -60,6 +60,9 @@ void NoteEngineContentNotSaved(const TSharedPtr<FJsonObject>& Answer, const TArr
 // While on, the widgets of a Play a call started tick in a minimized or hidden window too, which Slate leaves out, and in an
 // editor that draws nothing (McpPlayWidgets.cpp).
 void WatchWidgets(bool bWatch);
+// While widgets are watched, as Play ends: empties an undo history that holds an object of the game the engine does not see
+// there (McpHandlerUtils::IsOfRunningGame), as it does with those it sees. True when it did.
+bool ForgetGameInUndo();
 // Before UE 5.1, warns on a play answer when the editor window is minimized: the game then runs at 3 fps.
 void NoteMinimizedEditor(const TSharedPtr<FJsonObject>& Answer);
 // The warning for the answer of a call that started Play: the loaded Blueprints that do not compile (at most 6), which the editor

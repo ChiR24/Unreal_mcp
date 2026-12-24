@@ -1,5 +1,6 @@
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "Foundation/McpOwnTransaction.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 #include "HAL/CriticalSection.h"
 #include "UObject/Package.h"
@@ -136,7 +137,7 @@ FMcpScopedEditorTransaction::FMcpScopedEditorTransaction(
 			Object->SetFlags(RF_Transactional);
 		}
 		// While Play runs the actor calls take the playing copy: whoever meant the level reads here that it was not changed.
-		const bool bPlaying = Object && Object->GetPackage()->HasAnyPackageFlags(PKG_PlayInEditor);
+		const bool bPlaying = McpHandlerUtils::IsOfRunningGame(Object);
 		if (bPlaying || !Object || !Object->HasAnyFlags(RF_Transactional))
 		{
 			OpenState = EMcpTransactionState::RefusedNonTransactionalObject;

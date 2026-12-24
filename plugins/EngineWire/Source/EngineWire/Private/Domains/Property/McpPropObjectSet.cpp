@@ -193,7 +193,9 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   const bool bMarkDirty = GetJsonBoolField(Payload, TEXT("markDirty"), true);
   // Modify used to run with no transaction open, so undo never took a write back. One step holds the write and what it
   // sets off (copies following a default, the owners' refresh) and closes before a Blueprint compile below; an object
-  // undo cannot record (a running game's) leaves no step, which the reply's undo block then says.
+  // undo cannot record (a running game's) leaves no step, which the reply's undo block then says. A widget of the game is made
+  // with the flag that has undo record it, and is let go of here.
+  if (McpHandlerUtils::IsOfRunningGame(RootObject)) RootObject->ClearFlags(RF_Transactional);
   TOptional<FMcpOwnTransaction> Transaction;
   Transaction.Emplace(FText::FromString(TEXT("Set Property")));
   // An enum goes into the step as a change undo can apply: restoring its saved state crashes the editor from UE 5.7.

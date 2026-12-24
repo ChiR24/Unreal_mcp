@@ -3,13 +3,15 @@
 // The widgets of a Play a call started, while the window it plays in is minimized or hidden. Slate ticks a widget as it paints
 // it, and paints no such window: a title card that clears itself after a Delay, a score that counts up and a widget animation
 // stood still, and a game such a card had paused stayed paused. Each is ticked here as its paint would have ticked it.
-// And the window of a Play with a windowSize, set to show just that size (FitWindow).
+// And the window of a Play with a windowSize, set to show just that size (FitWindow), and the undo history cleared of the
+// game's widgets as it ends (ForgetGameInUndo).
 
 #include "Domains/Play/McpPlaySession.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Core/Requests/McpInflightLedger.h"
 #include "Editor.h"
+#include "Editor/Transactor.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
@@ -26,7 +28,7 @@ namespace McpPlaySession
 {
 namespace PlayWidgetsParts // named: a unity blob merges files, and anonymous helper names collide
 {
-FDelegateHandle GTicksWidgets;
+FDelegateHandle GTicksWidgets, GForgetsGame;
 
 // An editor with no renderer (-NullRHI): the engines that have this switch paint no window there while it is on, as it is by
 // default; the older ones paint, and so tick, every widget.
@@ -93,9 +95,26 @@ void TickUnpainted(const float DeltaSeconds)
 }
 } // namespace PlayWidgetsParts
 
+bool ForgetGameInUndo()
+{
+    for (int32 Index = GEditor && GEditor->Trans ? GEditor->Trans->GetQueueLength() - 1 : -1; Index >= 0; --Index)
+    {
+        TArray<UObject*> Held;
+        GEditor->Trans->GetTransaction(Index)->GetTransactionObjects(Held);
+        if (Held.ContainsByPredicate([](const UObject* Object) { return McpHandlerUtils::IsOfRunningGame(Object); }))
+        {
+            GEditor->ResetTransaction(NSLOCTEXT("EngineWire", "GameInUndo", "The undo history held a widget of the game that ended"));
+            return true;
+        }
+    }
+    return false;
+}
+
 void WatchWidgets(const bool bWatch)
 {
     using namespace PlayWidgetsParts;
+    FEditorDelegates::EndPIE.Remove(GForgetsGame);
+    GForgetsGame = bWatch ? FEditorDelegates::EndPIE.AddLambda([](bool) { ForgetGameInUndo(); }) : FDelegateHandle();
     if (!FSlateApplication::IsInitialized())
     {
         return;
