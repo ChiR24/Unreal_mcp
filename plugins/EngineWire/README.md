@@ -1,12 +1,12 @@
 # EngineWire
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/license/MIT)
 [![Unreal Engine](https://img.shields.io/badge/Unreal%20Engine-5.0--5.9-orange)](https://www.unrealengine.com/)
 [![GitHub](https://img.shields.io/badge/GitHub-ChiR24/Unreal__mcp-blueviolet?logo=github)](https://github.com/ChiR24/Unreal_mcp)
 
-An Unreal Editor plugin that lets AI assistants (Claude, Cursor, VS Code, Devin Desktop and any other MCP client) drive the editor through the Model Context Protocol. It exposes **one** MCP tool, `unreal`, that reaches over 750 editor capabilities (453 in the 0.6.0 release), and it does all the work itself, on the editor's game thread.
+EngineWire lets MCP clients drive Unreal Editor through one local tool, `unreal`. The plugin runs editor actions on the game thread. This guide follows `dev`, including [changes since the last release](CHANGELOG.md).
 
-Clients reach it in one of two ways:
+Local clients connect in either of two ways:
 
 - **Native HTTP:** the plugin's own Streamable HTTP server at `http://127.0.0.1:3000/mcp`. No Node.js.
 - **stdio:** the `unreal-engine-mcp-server` Node.js package, a stdio proxy that relays to the same `/mcp` server.
@@ -131,11 +131,13 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 }
 ```
 
-`UE_PROJECT_PATH` (the project folder or its `.uproject`) is how the proxy finds the capability token (`MCP_AUTOMATION_CAPABILITY_TOKEN` overrides it) and, from 0.6.1-beta-c, from `Saved/MCP/endpoint.json`, the port the editor listens on. The untagged `unreal-engine-mcp-server` in the example is npm `latest` (0.6.0), which does not read that file: for the beta, change it in `args` to `unreal-engine-mcp-server@beta`. `UNREAL_MCP_URL` points it at a fixed endpoint instead and turns the endpoint file off (default `http://127.0.0.1:3000/mcp`). Pair it with a 0.6 plugin; a 0.5.30 plugin serves its 23 separate tools instead of the `unreal` gateway, and an older one has no native server to reach.
+`UE_PROJECT_PATH` points to the project folder or its `.uproject`. The proxy reads the token there unless `MCP_AUTOMATION_CAPABILITY_TOKEN` is set. From 0.6.1-beta-c the proxy also reads the editor's port from `Saved/MCP/endpoint.json`. Older proxies use port `3000` by default. For a different port, set `UNREAL_MCP_URL` to the full address, including `/mcp`. A fixed address overrides discovery. Use a 0.6 or newer plugin for the `unreal` gateway.
 
 ### Cloud AI apps
 
-ChatGPT, claude.ai and other apps that run in the cloud cannot reach `127.0.0.1`. **Connect AI apps**, first in Project Settings › Plugins › EngineWire (and in **Tools › Connect AI Apps**), gives the editor a public https address through a built-in tunnel ([OpenTunnel](https://opentunnel.xyz), nothing to install) and makes a one-time link per app; it is off by default and lets apps in only on a machine where it was switched on in the editor (a project that comes with the setting on stays closed until then), and such an app never gets `admin`, Python, C++ or a build. Paste the link in ChatGPT under **Plugins › Add › Add custom MCP server**, or in Claude under **Customize › Connectors › + Add › Add custom connector**, with OAuth as the sign-in. [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md) has every step with pictures.
+Remote access lists `unreal` and `unreal_look`. The latter runs only actions classified as `read`; parameters can still require additional permissions. Local clients see only `unreal`.
+
+ChatGPT, claude.ai and other apps that run in the cloud cannot reach `127.0.0.1`. **Connect AI apps**, first in Project Settings › Plugins › EngineWire (and in **Tools › Connect AI Apps**), gives the editor a public https address through a built-in tunnel ([OpenTunnel](https://opentunnel.xyz), nothing to install) and makes a one-time link per app; remote access is off by default. A saved project setting needs a local switch on this machine. To enable it for one run only, use **Allow Remote Clients For This Run** or supply `ENGINEWIRE_REMOTE_URL` at launch. A remote app never gets `admin`, Python, C++ or a build. Paste the link in ChatGPT under **Plugins › Add › Add custom MCP server**, or in Claude under **Customize › Connectors › + Add › Add custom connector**, with OAuth as the sign-in. [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md) has every step with pictures.
 
 ### Try it
 
@@ -183,9 +185,10 @@ Every setting, including the Movie Render Queue and Take Recorder limits: [Confi
 
 | Variable | Default | |
 |----------|---------|---|
-| `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token |
+| `UE_PROJECT_PATH` | unset | Project folder or `.uproject`; used to find the token and, from 0.6.1-beta-c, the endpoint file |
 | `MCP_AUTOMATION_CAPABILITY_TOKEN` | read from the token file | Token to present, when the server can't read the project folder, or when you typed your own **Capability Token** into the settings |
-| `UNREAL_MCP_URL` | `http://127.0.0.1:3000/mcp` (from 0.6.1-beta-c, the port in `Saved/MCP/endpoint.json` first) | A fixed `/mcp` endpoint; from 0.6.1-beta-c, setting it turns the endpoint file off |
+| `UNREAL_MCP_URL` | unset | A fixed `/mcp` endpoint overrides project discovery. Leave unset to use the project's endpoint file, with port `3000` as the fallback when there is no usable file |
+| `UNREAL_MCP_PROXY_CACHE` | per-port file in the user's cache directory | Override the file used to cache the tool listing, capabilities and server instructions |
 | `UNREAL_MCP_ALLOW_REMOTE_TOKEN` | unset | From 0.6.1-beta-a: `1` sends the token to an endpoint on another machine, over plain HTTP |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; logs go to stderr |
 
@@ -194,8 +197,8 @@ Every setting, including the Movie Render Queue and Take Recorder limits: [Confi
 ## Security
 
 - **Loopback by default.** Both listeners, the native HTTP server and the WebSocket bridge (which starts only with **Always Listen**), bind `127.0.0.1`. The native HTTP server never binds off-loopback: it has no TLS, so a remote client comes in through an SSH tunnel or a TLS proxy. The WebSocket bridge binds a LAN address only with **Allow Non Loopback**, **Require Capability Token** and **Enable Tls** all on. Remote access for cloud AI apps is off until you switch it on.
-- **Capability token, on by default.** The plugin generates a random 32-byte token per project at `<Project>/Saved/MCP/capability-token` and compares it in constant time on both routes. A token typed into **Capability Token** overrides the file. Delete the file and restart the editor to rotate it. Scoped tokens hold a caller to some scopes, folders and projects.
-- **Consent for destructive work.** Deletes and some other writes need a per-call consent grant, which the plugin checks itself.
+- **Capability token, on by default.** The plugin generates a random 32-byte token per project at `<Project>/Saved/MCP/capability-token` and compares it in constant time on both routes. A token typed into **Capability Token** overrides the file. To rotate a generated token, close the editor, delete the file and reopen the project. Replace a manually set token in settings instead. Scoped tokens hold a caller to some scopes, folders and projects.
+- **Consent.** `describe` shows what the action and its parameters require. A grant is single-use. For `run_script`, list the steps that need consent in `destructive`; one elevated grant covers that list.
 - **Receipt ledger.** Every `execute` through the gateway that reaches the editor, and every one the policy refuses, is kept in a tamper-evident log under `Saved/EngineWire/Ledger` that holds no parameter values. A failed append does not fail the call, so a call can go unrecorded when the log cannot be written.
 - **Guard rails.** Asset paths are limited to `/Game`, `/Engine`, `/Script`, `/Temp`, `/Niagara` and the content mounts the editor reports; console commands that chain or quit the editor are blocked; file paths are checked for traversal, and for symbolic-link components wherever the shared project-file resolver takes them; automation cannot change the plugin's own settings.
 - **TLS** for the WebSocket listener, and **rate limits** on both routes.

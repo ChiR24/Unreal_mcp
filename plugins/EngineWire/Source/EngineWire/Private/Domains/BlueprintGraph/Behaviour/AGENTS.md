@@ -150,8 +150,8 @@ arrive, folded into `details`. Useful set: `compiled`, `saved`, `rolledBack`, `p
   KismetStringLibrary or KismetTextLibrary). Anything else carries `memberClass`: a parent-class
   function (`LaunchCharacter` needs `"memberClass": "Character"`), KismetArrayLibrary,
   BlueprintMapLibrary, CharacterMovementComponent, a component class, NiagaraFunctionLibrary...
-- Test a new recipe in the unit test (run `npx vitest run tests/unit/plugin/behaviour_recipes.test.ts`)
-  and live through its action's integration case (`compiled == true`, see TESTS).
+- Check the recipe file with `npx vitest run tests/unit/plugin/behaviour_recipes.test.ts`.
+  Test the action in native automation and verify its effect in Play (see TESTS FOR AN ACTION BUILT ON THIS).
 
 ## RECIPE SCHEMA
 

@@ -28,7 +28,7 @@ EngineWire is a free, open-source Unreal Engine [MCP](https://modelcontextprotoc
 [日本語](https://enginewire.dev/ja) · [中文](https://enginewire.dev/zh) · [한국어](https://enginewire.dev/ko) · [Español](https://enginewire.dev/es) · [Português](https://enginewire.dev/pt) · [Français](https://enginewire.dev/fr) · [Deutsch](https://enginewire.dev/de) · [Русский](https://enginewire.dev/ru) · [Italiano](https://enginewire.dev/it) · [हिन्दी](https://enginewire.dev/hi)
 
 > [!NOTE]
-> **0.6.1 is in beta, and this page describes it.** The newest build is [v0.6.1-beta-c](https://github.com/ChiR24/Unreal_mcp/releases/tag/v0.6.1-beta-c), a pre-release. The stable release is [0.6.0](https://github.com/ChiR24/Unreal_mcp/releases/latest): 453 capabilities, Unreal 5.0 to 5.8. [What's new](https://enginewire.dev/whats-new) says what the beta brings, and whether to wait. Coming from 0.5? [Upgrading](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading) says what changes.
+> **This page follows `dev`.** It includes [unreleased changes](CHANGELOG.md) since the [0.6.1-beta-c pre-release](https://github.com/ChiR24/Unreal_mcp/releases/tag/v0.6.1-beta-c). The stable release is [0.6.0](https://github.com/ChiR24/Unreal_mcp/releases/latest): 453 capabilities, Unreal 5.0 to 5.8. [What's new](https://enginewire.dev/whats-new) says what the beta brings, and whether to wait. Coming from 0.5? [Upgrading](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading) says what changes.
 
 <br>
 
@@ -102,13 +102,13 @@ The plugin made a token for your project: `<YourProject>/Saved/MCP/capability-to
 claude mcp add -t http unreal-engine http://127.0.0.1:3000/mcp -H "X-MCP-Capability-Token: <token>"
 ```
 
-Every other client takes the same address and the same header, or starts a small program that reads both from your project:
+Other local clients use the same address and header, or start a stdio proxy that reads the project token:
 
 | Your client | Do this |
 | --- | --- |
 | **Cursor**, now Grok Build | Put the entry below in `.cursor/mcp.json` |
 | **VS Code**, Devin Desktop (once Windsurf) and others that speak HTTP | The same address and header, [in their own words](https://github.com/ChiR24/Unreal_mcp/wiki/Connecting-Clients) |
-| **Claude Desktop**, and clients that only start programs | The Node.js entry below. It keeps your session when the editor restarts |
+| **Claude Desktop**, and clients that only start programs | The Node.js entry below keeps the client connected and opens a new editor session after a restart |
 | **ChatGPT**, **claude.ai** | In the editor, **Tools › Connect AI Apps**. See [From anywhere](#from-anywhere) |
 
 <details>
@@ -146,9 +146,9 @@ Every other client takes the same address and the same header, or starts a small
 }
 ```
 
-The program relays to the same address and finds the token by itself. While the editor is closed, every call answers `NOT_CONNECTED`; the first one after it is back goes through. On Windows, a client that cannot start `npx` needs `"command": "cmd"` and `"args": ["/c", "npx", "-y", "unreal-engine-mcp-server"]`.
+The proxy reads the project token. From 0.6.1-beta-c it also discovers the port in `Saved/MCP/endpoint.json`. Older proxies default to port `3000`; set `UNREAL_MCP_URL` to the full address including `/mcp` to override it. While the editor is closed, tool calls answer `NOT_CONNECTED`. The proxy reconnects when the editor is back. On Windows, a client that cannot start `npx` needs `"command": "cmd"` and `"args": ["/c", "npx", "-y", "unreal-engine-mcp-server"]`.
 
-`npx unreal-engine-mcp-server@beta init claude --project C:/Path/To/YourProject` shows the entry for you (also `cursor`, `vscode`, `gemini`, `codex`), and `--write` saves it.
+For **Claude Desktop**, add the entry above to `claude_desktop_config.json` yourself. `init claude` targets **Claude Code** instead. See the [client guide](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/gateway-client-guide.md#stdio-proxy-nodejs) for `init` and its file locations.
 
 </details>
 
@@ -202,24 +202,39 @@ Nothing happens? `npx unreal-engine-mcp-server@beta doctor` checks the token, th
 
 ## One tool
 
-Your AI holds a single tool, `unreal`. It does not carry hundreds of tool descriptions around. It asks for the one it needs.
+Local clients see one tool, `unreal`. Instead of loading hundreds of descriptions, your AI asks for the one it needs. Remote access also lists `unreal_look` for actions classified as `read`.
+
+Send these as three separate calls to `unreal`. The last one adds a light to the level.
 
 ```json
-{ "operation": "search",   "query": "spawn actor" }
+{ "operation": "search", "query": "spawn actor" }
+```
+
+```json
 { "operation": "describe", "capability": "control_actor.spawn" }
-{ "operation": "execute",  "capability": "control_actor.spawn", "params": {
-    "classPath": "/Script/Engine.PointLight", "actorName": "KeyLight", "location": [0, 0, 300] } }
+```
+
+```json
+{
+  "operation": "execute",
+  "capability": "control_actor.spawn",
+  "params": {
+    "classPath": "/Script/Engine.PointLight",
+    "actorName": "KeyLight",
+    "location": [0, 0, 300]
+  }
+}
 ```
 
 | | It gets back |
 | --- | --- |
 | **`search`** | The capabilities that fit, best first, each with the next call ready to send |
-| **`describe`** | The exact contract: every parameter, a working example, and the one-time grant if the call needs consent |
-| **`execute`** | The result, what it changed, what it left wrong, and whether undo takes it back |
+| **`describe`** | The action's parameters, examples and any required grant, or an index for a large family |
+| **`execute`** | A result or task, with changes, warnings and undo information when available |
 
-A fourth, `configure`, switches groups of capabilities on and off.
+A fourth, `configure`, handles server management, including switching groups of capabilities on and off.
 
-**It checks its own work.** A call can say what must be true afterwards, such as `"Lamp on Table"` or `"/Game/BP_Door compiles"`, and the reply says whether it is. An actor sunk into the floor, a mesh still on the engine's default material or a copy pasted onto its original is reported by the very call that left it so.
+**Ask for a check.** A call can state what should be true afterwards, such as `"Lamp on Table"` or `"/Game/BP_Door compiles"`. Read the verdict and any warnings. Placement checks can flag a sunken actor, an unexpected default material or a duplicate in the same spot. A successful call by itself doesn't prove the result is right.
 
 **It does not guess.** A parameter the contract does not list is refused, with the names that are allowed. A local model can be held to the contract as it writes: `describe` returns it as a grammar on request.
 
@@ -237,16 +252,16 @@ Real requests and replies: [Using the Gateway](https://github.com/ChiR24/Unreal_
 
 ## Eight gates first
 
-Whatever your AI sends passes eight gates before it reaches the editor, in this order. The plugin itself stands at every one of them, whichever client the call comes from.
+The plugin checks local `/mcp` calls before they reach the editor. The stdio proxy uses that same endpoint.
 
 | | Gate | What it checks |
 | :-: | --- | --- |
-| 1 | **Loopback** | The plugin listens on this machine only, unless you open it to your network yourself |
-| 2 | **Token** | Made for your project, 64 characters long, compared in constant time, never written to a log |
+| 1 | **Loopback** | Native `/mcp` listens only on this machine. Remote access uses a separate port and tunnel |
+| 2 | **Token** | The generated project token is 64 characters long, compared in constant time and never logged |
 | 3 | **Contract** | Only the parameters a capability declares |
-| 4 | **Scope** | Read, write, destructive and admin are separate rights. Write does not include read |
-| 5 | **Consent** | Everything destructive, and some risky changes besides, needs a grant that names that one capability. Your AI gets it from `describe`; without it, a client that can show a form asks you |
-| 6 | **Paths** | Content stays under what the editor has mounted, files stay inside your project. A token held to one folder is refused outside it, and a change that gets there anyway is undone |
+| 4 | **Scope** | Write does not include read. Admin covers all scopes |
+| 5 | **Consent** | The action and its parameters determine whether consent is needed. `describe` supplies a single-use grant. Clients that support consent forms can ask you directly |
+| 6 | **Paths** | Content paths use mounted roots. Project files stay in the project. Scoped tokens can restrict access to specific folders |
 | 7 | **Commands** | Console commands that chain, or that quit the editor, are blocked |
 | 8 | **Quota** | A scoped token can be given a limit on requests and calls per minute |
 

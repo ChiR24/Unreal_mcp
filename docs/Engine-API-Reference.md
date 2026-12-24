@@ -7,13 +7,13 @@
 
 # Unreal Engine 5.x API Reference for MCP Implementation
 
-This document provides key engine API information to guide implementation of the MCP roadmap.
+These are implementation notes originally based on UE 5.6, not a list of supported EngineWire actions. The snippets are fragments, not compiled examples. Bare pointer declarations stand for objects you must obtain and validate before use. Header paths, signatures and module names can differ across engine versions; some sections refer to optional third-party plugins or project-defined types.
 
-Paths below use `<UE_ROOT>` as the Unreal Engine installation root, for example `/data/UnrealEngine` or `C:/Program Files/Epic Games/UE_5.6`.
+For shipped contracts, use the [action reference](action-reference.generated.md) and `describe` in the target editor. For a new handler, start with the [plugin extension guide](editor-plugin-extension.md). Paths below use `<UE_ROOT>` for the engine installation root.
 
 ## Find the shelf
 
-Every header the notes below name stands in the picture as a book.
+Use the shelves below to find the notes for each subject.
 
 | Shelf | On it |
 | --- | --- |
@@ -178,18 +178,8 @@ UMaterialEditingLibrary::RecompileMaterial(Material);
 | `Runtime/Engine/Public/ImageUtils.h` | Image utilities |
 
 ### Texture Creation
-```cpp
-// Create transient texture
-UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
-Texture->UpdateResource();
 
-// Lock and write pixel data
-FTexture2DMipMap& Mip = Texture->GetPlatformData()->Mips[0];
-void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
-FMemory::Memcpy(Data, PixelData, DataSize);
-Mip.BulkData.Unlock();
-Texture->UpdateResource();
-```
+`UTexture2D::CreateTransient` creates an in-memory texture, not a persistent editor asset. For a raw BGRA8 upload, validate positive dimensions and the exact byte count using overflow-checked arithmetic. Check the texture, platform data, mip and destination size before copying. Pair each successful lock with an unlock before `UpdateResource()`. Persistent assets need a separate editor creation and [safe save](editor-plugin-extension.md#assets-undo-and-blueprints) path.
 
 ### Render Target Operations
 ```cpp
@@ -421,7 +411,9 @@ FGameplayAbilitySpecHandle Handle = ASC->GiveAbility(Spec);
 
 **Applying Effects:**
 ```cpp
+if (!IsValid(ASC) || !IsValid(TargetASC)) { return; }
 FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(EffectClass, Level, Context);
+if (!SpecHandle.IsValid()) { return; }
 FActiveGameplayEffectHandle ActiveHandle = ASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
 ```
 
@@ -1260,12 +1252,8 @@ Channel->AddCubicKey(FrameNumber, Value, RCTM_Auto);
 ```
 
 ### Movie Render Queue
-```cpp
-UMoviePipelineQueueEngineSubsystem* Subsystem = ...;
-UMoviePipelineExecutorJob* Job = Subsystem->AllocateJob(Sequence);
-// Configure settings
-Subsystem->RenderJob(Job);
-```
+
+EngineWire uses the editor's `UMoviePipelineQueueSubsystem`. [Job creation](../plugins/EngineWire/Source/EngineWire/Private/Domains/Sequence/MovieRender/McpSeqMRQJobCreation.cpp) obtains `GetQueue()`, validates inputs, calls `UMoviePipelineEditorBlueprintLibrary::CreateJobFromSequence` and applies default settings. Creating or enabling a job does not render it. [Execution](../plugins/EngineWire/Source/EngineWire/Private/Domains/Sequence/MovieRender/McpSeqMRQExecution.cpp) starts the queue with `RenderQueueWithExecutorInstance` and monitors the result.
 
 <p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
@@ -1283,31 +1271,27 @@ Subsystem->RenderJob(Job);
 
 ### Save Game System
 ```cpp
-// Create and save
+// UMySaveGame and HealthComponent are project-defined. Save only to the intended slot.
 UMySaveGame* SaveGame = Cast<UMySaveGame>(
     UGameplayStatics::CreateSaveGameObject(UMySaveGame::StaticClass())
 );
+if (!IsValid(SaveGame) || !IsValid(Player) || !IsValid(HealthComponent)) { return; }
 SaveGame->PlayerLocation = Player->GetActorLocation();
 SaveGame->Health = HealthComponent->GetHealth();
-UGameplayStatics::SaveGameToSlot(SaveGame, "Slot1", 0);
+if (!UGameplayStatics::SaveGameToSlot(SaveGame, TEXT("Slot1"), 0)) { return; }
 
-// Load
 UMySaveGame* LoadedGame = Cast<UMySaveGame>(
-    UGameplayStatics::LoadGameFromSlot("Slot1", 0)
+    UGameplayStatics::LoadGameFromSlot(TEXT("Slot1"), 0)
 );
-
-// Async save/load
-UGameplayStatics::AsyncSaveGameToSlot(SaveGame, "Slot1", 0, OnComplete);
-UGameplayStatics::AsyncLoadGameFromSlot("Slot1", 0, OnComplete);
+if (!IsValid(LoadedGame)) { return; }
 ```
 
 ### Data Tables
 ```cpp
-// Access row
-UDataTable* Table;
+// Table is a loaded UDataTable with the matching row type.
+if (!IsValid(Table)) { return; }
 FMyRowStruct* Row = Table->FindRow<FMyRowStruct>(RowName, ContextString);
-
-// Get all rows
+// Row may be null. Copy any data you need before changing the table.
 TArray<FMyRowStruct*> AllRows;
 Table->GetAllRows(ContextString, AllRows);
 
@@ -1343,14 +1327,9 @@ float Result = Curve->GetFloatValue(Time);
 | `Programs/AutomationTool/` | UAT source |
 | `Developer/DesktopPlatform/Public/DesktopPlatformModule.h` | Platform utilities |
 
-### Build Automation (via Commandlet)
-```cpp
-// Run from command line
-UnrealEditor-Cmd.exe MyProject.uproject -run=Cook -TargetPlatform=Windows
+### Cooking and packaging
 
-// Package project
-RunUAT.bat BuildCookRun -project=MyProject.uproject -platform=Win64 -clientconfig=Shipping -cook -stage -pak -archive
-```
+`UnrealEditor-Cmd` runs editor commandlets such as `Cook`. `BuildCookRun` is an Automation Tool command, not a C++ call or an editor commandlet. Use the target engine's help for the required build, platform and archive options. Cooking and packaging are not prerequisites for the [non-editor checks](testing-guide.md#unit-tests).
 
 ### Project Settings Access
 ```cpp
@@ -1365,8 +1344,10 @@ PackSettings->bCompressed = true;
 ```
 
 ### Build Configuration
-```cpp
-// Via command line or DefaultGame.ini
+
+Example `DefaultGame.ini` fragment:
+
+```ini
 [/Script/UnrealEd.ProjectPackagingSettings]
 BuildConfiguration=PPBC_Shipping
 bCompressed=true
@@ -1404,7 +1385,7 @@ bool FMyTest::RunTest(const FString& Parameters)
 }
 ```
 
-### Complex/Latent Tests
+### Parameterized Automation Tests
 ```cpp
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMyComplexTest, "Project.Complex.Test",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -1928,37 +1909,9 @@ Preset->ExposeFunction(Object, Object->FindFunction(FunctionName), FRemoteContro
 
 ## Utility Plugins
 
-### Python Scripting
-**Location**: `Plugins/Experimental/PythonScriptPlugin/`
-```cpp
-// Execute Python from C++
-IPythonScriptPlugin& Python = FModuleManager::LoadModuleChecked<IPythonScriptPlugin>("PythonScriptPlugin");
-Python.ExecPythonCommand(TEXT("print('Hello from Python')"));
+### Editor scripting
 
-// Execute script file: ExecPythonCommand runs a .py file as well as literal code
-Python.ExecPythonCommand(TEXT("C:/MyProject/Scripts/my_script.py"));
-```
-
-### Python in Editor (unreal module)
-```python
-import unreal
-
-# Get selected actors
-selected = unreal.EditorLevelLibrary.get_selected_level_actors()
-
-# Spawn actor
-actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
-    unreal.StaticMeshActor,
-    unreal.Vector(0, 0, 0)
-)
-
-# Modify properties
-actor.set_actor_label("MyActor")
-actor.static_mesh_component.set_static_mesh(mesh)
-
-# Asset operations
-unreal.EditorAssetLibrary.duplicate_asset("/Game/Source", "/Game/Dest")
-```
+Unreal's Python Editor Script Plugin is separate from the native MCP gateway. For EngineWire operations, use `inspect.get_selected_actors`, `control_actor.spawn` or `asset.duplicate` and check the specific contract with `describe`. A new handler must use the plugin's authorization, path and save checks; see [Security and receipts](security-and-receipts.md).
 
 <p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
@@ -2049,34 +2002,17 @@ if (UEnhancedInputUserSettings* UserSettings = Subsystem->GetUserSettings())
 | `Runtime/AssetRegistry/Public/AssetRegistry/IAssetRegistry.h` | Asset discovery |
 
 ### Pak File Loading
-```cpp
-// Mount additional pak file
-FPakPlatformFile* PakPlatform = static_cast<FPakPlatformFile*>(
-    FPlatformFileManager::Get().GetPlatformFile()
-);
 
-bool bMounted = PakPlatform->Mount(
-    *PakFilePath,
-    0,  // Priority
-    *MountPoint,
-    false  // bLoadIndex
-);
-
-// After mounting, assets are accessible via /Game/Mods/...
-```
+Do not cast the active platform file to `FPakPlatformFile`: it can be a different file layer. A mounted archive does not automatically create a `/Game/Mods/` package root. The content needs the correct mount point, compatible cooked data and a way for the asset registry to discover the packages. EngineWire's project-file and content-path checks still apply.
 
 ### Dynamic Asset Loading
 ```cpp
-// Scan for new assets
-IAssetRegistry& AssetRegistry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
-AssetRegistry.ScanPathsSynchronous({"/Game/Mods/"}, true);
-
-// Find assets in mod folder
+// Example only: assumes /Game/Mods is already an accessible content path.
+IAssetRegistry& AssetRegistry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 TArray<FAssetData> ModAssets;
-AssetRegistry.GetAssetsByPath(FName("/Game/Mods"), ModAssets, true);
-
-// Load asset
-UObject* Asset = ModAssets[0].GetAsset();
+AssetRegistry.GetAssetsByPath(FName(TEXT("/Game/Mods")), ModAssets, true);
+// Empty results and failed loads both need handling.
+UObject* Asset = ModAssets.Num() > 0 ? ModAssets[0].GetAsset() : nullptr;
 ```
 
 ### Mod Manifest Pattern
@@ -2217,17 +2153,16 @@ FieldComp->ApplyStayDynamicField(bEnabled, Location, Radius);  // Force kinemati
 ## Implementation Notes
 
 ### Editor vs Runtime
-- Most creation APIs require Editor module (`WITH_EDITOR`)
-- Runtime modification uses different patterns (e.g., `UMaterialInstanceDynamic`)
+- EngineWire's asset-authoring handlers are editor code. A `WITH_EDITOR` guard does not add module dependencies or make an editor API available in a game build.
+- See [EngineWire Runtime](../plugins/EngineWireRuntime/README.md) for the separate game plugin's limited interface.
 
 ### Thread Safety
-- Most UObject operations must be on Game Thread
-- Use `AsyncTask(ENamedThreads::GameThread, ...)` for thread-safe operations
+- Use the [subsystem request queue](../plugins/EngineWire/Source/EngineWire/Private/Core/AGENTS.md) for editor work. Do not access editor objects from a socket thread.
+- Scheduling a game-thread callback does not by itself preserve object lifetime or the caller's authorization. Use the plugin's [latent work and transaction rules](editor-plugin-extension.md#threads).
 
 ### Garbage Collection
-- Use `UPROPERTY()` for UObject references
-- Use `TWeakObjectPtr<>` for non-owning references
-- Use `AddToRoot()` for temporary prevention of GC
+- Use a reflected strong reference for objects the owner must keep alive. Use `TWeakObjectPtr` for non-owning references and check validity again before use.
+- If a code path calls `AddToRoot()`, it also needs a matching `RemoveFromRoot()` on every exit, including cancellation.
 
 ### Error Handling Pattern
 ```cpp
@@ -2243,7 +2178,9 @@ if (!IsValid(Object))
 
 ## Quick Reference: Module Dependencies
 
-| Feature Area | Required Modules |
+These are module names to investigate, not a list to paste into a build file. Check the owning module's `Build.cs`, optional-plugin gates and [module boundaries](../plugins/EngineWire/AGENTS.md) before adding a dependency.
+
+| Feature Area | Related Modules |
 |--------------|------------------|
 | Geometry | GeometryScriptingCore |
 | Skeletal Mesh | Engine, SkeletalMeshUtilitiesCommon |
@@ -2287,4 +2224,4 @@ if (!IsValid(Object))
 
 <p align="right"><sub><a href="#find-the-shelf">Back to the shelves</a></sub></p>
 
-*Document generated from UE 5.6 source analysis for MCP implementation guidance.*
+*Original baseline: UE 5.6. Consult the target engine's API and the owning EngineWire module for current signatures.*

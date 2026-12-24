@@ -60,12 +60,12 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 | --- | --- | --- |
 | 0.6.0, the stable release | 453 | 1,612 |
 | 0.6.1-beta-c | 783 | 1,967 |
-| **`dev`, 2026-12-22** | **795** | **1,980** |
+| **[`dev` catalog](action-reference.generated.md)** | **795** | **1,980** |
 | The intended surface, all Unreal Engine subsystems and major plugin integrations | | ~2,825 actions, a **planning estimate and not a measured count** |
 
 The counts are reproducible from `src/tools/catalog/capabilities/generated/canonical-registry.generated.json`: the record count is its `recordCount` (the length of its `records` array), and 1,980 is the size of the set of distinct `legacyIds` entries flattened as `tool + '.' + action` across all records. Folded families dispatch several such pairs from one record.
 
-- **All of it is tracked through the 23 internal canonical parent tools**, served by the plugin. The public MCP surface on both transports is the single `unreal` gateway tool (an app signed in through remote access also gets `unreal_look`, its read-only twin, which runs the read capabilities); the 23 parents are reachable only through `unreal.execute` (see [`gateway-client-guide.md`](gateway-client-guide.md)).
+- **All of it is tracked through the 23 internal canonical parent tools**, served by the plugin. Local HTTP and stdio clients see `unreal`. Apps signed in through remote access also see `unreal_look`, its read-only twin. The parents are internal routes, not separate MCP tools (see [`gateway-client-guide.md`](gateway-client-guide.md)).
 - **Complete and Partial** below describe the documented catalog surface as of this sync. The Partial phases list what the catalog does **not** currently offer.
 - **Phase 31+ remains the planned expansion area.** Actions are already seeded through existing canonical tools in Phases 31-37, 39-41, 43, 45, 46 and 48 (each phase that gained actions since 0.6.0 names them under **New since 0.6.0**, often by other names than the planned ones, through the bridge plugins and domain packs); Phases 38, 42, 44 and 47 have none of their planned integrations.
 
@@ -81,11 +81,9 @@ A ticked item means the action is **documented and backed by a capability record
 <a id="phase-01"></a>
 ## Phase 1: Architecture & Foundation (Completed)
 
-- [x] **Native C++ Bridge**: Replace Python-based bridge with native C++ WebSocket plugin.
-- [x] **Consolidated Tools**: Unify disparate tools into cohesive domains (`manage_asset`, `control_actor`, etc.).
-- [x] **Modular Server**: Refactor monolithic `index.ts` into specialized subsystems (`ServerSetup`, `HealthMonitor`, `ResourceHandler`). The TypeScript runtime they belonged to has since been removed: the package is the stdio proxy.
-- [x] **Performance Optimization**: Pure TypeScript implementation for all math/JSON operations (WASM removed - FFI overhead made it 4-33x slower).
-- [x] **Offline Capabilities**: Implement file-based fallback for project settings (`DefaultEngine.ini`).
+- [x] **Native MCP**: The C++ plugin serves `/mcp` over HTTP/SSE. The separate WebSocket bridge is off by default.
+- [x] **Consolidated tools**: Group actions under internal parents (`manage_asset`, `control_actor`, etc.) behind `unreal`.
+- [x] **Stdio proxy**: The Node.js package relays tool calls to the editor. Offline it serves cached tool metadata or a placeholder and returns `NOT_CONNECTED` for tool calls. It does not edit project settings offline.
 
 <a id="phase-02"></a>
 ## Phase 2: Graph & Logic Automation (Completed)
@@ -112,22 +110,22 @@ A ticked item means the action is **documented and backed by a capability record
 - [x] **Pipeline Integration**: Direct UBT execution, answered when it ends with its return code, its error lines and the last 120 lines of output.
 - [x] **Documentation**: Comprehensive handler mappings and API references.
 - [x] **Metrics Dashboard**: `ue://health` view backed by bridge/server metrics.
-- [x] **UE 5.7 Support**: Full compatibility with Unreal Engine 5.7 (Control Rig, Subobject Data); implemented and working.
+- [x] **UE 5.7 support**: Control Rig and Subobject Data compatibility changes. See [engine test coverage](performance-and-evidence.md#engine-support-and-certification) for the tested builds.
 
 <a id="phase-05"></a>
 ## Infrastructure Improvements (Completed)
 
-- [x] **Native MCP Streaming Transport**: Optional native `/mcp` HTTP/SSE transport supports SSE sessions and streamed `tools/call` responses.
+- [x] **Native MCP streaming transport**: `/mcp` is on by default and serves HTTP/SSE sessions and streamed `tools/call` responses.
 - [x] **Baseline Observability Routes**: `system_control` dispatches `run_tests`, log `subscribe`/`unsubscribe`, and Unreal Insights `start_session`.
 - [x] **Real-time Test/Log Streams**: Editor automation/log events stream through WebSocket notifications and native `/mcp` SSE notification streams.
 - [x] **Extensibility Framework**: Dynamic handler registration supports lower-snake-case C++ handlers (the JSON-configured action aliases were removed later).
 - [x] **Remote Profiling**: Unreal Insights workflows cover trace status, capture, pause/resume, snapshot write/send, stop, and local trace metadata analysis.
-- [x] **Restart-proof native sessions**: `unreal-engine-mcp-server proxy` fronts the plugin's `/mcp` over stdio, answering `NOT_CONNECTED` while the editor is down and reconnecting by itself.
+- [x] **Restart-proof stdio connection**: `unreal-engine-mcp-server` fronts the plugin's `/mcp` over stdio, answering `NOT_CONNECTED` while the editor is down and reconnecting by itself.
 - [x] **Discovery and version checks**: `server/discover` answers on native `/mcp` without a session (the stdio proxy relays it), and `unreal-engine-mcp-server doctor` names a proxy and a plugin from different releases and says to update the older.
 
 ## Context Reduction Initiative (Completed Workstream)
 
-**Goal**: Reduce AI context overhead from ~78,000 tokens to ~25,000 tokens through multiple optimization strategies.
+**Historical workstream.** The estimates below describe an earlier multi-tool server. Today the local listing is `unreal` alone. `configure` controls which internal actions are enabled, not which tools appear in `tools/list`.
 
 <details>
 <summary><b>Its four parts</b>, all complete</summary>
@@ -150,10 +148,9 @@ A ticked item means the action is **documented and backed by a capability record
 
 **Results**: ~8,000 token reduction
 
-- [x] Move repeated parameters to `commonSchemas` in `tool-definition-utils.ts` (since replaced by the capability records)
+- [x] Share repeated parameter definitions through the capability records.
 - [x] Extract: `assetPath`, `actorName`, `location`, `rotation`, `scale`, `save`, `overwrite`
-- [x] Define `standardResponse` schema for `success` and `message`
-- [x] Update all tools to reference `commonSchemas`
+- [x] Standardize `success` and `message` across replies.
 
 ### CRI-3: Dynamic Tool Loading (Complete)
 
@@ -161,12 +158,8 @@ A ticked item means the action is **documented and backed by a capability record
 
 **Results**: ~50,000 token reduction (when using category filtering)
 
-- [x] Add `listChanged: true` to server capabilities
-- [x] Add `manage_tools` tool with `list_tools`, `list_categories`, enable/disable, status, and reset actions
-- [x] Define tool categories: `core`, `world`, `gameplay`, `utility`, `all`
-- [x] Filter tools by category in `ListToolsRequestSchema` handler
-- [x] Client capability detection via `mcp-client-capabilities` package (removed with the TypeScript runtime: `tools/list` is the one static tool)
-- [x] Backward compatibility: clients without `listChanged` support get ALL tools
+- [x] List internal tools and categories, inspect their status and reset their enabled state via `configure`.
+- [x] Manage internal tool categories: `core`, `world`, `gameplay`, `utility`.
 
 ### CRI-4: Strategic Tool Merging (Complete)
 
@@ -220,11 +213,11 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `chamfer`
 - [x] `bridge`, `loft`, `sweep`
 - [x] `revolve`
-- [x] `mirror`, ~~`symmetrize`~~
+- [x] `mirror`
 - [x] `array_linear`, `array_radial`
 - [x] `duplicate_along_spline`
 - [x] `loop_cut`, `edge_split`
-- [x] `poke`, ~~`triangulate`~~
+- [x] `poke`
 - [x] `quadrangulate`
 
 ### 6.4 Deformers
@@ -251,7 +244,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `auto_uv` (XAtlas)
 - [x] `project_uv` (box projection)
 - [x] `unwrap_uv`, `pack_uv_islands`
-- [x] `transform_uvs`, ~~`scale_uvs`~~, ~~`rotate_uvs`~~
+- [x] `transform_uvs` (`uvScale`, `rotation`, `uvOffset`)
 
 ### 6.7 Collision Generation
 - [x] `generate_collision` (convex, box, sphere, capsule, decomposition)
@@ -621,7 +614,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [x] `configure_asc` (replication mode: Full, Mixed or Minimal)
 - [x] `create_attribute_set`
 - [x] `add_attribute` (health, mana, stamina, damage, armor, etc.)
-- [x] `set_attribute_base_value`, ~~`set_attribute_clamping`~~
+- [x] `set_attribute_base_value`
 
 ### 13.2 Gameplay Abilities
 - [x] `create_gameplay_ability`
@@ -713,7 +706,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 ### 15.1 Weapon Base
 - [x] `create_weapon_blueprint`
-- [x] `configure_weapon_mesh`, ~~`configure_weapon_sockets`~~
+- [x] `configure_weapon_mesh`
 - [ ] `set_weapon_stats` (damage, fire_rate, range, spread)
 
 ### 15.2 Firing Modes
@@ -1466,7 +1459,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 
 **Goal**: Complete sequencer and media capabilities.<br>
 **Tool**: `manage_sequence` expanded with movie-render and media actions.<br>
-**Status**: Complete. The expanded cinematic, Movie Render Queue, media, take-recorder, and replay surface is documented and catalog-backed through `manage_sequence` (TypeScript schemas, native C++ handlers, native `/mcp` metadata), with a recorded live headless Unreal acceptance run. Acceptance includes real one-frame MRQ output over both WebSocket and native `/mcp`, file-backed media playback, Take Recorder, and direct stdio PIE replay recording/playback/killcam. The historical UE 5.7 run also exercised allowlisted loopback HTTP media before network-backed media was disabled because redirect destinations cannot be pinned by the Unreal media backend. MRQ timeouts request deferred editor-safe cancellation, wait for executor settlement within a bounded cancellation window, and report whether rendering is still active without using unsafe same-stack PIE teardown. The live suites stop a take with `stop_recording` and delete their `/Game` test folder, the recorded sequence with it; the files a render or a replay writes under `Saved/` stay on disk. The recorded live acceptance run covers UE 5.7.4 only; UE 5.0-5.9 remain source-compatibility targets until separately compiled and tested.
+**Status**: Complete. The expanded cinematic, Movie Render Queue, media, take-recorder, and replay surface is documented and catalog-backed through `manage_sequence` (TypeScript schemas, native C++ handlers, native `/mcp` metadata), with a recorded live headless Unreal acceptance run. Acceptance includes real one-frame MRQ output over both WebSocket and native `/mcp`, file-backed media playback, Take Recorder, and direct stdio PIE replay recording/playback/killcam. The historical UE 5.7 run also exercised allowlisted loopback HTTP media before network-backed media was disabled because redirect destinations cannot be pinned by the Unreal media backend. MRQ timeouts request deferred editor-safe cancellation, wait for executor settlement within a bounded cancellation window, and report whether rendering is still active without using unsafe same-stack PIE teardown. The recorded acceptance run covered UE 5.7.4 only. See [engine support and certification](performance-and-evidence.md#engine-support-and-certification) for the separate automation runs.
 
 **New since 0.6.0:** `manage_sequence` `compile_coverage` (camera setups and cuts under the continuity rules), `compile_camera_path` and `audit_camera_path` (one-take moves), `audit_sequence`, `verify_replay` and `fix_replay_coverage`; `create_render_job` can compile a Movie Render Graph.
 
@@ -1614,7 +1607,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 ### 32.4 Plugins
 - [x] `list_plugins` (`system_control.list_plugins`)
 - [x] `enable_plugin`, `disable_plugin` (the `system_control` plugin management family)
-- [x] `get_plugin_status` (`system_control.get_plugin_info`)
+- [x] `system_control.get_plugin_info`
 - [ ] `configure_plugin_settings`
 
 </details>
@@ -1704,7 +1697,7 @@ The following phases represent the comprehensive expansion to enable **full proj
 - [ ] `select_actors_in_volume`
 - [ ] `deselect_all`
 - [x] `get_selected_actors` (`inspect.get_editor_state`)
-- [x] `group_actors`, `ungroup_actors` (`control_actor.group_actors`, `op: group` or `ungroup`)
+- [x] `control_actor.group_actors` (`op: group` or `ungroup`)
 
 ### 34.4 Collision
 - [ ] `create_collision_channel`
@@ -1988,7 +1981,7 @@ does against an authenticated plugin — no credential handling here at all:
 Post-import tuning of migrated content. The two ticked actions are already
 there; the rest is still open, and genuinely useful:
 
-- [x] `set_material_blend_mode` (`manage_asset.set_blend_mode`), `configure_virtual_texture` (`manage_asset.configure_virtual_texture`)
+- [x] `manage_asset.set_blend_mode`, `manage_asset.configure_virtual_texture`
 - [ ] `configure_import_settings`, `set_lod_generation`, `configure_nanite_import`
 
 ### 37.2 Interchange Framework

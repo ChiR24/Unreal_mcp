@@ -7,7 +7,7 @@
 
 # MCP primitives — resources, prompts, completions, progress
 
-What the server offers beyond `tools`, all served by the plugin's native `/mcp`: `plugins/.../Private/MCP/Primitives/` and `Private/MCP/Resources/`. The stdio proxy relays them unchanged.
+What the server offers beyond `tools`, all served by the plugin's native `/mcp`: `plugins/.../Private/MCP/Primitives/` and `Private/MCP/Resources/`. The stdio proxy relays reads, prompts, completions and progress. It does not open the session GET stream needed for `resources/subscribe`.
 
 | | What a client gets |
 | --- | --- |
@@ -42,7 +42,7 @@ What the server offers beyond `tools`, all served by the plugin's native `/mcp`:
 | 2026-07-28 | `subscriptions/listen` | on that one SSE answer, held open |
 | earlier versions | `resources/subscribe` | on the session's GET stream |
 
-The stdio proxy opens no GET stream, so it leaves `subscribe` out of what it advertises.
+The stdio proxy omits `resources.subscribe` from its `initialize` response.
 
 **Payloads carry a revision.** `ue://state/revisions` moves with the editor's live-state revisions and `ue://changes` with the change journal; the others stay at 1.
 
@@ -63,7 +63,7 @@ These four live-state URIs are only valid to read on the game thread. Native ans
 
 ## Prompts
 
-`prompts/list` and `prompts/get` serve them. A prompt returns text messages only; getting one never executes anything.
+`prompts/list` returns each prompt's name, title, description and argument definitions. `prompts/get` renders the chosen prompt as text using the supplied arguments. Neither method executes a step. Describe each step, fill in its `params`, and supply any required consent before executing it.
 
 **Six workflows** (`McpPromptCatalog`), one reviewed call at a time:
 
@@ -71,12 +71,12 @@ These four live-state URIs are only valid to read on the game thread. Native ans
 | --- | --- | --- |
 | `inspect-fix` | Inspect and fix an object property | **`objectPath`**, `propertyName`, `newValue` |
 | `asset-import` | Import an asset into the project | **`destinationPath`**, `sourceFormat` |
-| `level-build` | Create and build a level | **`levelPath`** |
+| `level-build` | Create and build a level. The execute step also needs `levelName` and saves the new map | **`levelPath`** |
 | `blueprint-edit` | Edit a Blueprint | **`blueprintPath`**, `variableName` |
-| `validation` | Validate project assets and level | `assetPath` |
+| `validation` | Validate assets and check that a level exists | `assetPath` |
 | `sequence-render` | Render a level sequence | **`sequencePath`**, `outputFormat` |
 
-**Nine playbooks** (`McpPromptPlaybooks`), one for each domain: the capabilities to reach for in order, and the traps of the domain (what goes wrong without a word, and how to see it). Each takes a `goal`, what you want to build in your own words:
+**Nine playbooks** (`McpPromptPlaybooks`) cover common workflows and their pitfalls. Each accepts an optional `goal` in your own words:
 
 | Prompt | The job |
 | --- | --- |
@@ -91,15 +91,15 @@ These four live-state URIs are only valid to read on the game thread. Native ans
 | `play-testing` | Test the game in Play |
 
 > [!NOTE]
-> No test holds the steps to the catalog today, so a renamed capability has to be followed here by hand.
+> The [opening-text checks](../tests/unit/plugin/opening_text_contracts.test.ts) compare prompt step IDs and tool/action pairs with the catalog and check the suggested resource URIs. They do not run the steps in Unreal.
 
 ## Completions
 
-`completion/complete` completes prompt arguments and the three template variables (`capabilityId`, `topic`, `assetPath`).
+`completion/complete` offers values for prompt arguments with a declared list (`asset-import`'s `sourceFormat` and `sequence-render`'s `outputFormat`), not arbitrary free text. It also completes the three template variables: capability names for `capabilityId`, known topics for `topic` and content roots for `assetPath`.
 
-- **Best match first:** prefix > substring > subsequence > one typo.
-- **Bounded:** results are capped at 100 values and 8 KiB, and prefixes over 128 characters return nothing.
-- **Careful:** host paths or traversal prefixes are refused.
+- **Best match first:** prefix, substring, then subsequence. One-edit suggestions appear only when none of those match.
+- **Limits:** up to 100 values. After the first match, the server stops before the values together exceed 8 KiB of UTF-8 text. `total` and `hasMore` report matches beyond the returned list.
+- **Empty results:** a prefix over 128 characters or one that looks like a host path or traversal returns no suggestions.
 
 ## Progress
 

@@ -18,7 +18,7 @@ Please be respectful and constructive in all interactions. We're building someth
 
 ### Prerequisites
 
-- **Node.js** 20.19+
+- **Node.js** 22.13 or later in the 22.x line, 24.x or 26.x for development. The published stdio proxy runs on Node 20.19+, but the locked Vitest version does not support Node 20.
 - **Unreal Engine** 5.0-5.9 (for live testing and for building the plugin)
 - **Git**
 
@@ -30,10 +30,9 @@ Please be respectful and constructive in all interactions. We're building someth
    cd Unreal_mcp
    ```
 
-2. Install dependencies (this also generates the TypeScript registry and the gateway manifest, which git does not
-   track):
+2. Install dependencies. This also generates the untracked TypeScript registry. After switching branches, refresh it with `npm run generate`.
    ```bash
-   npm install
+   npm ci
    ```
 
 3. Build the project:
@@ -78,8 +77,8 @@ npm run build:core   # TypeScript only
 A verifier proves something about a level or a project and changes nothing; a generator builds content. Ship the
 verifier first: it is the generator's acceptance test.
 
-1. **Check the engine API.** Read every engine call the feature makes against the engine source of each supported
-   version. A difference between versions goes behind a macro in `Core/Compatibility/`, never in the feature.
+1. **Check the engine API.** Detect optional APIs through `FeatureDetection.json` and `MCP_HAS_*`. Keep
+   version-specific adapters in `Core/Compatibility/`, not in the feature.
 2. **Build a passing and a failing fixture for each verdict**, in automation tests (`EngineWire.<Domain>.<Feature>`)
    beside the code: known answers for logic that needs no level (a search, a solver, a graph), and for behavior on
    real collision, navigation or Play a fixture the test builds and removes, far from anything else in the level.
@@ -91,10 +90,10 @@ verifier first: it is the generator's acceptance test.
    the level's collision). A request that cannot be met returns why, such as the rules that conflict, not a
    best effort. Solver-backed generators use `McpAsp` (the EngineWireASP module, over EngineWireClingo): guard each rule with `rule(Name)`
    and solve with every rule assumed, so an impossible request comes back as the rules in conflict.
-5. **Register it.** Add the capability record under `src/tools/catalog/capabilities/records/`, update
-   `ALL_CAPABILITY_RECORD_COUNT`, and regenerate with `npm run generate` and `npm run headers:generate` (the
-   TypeScript registry is untracked build output; the C++ shards and docs it writes are tracked). Test each verdict
-   and each refusal.
+5. **Register it.** Add the capability record under `src/tools/catalog/capabilities/records/`. Change
+   `ALL_CAPABILITY_RECORD_COUNT` only if the number of records after folding intentionally changes. Run
+   `npm run generate` and `npm run registry:check`. Commit the generated C++ and docs, not the TypeScript registry.
+   Test each verdict and each refusal.
 6. **Record the evidence.** Run it in a live editor: the automation tests (`system_control` `run_build` with
    `kind: tests` and a filter), and the timings. An engine version not run is
    reported as not run.
@@ -103,11 +102,11 @@ verifier first: it is the generator's acceptance test.
 
 ### Before Submitting
 
-1. ✅ Run `npm run lint` and `npm run type-check`, and fix any issues
+1. ✅ Run `npx eslint . --max-warnings=0` and `npm run type-check`, and fix any issues
 2. ✅ Run `npm run test:unit`, and after a record change `npm run registry:check`
 3. ✅ Build the plugin and try the change in a running editor when it touches C++
 4. ✅ Update documentation if adding new features
-5. ✅ Update `CHANGELOG.md` under `[Unreleased]`
+5. ✅ Describe user-visible changes under `[Unreleased]` in `CHANGELOG.md` and, for plugin changes, `plugins/EngineWire/CHANGELOG.md`
 
 ### PR Title Format
 
@@ -152,7 +151,6 @@ refactor: simplify blueprint graph handler
 src/
 ├── cli.ts, proxy/      # the stdio proxy in front of the plugin's /mcp, plus doctor and init
 ├── tools/catalog/      # capability records: every contract is generated from them
-├── gateway/            # the gateway manifest's types
 ├── services/           # telemetry schema (a generator input)
 └── utils/              # console command policy rules, config, logging, ordering
 
@@ -166,7 +164,7 @@ The area guides (`AGENTS.md` at the root and in each area) say where each kind o
 
 ## Questions?
 
-- Open a [Discussion](../../discussions) for questions
-- Open an [Issue](../../issues) for bugs or feature requests
+- Open a [Discussion](https://github.com/ChiR24/Unreal_mcp/discussions) for questions
+- Open an [Issue](https://github.com/ChiR24/Unreal_mcp/issues) for bugs or feature requests
 
 Thank you for contributing! 🎮

@@ -68,7 +68,7 @@ body:
       value: |-
         - **OS**: [e.g., Windows 11, macOS Sonoma, Ubuntu 22.04]
         - **EngineWire plugin version**: [e.g., 0.6.0, from Fab, a release archive or a clone]
-        - **Route**: [native HTTP at /mcp, or the stdio proxy `unreal-engine-mcp-server` (its version, and Node.js 20.19 or later)]
+        - **Route**: [native HTTP at /mcp, stdio proxy (package and Node.js versions), or remote access (built-in or custom tunnel)]
     validations:
       required: true
 
@@ -88,7 +88,7 @@ body:
     id: 'logs'
     attributes:
       label: 'Relevant Logs'
-      description: 'Paste any relevant error logs or console output.'
+      description: 'Paste relevant errors or console output. Remove tokens, sign-in links and private project details first.'
       render: 'shell'
 
   - type: 'textarea'

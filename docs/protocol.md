@@ -7,7 +7,7 @@
 
 # MCP Protocol & Gateway Transport Contract
 
-This document describes the protocol behavior of the native MCP transport, the stdio proxy in front of it, and how the single `unreal` gateway tool is exposed. It is the source of truth for the contract tests in `tests/unit/plugin/` and `tests/unit/`.
+This guide covers the plugin's native MCP transport, the optional stdio proxy and the tools listed for local and remote clients.
 
 Two generations of MCP clients are served side by side:
 
@@ -36,18 +36,18 @@ A client on this machine has two ways in: HTTP straight to the plugin, or stdio 
 |--------|-------------|---------------------|
 | Path | `node dist/cli.js` → HTTP → the plugin's `/mcp` | Plugin Streamable HTTP/SSE, no Node.js |
 | Public surface | Whatever `/mcp` lists: the single `unreal` gateway tool | Permanent single `unreal` gateway tool (no opt-out) |
-| Capability token | Read from `UE_PROJECT_PATH`, sent as `X-MCP-Capability-Token` | `X-MCP-Capability-Token` header |
+| Authentication | `MCP_AUTOMATION_CAPABILITY_TOKEN` first, otherwise `<UE_PROJECT_PATH>/Saved/MCP/capability-token` | `X-MCP-Capability-Token` header |
 | Requires | Node.js 20.19.0+, `unreal-engine-mcp-server` | UE 5.0–5.9, no Node.js |
 
 The plugin binds loopback by default. The native MCP HTTP/SSE transport never binds anything else: it has no TLS, so a capability token would cross the network in clear text; reach it from another machine through an SSH tunnel or a TLS proxy to loopback. The WebSocket bridge's listen socket binds a non-loopback host only with `bAllowNonLoopback`, `bRequireCapabilityToken` and `bEnableTls` all on.
 
 ### What the proxy does for its client
 
-The proxy (`src/proxy/native-proxy.ts`) answers `initialize` and `ping` itself and relays every other message. SSE notifications reach the client as they stream.
+The proxy (`src/proxy/native-proxy.ts`) answers `initialize` and `ping` itself. It relays notifications that arrive on a request's SSE response but opens no session GET stream, so it does not advertise `resources/subscribe`.
 
 | When | The proxy |
 | --- | --- |
-| the editor is down | answers a `tools/call` with `NOT_CONNECTED`; listings answer from its cache, or empty |
+| the editor is down | answers `tools/call` with `NOT_CONNECTED`; `tools/list` returns cached tools or a placeholder `unreal` on first use |
 | the editor is back | opens a new upstream session with the first request |
 | HTTP 404: the editor restarted and forgot the session | opens one and resends once |
 | HTTP 401 on a session: the token changed since it opened | opens one with the current token and resends once |
@@ -59,22 +59,22 @@ The proxy (`src/proxy/native-proxy.ts`) answers `initialize` and `ping` itself a
 **Where it sends** (`src/proxy/endpoint.ts`), the first that applies:
 
 1. `UNREAL_MCP_URL`, when set.
-2. With `UE_PROJECT_PATH`, the port the editor wrote in `Saved/MCP/endpoint.json`. An endpoint file whose editor closed or died gives no upstream at all (that port may have a new owner, which must not get the token), and `NOT_CONNECTED` then names how the editor ended and, from `inflight.json` or `last-crash.json`, the call it was running.
-3. `http://127.0.0.1:3000/mcp`, when there is no project path or no endpoint file.
+2. With `UE_PROJECT_PATH`, a valid `Saved/MCP/endpoint.json` identifies the editor and its port. If it reports a clean shutdown, the process is gone or its start predates the last boot, discovery stops. The proxy returns `NOT_CONNECTED` without sending the token to a possibly reused port. When available, the reply includes crash and in-flight call details.
+3. `http://127.0.0.1:3000/mcp` if there is no project path or the endpoint file is missing, unreadable or malformed. This differs from a valid file identifying a stopped editor.
 
 ## Permanent single-tool surface
 
-The single `unreal` gateway tool is **permanent**. There is no opt-out: the native `bEnableNativeGateway` project setting has been removed, and there is no legacy 23-tool direct listing to restore. The 23 canonical parent tools stay registered privately and are reachable only through `unreal.execute`.
+`unreal` is the permanent local gateway. The 23 canonical parent tools are internal routes, not separate tools a client can call.
 
 | Caller | `tools/list` returns |
 | --- | --- |
-| every client on this machine | only `{ "unreal" }` |
+| local editor HTTP or stdio client | `unreal` |
 | an app signed in through [remote access](remote-access.md) | `unreal`, and `unreal_look`: search, describe and execute, with execute restricted to capabilities whose effect is `read`, annotated `readOnlyHint` |
 
 - **`unreal_look` is routed for any caller**, listed or not: it runs search, describe and execute like `unreal`, and refuses with `READ_ONLY_TOOL`, before anything is queued, `configure` and an execute of a capability whose effect is not `read`.
-- **The annotation is no confirmation guarantee.** ChatGPT uses it to classify a tool: by default it asks the user to confirm a call of a tool without it (`unreal`) and runs `unreal_look` calls without asking. An approval the user let ChatGPT remember for the conversation, or an app or workspace policy, can let `unreal` calls run without a prompt.
-- **`notifications/tools/list_changed`** is announced once by the proxy, when the editor's real listing replaces the placeholder or cached one it started with.
-- **`initialize` returns the `instructions` text** the native server reads from `Resources/MCP/server-info.json` (plus the project's **Server Instructions**); the proxy hands it on and adds one line about itself. It names every area the catalogue covers, then the search -> describe -> execute procedure and how to recover from a guided error, within 2,048 characters with the line the proxy adds: a client may cut a longer text without saying so.
+- **The annotation is a hint, not authorization.** The client decides whether to ask for confirmation. The plugin checks the record's declared effect and still enforces the scopes and consent required by the actual parameters. An action classified as `read` may change transient state such as the editor camera.
+- **`notifications/tools/list_changed`** can come from the proxy when the editor's listing differs from the one already shown to the client. Changing which internal actions are enabled does not change the native listing.
+- **`initialize` instructions.** The plugin inserts the project's **Server Instructions** between the area list and the rules in `Resources/MCP/server-info.json`. The proxy uses the cached instructions plus a line about itself, or its own note if no instructions are available. The built-in text and proxy line fit within 2,048 characters; project text can push the result past a client's cutoff.
 
 ### A call to any other name
 
@@ -94,21 +94,21 @@ Discovery is **never a full schema dump**. `describe` drills down one level per 
 
 1. `describe {}` -> the 12 intent families, then the domains; `{ intent }` -> that family's capabilities; `{ domain }` -> its families; `{ domain?, family }` -> its capabilities.
 2. `describe { tool }` -> tool summary + its action names (all of them unless `limit` is sent, no `inputSchema` body), plus a `browse` call: `search` filtered to that tool, whose rows carry per-action summaries.
-3. `describe { capability }` or `{ tool, action }` -> the exact contract of that capability: only the parameters the action declares, never a parent-tool union.
-4. `describe { ..., param }` -> exactly one parameter's full schema.
+3. `describe { capability }` or `{ tool, action }` -> the action's contract, not the parent tool's union. A large family can return a member index; describe a member by its own action to see only that member's contract.
+4. `describe { ..., param }` -> one parameter's schema and, when applicable, a fresh consent grant.
 
 **`search` returns rows without `inputSchema` bodies.** A row is what the next call needs; `describe` answers the rest (`McpSearchRow` in `Private/MCP/Gateway/McpNativeGatewayCatalog.cpp`):
 
 | In a row | When |
 | --- | --- |
-| `capability`, a one-line `summary`, `effect` and the `nextCall` | always |
-| `policy` | only when the call needs consent |
-| `runnable: false` and `availability` | only when the capability does not run here |
-| `signature` and `executeCall`, so describe may be skipped | only on a clear first hit that needs no consent |
+| `capability`, `summary`, `effect` and `nextCall` | every row. `summary` is usually the first sentence; a confident first hit can include the full text |
+| `policy` | the record's base consent is not `none`. Parameters can still raise the requirements when this field is absent |
+| `runnable: false` and `availability` | the parent is disabled or a build, engine-role or integration check fails. Discovery does not check live editor state |
+| `signature` and `executeCall` | a confident first hit with no base consent, if it fits the row budget and is not flagged as unclear |
 
-**A first row that does not clearly answer the request** has the reply open with `noClearMatch` instead: the rows are only the nearest, and what to try when none of them does the job.
+**`noClearMatch`** flags a weak first hit on an unfiltered first page for a query of one to eight words. It removes the ready call and signature. Empty pages, pages with matching recipes and pages where no row fits the budget have separate handling.
 
-**Its envelope** says how it ranked (`ranking`: `lexical` until the dense encoder has loaded, then `hybrid`), pages with `nextCursor`, ranks the caller's whole task when `goal` is sent (`forGoal`), and lists this project's saved recipes that fit (`recipes`: on an unfiltered first page, for a caller that may read the project).
+**Its envelope** reports `ranking` (`lexical` or `hybrid`), `nextCursor` when a page can advance, and `forGoal` for the caller's wider task. `maxBytes` counts characters in the serialized rows, not the entire envelope. If no row fits, raise it and retry. `recipes` lists matching saved recipes on an unfiltered first page for a caller that may read the project.
 
 **Why a capability may not run here**, as `availability` says it. An engine version is never the reason: no record is gated by one (a summary may still say which engines have a feature).
 
@@ -215,12 +215,10 @@ A long call becomes a task in one of three ways, and every way reads back the sa
 
 ## Version sources
 
-The canonical version is `package.json` (`version`); `npm version` rewrites it together with `package-lock.json`. `tests/unit/version-consistency.test.ts` asserts these sources agree:
+The canonical version is `package.json` (`version`). The `bump-version.yml` workflow updates all version files together. `npm run version:check` verifies that they agree:
 
 - `package.json` (`version`) and `package-lock.json` (`version`)
 - `server.json` (`version` and the npm package `version`)
 - every `plugins/EngineWire*/EngineWire*.uplugin` (`VersionName`, and the numeric `Version` in step with it): EngineWire, its bridge plugins and EngineWireRuntime
 
 The proxy reports its version from `package.json` at runtime and the native server from the `.uplugin` `VersionName`, so neither carries a copy.
-
-> **Removed:** the experimental `UnrealAgent` in-editor OpenCode ACP panel has been removed. External consumers that previously drove OpenCode over ACP through the editor panel must now target the native `/mcp` `unreal` gateway endpoint (or the stdio proxy in front of it) instead.

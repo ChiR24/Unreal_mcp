@@ -1,6 +1,6 @@
 # src/tools
 
-Contracts for the 23 **internal canonical parent tools**. The public surface is the single `unreal` gateway tool (`search`/`describe`/`execute`/`configure`), served by the plugin; the parents are reachable only through it. Their contracts live in capability records, which generate the plugin's `MCP/Generated/` shards. There is no TypeScript runtime behind them: execute runs `{ action, ...params }` on the record's parent tool inside the plugin.
+Contracts for the 23 **internal canonical parent tools**. Local clients see `unreal` (`search`/`describe`/`execute`/`configure`). Remote access also lists `unreal_look` for search, describe and read-only execution. Neither lists the parents as separate tools. Their contracts live in capability records, which generate the plugin's `MCP/Generated/` shards. There is no TypeScript runtime behind them: execute runs `{ action, ...params }` on the record's parent tool inside the plugin.
 
 ## STRUCTURE
 ```

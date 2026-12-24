@@ -7,7 +7,7 @@
 
 # Extending the EngineWire plugin
 
-How to add editor behaviour to the plugin in `plugins/EngineWire/`. Every capability a client sees is generated from the TypeScript capability records; the plugin implements them.
+How to add editor behaviour to the plugin in `plugins/EngineWire/`. Built-in contracts come from TypeScript capability records. Trusted extension plugins supply their own records at startup.
 
 | You want to | Read |
 | --- | --- |
@@ -16,14 +16,14 @@ How to add editor behaviour to the plugin in `plugins/EngineWire/`. Every capabi
 | add capabilities from a plugin of your own, without changing EngineWire | [Capabilities from another plugin](#capabilities-from-another-plugin) |
 | know what a review will ask of your code | [Rules for plugin code](#rules-for-plugin-code) |
 
-The [Development](https://github.com/ChiR24/Unreal_mcp/wiki/Development) wiki page covers the TypeScript side, and the `AGENTS.md` file in each plugin folder holds that area's detailed rules.
+See the [catalog guide](../src/tools/catalog/AGENTS.md) for the TypeScript side and the [plugin guide](../plugins/EngineWire/AGENTS.md) for the C++ layout and area-specific rules.
 
 ## How a request reaches a handler
 
 | | Stop | What happens there |
 | :-: | --- | --- |
 | 1 | **Transport** | The native MCP server (`Private/MCP/`), whose gateway validates calls against the generated records in `Private/MCP/Generated/`; the stdio server is a proxy in front of it. Or the WebSocket listener (`Private/Transport/`), which nothing in this repository uses any more |
-| 2 | **Pre-queue gate** | `Private/Core/Security/McpPrequeueGate` checks scope, consent, paths and quota on both transports before anything is queued. The plugin is the security authority; the TypeScript side relays and checks nothing of its own |
+| 2 | **Pre-queue gate** | `Private/Core/Security/McpPrequeueGate` checks scope, consent, paths and quota on both transports before anything is queued. The plugin authorizes calls; the stdio proxy relays them |
 | 3 | **Queue** | `QueueAutomationRequest()` appends the request, and the game thread drains up to 16 per tick in `ProcessPendingAutomationRequests()`. There is exactly one dequeuer |
 | 4 | **Handler table** | `InitializeHandlers()` in `Private/Core/Subsystem/EngineWireSubsystemHandlerRegistration.cpp` maps 22 of the 23 parent tools, plus `console_command`, to a domain handler (`manage_tools` is answered by the native server itself, before the queue). `Route(Parent, Fallback, { FSubRoute... })` sends the sub-actions a sibling domain claims to that domain |
 | 5 | **Domain dispatcher** | `Handle<Domain>Action` in `Private/Domains/<Domain>/Mcp<Tag>Handlers.cpp` reads the action from `subAction` or `action` (the gateway stamps both, and dispatchers differ in which they read) and calls the leaf handler through a compare chain or a table of action names |
@@ -45,11 +45,11 @@ On the way back the native gateway projects the reply onto the record's declared
 
 In `src/tools/catalog/capabilities/records/<tool>/` (the eight gameplay parents under `records/gameplay/`, the three world parents as files under `records/world/`), usually through `buildCoreRecord()` or that parent's builder.
 
-- **Declare exactly** the parameters the handler reads and the fields it returns. The gateway refuses anything undeclared.
+- **Declare exactly** the parameters the handler reads and the fields it returns. The gateway refuses undeclared input parameters. It projects replies onto the output schema, placing extra fields under `details` only when that field is declared.
 - **Say what it costs and who may:** effect, scope, consent, cost.
 - **Give it 3 to 6 search topics**, phrased the way people ask.
 - **Leave its intent family to the rules.** `discovery.intent`, one of the 12 that search and describe group by, is derived from the parent tool and effect (`records/intents.ts`); name one in the record only where those rules would place it wrongly.
-- **A variant of an existing action** belongs in `records/folds/<tool>.folds.ts` as a new selector value.
+- **A variant of an existing family** normally belongs in `records/folds/<tool>.folds.ts` as a new selector value. The advertised action is `legacyIds[0].action`, not the internal `routing.dispatchAction`.
 
 Then regenerate:
 
@@ -58,7 +58,7 @@ npm run generate
 npm run registry:check
 ```
 
-This rewrites the TypeScript registry (untracked; `npm install` makes it too), the native registry and schema shards under `Private/MCP/Generated/`, and the action reference. Never hand-edit a generated file.
+`generate` writes the untracked TypeScript registry, `Private/MCP/Tools/McpGeneratedParentRegistry.cpp`, the shards in `Private/MCP/Generated/`, and the action reference and extension schema in `docs/`. `registry:check` checks for drift. Never hand-edit these files.
 
 ### 2. Declare the handler
 
@@ -175,7 +175,7 @@ A plugin that is not EngineWire can add capabilities on the same path as the bui
 | parent tool | named `ext_<your plugin name in lower case>`, or starting with it |
 | id | one no built-in or other provider has |
 | effect, `requiredScope` | both declared |
-| consent | declared when the effect is destructive |
+| consent | destructive extension records must specify a non-`none` mode |
 | `discovery.intent` | one of the 12 families: `world.query`, `world.compile`, `asset.compile`, `rig.compile`, `sim.compile`, `render.compile`, `audio.compile`, `logic.compile`, `verify.prove`, `patch.apply`, `job.poll`, `session.commit`. A record without one, written before the field existed, is placed by its effect: `world.query` for a read, `patch.apply` otherwise |
 
 `ApiVersion()` returns `IEngineWireCapabilityProvider::CurrentApiVersion` as you built against it; a provider built for another version is refused rather than called.

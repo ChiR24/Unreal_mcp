@@ -76,7 +76,7 @@ For people who write clients for EngineWire, trust it with a project, or add to 
         <img src="../Public/docs/testing.webp" alt="A crowd spells ALL BUT ONE with umbrellas, and one red umbrella stands apart." width="100%">
       </picture></a>
       <h3><a href="testing-guide.md">Testing guide</a></h3>
-      <p>Every suite and check: what it finds, how to run it, how to write a case.</p>
+      <p>What the unit tests and search checks cover, and how to test plugin behavior in Unreal.</p>
     </td>
   </tr>
   <tr></tr>
@@ -87,7 +87,7 @@ For people who write clients for EngineWire, trust it with a project, or add to 
         <img src="../Public/docs/engine-api.webp" alt="Unreal's headers as rows of books." width="100%">
       </picture></a>
       <h3><a href="Engine-API-Reference.md">Unreal API notes</a></h3>
-      <p>The engine's headers and calls, by subject, for whoever writes a handler.</p>
+      <p>UE 5.6-era API notes and illustrative snippets, grouped by subject.</p>
     </td>
     <td width="50%" valign="top">
       <a href="Roadmap.md"><picture>
@@ -102,5 +102,5 @@ For people who write clients for EngineWire, trust it with a project, or add to 
 
 Two files here are generated from the capability records and never edited by hand:
 
-- [Action reference](action-reference.generated.md): every capability with its effect, required scope and consent mode.
+- [Action reference](action-reference.generated.md): built-in capabilities, public action names, scopes and consent, including parameter-specific requirements.
 - [Extension record schema](extension-records.schema.generated.json): the shape of the records [another plugin](editor-plugin-extension.md#capabilities-from-another-plugin) hands over.

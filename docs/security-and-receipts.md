@@ -10,16 +10,16 @@
 Every automation request is gated **before it reaches the editor queue**, by the plugin, on every door: native `/mcp`, the remote-access door and the WebSocket listener.
 
 > [!IMPORTANT]
-> **The plugin is the sole authority.** The npm package is a stdio proxy that relays JSON-RPC and checks nothing of its own, so no client should assume that a request it sent through the proxy, or checked itself, will be accepted.
+> **The plugin authorizes requests.** The stdio proxy checks where it can send a token, but it cannot grant a caller permission to run an action.
 
-A call passes eight gates, in this order:
+A local `/mcp` execute request goes through the following checks. The [refusal table](#refusal-codes) gives the detailed order, including early restrictions on callers confined to folders.
 
 | | Gate | A call that fails it gets | Read on |
 | :-: | --- | --- | --- |
 | 1 | **Loopback** | no answer: the port listens on this machine only | [Network posture](#network-posture) |
 | 2 | **Token** | `401` on `/mcp` | [Who the local port answers](#who-the-local-mcp-port-answers) |
 | 3 | **Contract** | `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_TYPE`, ... | [Stage order](#native-execute-stage-order) |
-| 4 | **Scope** | `SCOPE_NOT_GRANTED` | [Scopes](#scopes) |
+| 4 | **Scope and caller restrictions** | `SCOPE_NOT_GRANTED` or `PATH_NOT_PERMITTED` for operations that cannot be confined to folders | [Scopes](#scopes) |
 | 5 | **Consent** | `CONSENT_REQUIRED` | [Consent](#consent) |
 | 6 | **Paths** | `PATH_NOT_PERMITTED` | [Path gating](#path-gating) |
 | 7 | **Commands** | `COMMAND_BLOCKED` | [Refusal codes](#refusal-codes) |
@@ -29,19 +29,19 @@ Behind the gates: [idempotency](#execute-idempotency), the [receipt ledger](#the
 
 ## Network posture
 
-Both plugin listeners bind loopback-first. The npm package's stdio proxy opens no socket of its own: it is an HTTP client of the native `/mcp`.
+The plugin listens on loopback by default. The stdio proxy opens no listening socket: it is an HTTP client of the native `/mcp`.
 
 | Surface | To reach it from another machine | Notes |
 | --- | --- | --- |
 | **Plugin native `/mcp`** | no way in: it **never binds** non-loopback | it is plain HTTP, so a token sent over a network is readable by anyone on the path. A remote client comes in through an SSH tunnel (`ssh -L 3000:127.0.0.1:3000`) or a TLS proxy that forwards to loopback |
-| **Remote access door** (cloud AI apps) | Allow Remote Clients (off by default, and it counts only on a machine where it was switched on in the editor) | a second loopback port (3001) that a tunnel forwards to: TLS ends in the editor (built-in tunnel) or at your own tunnel; only OAuth access tokens or scoped tokens as Bearer, never the capability token; never `admin`, Python or C++. See [`remote-access.md`](remote-access.md) |
+| **Remote access door** (cloud AI apps) | Off by default. Enable for this machine, or for one run with `ENGINEWIRE_REMOTE_URL` | a second loopback port (3001) that a tunnel forwards to: TLS ends in the editor (built-in tunnel) or at your own tunnel; only OAuth access tokens or scoped tokens as Bearer, never the capability token; never `admin`, Python or C++. See [`remote-access.md`](remote-access.md) |
 | **Plugin WebSocket listener** | `bAllowNonLoopback`, `bRequireCapabilityToken` **and** `bEnableTls` | off unless `bAlwaysListen` is on; **refuses to bind** non-loopback without the token requirement, and without TLS: the token travels in `bridge_hello` |
 | **stdio proxy** (`UNREAL_MCP_URL`) | `UNREAL_MCP_ALLOW_REMOTE_TOKEN=1` | sends the capability token only to a loopback upstream unless this is set |
 
 The fail-closed coupling means a LAN-exposed surface can never start unauthenticated, and no token crosses a network in clear text unless the proxy is told to send it there (`UNREAL_MCP_ALLOW_REMOTE_TOKEN=1`).
 
 > [!CAUTION]
-> **Loopback default-allow is a real exposure.** Once any surface is reachable from the LAN without a capability token, any client on that network can call any capability. Enable token auth before exposing anything.
+> **Keep token authentication on.** Loopback limits which machine can connect, not which processes on it can make calls. Do not expose the local endpoint through an unauthenticated forwarder.
 
 Capability tokens arrive as the `X-MCP-Capability-Token` header (native MCP) or `bridge_hello.capabilityToken` (WebSocket). Both transports compare them in **constant time** (`McpConstantTimeTokenEquals` in `Private/Foundation/McpSecureTokenCompare.h`), so comparison time never leaks how much of a token matched.
 
@@ -116,9 +116,9 @@ Consent arrives as an **execute-envelope sibling, never a handler parameter**:
 }
 ```
 
-**Send the `consentGrant` that `describe` returned, unchanged.** It is re-validated plugin-side:
+**Copy `capability`, `acknowledge` and `nonce` unchanged from `describe`'s `consentGrant`.** If present, `onlyWith` lists which parameters trigger the grant; it is not part of the execute input. The plugin revalidates the grant:
 
-- Its `acknowledge` is the capability's mode.
+- Its `acknowledge` must satisfy the consent level required for this call, including any parameter that raises it.
 - A grant is honored **only when it names that capability**.
 - On native `/mcp` its single-use `nonce` must be one describe (or the 2026-07-28 consent ask) minted for that capability (`CONSENT_REUSED`, `CONSENT_NOT_ISSUED`).
 - Sent with a call that asks for none, it is neither spent nor a reason to refuse that call.
@@ -126,9 +126,9 @@ Consent arrives as an **execute-envelope sibling, never a handler parameter**:
 > [!NOTE]
 > Never infer consent from loopback, from a prior call, from an idempotency key, or from a preview. None of those are consent.
 
-**Which capabilities ask.** Deletes do, nodes and wires taken out of a material among them, and so do the writes that can cost what no undo gives back: an asset moved, renamed or reimported, a texture's pixels, table rows, a struct's members. So do those that reach past the project's own assets: source control, asset locks, a store, Python. The other writes ask for nothing. Most add something, can be undone, or are a compiler that replaces what it made itself on an earlier run; a few can drop work only when told to by a switch of their own, such as `discardUnsaved` on a level load, which refuses without it (`DIRTY_PACKAGES`).
+**Which capabilities ask.** Use `describe` to check the action and its parameters. The [action reference](action-reference.generated.md#capabilities-requiring-consent) distinguishes base consent from parameter-specific requirements. Examples that ask by default include asset deletion, moves, renames and reimports, removing material nodes or wires, and source control. Neither the action name nor its scope alone determines consent.
 
-**A parameter can raise the demand.** `policy.raisedBy` adds a scope when a call sends that parameter, and `policy.consentRaisedBy` a stricter consent. `sample_motion` is a read, but its `calls` run functions as `call_actor_function` does, so a call that sends `calls` needs destructive scope and an elevated grant. Describe with `param: "calls"` mints that grant, and the refusal's `nextCall` says so.
+**A parameter can raise the demand.** `policy.raisedBy` adds a scope and `policy.consentRaisedBy` can require stricter consent. An omitted parameter, `null`, `false`, an empty list or an empty object raises neither. `sample_motion` is a read, but a nonempty `calls` list runs functions as `call_actor_function` does, so it also needs destructive scope and an elevated grant. Describe with `param: "calls"` mints that grant, and the refusal's `nextCall` says so.
 
 **A script's step carries no grant of its own.** One that asks for consent, its parameters judged too, must be named in the script's `destructive`. Otherwise it is refused (`CONSENT_NOT_LISTED`), before anything runs and again when it is about to. Naming any makes `run_script` and `save_recipe` ask for one elevated grant, which covers the list, and the consent form a client shows the user names it. A script that names none needs no grant, since it can do nothing that direct calls without one could not. `run_recipe` always asks: its list is in the recipe's file.
 
@@ -513,12 +513,13 @@ The token the plugin makes for your project carries every scope, `Admin` include
 
 ## Refusal codes
 
-The pre-queue gate (`Private/Core/Security/McpPrequeueGate.cpp`) refuses in this order, so a call is told the first rule it broke:
+The pre-queue gate (`Private/Core/Security/McpPrequeueGate.cpp`) checks these rules in order. The same error code can occur at different stages: the gate checks whether a caller can run the operation before asking for consent, then checks individual paths after consent.
 
 | Code | Meaning | Send it again? |
 | --- | --- | --- |
-| `SCOPE_NOT_GRANTED` | the principal does not hold the capability's exact required scope | no |
-| `CONSENT_REQUIRED` | the capability declares `explicit`/`elevated` and no matching envelope grant was supplied (an open consent window stands in for the grant) | with the grant `describe` returns |
+| `SCOPE_NOT_GRANTED` | the principal does not hold the required scope | no |
+| `PATH_NOT_PERMITTED` (caller restriction) | a path-restricted caller asked for an operation that cannot be confined to its folders. `CheckHeldCallers` refuses it before asking for consent | no |
+| `CONSENT_REQUIRED` | the action or a supplied parameter requires consent and neither a matching grant nor an applicable consent window covers it | with the grant `describe` returns |
 | `PROJECT_NOT_PERMITTED` | the request targeted a project outside the token's allowed set | no |
 | `PATH_NOT_PERMITTED` | a target path fell outside the permitted prefixes, or coverage could not be proven | no |
 | `COMMAND_BLOCKED` | a console command matched the block policy | no |
@@ -590,8 +591,8 @@ The native validation stage order is normative (`Private/MCP/Execute/McpNativeGa
 | 2 | Read-only tool: `unreal_look` runs reads only | `READ_ONLY_TOOL` |
 | 3 | Registry lookup | `UNKNOWN_TOOL` |
 | 4 | Dynamic enabled state | `TOOL_DISABLED` |
-| 5 | A folded name's pinned values, then declared defaults | `INVALID_PARAMETER_VALUE` |
-| 6 | The exact per-action input schema | `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_TYPE`, `OUT_OF_RANGE`, ... |
+| 5 | Folded-name pins, missing selector inference, declared defaults and supported vector conversions | `INVALID_PARAMETER_VALUE` for a conflicting pin |
+| 6 | The record's input schema and the selected member's own required fields and alternatives | `UNDECLARED_PARAMETER`, `MISSING_REQUIRED_PARAMETER`, `INVALID_PARAMETER_TYPE`, `OUT_OF_RANGE`, ... |
 | 7 | [String lengths](#string-lengths) | a schema refusal, as stage 6 |
 | 8 | Availability: an integration switched off, a compiled feature this build left out or an engine role nothing plays on this engine; then the editor state a change needs (Live Coding compiling, Play running, a world it needs) | `SWITCHED_OFF`, `FEATURE_UNAVAILABLE`, `LIVE_CODING_ACTIVE`, `EDITOR_STATE_MISMATCH` |
 | 9 | A pinned `options.expectedCatalogRevision` | malformed: `INVALID_OPTIONS`; one the live catalog has moved past: `STALE_STATE` |
@@ -625,7 +626,7 @@ Hazardous operations go through the wrappers in `Private/Safety/` (`McpSafeAsset
 
 The first gate, not this page, is the current answer to "does an advisory reach shipped code". Its verdict changes whenever the advisory database does, which is why no count is written down here. Both live in the `dependency-audit` job rather than inside `lint`, so an advisory published upstream cannot take the deterministic gates red with it.
 
-The package has no runtime dependencies (the stdio proxy is Node's own `http`), so the production tree the blocking gate audits is the package alone; the MCP SDK is a dev dependency of the tests. This section previously recorded `GHSA-frvp-7c67-39w9` (path traversal in `serve-static` on Windows via an encoded backslash, `%5C`) on the production path through `@modelcontextprotocol/sdk` → `@hono/node-server`, when the SDK was a runtime dependency. That path is gone with it, and the gate is at `moderate`.
+The stdio proxy uses Node's built-in `http` module. The package has no runtime dependencies. Removing `@modelcontextprotocol/sdk` also removed the former production dependency on `@hono/node-server` affected by `GHSA-frvp-7c67-39w9`.
 
 ## Known security posture gaps
 
@@ -633,15 +634,15 @@ Gaps are carried openly rather than closed when closing one requires a decision 
 
 ### Advisory GHSA-x982-3jx2-x6q3 — loopback WS → Admin → `execute_python` / `console_command` RCE (patched in 0.6.0-beta-a; 0.5.30 and earlier are affected)
 
-A crafty LAN client with loopback access to the WebSocket bridge could invoke an action that runs code, `execute_python` or `console_command`, without presenting a capability token. Because loopback is the default binding and no token was required by default, any user on the same machine could reach the bridge and escalate to arbitrary Python execution or console command invocation inside the editor process.
+A local process with access to the loopback WebSocket bridge could invoke `execute_python` or `console_command` without presenting a capability token. Because loopback is the default binding and no token was required by default, any user on the same machine could reach the bridge and escalate to arbitrary Python execution or console command invocation inside the editor process.
 
 **Fix (0.6.0-beta-a and every release since):** `bRequireCapabilityToken` is **on by default**.
 
-- A 32-byte random token (64 lowercase hex chars) is auto-generated by the plugin on first use and persisted at `<ProjectRoot>/Saved/MCP/capability-token`. The stdio proxy reads the same file on every request via `UE_PROJECT_PATH`, so the stdio setup needs that path and no copy of the token.
+- A 32-byte random token (64 lowercase hex chars) is auto-generated by the plugin on first use and persisted at `<ProjectRoot>/Saved/MCP/capability-token`. Unless `MCP_AUTOMATION_CAPABILITY_TOKEN` is set, the stdio proxy reads the file for each upstream request via `UE_PROJECT_PATH`.
 - A manually configured `CapabilityToken` in Project Settings wins over the generated file.
 - Existing projects that never touched the setting are automatically protected; projects that explicitly disabled `Require Capability Token` retain the opt-out (and the documented risk).
 
-**Token rotation:** delete `<Project>/Saved/MCP/capability-token` and restart the editor: a new token is generated. The same effect is achieved by clearing `CapabilityToken` in Project Settings and restarting.
+**Token rotation:** for a generated token, close the editor, delete `<Project>/Saved/MCP/capability-token` and restart with token authentication enabled. For a manually configured token, replace it in Project Settings and update your clients. Clearing the setting alone falls back to any existing file; it does not rotate that file.
 
 **Who picks a rotated token up, and when:** the native `/mcp` transport resolves the token on every request, so it picks up a rotated file mid-session. The WebSocket bridge resolves it at every `bridge_hello`, and a socket authenticated under the previous token is refused `REAUTHENTICATION_REQUIRED` until it says hello again with the new one (fail closed).
 

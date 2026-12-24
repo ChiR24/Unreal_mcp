@@ -2,7 +2,7 @@
 
 WebSocket automation bridge only. The native `/mcp` HTTP/SSE transport is a SEPARATE lifecycle under `../MCP/Transport/` (see `../MCP/AGENTS.md`). Do not document or edit it here; do not route around either boundary.
 
-Two subdirs, 24 source files (`WebSocket/` 13, `Connection/` 11), and `McpListenPort.{h,cpp}` beside them, which takes a port for every listener of the plugin. The plugin only listens; it never dials out. `WebSocket/` owns sockets, framing, TLS, handshakes. `Connection/` owns the connection manager: auth, per-socket rate limits, request/socket correlation, cancellation, telemetry.
+`McpListenPort.{h,cpp}` handles port binding for the plugin's listeners. The WebSocket bridge only listens; outbound tunnel connections belong to `../MCP/RemoteAccess/`. `WebSocket/` owns sockets, framing, TLS, handshakes. `Connection/` owns the connection manager: auth, per-socket rate limits, request/socket correlation, cancellation, telemetry.
 
 ## STRUCTURE
 

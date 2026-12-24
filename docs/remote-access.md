@@ -91,7 +91,7 @@ the **sign-in method**, which is OAuth.
 3. The sign-in window opens and closes by itself. Install the plugin that was made, start a **new** conversation, type `@`,
    pick the plugin and ask for editor work.
 
-An installed plugin can be used in Codex as well ([OpenAI on plugins](https://developers.openai.com/codex/plugins)). Which
+An installed plugin can be used in Codex as well ([OpenAI on plugins](https://learn.chatgpt.com/docs/plugins)). Which
 plans may add a custom MCP server is OpenAI's rule
 ([Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)).
 Use this form: a plugin that ChatGPT writes when asked in a chat is files in its own sandbox and never reaches the editor.
@@ -197,18 +197,17 @@ patch, a node pointed at another function, and a value or wire given to such a c
 **No say over who else comes in.** It cannot make links, list or sign out apps, or change settings: those need `admin`,
 which only your own token holds.
 
-**Two tools: one that looks, one that changes.**
+**Two tools with different limits.**
 
 | Tool | Runs | Marked |
 | --- | --- | --- |
 | `unreal` | everything you allowed | as changing the editor |
-| `unreal_look` | search, describe, and execute of capabilities whose effect is `read` | `readOnlyHint` |
+| `unreal_look` | search and describe the catalog; execute only capabilities whose effect is `read` | `readOnlyHint` |
 
-ChatGPT uses `readOnlyHint` to classify a tool: by default it asks you to confirm a call of `unreal` and runs `unreal_look`
-calls without asking. That confirmation is ChatGPT's, not the editor's, and it can be skipped: an approval you let ChatGPT
-remember for the conversation, or an app or workspace policy that allows the tool, lets later changes run without a
-prompt. The scopes and folder above are what the editor itself enforces. A change sent to `unreal_look` is refused with
-`READ_ONLY_TOOL` and the same call to send to `unreal`. Clients on this machine keep the one `unreal` tool.
+`readOnlyHint` helps the client decide when to ask for confirmation. It does not replace the editor's scope, path and consent checks.
+`unreal_look` refuses `configure` and attempts to execute `write` or `destructive` actions with `READ_ONLY_TOOL`.
+A `read` classification does not guarantee the view stays still: some reads move the editor camera or change viewport settings.
+Parameters can also require additional scopes. Local clients see only `unreal`.
 
 **Never more than half the room.** Remote apps hold at most half of the editor's sessions (8 of 16), notification streams
 (8 of 16) and pending tool calls (8 of 16, calls still running as tasks included), so they never lock out the clients on
@@ -242,11 +241,13 @@ the public address and the tunnel shows as failed until a newer certificate come
 
 ### One machine at a time
 
-**Allow Remote Clients** is saved in the project's `Config/DefaultGame.ini`, which source control shares, but it lets apps in
+The saved **Allow Remote Clients** setting lives in the project's `Config/DefaultGame.ini`, which source control shares. It lets apps in
 only on a machine where it was switched on in the editor. That is recorded in `Saved/MCP/remote-access-switch.txt`, which
 source control leaves out; if that file cannot be written, the editor says that the switch holds for that run only. A
 teammate's checkout of a project that has it on stays closed, with no tunnel, until they switch it on in **Connect AI apps**
 themselves.
+
+Setting `ENGINEWIRE_REMOTE_URL` to a URL when launching the editor allows access for that run only. Untick **Allow Remote Clients For This Run** to end that allowance. The saved setting is independent.
 
 An editor where remote access was used before, on a machine with no such record yet, counts as switched on: apps signed in
 or registered there, or the built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the
