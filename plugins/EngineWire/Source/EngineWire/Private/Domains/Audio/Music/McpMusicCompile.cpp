@@ -117,7 +117,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
         FAssetRegistryModule::AssetCreated(Sound);
     }
     Code = TEXT("WRITE_FAILED");
-    if (!McpMusicGraph::Write(*Sound, Proving.Score, Error) || !StillProved(*Sound, Proving, true, Error, Code))
+    if (!Outputs.Write(*Sound, [&]() { return McpMusicGraph::Write(*Sound, Proving.Score, Error); }) || !StillProved(*Sound, Proving, true, Error, Code))
     {
         const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, Code);

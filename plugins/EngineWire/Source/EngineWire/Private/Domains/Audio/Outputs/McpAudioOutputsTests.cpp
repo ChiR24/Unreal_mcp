@@ -3,8 +3,10 @@
 // A MetaSound a compiler owns, put back from the state kept when it was taken once a later step fails: its document
 // holds what it held before the write, and its builder reads that document again (a write after the restore builds on
 // it); a MetaSound made by hand at the path is refused. An output's package metadata (a score's kept timing) is put
-// back with it. And a compile that saves its output inside its undo step says that undo takes it back.
+// back with it. An output made inside an undo step is no part of it: undo leaves it whole, and a refused compile takes
+// back its own step and no earlier one.
 
+#include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Modal/McpModalGraph.h"
 #include "Domains/Audio/Outputs/McpAudioOutputs.h"
 #include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
@@ -171,17 +173,21 @@ bool FMcpAudioOutputsMetadataTest::RunTest(const FString& Parameters)
 #endif
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_SWEETENERS
+#include "Components/SceneComponent.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "Foundation/McpScopedEditorTransaction.h"
 #include "Misc/Guid.h"
 #include "Safety/McpSafeOperations.h"
 #include "Sound/AmbientSound.h"
+#include "Sound/ReverbEffect.h"
 #include "Sound/SoundWave.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAudioOutputsUndoTest, "EngineWire.Audio.AudioOutputs.Undo", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// compile_sweeteners saves its MetaSound inside its undo step and described the step after that save, so its reply said
-// that nothing takes the call back. One undo does: the emitters it placed are gone after it.
+// compile_sweeteners, as an agent meets it: its reply says that undo takes it back, and one undo does. A MetaSound it made
+// stays as it was saved: recorded in the step, undo left it dead over its file, and the engine ended the editor on it.
+// Compiled again, the step holds the graph too, and undo gives the earlier one back.
 bool FMcpAudioOutputsUndoTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -213,18 +219,34 @@ bool FMcpAudioOutputsUndoTest::RunTest(const FString& Parameters)
     Plan.Seeds = McpSweeteners::Seeds(7, Plan.At.Num());
     Plan.SeedDefault = Plan.Seeds[0];
     Plan.Rates = McpMetaSoundRender::RatesOf(*Probe, Spec.Sounds[0].SampleRate);
-    const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
-    McpSweetenerSteps::FProof Proof;
-    FString Error, Code;
-    const bool bWritten = McpSweetenerSteps::WriteAndPlace(*World, Plan, Spec, Proof, Reply, Error, Code) != nullptr;
     const auto Emitters = [World, &Plan]() { return McpSweetenerSteps::Emitters(World, Plan.Prefix); };
-    if (TestTrue(FString::Printf(TEXT("the graph is saved and its emitters placed (%s %s)"), *Code, *Error), bWritten))
+    const int32 First = Plan.SeedDefault;
+    for (const bool bNew : {true, false})
     {
+        const FString Which = bNew ? TEXT("a new MetaSound: ") : TEXT("its own again: ");
+        Plan.SeedDefault = bNew ? First : First + 1000;
+        const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+        McpSweetenerSteps::FProof Proof;
+        FString Error, Code;
+        UMetaSoundSource* Sound = McpSweetenerSteps::WriteAndPlace(*World, Plan, Spec, Proof, Reply, Error, Code);
+        if (!TestNotNull(FString::Printf(TEXT("%sthe graph is saved and its emitters placed (%s %s)"), *Which, *Code, *Error), Sound))
+        {
+            break;
+        }
+        const auto SeedOf = [Sound]()
+        {
+            McpSweeteners::FWritten Read;
+            FString Why;
+            return IsValid(Sound) && McpSweeteners::ReadBack(*Sound, Read, Why) ? Read.SeedDefault : INDEX_NONE;
+        };
         const TSharedPtr<FJsonObject>* Undo = nullptr;
-        TestTrue(TEXT("its reply says that undo takes it back"), Reply->TryGetObjectField(TEXT("undo"), Undo) && (*Undo)->GetBoolField(TEXT("undoable")));
-        TestEqual(TEXT("two emitters stand in the level"), Emitters().Num(), 2);
-        TestTrue(TEXT("one undo"), GEditor->UndoTransaction());
-        TestEqual(TEXT("takes them out"), Emitters().Num(), 0);
+        TestTrue(Which + TEXT("the reply says that undo takes it back"), Reply->TryGetObjectField(TEXT("undo"), Undo) && (*Undo)->GetBoolField(TEXT("undoable")));
+        TestEqual(Which + TEXT("and names the MetaSound it leaves"), Undo && (*Undo)->HasField(TEXT("assetsKept")), bNew);
+        TestTrue(Which + TEXT("two emitters stand in the level, over the graph"), Emitters().Num() == 2 && SeedOf() == Plan.SeedDefault);
+        TestTrue(Which + TEXT("one undo"), GEditor->UndoTransaction());
+        TestEqual(Which + TEXT("takes the emitters out"), Emitters().Num(), 0);
+        TestEqual(Which + TEXT("and leaves the first graph"), SeedOf(), First);
+        TestEqual(Which + TEXT("saved, unless it gave that graph back"), Sound->GetOutermost()->IsDirty(), !bNew);
     }
     for (const McpSweetenerSteps::FEmitter& Left : Emitters())
     {
@@ -233,6 +255,32 @@ bool FMcpAudioOutputsUndoTest::RunTest(const FString& Parameters)
     GEditor->ResetTransaction(FText::FromString(TEXT("audio outputs undo test")));
     McpSafeOperations::McpDeleteAssetAndFile(Plan.AssetPath);
     World->GetOutermost()->SetDirtyFlag(bWasDirty);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAudioOutputsTakeBackTest, "EngineWire.Audio.AudioOutputs.TakeBack", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A compile refused after it made its output, as compile_impact_sound may be: nothing of it was recorded, so the step on top
+// is an earlier compile's, of the same title. It was undone in its place.
+bool FMcpAudioOutputsTakeBackTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    USceneComponent* Earlier = NewObject<USceneComponent>(GetTransientPackage(), NAME_None, RF_Transactional);
+    const FText Title = FText::FromString(TEXT("Outputs Test Compile"));
+    {
+        const FMcpScopedEditorTransaction Step(Title, EMcpMutationDurability::EditorStateOnly, {Earlier});
+        Earlier->ComponentTags.Add(TEXT("Written"));
+    }
+    McpAudioOutputs::FOutputs Outputs(TEXT("test:take-back"));
+    FString Error, Code;
+    FMcpScopedEditorTransaction Step(Title, EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+    const FString Name = TEXT("RE_TakeBack_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const TWeakObjectPtr<UReverbEffect> Made = Outputs.Take<UReverbEffect>(TEXT("/Temp/EngineWireTests/AudioOutputs"), Name, Error, Code);
+    TestTrue(FString::Printf(TEXT("an output is made inside the step (%s)"), *Error), Made.IsValid());
+    McpAcousticPlace::TakeBack(Step, Outputs);
+    TestFalse(TEXT("refused, the compile leaves none"), Made.IsValid());
+    TestEqual(TEXT("and what the earlier one wrote stays"), Earlier->ComponentTags.Num(), 1);
+    GEditor->ResetTransaction(FText::FromString(TEXT("audio outputs take back test")));
     return true;
 }
 #endif

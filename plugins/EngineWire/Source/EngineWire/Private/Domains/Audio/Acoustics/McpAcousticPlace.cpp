@@ -38,7 +38,7 @@ void DescribeUndo(const FMcpScopedEditorTransaction& Transaction, const TArray<U
     }
     (*Undo)->SetArrayField(TEXT("assetsKept"), McpHandlerUtils::ToJsonStringArray(Paths));
     (*Undo)->SetStringField(TEXT("note"), TEXT("Undo takes back what this call changed in the level only: the assets in assetsKept were written and saved "
-                                               "before its step opened, and stay as this call left them (no undo reverts a save)."));
+                                               "outside its step, and stay as this call left them (no undo reverts a save)."));
 }
 
 bool OwnTagged(UWorld* World, UClass* Class, const FName& Tag, TArray<AActor*>& Out, FString& OutError)

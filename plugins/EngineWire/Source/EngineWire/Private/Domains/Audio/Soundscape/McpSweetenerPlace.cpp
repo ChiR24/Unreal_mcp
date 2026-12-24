@@ -160,7 +160,7 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
                                    *Sound->GetPathName(), Now.SampleRate, Now.BlockFrames, Plan.Rates.SampleRate, Plan.Rates.BlockFrames);
         OutCode = TEXT("RENDER_FAILED");
     }
-    else if (!McpSweeteners::Write(*Sound, Spec, Plan.SeedDefault, OutError) || !McpSweeteners::ReadBack(*Sound, Written, OutError))
+    else if (!Outputs.Write(*Sound, [&]() { return McpSweeteners::Write(*Sound, Spec, Plan.SeedDefault, OutError); }) || !McpSweeteners::ReadBack(*Sound, Written, OutError))
     {
         OutCode = TEXT("WRITE_FAILED");
     }
@@ -176,9 +176,9 @@ UMetaSoundSource* WriteAndPlace(UWorld& World, const FPlan& Plan, const McpSweet
         }
         else
         {
-            // Written before the save, which no undo takes back: the step holds the emitters and the graph, and only the
-            // asset's file keeps what was written.
-            Transaction.DescribeInto(Resp);
+            // Described before the save, which no undo takes back: the step holds the emitters and the graph of an asset
+            // that was there, whose file keeps what is saved; a new asset is no part of it and stays.
+            McpAcousticPlace::DescribeUndo(Transaction, Outputs.Created(*Sound) ? TArray<UObject*>{Sound} : TArray<UObject*>(), Resp);
             if (!Outputs.Save(OutError))
             {
                 OutCode = TEXT("SAVE_FAILED");

@@ -166,6 +166,7 @@ UObject* FOutputs::Take(const FString& Folder, const FString& Name, UClass* Kind
         return Existing;
     }
     UPackage* Package = McpCreatePackageForNewAsset(PackagePath, OutError, OutCode);
+    const TGuardValue<ITransaction*> NoStep(GUndo, nullptr); // no part of an open step (Write)
     UObject* Made = Package ? NewObject<UObject>(Package, Kind, FName(*Name), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
     if (!Made)
     {
@@ -189,12 +190,18 @@ bool FOutputs::Created(const UObject& Asset) const
     return Kept.ContainsByPredicate([&Asset](const FKept& Entry) { return Entry.bCreated && Entry.Asset.Get() == &Asset; });
 }
 
+bool FOutputs::Write(const UObject& Asset, TFunctionRef<bool()> Work) const
+{
+    const TGuardValue<ITransaction*> Step(GUndo, Created(Asset) ? nullptr : GUndo);
+    return Work();
+}
+
 bool FOutputs::Save(FString& OutError)
 {
     for (FKept& Entry : Kept)
     {
         UObject* Asset = Entry.Asset.Get();
-        if (!Asset || !SaveLoadedAssetThrottled(Asset, true))
+        if (!Asset || !Write(*Asset, [Asset]() { return SaveLoadedAssetThrottled(Asset, true); }))
         {
             OutError = FString::Printf(TEXT("%s could not be saved to disk."), *Entry.Path);
             return false;

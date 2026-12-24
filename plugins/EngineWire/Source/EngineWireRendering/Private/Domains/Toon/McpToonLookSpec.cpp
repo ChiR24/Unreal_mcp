@@ -210,7 +210,8 @@ double EdgeThreshold(const FProbe &P, const TArray<float> &Term) {
   return FMath::Pow(10.0, Otsu(Logs));
 }
 
-UMaterialInstanceConstant *KeptInstance(const FString &Name, UMaterial &Parent, FString &OutWhy) {
+UMaterialInstanceConstant *KeptInstance(const FString &Name, UMaterial &Parent, bool &bOutMade, FString &OutWhy) {
+  bOutMade = false;
   const FString PackageName = LookPackages(Name).Last();
   const FString Short = FPackageName::GetShortName(PackageName);
   if (UMaterialInstanceConstant *Found = LoadObject<UMaterialInstanceConstant>(nullptr, *(PackageName + TEXT(".") + Short), nullptr, LOAD_NoWarn | LOAD_Quiet)) {
@@ -218,10 +219,12 @@ UMaterialInstanceConstant *KeptInstance(const FString &Name, UMaterial &Parent, 
   }
   FString Code;
   UPackage *Package = McpCreatePackageForNewAsset(PackageName, OutWhy, Code);
+  const TGuardValue<ITransaction *> NoStep(GUndo, nullptr);
   UMaterialInstanceConstant *Made = Package ? NewObject<UMaterialInstanceConstant>(Package, FName(*Short), RF_Public | RF_Standalone | RF_Transactional) : nullptr;
   if (Made) {
     Made->SetParentEditorOnly(&Parent);
     FAssetRegistryModule::AssetCreated(Made);
+    bOutMade = true;
   }
   return Made;
 }

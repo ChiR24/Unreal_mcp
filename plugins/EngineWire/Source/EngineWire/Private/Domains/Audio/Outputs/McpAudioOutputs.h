@@ -52,6 +52,12 @@ public:
     /** Whether Asset is an output this call made (its document is still to be set up). */
     bool Created(const UObject& Asset) const;
 
+    /** Does Work, which writes into Asset, and gives back its answer. What goes into an output this call made is no part of
+     *  an open undo step, as making it and saving it are not: undo would leave a dead object over the file that stays,
+     *  which the next compile could not load, and the engine stops the editor on a MetaSound that is no asset any more.
+     *  An earlier output is recorded as ever. */
+    bool Write(const UObject& Asset, TFunctionRef<bool()> Work) const;
+
     /** Every output saved in the order it was taken; false at the first that could not be, with OutError naming it. */
     bool Save(FString& OutError);
 

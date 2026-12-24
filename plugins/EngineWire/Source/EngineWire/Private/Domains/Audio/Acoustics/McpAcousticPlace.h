@@ -25,7 +25,7 @@ namespace McpAcousticPlace
  *  the reply says of them. */
 FString TakeBack(FMcpScopedEditorTransaction& Transaction, McpAudioOutputs::FOutputs& Outputs);
 
-/** The undo block of a compile that saved Saved before its step opened: the step's own (DescribeInto) and, while it
+/** The undo block of a compile that wrote and saved Saved outside its step: the step's own (DescribeInto) and, while it
  *  records undo, the saved assets it leaves out (assetsKept, with a note): no undo reverts a save. */
 void DescribeUndo(const FMcpScopedEditorTransaction& Transaction, const TArray<UObject*>& Saved, const TSharedPtr<FJsonObject>& Response);
 

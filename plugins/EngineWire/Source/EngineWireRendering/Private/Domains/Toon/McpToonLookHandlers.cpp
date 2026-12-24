@@ -12,7 +12,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpScopedEditorTransaction.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
+#include "Safety/McpSafeOperations.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -142,13 +142,17 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   P.DepthThreshold = !Spec.bDepthEdges ? 1e10 : bOtsuDepth ? EdgeThreshold(Probe, Probe.DepthTerm) : Spec.DepthThreshold;
   P.NormalThreshold = !Spec.bNormalEdges ? 1e10 : bCrease ? 1 - FMath::Cos(FMath::DegreesToRadians(Spec.CreaseDegrees)) : Spec.NormalThreshold;
   // Made once the probe has drawn, so a view that shows only sky leaves no instance behind.
-  UMaterialInstanceConstant *Mi = KeptInstance(Spec.Name, *Look, Why);
+  bool bNew = false;
+  UMaterialInstanceConstant *Mi = KeptInstance(Spec.Name, *Look, bNew, Why);
   if (!Mi) {
     return Refuse(Why.IsEmpty() ? FString(TEXT("the look's instance could not be made")) : Why, TEXT("SPAWN_FAILED"));
   }
-  Mi->Modify();
-  WriteParams(*Mi, P);
-  Mi->PostEditChange();
+  {
+    const TGuardValue<ITransaction *> Step(GUndo, bNew ? nullptr : GUndo); // a new one stays out of the step (KeptInstance)
+    Mi->Modify();
+    WriteParams(*Mi, P);
+    Mi->PostEditChange();
+  }
   KeepOnlyLook(Volume->Settings.WeightedBlendables, Mi);
   Volume->bUnbound = true;
 #if MCP_HAS_LOCAL_EXPOSURE_CONTRAST_SCALES
@@ -162,12 +166,18 @@ bool McpToonHandlers::HandleToonLook(UEngineWireSubsystem &Bridge, const FString
   Post.LocalExposureShadowContrastScale = 1.f;
   Post.LocalExposureDetailStrength = 1.f;
 #endif
-  // Written before the save, which no undo takes back: the step holds the volume and the instance, and only its file keeps the look.
+  // Written before the save, which no undo takes back: the step holds the volume and an instance that was there, whose file
+  // keeps the look.
   const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
   Transaction.DescribeInto(Report);
   if (!McpSafeAssetSave(Mi)) {
     // Undone: the instance's numbers (one already drawn keeps its look), the volume's blendables and settings, a volume made.
-    return Refuse(FString::Printf(TEXT("%s could not be saved"), *Mi->GetPathName()), TEXT("SAVE_FAILED"));
+    const FString Path = Mi->GetPathName();
+    Refuse(FString::Printf(TEXT("%s could not be saved"), *Path), TEXT("SAVE_FAILED"));
+    if (bNew) {
+      McpSafeOperations::McpDeleteAssetAndFile(Path);
+    }
+    return true;
   }
   World->SendAllEndOfFrameUpdates();
 

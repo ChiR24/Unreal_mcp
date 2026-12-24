@@ -184,9 +184,9 @@ bool FMcpToonRequestTest::RunTest(const FString &) {
   return true;
 }
 
-// A compiled look says that undo takes it back, and one undo does: the level draws what it drew before. The look's
-// instance is saved inside the undo step, and the reply described the step after that save: it said that nothing takes
-// the call back.
+// A compiled look says that undo takes it back, and one undo does: the level draws what it drew before. The instance the look
+// is kept as, made and saved by the call, stays: recorded in the step, undo left it dead over its file, and the next compile
+// of that name was refused.
 bool FMcpToonUndoTest::RunTest(const FString &) {
   using namespace McpToonLook;
   if (!FApp::CanEverRender()) {
@@ -236,6 +236,8 @@ bool FMcpToonUndoTest::RunTest(const FString &) {
       TestTrue(TEXT("the level draws it"), Drawn() && Drawn() != Before);
       TestTrue(TEXT("one undo"), GEditor->UndoTransaction());
       TestTrue(TEXT("and the level draws what it drew before"), Drawn() == Before);
+      FString Why, Code;
+      TestTrue(FString::Printf(TEXT("a look of that name can be compiled again (%s)"), *Why), KeptInstanceFree(Name, Why, Code));
     }
   }
   for (AActor *Actor : TArray<AActor *>{Cube, Sun}) {

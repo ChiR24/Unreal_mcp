@@ -278,13 +278,16 @@ void FMcpScopedEditorTransaction::TakeBack()
 	{
 		return;
 	}
+	// Known by its id, not its title: one that recorded nothing is dropped as it closes, and the step then on top may be an
+	// earlier call's of the same title.
+	const FGuid Own = bOutermost && GUndo ? GUndo->GetContext().TransactionId : FGuid();
 	Transaction.Reset();
 	OpenState = EMcpTransactionState::RefusedNotUndoable;
 	OpenCode = TEXT("UNDO_TAKEN_BACK");
 	OpenDetail = TEXT("The call was refused and what it had written was undone, so it left nothing to undo.");
-	const int32 Last = bOutermost && GEditor && GEditor->Trans ? GEditor->Trans->GetQueueLength() - 1 : -1;
+	const int32 Last = Own.IsValid() && GEditor && GEditor->Trans ? GEditor->Trans->GetQueueLength() - 1 : -1;
 	const FTransaction* Top = Last >= 0 ? GEditor->Trans->GetTransaction(Last) : nullptr;
-	if (Top && GEditor->Trans->GetUndoCount() == 0 && Top->GetTitle().EqualTo(Title))
+	if (Top && GEditor->Trans->GetUndoCount() == 0 && Top->GetContext().TransactionId == Own)
 	{
 		GEditor->UndoTransaction(false);
 	}

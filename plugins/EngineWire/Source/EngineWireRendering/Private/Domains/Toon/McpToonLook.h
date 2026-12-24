@@ -137,7 +137,9 @@ double EdgeThreshold(const FProbe &Probe, const TArray<float> &Term);
 // Each band's light colour: the mean, at unit luminance, of the colour of the light its pixels received.
 TArray<FLinearColor> BandTints(const FProbe &Probe, const FQuantizer &Bands);
 // The instance a look is kept as, /Game/EngineWire/Toon/MI_Toon_<Name>, made when missing.
-UMaterialInstanceConstant *KeptInstance(const FString &Name, UMaterial &Parent, FString &OutWhy);
+// bOutMade: it is new, and no part of an open undo step: undo would leave a dead object over the file compile saves, and
+// refuse the next compile of this name.
+UMaterialInstanceConstant *KeptInstance(const FString &Name, UMaterial &Parent, bool &bOutMade, FString &OutWhy);
 // Whether compile may keep Name's look there: nothing at the path, or an instance of M_ToonLook an earlier compile kept;
 // anything else is refused (OutCode ASSET_EXISTS, or McpCheckNewAssetPath's), never written over or drawn.
 bool KeptInstanceFree(const FString &Name, FString &OutWhy, FString &OutCode);

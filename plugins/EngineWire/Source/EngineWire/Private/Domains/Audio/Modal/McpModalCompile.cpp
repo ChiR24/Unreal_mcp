@@ -109,7 +109,7 @@ void Write(UEngineWireSubsystem& Self, FRun& Run)
                                 *Sound->GetPathName(), Now.SampleRate, Now.BlockFrames, Run.Rates.SampleRate, Run.Rates.BlockFrames);
     }
     // A write that stops part way puts the asset back as it was before the call (one it made is deleted), whatever undo holds.
-    if (!bSameRates || !McpModalGraph::Write(*Sound, Run.Derived.Bank, Error))
+    if (!bSameRates || !Outputs.Write(*Sound, [&]() { return McpModalGraph::Write(*Sound, Run.Derived.Bank, Error); }))
     {
         const FString Undone = McpAcousticPlace::TakeBack(Transaction, Outputs);
         Self.SendAutomationError(Run.Socket, Run.RequestId, Error + Undone, bSameRates ? TEXT("WRITE_FAILED") : TEXT("RENDER_FAILED"));
