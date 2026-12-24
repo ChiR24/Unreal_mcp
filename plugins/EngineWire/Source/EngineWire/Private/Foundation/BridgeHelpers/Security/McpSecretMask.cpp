@@ -108,6 +108,26 @@ void McpMaskSecretsDeep(const TSharedPtr<FJsonObject>& Object)
 	MaskSecretsDeepInternal(Object, 0);
 }
 
+bool McpHoldsMasked(const TSharedPtr<FJsonValue>& Value, int32 Depth)
+{
+	const EJson Type = Value.IsValid() && Depth < McpMaxReplyTreeDepth ? Value->Type : EJson::Null;
+	if (Type == EJson::Array)
+	{
+		return Value->AsArray().ContainsByPredicate([Depth](const TSharedPtr<FJsonValue>& Each) { return McpHoldsMasked(Each, Depth + 1); });
+	}
+	if (Type == EJson::Object)
+	{
+		for (const auto& Pair : Value->AsObject()->Values)
+		{
+			if (McpHoldsMasked(Pair.Value, Depth + 1))
+			{
+				return true;
+			}
+		}
+	}
+	return Type == EJson::String && Value->AsString() == TEXT("[REDACTED]");
+}
+
 int32 McpMaskedPageLength(const FString& Masked, int32 Offset, int32 MaxChars)
 {
 	static const FString Marker(TEXT("[REDACTED]"));

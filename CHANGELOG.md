@@ -80,7 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <details>
 <summary><b>🛡️ Security</b></summary>
 
-- **Masking**: a credential in a result stays masked however the reply is shaped: by `options.select`, by `options.aggregate`, by `system_control query_result`, or in the verdict of an `options.expect` assertion. What a credential held before a change is masked as well, and so is one written after `==`, `=>` or `:=` in a line of text.
+- **Masking**: a credential in a result stays masked however the reply is shaped: by `options.select`, by `options.aggregate`, by `system_control query_result`, by a script, or in the verdict of an `options.expect` assertion. What a credential held before a change is masked as well, and so is one written after `==`, `=>` or `:=` in a line of text.
 - **The local port takes JSON, and a loopback name that is one**: a `POST` to `/mcp` must be `application/json` (`415` otherwise) on both doors. A page of another site can make a browser post a form or `text/plain` without asking first, never JSON, so this holds where a browser sends no `Origin` and the capability token is switched off. A request without a token must name this machine with a port or nothing after it (`localhost:evil.test`, `[::1]evil.test` and an empty `Host` no longer count as loopback), and `Via`, every `X-Forwarded-*` and the common edges' client-address headers now mark it forwarded. Covered by a test that asks the editor's own port over a real connection.
 - **Consent in scripts**: a step of `run_script` asks for the consent its parameters raise, as a direct call does.
 

@@ -6,6 +6,7 @@
 #include "Core/Security/McpWriteBarrier.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
@@ -60,6 +61,10 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     if (!Pairs(Form, Names, Params))
     {
         return false;
+    }
+    if (McpHoldsMasked(MakeShared<FJsonValueObject>(Params)))
+    {
+        return Fail(Form.Line, TEXT("SCRIPT_VALUE"), TEXT("a parameter holds [REDACTED]: what it was read from is a credential, which no reply shows, and the mask would be written in its place."));
     }
     // Reached by an earlier pass (the run waited on a step and goes again from its first form): what it returned then.
     // Nothing runs, is validated or is authorized twice.
@@ -280,14 +285,16 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
         }
         return Fail(Step.Line, Step.ErrorCode, FString::Printf(TEXT("%s failed: %s"), *Step.Capability, *Step.Message));
     }
-    // What a direct execute returns: the declared output fields, the rest under details.
-    const TSharedPtr<FJsonObject> Projected =
-        McpProjectCanonicalOutput(Reply.Result.IsValid() ? Reply.Result : MakeShared<FJsonObject>(), OutputSchema);
+    // What a direct execute returns: masked first, while each value stands beside its name, then the declared output fields,
+    // the rest under details.
+    const TSharedPtr<FJsonObject> Whole = Reply.Result.IsValid() ? Reply.Result : MakeShared<FJsonObject>();
+    McpMaskSecretsDeep(Whole);
+    const TSharedPtr<FJsonObject> Projected = McpProjectCanonicalOutput(Whole, OutputSchema);
     const TSharedPtr<FJsonObject> Fields = Projected.IsValid() ? Projected : MakeShared<FJsonObject>();
     // Every step's message is read as r.message, whether or not the capability declares one among its fields.
     if (!Reply.Message.IsEmpty() && !Fields->HasField(TEXT("message")))
     {
-        Fields->SetStringField(TEXT("message"), Reply.Message);
+        Fields->SetStringField(TEXT("message"), McpMaskSecrets(Reply.Message));
     }
     Declared.Add(Fields.Get(), OutputSchema);
     Out = MakeShared<FJsonValueObject>(Fields);

@@ -83,7 +83,8 @@ struct FMcpDaily
             Test.AddWarning(TEXT("Not run: a script needs the native MCP gateway, which is off in this editor (bEnableNativeMCP)."));
             return FString();
         }
-        Test.TestTrue(FString::Printf(TEXT("every step runs (%s)"), *Reply.Message), Reply.bSuccess);
+        ErrorCode = Reply.ErrorCode;
+        Test.TestTrue(FString::Printf(TEXT("%s (%s)"), bStops ? TEXT("the script stops") : TEXT("every step runs"), *Reply.Message), Reply.bSuccess != bStops);
         FString Said;
         const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
         if (Reply.Result.IsValid() && Reply.Result->TryGetArrayField(TEXT("returned"), Values))
@@ -114,5 +115,7 @@ struct FMcpDaily
     UWorld* const World = GEditor->GetEditorWorldContext().World();
     const bool bWasDirty = World->GetOutermost()->IsDirty();
     bool bOff = false;
+    bool bStops = false; // a script that is to stop: ErrorCode says over what
+    FString ErrorCode;
 };
 #endif

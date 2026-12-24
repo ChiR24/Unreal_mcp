@@ -45,3 +45,7 @@ bool McpNamesCredentialBySibling(const TSharedPtr<FJsonObject>& Object);
  *  mask a secret-NAMED key's entire value whatever its shape. Bounded by a depth
  *  cap so a deeply nested tree cannot overflow the stack. */
 void McpMaskSecretsDeep(const TSharedPtr<FJsonObject>& Object);
+
+/** True when Value is the mask, or a list or object that holds one: a value read masked and about to be written, where
+ *  the mask would take the place of what it stands for. */
+bool McpHoldsMasked(const TSharedPtr<FJsonValue>& Value, int32 Depth = 0);
