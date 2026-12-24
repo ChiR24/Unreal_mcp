@@ -202,7 +202,8 @@ describe("a confined variant that names no content path reaches nothing past the
     expect(sliceBetween(streamed, 'TArray<ULevelStreaming*> FindStreamingLevels(', '\n}\n')).toMatch(
       /if\s*\(\s*!\s*MayReachStreamed\s*\(\s*\*Streaming\s*\)\s*\)\s*\{\s*continue;/u);
     // The sublevels a removal's refusal names are judged by the same check.
-    expect(code('Domains/Level/World/McpLevelRemoveSublevel.cpp')).toMatch(/IsUserSublevel\s*\(\s*Streaming\s*\)\s*&&\s*MayReachStreamed\s*\(\s*\*Streaming\s*\)/u);
+    expect(code('Domains/Level/World/McpLevelRemoveSublevel.cpp')).toMatch(
+      /if\s*\(\s*Streaming\s*&&\s*IsUserSublevel\s*\(\s*Streaming\s*\)\s*&&\s*MayReachStreamed\s*\(\s*\*Streaming\s*\)\s*\)\s*\{\s*Paths\.Add/u);
     // Its entry's name, the level it has loaded and where a redirector at that name leads.
     const reach = sliceBetween(streamed, 'bool MayReachStreamed(', '\n}\n');
     for (const asked of [/ActiveRequestPermitsPath\s*\(\s*Package\s*\)/u, /ActiveRequestPermitsObject\s*\(\s*Streaming\.GetLoadedLevel\s*\(/u, /McpRedirectChain::Follow\s*\(/u]) {

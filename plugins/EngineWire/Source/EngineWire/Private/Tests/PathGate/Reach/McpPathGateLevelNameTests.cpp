@@ -46,11 +46,12 @@ FMcpCapturedResponse Volumes(UEngineWireSubsystem& Bridge, const FMcpCapabilityP
 }
 
 // Open lists the level at Package among its sublevels, by an entry that never loads it. The test takes it off again.
-void List(UWorld& Open, const FString& Package)
+ULevelStreamingDynamic* List(UWorld& Open, const FString& Package)
 {
 	ULevelStreamingDynamic* Entry = NewObject<ULevelStreamingDynamic>(&Open);
 	Entry->SetWorldAssetByPackageName(FName(*Package));
 	Open.AddStreamingLevel(Entry);
+	return Entry;
 }
 } // namespace McpPathGateLevelName
 
@@ -96,7 +97,7 @@ bool FMcpPathGateLevelNameTest::RunTest(const FString& Parameters)
 	IFileManager::Get().DeleteDirectory(*FPaths::GetPath(FPaths::GetPath(File)), false, true); // the fixture's own root folder
 
 	// A sublevel of each team's in the open level, named by its plain name.
-	List(*Open, Fixture.TeamA + TEXT("/L_NameOurs"));
+	ULevelStreamingDynamic* const Ours = List(*Open, Fixture.TeamA + TEXT("/L_NameOurs"));
 	List(*Open, Fixture.TeamB + TEXT("/L_NameTheirs"));
 	// And one whose entry names a redirector in Team A's folder, which leads to content of Team B's.
 	UObjectRedirector* Alias = Fixture.Make<UObjectRedirector>(Fixture.TeamA, TEXT("L_NameAlias"));
@@ -112,6 +113,20 @@ bool FMcpPathGateLevelNameTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Team A's own is"), Volumes(*Bridge, &Own, TEXT("L_NameOurs")).bSuccess);
 	TestTrue(TEXT("the owner finds Team A's"), Volumes(*Bridge, nullptr, TEXT("L_NameOurs")).bSuccess);
 	TestTrue(TEXT("and Team B's"), Volumes(*Bridge, nullptr, TEXT("L_NameTheirs")).bSuccess);
+
+	// Team A's entry with a level of Team B's loaded, as when the engine has followed a redirector that is gone since.
+	UPackage* const LoadedPackage = McpCreatePackageOrNull(Fixture.TeamB + TEXT("/L_NameLoaded"));
+	UWorld* const Loaded = LoadedPackage ? UWorld::CreateWorld(EWorldType::Editor, false, TEXT("L_NameLoaded"), LoadedPackage, true) : nullptr;
+	const FObjectProperty* const LoadedLevel = FindFProperty<FObjectProperty>(ULevelStreaming::StaticClass(), TEXT("LoadedLevel"));
+	if (TestTrue(TEXT("a level of Team B's to load"), Loaded && LoadedLevel))
+	{
+		Fixture.Packages.Add(LoadedPackage);
+		LoadedLevel->SetObjectPropertyValue_InContainer(Ours, Loaded->PersistentLevel);
+		TestEqual(TEXT("Team A's own is not found while a level of Team B's is loaded for it"), Volumes(*Bridge, &Own, TEXT("L_NameOurs")).ErrorCode, NotFound);
+		LoadedLevel->SetObjectPropertyValue_InContainer(Ours, nullptr);
+		TestTrue(TEXT("and is again after"), Volumes(*Bridge, &Own, TEXT("L_NameOurs")).bSuccess);
+		Loaded->DestroyWorld(false);
+	}
 
 	const TArray<ULevelStreaming*> After = Open->GetStreamingLevels();
 	for (ULevelStreaming* Level : After)
