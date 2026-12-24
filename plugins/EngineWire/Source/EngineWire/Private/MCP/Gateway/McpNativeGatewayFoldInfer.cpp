@@ -1,6 +1,7 @@
 #include "MCP/Gateway/McpNativeGatewayFolding.h"
 
 #include "Dom/JsonObject.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 
@@ -61,11 +62,48 @@ TArray<FString> McpFoldSelectorCandidates(const FMcpCapabilityRecord& Record, co
 	return Candidates.Get(TArray<FString>());
 }
 
+// widgetName for widget, property for propertyName, and one className for the list classNames: a neighbour of a declared name
+// that can mean nothing else. 29 of 415 calls refused for a parameter's name had sent one. A name that merely holds the other
+// is none: excludeFilter is no filter. Nor is action one: it says what runs, and no parameter sets that.
+static void TakeNeighbourNames(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
+{
+	const TSharedPtr<FJsonObject>* Declared = nullptr;
+	if (!Params.IsValid() || !Record.InputSchema.IsValid() || !Record.InputSchema->TryGetObjectField(TEXT("properties"), Declared))
+	{
+		return;
+	}
+	TMap<FString, FString> Strange;
+	for (const auto& Param : Params->Values)
+	{
+		FString Word;
+		if (!(*Declared)->HasField(FString(*Param.Key)) && Param.Value.IsValid() && Param.Value->Type == EJson::String && Param.Value->TryGetString(Word))
+		{
+			Strange.Add(FString(*Param.Key), Word);
+		}
+	}
+	for (const TPair<FString, FString>& Each : Strange)
+	{
+		TArray<FString> Near = {Each.Key + TEXT("Name"), Each.Key + TEXT("s"), Each.Key.EndsWith(TEXT("Name"), ESearchCase::CaseSensitive) ? Each.Key.LeftChop(4) : FString()};
+		Near.RemoveAll([&Declared, &Params](const FString& Name) { return !(*Declared)->HasField(Name) || Params->HasField(Name) || Name == TEXT("action"); });
+		const TSharedPtr<FJsonObject> Schema = Near.Num() == 1 ? McpHandlerUtils::GetObjectFieldOrNull(*Declared, Near[0]) : nullptr;
+		const TSharedPtr<FJsonObject> Items = McpHandlerUtils::GetObjectFieldOrNull(Schema, TEXT("items")); // of a list
+		FString Type;
+		if (!Schema.IsValid() || !(Items.IsValid() ? Items : Schema)->TryGetStringField(TEXT("type"), Type) || Type != TEXT("string"))
+		{
+			continue;
+		}
+		const TSharedPtr<FJsonValue> Value = MakeShared<FJsonValueString>(Each.Value);
+		Params->RemoveField(Each.Key);
+		Params->SetField(Near[0], Items.IsValid() ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{Value})) : Value);
+	}
+}
+
 // A call that omits the selector runs the variant its parameters point to:
 // every sent parameter the variants do not all share must be declared by one
 // and the same variant.
-void McpInferFoldSelector(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
+void McpInferParams(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
 {
+	TakeNeighbourNames(Record, Params);
 	if (Record.DispatchBySelector.IsEmpty() || !Params.IsValid() || Params->HasField(Record.DispatchBySelector))
 	{
 		return;

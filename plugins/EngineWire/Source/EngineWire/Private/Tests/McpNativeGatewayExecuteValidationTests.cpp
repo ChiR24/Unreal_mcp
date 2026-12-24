@@ -265,8 +265,24 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 	// The right choice under a name the contract has not got is the choice, by its word or by its member's old action.
 	const TSharedPtr<FJsonObject> WrapMisnamed = MakeShared<FJsonObject>();
 	WrapMisnamed->SetStringField(TEXT("inspect"), TEXT("asset_size"));
-	McpInferFoldSelector(WrapRecord, WrapMisnamed);
+	McpInferParams(WrapRecord, WrapMisnamed);
 	TestTrue(TEXT("a choice under another name counts"), WrapMisnamed->HasField(TEXT("lookup")) && WrapMisnamed->GetStringField(TEXT("lookup")) == TEXT("size") && !WrapMisnamed->HasField(TEXT("inspect")));
+	// So does a parameter under a neighbour of its name, one value for a list as the list; a name that only holds it does not.
+	const auto Inferred = [&Store](const TCHAR* Id, const TCHAR* Name)
+	{
+		const TSharedPtr<FJsonObject> Sent = MakeShared<FJsonObject>();
+		Sent->SetStringField(Name, TEXT("X"));
+		const FMcpCapabilityRecord* const Record = Store.GetRecords().FindByPredicate([Id](const FMcpCapabilityRecord& Each) { return Each.Id == Id; });
+		McpInferParams(Record ? *Record : FMcpCapabilityRecord(), Sent);
+		const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+		return FString::Printf(TEXT("%d%d%d%d"), Sent->HasField(TEXT("variable")), Sent->HasField(TEXT("propertyName")), Sent->HasField(Name),
+			Sent->TryGetArrayField(TEXT("classNames"), List) && List->Num() == 1);
+	};
+	TestEqual(TEXT("variableName is slice_variable's variable"), Inferred(TEXT("blueprint.slice_variable"), TEXT("variableName")), FString(TEXT("1000")));
+	TestEqual(TEXT("property is get_property's propertyName"), Inferred(TEXT("inspect.get_property"), TEXT("property")), FString(TEXT("0100")));
+	TestEqual(TEXT("one className is a list of one"), Inferred(TEXT("asset.query_asset"), TEXT("className")), FString(TEXT("0001")));
+	TestEqual(TEXT("excludeFilter is no filter"), Inferred(TEXT("control_actor.list"), TEXT("excludeFilter")), FString(TEXT("0010")));
+	TestEqual(TEXT("and actionName does not say what runs"), Inferred(TEXT("blueprint.add_behaviour"), TEXT("actionName")), FString(TEXT("0010")));
 
 	// Fail-closed: a keyword this validator does not implement must be refused.
 	TSharedPtr<FJsonObject> ConditionalSchema = MakeShared<FJsonObject>();

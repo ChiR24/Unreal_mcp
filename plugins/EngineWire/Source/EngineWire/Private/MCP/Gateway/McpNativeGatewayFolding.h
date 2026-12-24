@@ -48,11 +48,12 @@ bool McpApplyFoldedPins(
 	FString* OutPinnedValue = nullptr);
 
 /**
- * Fill in an omitted selector when the sent parameters that the variants do
- * not all share are declared by exactly one variant; otherwise leave the
+ * Take a parameter sent under a neighbour of its name (widgetName for widget),
+ * then fill in an omitted selector when the sent parameters that the variants
+ * do not all share are declared by exactly one variant; otherwise leave the
  * params alone so the default variant runs as before.
  */
-void McpInferFoldSelector(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params);
+void McpInferParams(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params);
 
 /** The selector values whose variants declare every sent parameter the variants do not all share; empty when the
  *  params name none of those. Two or more mean the params fit several variants: the refusal names them. */

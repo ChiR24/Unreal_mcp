@@ -130,7 +130,7 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 			Context, ConflictGuidance);
 	}
 	// Before defaults fill the selector in.
-	McpInferFoldSelector(*Request.Record, Request.Params);
+	McpInferParams(*Request.Record, Request.Params);
 	TArray<FString> SentNames;
 	if (Request.Params.IsValid())
 	{
