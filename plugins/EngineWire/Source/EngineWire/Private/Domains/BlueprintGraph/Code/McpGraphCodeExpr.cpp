@@ -109,6 +109,11 @@ FString FDecompiler::Source(int32 NodeIndex, int32 Out, const FBindings& Binding
     else
     {
         Result = TEXT("(") + CallInner(NodeIndex, Bindings) + TEXT(")");
+        // A call stands for its first output; another one is asked for by its name: (.impactnormal (Collision|BreakHitResult hit)).
+        if (Node.Outs.IndexOfByPredicate(IsDataOut) != Out)
+        {
+            Result = FString::Printf(TEXT("(.%s %s)"), *SanitizePinName(Node.Outs[Out].Name), *Result);
+        }
     }
     Path.Pop();
     return Result;

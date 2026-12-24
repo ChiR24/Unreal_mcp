@@ -27,7 +27,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeReadBackTest, "EngineWire.Blueprin
 // Lines read_graph_as_code prints that a write refused: a Math Expression whose formula starts with a bracket (cut after
 // that bracket, the rest an undefined variable), a vector + with a literal operand, first or second (written as a string
 // Append), and a component's event (the menu has it only while the component is selected). Each is written, compiles, and
-// reads back as it was, as does a typed comparison the menu hides behind the operator. A whole number beside a formula takes
+// reads back as it was, as does a typed comparison the menu hides behind the operator, and an output that is not a pure
+// node's first (it read as the call alone, which is written as the first). A whole number beside a formula takes
 // the formula's type, so no decimals are cut.
 bool FMcpGraphCodeReadBackTest::RunTest(const FString& Parameters)
 {
@@ -52,22 +53,23 @@ bool FMcpGraphCodeReadBackTest::RunTest(const FString& Parameters)
     const FString Formula = TEXT("(|((A>(B-5))&&(A<(B+5)))&&(B>(0-1)) ");
     const FString After = TEXT("(Math|Vector|vector+vector (Transformation|GetActorLocation) \"0,40,70\")");
     const FString Before = TEXT("(Math|Vector|vector+vector \"0,40,70\" (Transformation|GetActorLocation))");
+    const FString Second = TEXT("(.impactnormal (Collision|BreakHitResult _outhit))");
     const FString Code = TEXT("(event OnComponentBeginOverlap(Zone)\n  (if (Utilities|Name|NotEqual(Name) \"One\" \"Two\")\n    (Development|PrintString \"in\"))\n  (Transformation|SetActorLocation (Math|Vector|MakeVector (* 260 (- (Math|Float|SelectFloat 1.0 0.5 true) 0.1)) 0 0)))\n(event Custom|Hop\n  (if ") + Formula + TEXT("3.0 4.0)\n    (Variables|Default|SetAmmo 5)\n    (Transformation|SetActorLocation ") + After
-        + TEXT(")\n    (Transformation|SetActorLocation ") + Before + TEXT(")))");
+        + TEXT(")\n    (Transformation|SetActorLocation ") + Before + TEXT(")))\n(event Custom|Look\n  (bind _outhit (Collision|LineTraceByChannel \"0,0,0\" \"0,0,90\"))\n  (Transformation|SetActorLocation ") + Second + TEXT("))");
 
     // As write_graph_from_code writes it.
     TArray<FSExpr> Forms;
     FString Error;
-    TestTrue(TEXT("the code parses"), ParseSExpr(Code, Forms, Error) && Forms.Num() == 2);
+    TestTrue(TEXT("the code parses"), ParseSExpr(Code, Forms, Error) && Forms.Num() == 3);
     Write::OperatorHeadsToForms(Forms);
     Write::FGraphPlan Plan;
     Plan.Graph = Events;
-    Plan.Forms = {0, 1};
+    Plan.Forms = {0, 1, 2};
     const TSet<FString> Titles = Write::CodeTitles(Forms);
     TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
     TMap<UEdGraphNode*, int32> Made;
     TArray<TSharedPtr<FJsonValue>> Rows;
-    const bool bWritten = Forms.Num() == 2 && Write::PlanGraph(Forms, Plan, Error)
+    const bool bWritten = Forms.Num() == 3 && Write::PlanGraph(Forms, Plan, Error)
         && Write::BuildForms(Blueprint, Forms, Candidates, Titles, Plan, Made, Rows, Error);
     TestTrue(FString::Printf(TEXT("the code is written (%s)"), *Error), bWritten);
     FString CompileError;
@@ -76,7 +78,7 @@ bool FMcpGraphCodeReadBackTest::RunTest(const FString& Parameters)
 
     const TSharedPtr<FJsonObject> Read = MakeShared<FJsonObject>();
     TArray<FString> Names;
-    ReadAsCode(Blueprint, {Events}, {TEXT("Custom|Hop"), TEXT("OnComponentBeginOverlap(Zone)")}, true, *Read, Names);
+    ReadAsCode(Blueprint, {Events}, {TEXT("Custom|Hop"), TEXT("Custom|Look"), TEXT("OnComponentBeginOverlap(Zone)")}, true, *Read, Names);
     FString Text;
     Read->TryGetStringField(TEXT("code"), Text);
     TestTrue(FString::Printf(TEXT("the formula reads back whole:\n%s"), *Text), Text.Contains(Formula));
@@ -93,6 +95,11 @@ bool FMcpGraphCodeReadBackTest::RunTest(const FString& Parameters)
         return A && A->LinkedTo.Num() == 0 && A->DefaultValue.StartsWith(TEXT("260")) && A->PinType.PinCategory == UEdGraphSchema_K2::PC_Real;
     }));
     TestTrue(TEXT("and as the first"), Text.Contains(Before));
+    TestTrue(TEXT("an output that is not the first reads back by its name"), Text.Contains(Second));
+    TestTrue(TEXT("and is the one wired"), Events->Nodes.ContainsByPredicate([](const UEdGraphNode* Node) {
+        const UEdGraphPin* Normal = Node ? Node->FindPin(TEXT("ImpactNormal"), EGPD_Output) : nullptr;
+        return Normal && Normal->LinkedTo.Num() == 1;
+    }));
 
     FBlueprintActionDatabase::Get().ClearAssetActions(Blueprint);
     McpLetGoBlueprint(Blueprint);

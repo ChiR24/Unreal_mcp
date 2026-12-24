@@ -195,14 +195,27 @@ bool FTranspiler::Component(const FSExpr& Call, const FBindings& Bindings, FFlow
             break;
         }
     }
-    if (!Found)
-    {
-        return Fail(FString::Printf(TEXT("No component .%s; there are .x .y .z .pitch .yaw .roll .location .rotation .scale."), *Attr));
-    }
     UEdGraphPin* Source = nullptr;
     if (Call.Items.Num() > 1 && !Expr(Call.Items[1], Bindings, Flow, Source))
     {
         return false;
+    }
+    // Or another output of the call it is asked of, by the pin's name: (.impactnormal (Collision|BreakHitResult hit)).
+    const TArray<UEdGraphPin*> Beside = Source ? DataPins(Source->GetOwningNode(), false) : TArray<UEdGraphPin*>();
+    FString Outputs;
+    for (UEdGraphPin* Pin : Beside)
+    {
+        const FString Name = Emit::SanitizePinName(Pin->PinName.ToString());
+        if (Beside.Num() > 1 && Name == Emit::SanitizePinName(Attr) && (!Found || Call.Items[1].Type == FSExpr::EType::List))
+        {
+            Out = Pin;
+            return true;
+        }
+        Outputs += TEXT(" .") + Name;
+    }
+    if (!Found)
+    {
+        return Fail(FString::Printf(TEXT("No component .%s; there are .x .y .z .pitch .yaw .roll .location .rotation .scale, and the outputs of the call it is asked of:%s."), *Attr, *Outputs));
     }
     UEdGraphNode* Node = Create(Found[1]);
     const TArray<UEdGraphPin*> Ins = DataPins(Node, true);
