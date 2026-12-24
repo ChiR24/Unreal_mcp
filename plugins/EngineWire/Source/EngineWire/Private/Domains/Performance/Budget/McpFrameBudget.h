@@ -84,6 +84,9 @@ struct FRun : TSharedFromThis<FRun>
 
     /** The median of the measures with every knob off. */
     double BaselineMs() const;
+    /** The picked knobs, measured together, fit the budget: what decides, not the gains that promised it. */
+    bool Met() const { return ChosenMs >= 0.0 && ChosenMs <= BudgetMs; }
+    bool Keeps() const { return !bDryRun && Chosen.Num() > 0 && Met(); }
 };
 
 /** The handler: refusals, the camera and the knobs found, then the run on the core ticker. */

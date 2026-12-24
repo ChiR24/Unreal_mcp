@@ -56,7 +56,7 @@ void Finish(FRun& Run)
     Answer(Run, [](UEngineWireSubsystem& Self, FRun& Ended) {
         int32 Kept = 0;
         FString Code, Detail;
-        if (!Ended.bDryRun && Ended.bReachable && Ended.Chosen.Num() > 0)
+        if (Ended.Keeps())
         {
             Kept = KeepKnobs(Ended, Code, Detail);
         }
@@ -91,9 +91,15 @@ void Begin(FRun& Run, EStep Step)
 // The share of the picture a setting changed beyond the renderer's noise, and where: against the picture with every knob
 // off taken just before (against the opening picture, exposure and a settling scene made every knob read as changing
 // most of the frame).
-TSharedPtr<FJsonObject> Changed(const FRun& Run, const McpPerception::Diff::FViewMeasure& Frame)
+TSharedPtr<FJsonObject> Changed(FRun& Run, const McpPerception::Diff::FViewMeasure& Frame)
 {
-    return McpPerception::Diff::CompareFrames(TEXT("baseline"), Run.Pair, Frame);
+    FString Why;
+    const TSharedPtr<FJsonObject> Change = McpPerception::Diff::CompareFrames(TEXT("baseline"), Run.Pair, Frame, nullptr, Why);
+    if (!Change)
+    {
+        Fail(Run, TEXT("COMPARE_FAILED"), Why); // and null: the run has answered
+    }
+    return Change;
 }
 
 // The picture as the viewport draws it now.
@@ -196,7 +202,11 @@ bool Tick(const TSharedRef<FRun>& RunRef)
         return true;
     case EStep::NoiseBase:
         Run.Bases.Add(Ms);
-        McpPerception::Diff::PixelFlip(Run.Baseline.Frame, Frame, Run.Baseline.NoiseFlip);
+        if (FString Why; !McpPerception::Diff::PixelFlip(Run.Baseline.Frame, Frame, Run.Baseline.NoiseFlip, Why))
+        {
+            Fail(Run, TEXT("COMPARE_FAILED"), FString::Printf(TEXT("The renderer's noise could not be measured: %s."), *Why));
+            return false;
+        }
         if (Run.BaselineMs() <= Run.BudgetMs)
         {
             Finish(Run); // within the budget already: nothing to try
@@ -210,7 +220,12 @@ bool Tick(const TSharedRef<FRun>& RunRef)
     {
         FKnob& Knob = Run.Knobs[Run.Knob];
         Knob.Ms = Ms;
-        Knob.Changed = Changed(Run, Frame)->GetNumberField(TEXT("changed"));
+        const TSharedPtr<FJsonObject> Change = Changed(Run, Frame);
+        if (!Change)
+        {
+            return false;
+        }
+        Knob.Changed = Change->GetNumberField(TEXT("changed"));
         SetKnob(Knob, false);
         Begin(Run, EStep::KnobOff);
         return true;
@@ -224,6 +239,10 @@ bool Tick(const TSharedRef<FRun>& RunRef)
     case EStep::Chosen:
         Run.ChosenMs = Ms;
         Run.Change = Changed(Run, Frame);
+        if (!Run.Change)
+        {
+            return false;
+        }
         Finish(Run); // RestoreView turns the picked knobs back off; KeepKnobs then keeps them as an undo step
         return false;
     }

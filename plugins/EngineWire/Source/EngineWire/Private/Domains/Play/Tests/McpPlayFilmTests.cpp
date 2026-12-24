@@ -22,6 +22,26 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayFilmTest, "EngineWire.Play.Film",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayStepTest, "EngineWire.Play.StepPutBack",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A step held for a film goes back to the one the editor ran at before it, however often it was asked for in between.
+bool FMcpPlayStepTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const bool bWas = FApp::UseFixedTimeStep();
+    const double Was = FApp::GetFixedDeltaTime();
+    FApp::SetUseFixedTimeStep(true);
+    FApp::SetFixedDeltaTime(0.02);
+    McpPlaySession::HoldFixedStep(0.05);
+    McpPlaySession::HoldFixedStep(0.04);
+    TestTrue(TEXT("held as asked last"), FApp::UseFixedTimeStep() && FApp::GetFixedDeltaTime() == 0.04);
+    McpPlaySession::HoldFixedStep(0.0);
+    TestTrue(TEXT("and let go to the editor's own"), FApp::UseFixedTimeStep() && FApp::GetFixedDeltaTime() == 0.02);
+    FApp::SetUseFixedTimeStep(bWas);
+    FApp::SetFixedDeltaTime(Was);
+    return true;
+}
 
 namespace McpPlayFilmTest
 {

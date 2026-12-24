@@ -5,6 +5,10 @@
 #include "LevelEditorViewport.h"
 #include "TimerManager.h"
 
+namespace {
+FTimerHandle GStopRecording; // the running recording's own stop
+}
+
 bool UEngineWireSubsystem::HandleControlEditorStartRecording(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {
@@ -48,11 +52,12 @@ bool UEngineWireSubsystem::HandleControlEditorStartRecording(
                         TEXT("RECORDING_NOT_STARTED"));
     return true;
   }
-  // Stop on its own after durationSeconds of game time.
+  // Stop on its own after durationSeconds of game time. The stop of an earlier recording, still waiting when that one
+  // was ended by hand, would have ended this one.
+  World->GetTimerManager().ClearTimer(GStopRecording);
   if (bHasDuration) {
-    FTimerHandle StopHandle;
     World->GetTimerManager().SetTimer(
-        StopHandle,
+        GStopRecording,
         FTimerDelegate::CreateWeakLambda(World, [World]() {
           if (GEditor) {
             GEditor->Exec(World, TEXT("DemoStop"));
@@ -86,6 +91,7 @@ bool UEngineWireSubsystem::HandleControlEditorStopRecording(
                         TEXT("NOT_RECORDING"));
     return true;
   }
+  World->GetTimerManager().ClearTimer(GStopRecording);
   GEditor->Exec(World, TEXT("DemoStop"));
 
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();

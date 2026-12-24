@@ -163,6 +163,9 @@ struct FMcpCameraGameViewScope {
 // McpViewSettle.cpp); false, after recording this one, when the capture should be taken again a beat later, so
 // streaming that lands over engine ticks (Nanite pages, texture mips) is in the picture. At most five passes.
 bool ViewFrameSettledForMcp(FViewport *Viewport, const TSharedPtr<FJsonObject> &Payload);
+// A frame's signature and whether two are the same picture, as that check compares them.
+FString ViewSignatureForMcp(const TArray<FColor> &Pixels, const FIntPoint Size);
+bool ViewSignaturesMatchForMcp(const FString &A, const FString &B);
 
 // What a level viewport capture cannot show as it is: an effect in a viewport that is not realtime, video memory over budget.
 TArray<TSharedPtr<FJsonValue>> ViewCaptureWarningsForMcp(FEditorViewportClient *Client);

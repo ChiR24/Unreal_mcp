@@ -34,54 +34,61 @@ namespace
 {
 constexpr int32 SettleBlock = 32;
 constexpr int32 MaxSettleRounds = 5;
+} // namespace
 
-// The frame as the mean colour of each 32 px block, two hex digits a block: block means, so anti-aliasing jitter
-// along an edge is not change.
-FString FrameSignature(const TArray<FColor>& Pixels, const FIntPoint Size)
+// The frame as the mean colour of each 32 px block, two hex digits a channel (their sum alone read a red frame and a
+// green one as the same): block means, so anti-aliasing jitter along an edge is not change.
+FString ViewSignatureForMcp(const TArray<FColor>& Pixels, const FIntPoint Size)
 {
     FString Signature;
     for (int32 BlockY = 0; BlockY + SettleBlock <= Size.Y; BlockY += SettleBlock)
     {
         for (int32 BlockX = 0; BlockX + SettleBlock <= Size.X; BlockX += SettleBlock)
         {
-            int32 Sum = 0;
+            int32 Sum[3] = {0, 0, 0};
             for (int32 Y = BlockY; Y < BlockY + SettleBlock; Y += 8)
             {
                 for (int32 X = BlockX; X < BlockX + SettleBlock; X += 8)
                 {
                     const FColor& Pixel = Pixels[Y * Size.X + X];
-                    Sum += Pixel.R + Pixel.G + Pixel.B;
+                    Sum[0] += Pixel.R;
+                    Sum[1] += Pixel.G;
+                    Sum[2] += Pixel.B;
                 }
             }
-            Signature += FString::Printf(TEXT("%02x"), Sum / 48);
+            Signature += FString::Printf(TEXT("%02x%02x%02x"), Sum[0] / 16, Sum[1] / 16, Sum[2] / 16);
         }
     }
     return Signature;
 }
 
-// Under 0.5% of the blocks moved their mean by more than 6 of 255.
-bool SignaturesMatch(const FString& A, const FString& B)
+// Under 0.5% of the blocks moved a channel's mean by more than 6 of 255.
+bool ViewSignaturesMatchForMcp(const FString& A, const FString& B)
 {
     if (A.Len() != B.Len() || A.IsEmpty()) return false;
     int32 Changed = 0;
-    for (int32 At = 0; At + 1 < A.Len(); At += 2)
+    for (int32 At = 0; At + 5 < A.Len(); At += 6)
     {
-        const int32 Left = FParse::HexDigit(A[At]) * 16 + FParse::HexDigit(A[At + 1]);
-        const int32 Right = FParse::HexDigit(B[At]) * 16 + FParse::HexDigit(B[At + 1]);
-        Changed += FMath::Abs(Left - Right) > 6 ? 1 : 0;
+        bool bMoved = false;
+        for (int32 Digit = At; Digit < At + 6; Digit += 2)
+        {
+            const int32 Left = FParse::HexDigit(A[Digit]) * 16 + FParse::HexDigit(A[Digit + 1]);
+            const int32 Right = FParse::HexDigit(B[Digit]) * 16 + FParse::HexDigit(B[Digit + 1]);
+            bMoved |= FMath::Abs(Left - Right) > 6;
+        }
+        Changed += bMoved ? 1 : 0;
     }
-    return Changed * 200 <= A.Len() / 2;
+    return Changed * 200 <= A.Len() / 6;
 }
-} // namespace
 
 bool ViewFrameSettledForMcp(FViewport* Viewport, const TSharedPtr<FJsonObject>& Payload)
 {
     TArray<FColor> Pixels;
     const FIntPoint Size = Viewport ? Viewport->GetSizeXY() : FIntPoint::ZeroValue;
     if (!Viewport || !Viewport->ReadPixels(Pixels, FReadSurfaceDataFlags(RCM_UNorm)) || Pixels.Num() < Size.X * Size.Y) return true;
-    const FString Signature = FrameSignature(Pixels, Size);
+    const FString Signature = ViewSignatureForMcp(Pixels, Size);
     double Round = GetJsonNumberField(Payload, TEXT("_settleRound"), 0.0);
-    if (SignaturesMatch(Signature, GetJsonStringField(Payload, TEXT("_settleFrame"))) || Round >= MaxSettleRounds) return true;
+    if (ViewSignaturesMatchForMcp(Signature, GetJsonStringField(Payload, TEXT("_settleFrame"))) || Round >= MaxSettleRounds) return true;
     Payload->SetStringField(TEXT("_settleFrame"), Signature);
     Payload->SetNumberField(TEXT("_settleRound"), Round + 1.0);
     return false;

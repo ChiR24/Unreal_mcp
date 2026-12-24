@@ -118,23 +118,33 @@ FViewMeasure MeasureFrame(const McpInspectHandlers::FMcpViewCapture& View)
     return Out;
 }
 
-void PixelFlip(const FViewMeasure& A, const FViewMeasure& B, TArray<float>& OutError)
+bool PixelFlip(const FViewMeasure& A, const FViewMeasure& B, TArray<float>& OutError, FString& OutWhy)
 {
     OutError.Reset();
     McpFlip::FResult Flip;
-    FString Error;
     // The frame fills the display's width, seen from the default distance (as diff_look reads a look without viewing).
     const double Ppd = McpFlip::PixelsPerDegreeFromMonitor() * double(A.Size.X) / 3840.0;
-    if (A.Size == B.Size && A.Shown.Num() == B.Shown.Num() && McpFlip::Ldr(A.Shown, B.Shown, A.Size, Ppd, Flip, Error))
+    if (A.Size != B.Size)
     {
-        OutError = MoveTemp(Flip.Error);
+        OutWhy = FString::Printf(TEXT("the frames are of two sizes, %dx%d and %dx%d"), A.Size.X, A.Size.Y, B.Size.X, B.Size.Y);
+        return false;
     }
+    if (!McpFlip::Ldr(A.Shown, B.Shown, A.Size, Ppd, Flip, OutWhy))
+    {
+        return false;
+    }
+    OutError = MoveTemp(Flip.Error);
+    return true;
 }
 
-TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Saved, const FViewMeasure& Now, const TArray<float>* NowNoise)
+TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Saved, const FViewMeasure& Now, const TArray<float>* NowNoise, FString& OutWhy)
 {
     TArray<float> Flip;
-    PixelFlip(Saved.Frame, Now, Flip);
+    if (!PixelFlip(Saved.Frame, Now, Flip, OutWhy))
+    {
+        OutWhy = FString::Printf(TEXT("The frame could not be compared with '%s': %s."), *Name, *OutWhy);
+        return nullptr;
+    }
     const int32 Blocks = Now.BlocksX * Now.BlocksY;
     const bool bNoise = Saved.NoiseFlip.Num() == Flip.Num();
     const bool bNowNoise = NowNoise && NowNoise->Num() == Flip.Num();

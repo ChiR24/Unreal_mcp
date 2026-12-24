@@ -1,12 +1,47 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Perception/McpPerception.h"
+#include "Domains/Perception/McpPerceptionDiff.h"
+#include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPerceptionAuditTest, "EngineWire.Perception.AuditMaterials",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPerceptionComparedTest, "EngineWire.Perception.FramesCompared",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A picture that went from red to green has not settled, grain has; and frames of two sizes are refused, not told alike.
+bool FMcpPerceptionComparedTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpPerception::Diff;
+    const FIntPoint Size(64, 64);
+    const auto Signature = [Size](FColor Colour)
+    {
+        TArray<FColor> Pixels;
+        Pixels.Init(Colour, Size.X * Size.Y);
+        return ViewSignatureForMcp(Pixels, Size);
+    };
+    TestFalse(TEXT("red that turned green"), ViewSignaturesMatchForMcp(Signature(FColor(200, 0, 0)), Signature(FColor(0, 200, 0))));
+    TestTrue(TEXT("three of 255 is grain"), ViewSignaturesMatchForMcp(Signature(FColor(200, 0, 0)), Signature(FColor(203, 0, 0))));
+
+    FSavedView Saved;
+    Saved.Frame.Size = FIntPoint(32, 32);
+    Saved.Frame.Shown.Init(FLinearColor::Gray, 32 * 32);
+    FViewMeasure Wide;
+    Wide.Size = FIntPoint(64, 32);
+    Wide.Shown.Init(FLinearColor::Gray, 64 * 32);
+    TArray<float> Error;
+    FString Why;
+    TestTrue(TEXT("a frame compares with itself"), PixelFlip(Wide, Wide, Error, Why) && Error.Num() == 64 * 32);
+    TestFalse(TEXT("two sizes do not"), PixelFlip(Saved.Frame, Wide, Error, Why));
+    TestTrue(TEXT("and both are named: ") + Why, Why.Contains(TEXT("32x32")) && Why.Contains(TEXT("64x32")));
+    TestFalse(TEXT("nor is a change told of them"), CompareFrames(TEXT("before"), Saved, Wide, nullptr, Why).IsValid());
+    TestTrue(TEXT("the frame kept is named: ") + Why, Why.Contains(TEXT("'before'")));
+    return true;
+}
 
 namespace
 {

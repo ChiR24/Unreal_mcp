@@ -89,7 +89,11 @@ bool SettleFrame(const McpInspectHandlers::FMcpViewCapture& First, int32 MinRead
         }
         Diff::FViewMeasure Measure = Diff::MeasureFrame(Next);
         TArray<float> Error;
-        Diff::PixelFlip(OutNow, Measure, Error);
+        if (!Diff::PixelFlip(OutNow, Measure, Error, OutError))
+        {
+            OutCode = TEXT("COMPARE_FAILED");
+            return false;
+        }
         double Sum = 0.0;
         for (const float Value : Error)
         {
@@ -193,7 +197,12 @@ bool DiffView(const TSharedPtr<FJsonObject>& Payload, const McpInspectHandlers::
             OutCode = TEXT("CAMERA_MOVED");
             return false;
         }
-        OutChange = Diff::CompareFrames(CompareName, *Saved, Now, &Noise);
+        OutChange = Diff::CompareFrames(CompareName, *Saved, Now, &Noise, OutError);
+        if (!OutChange)
+        {
+            OutCode = TEXT("COMPARE_FAILED");
+            return false;
+        }
         OutChange->SetObjectField(TEXT("settle"), Settle);
     }
     if (SaveName.IsEmpty())

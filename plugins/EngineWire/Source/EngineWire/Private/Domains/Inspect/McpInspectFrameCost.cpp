@@ -17,6 +17,8 @@
 #include "RHI.h"
 #include "StaticMeshResources.h"
 
+extern ENGINE_API float GAverageMS; // the frame's length by the clock, averaged; its public declaration left UnrealEngine.h
+
 namespace McpInspectHandlers {
 namespace {
 constexpr int32 FrameCostRows = 5;
@@ -200,10 +202,10 @@ bool HandleInspectFrameCostAction(
 {
     const bool bPie = McpHandlerUtils::IsPlaySessionRunning();
     UWorld* World = McpHandlerUtils::GetPlayOrEditorWorld();
-    const double PieDelta = bPie && World ? World->GetDeltaSeconds() : 0.0;
     const FFrameCostTimes T{FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),
         FPlatformTime::ToMilliseconds(GRHIThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
-        (PieDelta > 0.0 ? PieDelta : FApp::GetDeltaTime()) * 1000.0, McpWorldTickTimer::AverageMs(World), bPie};
+        // By the clock: the game's own step is what slow motion and a fixed step make of it.
+        GAverageMS > 0.f ? double(GAverageMS) : FApp::GetDeltaTime() * 1000.0, McpWorldTickTimer::AverageMs(World), bPie};
     struct FFrameCostThread { const TCHAR* Name; double Ms; };
     const FFrameCostThread Threads[] = {{TEXT("game"), T.Game}, {TEXT("render"), T.Render}, {TEXT("rhi"), T.Rhi}, {TEXT("gpu"), T.Gpu}};
     FString Thread;

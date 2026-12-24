@@ -67,24 +67,31 @@ void FilmIsOver()
 void HoldFixedStep(double DeltaTime)
 {
     static FDelegateHandle Ended, Cancelled;
-    const bool bFixed = DeltaTime > 0.0;
-    if (bFixed)
-    {
-        FApp::SetFixedDeltaTime(DeltaTime);
-    }
-    FApp::SetUseFixedTimeStep(bFixed);
-    if (!bFixed || Ended.IsValid())
-    {
-        return;
-    }
+    static bool bWasFixed = false; // the step the editor ran at before this hold, put back when it ends
+    static double WasDelta = 0.0;
     const auto LetGo = []
     {
-        FApp::SetUseFixedTimeStep(false);
+        FApp::SetUseFixedTimeStep(bWasFixed);
+        FApp::SetFixedDeltaTime(WasDelta);
         FEditorDelegates::EndPIE.Remove(Ended);
         FEditorDelegates::CancelPIE.Remove(Cancelled);
         Ended.Reset();
         Cancelled.Reset();
     };
+    if (DeltaTime <= 0.0)
+    {
+        Ended.IsValid() ? LetGo() : FApp::SetUseFixedTimeStep(false);
+        return;
+    }
+    const bool bHeld = Ended.IsValid();
+    bWasFixed = bHeld ? bWasFixed : FApp::UseFixedTimeStep();
+    WasDelta = bHeld ? WasDelta : FApp::GetFixedDeltaTime();
+    FApp::SetFixedDeltaTime(DeltaTime);
+    FApp::SetUseFixedTimeStep(true);
+    if (bHeld)
+    {
+        return;
+    }
     Ended = FEditorDelegates::EndPIE.AddLambda([LetGo](bool) { LetGo(); });
     Cancelled = FEditorDelegates::CancelPIE.AddLambda([LetGo] { LetGo(); });
 }

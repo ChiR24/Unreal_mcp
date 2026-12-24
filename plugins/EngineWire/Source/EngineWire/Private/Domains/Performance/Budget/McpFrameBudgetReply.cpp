@@ -150,8 +150,8 @@ TSharedPtr<FJsonObject> Reply(const FRun& Run, int32 Kept, FString& OutMessage)
         Rows.Add(MakeShared<FJsonValueObject>(KnobRow(Run.Knobs[Index], bChosen)));
     }
     Result->SetArrayField(TEXT("knobs"), Rows);
-    const bool bMet = Run.ChosenMs >= 0.0 && Run.ChosenMs <= Run.BudgetMs;
-    Result->SetBoolField(TEXT("met"), bMet && Run.bReachable);
+    const bool bMet = Run.Met();
+    Result->SetBoolField(TEXT("met"), bMet);
     Result->SetBoolField(TEXT("applied"), Kept > 0);
     if (Run.bDryRun)
     {
@@ -170,7 +170,7 @@ TSharedPtr<FJsonObject> Reply(const FRun& Run, int32 Kept, FString& OutMessage)
         Result->SetObjectField(TEXT("change"), Run.Change);
     }
     const double Changed = Run.Change.IsValid() ? Run.Change->GetNumberField(TEXT("changed")) : 0.0;
-    if (!Run.bReachable)
+    if (!Run.bReachable && !bMet)
     {
         OutMessage = FString::Printf(TEXT("The view draws in %.2f ms on the GPU; every knob that saves time, together, brings it to %.2f ms, "
                                           "short of the %.2f ms budget: nothing changed."), Baseline, Run.ChosenMs, Run.BudgetMs);
@@ -185,8 +185,8 @@ TSharedPtr<FJsonObject> Reply(const FRun& Run, int32 Kept, FString& OutMessage)
     if (!bMet)
     {
         McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("Together the knobs measured %.2f ms, over the budget their separate gains "
-                                                                    "promised (%.2f ms): their savings overlap. Call again with a lower budgetMs to "
-                                                                    "pick more."), Run.ChosenMs, Baseline - Saved));
+                                                                    "promised (%.2f ms): their savings overlap, so none was kept. Call again with a "
+                                                                    "lower budgetMs to pick more."), Run.ChosenMs, Baseline - Saved));
     }
     return Result;
 }

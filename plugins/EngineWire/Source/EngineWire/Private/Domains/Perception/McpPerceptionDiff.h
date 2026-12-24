@@ -42,11 +42,11 @@ struct FSavedView
 FViewMeasure MeasureFrame(const McpInspectHandlers::FMcpViewCapture& View);
 
 /** Per pixel of two frames: the LDR-FLIP error (McpFlip, the frame seen on the default display at arm's length, as
- *  diff_look reads a look); empty when the frames differ in size. */
-void PixelFlip(const FViewMeasure& A, const FViewMeasure& B, TArray<float>& OutError);
+ *  diff_look reads a look); false, with why, when they cannot be compared (two sizes, a size FLIP refuses). */
+bool PixelFlip(const FViewMeasure& A, const FViewMeasure& B, TArray<float>& OutError, FString& OutWhy);
 
 /** describe_view's change: the blocks changed beyond the renderer's noise (the saved frame's, and NowNoise when given), joined into regions named by the actors
- *  drawn there before and after. */
+ *  drawn there before and after; null, with why, when the frames cannot be compared. */
 TSharedPtr<FJsonObject> CompareFrames(const FString& Name, const FSavedView& Saved, const FViewMeasure& Now,
-                                      const TArray<float>* NowNoise = nullptr);
+                                      const TArray<float>* NowNoise, FString& OutWhy);
 } // namespace McpPerception::Diff
