@@ -147,6 +147,8 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
   Run->MaxReal = FMath::Clamp(MaxReal, 1.0, 50.0);
   Run->StartGame = Run->LastGame = World->GetTimeSeconds();
   Run->Duration = FMath::Clamp(Duration, 0.05, 30.0);
+  // 66 seconds asked for came back as 30 with no word of it, read as the whole way.
+  const FString Cut = Duration > 30.0 ? FString::Printf(TEXT("durationSeconds %g was cut to 30, the most one call measures; call again for what comes after."), Duration) : FString();
   Run->EndGame = Run->StartGame + Run->Duration;
   Run->StartReal = Run->LastAdvanceReal = FPlatformTime::Seconds();
   McpStartMotionOverlaps(Run->Overlaps, Found, Payload);
@@ -189,7 +191,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
   const FString ActorName = McpActorRef(Found);
   TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
   FTSTicker::GetCoreTicker().AddTicker(
-      FTickerDelegate::CreateLambda([WeakThis, Run, RequestId, Socket, ActorName](float) -> bool {
+      FTickerDelegate::CreateLambda([WeakThis, Run, RequestId, Socket, ActorName, Cut](float) -> bool {
         UEngineWireSubsystem *Self = WeakThis.Get();
         if (!Self) {
           EndEditorRunForMcp(Run->Hold);
@@ -212,7 +214,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
             : Ended == TEXT("startWhenTimeout") ? McpStartWhenTimeoutWarning(Run->Trigger)
                                                 : McpIgnoredInputsWarning(Run->Actor.Get(), Run->Inputs,
                                                                           Run->Samples.Num(), Run->Extent);
-        for (const FString &Warning : {EndWarning, McpSlowFrameWarning(Run->LastGame - Run->StartGame, Run->Frames), Run->Overlaps.Passes.Warning}) {
+        for (const FString &Warning : {Cut, EndWarning, McpSlowFrameWarning(Run->LastGame - Run->StartGame, Run->Frames), Run->Overlaps.Passes.Warning}) {
           if (!Warning.IsEmpty()) {
             Message += TEXT(". WARNING: ") + Warning;
             Warnings.Add(Warning);
