@@ -83,8 +83,8 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("saying so"), Code, FString(TEXT("SCRIPT_VALUE")));
     // What a script returns is only read: all it had done was undone for a field that was not there.
     TestEqual(TEXT("in what is returned a field that is not there is null, the rest as it is"),
-              Picks(TEXT("(let r (obj :a 1))\n(let back (map x (list r) (list x.a)))\n(return (+ 5 (len (list r.missing (nth back 7) (- r.a \"b\")))))")), 8.0);
-    TestTrue(FString::Printf(TEXT("each said in a warning, and no error (%s)"), *Warned), Code.IsEmpty() && Warned.Contains(TEXT("r has no missing")) &&
+              Picks(TEXT("(let r (obj :a 1))\n(let n 0)\n(let back (map x (list r) (list x.a)))\n(return (+ 5 (len (list r.missing (nth back 7) (- r.a \"b\") n.end))))")), 9.0);
+    TestTrue(FString::Printf(TEXT("each said in a warning, and no error (%s)"), *Warned), Code.IsEmpty() && Warned.Contains(TEXT("r has no missing")) && Warned.Contains(TEXT("n has no end: it is 0.")) &&
              Warned.Contains(TEXT("the list holds 1 items")) && Warned.Contains(TEXT("takes two numbers")));
     Warned.Reset();
     TestEqual(TEXT("(try value instead) takes the other value for it, in a (return ...) as before one"),

@@ -4,6 +4,7 @@
 // (range n), (range from to), (nth list i) and (len list); and of a run, for its reply: the calls it made and what its names held where it stopped.
 
 #include "Domains/Scripts/McpScript.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 namespace McpScript
 {
@@ -135,7 +136,8 @@ TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FStrin
                                        : At.IsValid() && At->Type == EJson::Array
                                            ? At->AsArray().Num() == 0 ? TEXT(": the list is empty, what it was read from found nothing. (if list ...) asks that first.")
                                                                       : *FString::Printf(TEXT(" (a list of %d)."), At->AsArray().Num())
-                                           : TEXT("."));
+                                           : At.IsValid() && !At->IsNull() ? *FString::Printf(TEXT(": it is %s."), *McpHandlerUtils::JsonValueToString(At).Left(60))
+                                                                           : TEXT(": it is null."));
             return nullptr;
         }
         At = Next;
