@@ -7,6 +7,8 @@
 
 #include "Domains/Inspect/World/McpWorldGraph.h"
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include MCP_HIT_RESULT_HEADER
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
 #include "NavMesh/RecastNavMesh.h"
