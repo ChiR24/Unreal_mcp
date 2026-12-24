@@ -42,6 +42,8 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
         return false;
     }
     Blueprint->MarkPackageDirty(); // unsaved work, as the editor leaves a new asset
+    // What an earlier test left in the undo history can be stale: a compile then clears it, the script's own steps with it.
+    GEditor->ResetTransaction(FText::FromString(TEXT("script rollback test")));
     const FString Id = TEXT("script-rollback-test");
     ON_SCOPE_EXIT
     {
@@ -82,7 +84,7 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
 
     // What a refused step says beside its message reaches the script's caller, as a direct call's caller has it: a batch names
     // the step it stopped at, a wire the outputs its node does have. The message itself is not said twice.
-    Payload->SetStringField(TEXT("script"), FString::Printf(TEXT(R"((blueprint.edit_graph :edit "build_graph" :blueprintPath "%s" :graphName "EventGraph" :operations (list (obj :edit "connect_pins" :fromNodeId "NoSuchNode" :fromPinName "then" :toNodeId "NoSuchNode" :toPinName "execute"))))"), *Path));
+    Payload->SetStringField(TEXT("script"), FString::Printf(TEXT(R"((blueprint.edit_graph :edit "batch" :blueprintPath "%s" :graphName "EventGraph" :operations (list (obj :edit "connect_pins" :fromNodeId "NoSuchNode" :fromPinName "then" :toNodeId "NoSuchNode" :toPinName "execute"))))"), *Path));
     const FMcpCapturedResponse Batch = Answer();
     const TSharedPtr<FJsonObject>* Detail = nullptr;
     const bool bDetail = Batch.Result.IsValid() && Batch.Result->TryGetObjectField(TEXT("stepDetail"), Detail) && Detail;
