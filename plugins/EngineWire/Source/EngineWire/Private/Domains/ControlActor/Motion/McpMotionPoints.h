@@ -62,6 +62,9 @@ struct FMcpMotionPasses {
 
 /** Traces from where the actor was the frame before to where it is; a blocking hit is a surface it went through. */
 void McpTrackMotionPasses(FMcpMotionPasses &Passes, AActor *Actor);
+/** What blocks the actor's root body within 5 units on its +X, -X, +Y and -Y side, each named with its part, and that it draws
+ *  nothing when it does not: "Gate (Wall, which draws nothing) on its +X side". Empty when nothing does. */
+FString McpStandsAgainst(const AActor &Actor);
 
 struct FMcpMotionOverlaps {
   FMcpMotionPasses Passes; // tracked every frame whether overlaps is on or not

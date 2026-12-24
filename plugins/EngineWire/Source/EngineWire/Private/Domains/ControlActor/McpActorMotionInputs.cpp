@@ -158,7 +158,8 @@ bool McpAsksToMove(const TArray<FMcpMotionInput> &Inputs) {
 
 // Keys pressed while the player's pawn stood perfectly still never reached it:
 // a title or pause menu was up, or the game had locked its input. The samples
-// alone read like a level that blocks the way, so the reply says it.
+// alone read like a level that blocks the way, so the reply says it, and what the pawn does stand against: a bot at a wall
+// that draws nothing was told of menus for minutes.
 FString McpIgnoredInputsWarning(const AActor *Actor, const TArray<FMcpMotionInput> &Inputs, int32 SampleCount,
                                 const FBox &Extent) {
   // Before the pawn check: a play world with no player is exactly where a key finds nothing to take it.
@@ -173,18 +174,22 @@ FString McpIgnoredInputsWarning(const AActor *Actor, const TArray<FMcpMotionInpu
   if (!McpAsksToMove(Inputs) || SampleCount < 2 || !Pawn || !Pawn->IsPlayerControlled() || Extent.GetSize().GetMax() > 1.0) {
     return FString();
   }
+  const FString Against = McpStandsAgainst(*Pawn);
+  const FString Wall = Against.IsEmpty() ? FString()
+      : FString::Printf(TEXT(". It stands against %s: a key that pushes it there moves nothing. If that is not why"), *Against);
   // As each key went down: a pressed menu button can close its menu, taking the focus away before the run ends.
   const FMcpMotionInput *Taken = Inputs.FindByPredicate([](const FMcpMotionInput &Input) { return !Input.Focused.IsEmpty(); });
   if (Taken) {
-    return FString::Printf(TEXT("keys were pressed but the player's pawn never moved: %s held keyboard focus when %s "
+    return FString::Printf(TEXT("keys were pressed but the player's pawn never moved%s: %s held keyboard focus when %s "
                                 "went down, so the keys went to it first (a focused button takes Space and Enter as a "
                                 "press). If it belongs to a title or pause menu, press its button with "
                                 "control_editor.simulate_input type \"widget_click\", then run again."),
-                           *Taken->Focused, *Taken->Key);
+                           *Wall, *Taken->Focused, *Taken->Key);
   }
-  return TEXT("keys were pressed but the player's pawn never moved, so the game did not act on them: a menu or pause "
-              "screen on top (control_editor.simulate_input type \"widget_list\" names its buttons, type \"widget_click\" "
-              "with widget presses one), or input locked by the game. A screenshot shows which.");
+  return FString::Printf(TEXT("keys were pressed but the player's pawn never moved%s the game did not act on them: a menu or pause "
+                              "screen on top (control_editor.simulate_input type \"widget_list\" names its buttons, type \"widget_click\" "
+                              "with widget presses one), or input locked by the game. A screenshot shows which."),
+                         Wall.IsEmpty() ? TEXT(", so") : *(Wall + TEXT(",")));
 }
 
 // A slow editor steps PIE a third of a second at a time: every key and sample lands that late, so a 0.2 s jump

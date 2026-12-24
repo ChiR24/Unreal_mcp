@@ -1,4 +1,5 @@
 #include "Domains/ControlActor/Motion/McpMotionPoints.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
@@ -71,6 +72,35 @@ void McpTrackMotionPasses(FMcpMotionPasses &Passes, AActor *Actor) {
         : TEXT("in steps shorter than itself, so it was in it before: each blocks the other, so one of them is moved without "
                "a sweep or ignores the other.");
   }
+}
+
+FString McpStandsAgainst(const AActor &Actor) {
+  const UPrimitiveComponent *Body = Cast<UPrimitiveComponent>(Actor.GetRootComponent());
+  const UWorld *World = Actor.GetWorld();
+  if (!World || !Body || !Body->IsCollisionEnabled()) {
+    return FString();
+  }
+  FCollisionQueryParams Params(SCENE_QUERY_STAT(McpStandsAgainst), false, &Actor);
+  TArray<AActor *> Attached;
+  Actor.GetAttachedActors(Attached);
+  Params.AddIgnoredActors(Attached);
+  const FVector Here = Body->GetComponentLocation() + FVector(0.0, 0.0, 3.0); // off the floor it stands on
+  const TPair<const TCHAR *, FVector> Sides[] = {{TEXT("+X"), FVector::ForwardVector}, {TEXT("-X"), FVector::BackwardVector},
+                                                 {TEXT("+Y"), FVector::RightVector}, {TEXT("-Y"), FVector::LeftVector}};
+  TArray<FString> Found;
+  for (const TPair<const TCHAR *, FVector> &Side : Sides) {
+    FHitResult Hit;
+    // As the body itself collides, and only what faces it on that side: a slope it can walk on is no wall, and one it stands
+    // a little way in is met by every sweep.
+    if (World->SweepSingleByChannel(Hit, Here, Here + Side.Value * 5.0, Body->GetComponentQuat(), Body->GetCollisionObjectType(),
+                                    Body->GetCollisionShape(), Params, FCollisionResponseParams(Body->GetCollisionResponseToChannels())) &&
+        (Hit.ImpactNormal | Side.Value) < -0.71) {
+      const UPrimitiveComponent *Part = Hit.GetComponent();
+      Found.Add(FString::Printf(TEXT("%s (%s%s) on its %s side"), Hit.GetActor() ? *McpActorRef(Hit.GetActor()) : TEXT("the level"), Part ? *Part->GetName() : TEXT("?"),
+                                McpPlacement::IsDrawnPart(Part) ? TEXT("") : TEXT(", which draws nothing"), Side.Key));
+    }
+  }
+  return FString::Join(Found, TEXT(", "));
 }
 
 void McpAddMotionOverlapResult(const FMcpMotionOverlaps &Overlaps, FJsonObject &Data) {

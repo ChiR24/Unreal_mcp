@@ -1,5 +1,5 @@
 // McpMotionPassesTests.cpp — what a measured body went through: a surface it skipped in one step longer than itself, told apart
-// from one it was already in, and from a place it was put.
+// from one it was already in, and from a place it was put; and what a body that does not move stands against.
 
 #include "Domains/ControlActor/Motion/McpMotionPoints.h"
 
@@ -56,6 +56,18 @@ bool FMcpMotionPassesTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("one moved by setting its place, with no velocity to tell: the same"), Passes(34.0f, {-27.0, -17.0, -7.0, 3.0}, 0.0).Contains(TEXT("without a sweep")));
     TestEqual(TEXT("one put on its other side went through nothing"), Passes(10.0f, {-20.0, 20.0}, 0.0), FString());
     TestEqual(TEXT("nor did one that stops short of it"), Passes(10.0f, {-50.0, -16.0}, 2040.0), FString());
+    // A pawn that did not move at its keys may stand at a wall, drawn or not.
+    Ball->SetActorLocation(Place + FVector(-40.0, 0.0, 0.0));
+    Round->SetSphereRadius(34.0f);
+    const FString Drawn = McpStandsAgainst(*Ball);
+    TestTrue(FString::Printf(TEXT("the wall a unit away is named with its side (%s)"), *Drawn), Drawn.Contains(TEXT("on its +X side")) && !Drawn.Contains(TEXT(", ")));
+    Ball->SetActorLocation(Place + FVector(-38.0, 0.0, 0.0));
+    const FString Within = McpStandsAgainst(*Ball);
+    TestTrue(FString::Printf(TEXT("one it is a unit into on that side alone (%s)"), *Within), Within.Contains(TEXT("on its +X side")) && !Within.Contains(TEXT("on its -X side")) && !Within.Contains(TEXT("Y side")));
+    Wall->GetStaticMeshComponent()->SetHiddenInGame(true);
+    TestTrue(TEXT("one that draws nothing is told as such"), McpStandsAgainst(*Ball).Contains(TEXT("which draws nothing")));
+    Ball->SetActorLocation(Place + FVector(-60.0, 0.0, 0.0));
+    TestEqual(TEXT("one further off is not"), McpStandsAgainst(*Ball), FString());
     Ball->Destroy();
     Wall->Destroy();
     return true;
