@@ -1,11 +1,12 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// manage_asset thumbnail_sheet: a page of a folder's assets as one numbered contact sheet of the thumbnails the editor
+// manage_asset thumbnail_sheet: a page of a folder's assets, or the assets named, as one numbered contact sheet of the thumbnails the editor
 // keeps for them (none is rendered: rendering loads the asset), for the calling agent to look at and caption.
 
 #include "Domains/AssetQuery/McpAssetQueryPrivate.h"
 #include "Domains/AssetQuery/Retrieval/McpAssetIndex.h"
 #include "Domains/Perception/McpPerceptionSheet.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpAssetQueryHandlers
 {
@@ -43,6 +44,37 @@ TArray<FColor> SheetTileOf(const TArray<uint8>& Bgra, int32 Width, int32 Height)
     }
     return Out;
 }
+
+// The assets of Paths in their order; false once a refusal is sent. With a folder alone to ask for, one asset was looked for by
+// guessing its place in the folder's list, call after call.
+bool NamedAssets(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, const TArray<FString>& Paths, TArray<FAssetData>& Out)
+{
+    TArray<FString> Missing;
+    for (const FString& Raw : Paths)
+    {
+        const FString Path = FPackageName::ObjectPathToPackageName(SanitizeProjectRelativePath(Raw));
+        if (Path.IsEmpty() || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Path))
+        {
+            Bridge->SendAutomationError(Socket, RequestId, McpPathRefusalMessage(TEXT("assetPaths"), Raw), TEXT("INVALID_PATH"));
+            return false;
+        }
+        TArray<FAssetData> Found;
+        FAssetRegistryModule::GetRegistry().GetAssetsByPackageName(FName(*Path), Found);
+        if (Found.Num() > 0)
+        {
+            Out.Add(Found[0]);
+        }
+        else
+        {
+            Missing.Add(Path);
+        }
+    }
+    if (Missing.Num() > 0)
+    {
+        Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Not assets in the project: %s."), *FString::Join(Missing, TEXT(", "))), TEXT("ASSET_NOT_FOUND"));
+    }
+    return Missing.Num() == 0;
+}
 } // namespace
 
 bool HandleThumbnailSheet(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -65,11 +97,24 @@ bool HandleThumbnailSheet(UEngineWireSubsystem* Bridge, const FString& RequestId
     const McpAssetRetrieval::FIndex& Index = McpAssetRetrieval::TheIndex();
     // Only what a path-restricted caller may see, whatever folder the sheet ran from (/Game when omitted), so the page and
     // total count nothing else.
-    TArray<FAssetData> Assets = McpAssetRetrieval::AssetsUnder(Folder, Class);
-    Assets.RemoveAll([&Index, bUncaptioned](const FAssetData& Data)
+    const TArray<FString> Named = McpHandlerUtils::GetStringArrayField(Payload, TEXT("assetPaths"));
+    TArray<FAssetData> Assets;
+    if (Named.Num() > 0)
     {
-        return bUncaptioned && Index.Captions.Contains(Data.PackageName.ToString());
-    });
+        bUncaptioned = false;
+        if (!NamedAssets(Bridge, RequestId, Socket, Named, Assets))
+        {
+            return true;
+        }
+    }
+    else
+    {
+        Assets = McpAssetRetrieval::AssetsUnder(Folder, Class);
+        Assets.RemoveAll([&Index, bUncaptioned](const FAssetData& Data)
+        {
+            return bUncaptioned && Index.Captions.Contains(Data.PackageName.ToString());
+        });
+    }
     TArray<McpPerception::Sheet::FTile> Tiles;
     TArray<TSharedPtr<FJsonValue>> Rows;
     int32 Missing = 0;
@@ -106,13 +151,14 @@ bool HandleThumbnailSheet(UEngineWireSubsystem* Bridge, const FString& RequestId
         Result->SetNumberField(TEXT("nextOffset"), Offset + Limit);
     }
     const FString Which = bUncaptioned ? TEXT("uncaptioned asset(s)") : TEXT("asset(s)");
+    const FString Under = Named.Num() > 0 ? FString() : TEXT(" under ") + Folder;
     if (Tiles.Num() == 0)
     {
         McpHandlerUtils::MarkNoAssetsChanged(Result);
-        Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("No %s under %s from %d (%d in all)."), *Which, *Folder, Offset + 1, Assets.Num()), Result, FString());
+        Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("No %s%s from %d (%d in all)."), *Which, *Under, Offset + 1, Assets.Num()), Result, FString());
         return true;
     }
-    const FString Title = FString::Printf(TEXT("%s   %d-%d of %d %s"), *Folder, Offset + 1, Offset + Tiles.Num(), Assets.Num(), *Which);
+    const FString Title = FString::Printf(TEXT("%s   %d-%d of %d %s"), Named.Num() > 0 ? TEXT("Named") : *Folder, Offset + 1, Offset + Tiles.Num(), Assets.Num(), *Which);
     int32 Width = 0, Height = 0;
     const TArray<FColor> Pixels = McpPerception::Sheet::Compose(Title, Tiles, SheetTile, Width, Height);
     bool bKeepFile = true;
@@ -120,7 +166,7 @@ bool HandleThumbnailSheet(UEngineWireSubsystem* Bridge, const FString& RequestId
     McpPerception::Sheet::Deliver(Pixels, Width, Height, TEXT("ThumbnailSheet"), bKeepFile, Result);
     McpHandlerUtils::MarkNoAssetsChanged(Result);
     Bridge->SendAutomationResponse(Socket, RequestId, true,
-        FString::Printf(TEXT("Sheet of %d %s under %s (%d-%d of %d)%s."), Tiles.Num(), *Which, *Folder, Offset + 1, Offset + Tiles.Num(), Assets.Num(),
+        FString::Printf(TEXT("Sheet of %d %s%s (%d-%d of %d)%s."), Tiles.Num(), *Which, *Under, Offset + 1, Offset + Tiles.Num(), Assets.Num(),
                         Missing > 0 ? *FString::Printf(TEXT("; %d have no stored thumbnail"), Missing) : TEXT("")), Result, FString());
     return true;
 }

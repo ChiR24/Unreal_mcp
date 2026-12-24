@@ -17,6 +17,7 @@ export const ASSET_RETRIEVAL_RECORDS: readonly RecordSpec[] = [
   r('thumbnail_sheet', 'asset', 'Show a page of a folder\'s assets as one numbered picture: each tile is the thumbnail the editor keeps for the asset (stored in its package when it was saved from the editor, or made this session), labelled with its number and name, three across; an asset with none shows a plain grey tile and thumbnail false in its row (none is rendered: that would load the asset; asset.process_asset process=thumbnail makes one). By default only assets without a caption are shown (uncaptionedOnly), so captioning a page with caption_assets and asking again brings the next ones. Rows give each number its assetPath and class; nextOffset is the next page. The picture is returned as an image and saved under Saved/Captures (file), unless keepFile is false.',
     schema({
       folder: FOLDER,
+      assetPaths: { type: 'array', minItems: 1, maxItems: 64, items: { type: 'string' }, description: 'These assets, by package path, in this order, in place of a folder\'s: captioned or not, whatever their class.' },
       class: CLASS,
       uncaptionedOnly: bool('Only assets with no caption yet (default true); false shows every asset.'),
       offset: { type: 'number', minimum: 0, description: 'How many assets of the list to skip (default 0): the previous reply\'s nextOffset.' },

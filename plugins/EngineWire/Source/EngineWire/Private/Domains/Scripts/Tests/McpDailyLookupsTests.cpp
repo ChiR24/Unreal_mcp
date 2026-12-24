@@ -55,9 +55,12 @@ bool FMcpDailyLookupsTest::RunTest(const FString& Parameters)
 (sequence.edit_sequence_bindings :edit "add_actor" :path "/Game/DAILY/SEQ_DAILY" :actorName "DAILY_A")
 (sequence.edit_sequence_tracks :edit "add_track" :path "/Game/DAILY/SEQ_DAILY" :trackType "transform" :actorName "DAILY_A")
 (let rows (sequence.get_properties :info "tracks" :path "/Game/DAILY/SEQ_DAILY"))
-(return (list graph.nodeCount graph.parameterCount knob.type (len rows.tracks)))
+(let seen (asset.thumbnail_sheet :assetPaths (list "/Engine/BasicShapes/Sphere" "/Engine/BasicShapes/Cube") :keepFile false))
+(let none (try (asset.thumbnail_sheet :assetPaths (list "/Engine/BasicShapes/Cube" "/Game/DAILY/M_NONE") :keepFile false) (obj :total "refused")))
+(return (list graph.nodeCount graph.parameterCount knob.type (len rows.tracks) seen.total seen.assets.0.assetPath seen.assets.1.class none.total))
 )ew"));
-    TestEqual(TEXT("a material of one node, a parameter; a sequence of one track"), Looked, FString(TEXT("1 1 MaterialExpressionScalarParameter 1")));
+    TestEqual(TEXT("a material of one node, a parameter; a sequence of one track; a sheet of the assets named, in their order"), Looked,
+              FString(TEXT("1 1 MaterialExpressionScalarParameter 1 2 /Engine/BasicShapes/Sphere StaticMesh refused")));
     return true;
 }
 
