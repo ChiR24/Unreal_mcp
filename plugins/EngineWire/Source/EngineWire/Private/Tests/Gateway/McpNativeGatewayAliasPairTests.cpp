@@ -54,6 +54,15 @@ bool FMcpNativeAliasPairTest::RunTest(const FString& Parameters)
 	FString Query;
 	TestTrue(TEXT("an action nothing is near is searched by its words"), Far.NextCall.IsValid() &&
 		Far.NextCall->TryGetStringField(TEXT("query"), Query) && Query == TEXT("make a lamp"));
+	const auto Asked = [&Index](const TCHAR* Id)
+	{
+		const TSharedPtr<FJsonObject> Call = GatewayGuideUnknownCapability(Id, Index.GetCapabilityIds()).NextCall;
+		FString Told;
+		return Call->TryGetStringField(TEXT("query"), Told) || Call->TryGetStringField(TEXT("capability"), Told) ? Told : FString();
+	};
+	TestEqual(TEXT("a verb another space has does something else there: it is searched for with its noun"), Asked(TEXT("asset.save")), FString(TEXT("save asset")));
+	TestEqual(TEXT("a space that names no thing is answered with the verb's own"), Asked(TEXT("control_editor.spawn")), FString(TEXT("control_actor.spawn")));
+	TestEqual(TEXT("and a slip of a space with the nearest"), Asked(TEXT("blueprints.create")), FString(TEXT("blueprint.create")));
 	return true;
 }
 
