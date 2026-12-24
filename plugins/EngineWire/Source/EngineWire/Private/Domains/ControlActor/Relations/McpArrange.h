@@ -47,8 +47,8 @@ ENGINEWIRE_API FVector2D Heights(const FBody& Body);
  *  With bMargins, what stands on a support also keeps off its edges where the top has room. */
 double Miss(const TArray<FBody>& Bodies, const FGoal& Goal, bool bMargins = true);
 
-/** The shift that makes an on, nextTo or against goal exact for its subject (inside its support's top, touching the
- *  other); zero for any other goal. */
+/** The shift that makes an on, nextTo, against or near goal exact for its subject (inside its support's top, touching the
+ *  other, within the distance asked); zero for a goal that holds and for any other. */
 FVector2D SnapBy(const TArray<FBody>& Bodies, const FGoal& Goal);
 
 /** The solve's view of the bodies: what each takes part in and what moves or turns with what. */

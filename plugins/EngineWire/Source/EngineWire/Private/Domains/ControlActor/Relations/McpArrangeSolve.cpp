@@ -15,7 +15,7 @@ namespace
 {
 constexpr double DriftWeight = 0.02; // per m2 of wander from where a mover started
 constexpr double TurnWeight = 0.01;  // per radian squared a mover turns from how it started: nothing turns for nothing
-constexpr double SnapReach = 20.0;   // cm the closing snap may move a body
+constexpr double SnapReach = 20.0;   // cm the closing snap may move a body, and what wandering held it back by
 
 struct FPose
 {
@@ -181,15 +181,32 @@ FSolve Solve(TArray<FBody>& Bodies, const TArray<FGoal>& Goals, int32 Seed, int3
         [&]() { Restore(Subset, Saved); },
         [&]() { Keep(Scene.Movers, Best); });
     Restore(Scene.Movers, Best);
-    // Annealing ends near a contact, rarely on it. A box turned to the other closes one axis at a time.
+    // Annealing ends near a contact or a distance, rarely on it, and what wandering costs holds a mover short of it by a
+    // fiftieth of its way: 6 cm after 3 m, so a near that could hold was answered as failed. A box turned to the other
+    // closes one axis at a time.
+    const auto Overlap = [&Scene, &Bodies](int32 Body)
+    {
+        double Sum = 0.0;
+        for (int32 Other = 0; Other < Bodies.Num(); ++Other)
+        {
+            Sum += Other == Body ? 0.0 : OverlapOf(Scene, Body, Other);
+        }
+        return Sum;
+    };
     for (int32 Pass = 0; Pass < 4; ++Pass)
     {
         for (const FGoal& Goal : Goals)
         {
-            const FVector2D By = Bodies[Goal.Subject].bMover ? SnapBy(Bodies, Goal) : FVector2D::ZeroVector;
-            if (By.Size() > 0.01 && By.Size() <= SnapReach)
+            const FBody& Subject = Bodies[Goal.Subject];
+            const FVector2D By = Subject.bMover ? SnapBy(Bodies, Goal) : FVector2D::ZeroVector;
+            if (By.Size() > 0.01 && By.Size() <= SnapReach + 2.0 * DriftWeight * FVector2D(Subject.Location - Subject.Seed).Size())
             {
+                const double Before = Overlap(Goal.Subject);
                 Shift(Scene, Goal.Subject, By);
+                if (Overlap(Goal.Subject) > Before + 0.0001) // over a centimetre into something that stands there
+                {
+                    Shift(Scene, Goal.Subject, -By);
+                }
             }
         }
     }

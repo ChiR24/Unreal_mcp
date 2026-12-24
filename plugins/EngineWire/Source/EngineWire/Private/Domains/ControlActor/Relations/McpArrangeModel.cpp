@@ -46,6 +46,15 @@ double TurnMiss(double Yaw, const FVector2D& Want)
     const double Off = FMath::Abs(FMath::FindDeltaAngleRadians(Yaw, FMath::Atan2(Want.Y, Want.X)));
     return FMath::Max(0.0, Off - McpRelations::FacingGrace);
 }
+
+// The way from A's bounds to B's along X and Y, and how far apart in height they stand: near is judged between bounds.
+FVector BoundsGap(const FBody& A, const FBody& B)
+{
+    const McpBoxSat::FFootprint FA = Footprint(A), FB = Footprint(B);
+    const FVector2D HA = Heights(A), HB = Heights(B), Way = FB.Center - FA.Center;
+    const auto Along = [&](double Far, const FVector2D& Axis) { return FMath::Sign(Far) * FMath::Max(0.0, FMath::Abs(Far) - McpBoxSat::Reach(FA, Axis) - McpBoxSat::Reach(FB, Axis)); };
+    return FVector(Along(Way.X, FVector2D(1.0, 0.0)), Along(Way.Y, FVector2D(0.0, 1.0)), FMath::Max3(0.0, HB.X - HA.Y, HA.X - HB.Y));
+}
 } // namespace
 
 McpBoxSat::FFootprint Footprint(const FBody& Body)
@@ -80,9 +89,7 @@ double Miss(const TArray<FBody>& Bodies, const FGoal& Goal, bool bMargins)
     }
     if (Goal.Kind == TEXT("near"))
     {
-        const double Flat = FMath::Max(0.0, McpBoxSat::Separation(FA, FB));
-        const double Up = FMath::Max3(0.0, HB.X - HA.Y, HA.X - HB.Y);
-        return M2(FMath::Max(0.0, FMath::Sqrt(Flat * Flat + Up * Up) - Goal.Within));
+        return M2(FMath::Max(0.0, BoundsGap(A, Bodies[Goal.Object]).Size() - Goal.Within));
     }
     if (Goal.Kind == TEXT("facing"))
     {
@@ -168,6 +175,12 @@ FVector2D SnapBy(const TArray<FBody>& Bodies, const FGoal& Goal)
         FVector2D Axis = FVector2D::ZeroVector;
         const double Gap = McpBoxSat::Separation(Self, Other, &Axis);
         return Axis * (Gap - HairGap);
+    }
+    if (Goal.Kind == TEXT("near"))
+    {
+        const FVector Gap = BoundsGap(Bodies[Goal.Subject], Bodies[Goal.Object]);
+        const double Most = FMath::Sqrt(FMath::Max(0.0, FMath::Square(FMath::Max(0.0, Goal.Within - HairGap)) - FMath::Square(Gap.Z)));
+        return Gap.Size2D() > Most ? FVector2D(Gap) * (1.0 - Most / Gap.Size2D()) : FVector2D::ZeroVector;
     }
     return FVector2D::ZeroVector;
 }
