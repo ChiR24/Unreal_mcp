@@ -256,4 +256,19 @@ bool FRunner::Len(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJso
     Out = MakeShared<FJsonValueNumber>(Args[0]->Type == EJson::Array ? Args[0]->AsArray().Num() : Args[0]->Type == EJson::Object ? Args[0]->AsObject()->Values.Num() : Args[0]->AsString().Len());
     return true;
 }
+
+// Whether a text holds another, in any case as every filter takes it, or a list a value; null, as a row without the field reads,
+// holds nothing.
+bool FRunner::Contains(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
+{
+    const bool bList = Args[0]->Type == EJson::Array;
+    if (!bList && !Args[0]->IsNull() && (Args[0]->Type != EJson::String || Args[1]->Type != EJson::String))
+    {
+        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), TEXT("(contains text part) takes two texts, or a list and the value to look for in it."));
+    }
+    const bool bHolds = bList ? Args[0]->AsArray().ContainsByPredicate([&Args](const TSharedPtr<FJsonValue>& Each) { return IsTrue(Apply(TEXT("=="), Each, Args[1])); })
+                              : Args[0]->Type == EJson::String && Args[0]->AsString().Contains(Args[1]->AsString());
+    Out = MakeShared<FJsonValueBoolean>(bHolds);
+    return true;
+}
 } // namespace McpScript

@@ -52,6 +52,8 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("(len list) counts it, and the characters of a text"), Picks(TEXT("(return (+ (len (list 5 6 7)) (len \"door\") (len (list))))")), 7.0);
     TestEqual(TEXT("but no number"), Picks(TEXT("(let n (len 5))\n(return n)")), -1.0);
     TestEqual(TEXT("and says so"), Code, FString(TEXT("SCRIPT_TYPE")));
+    TestEqual(TEXT("(contains text part) finds it in any case, a value in a list, and nothing in null"),
+              Picks(TEXT("(let xs (filter a (list \"/Game/OLD/A\" \"/Game/B\" null) (not (contains a \"/old/\"))))\n(return (+ (* 10 (len xs)) (if (contains (list 5 6) 6) 1 0) (if (contains (list 5 6) \"6\") 5 0)))")), 21.0);
     // One reply gives a place as a list, another as x, y and z: a script reads both by name.
     TestEqual(TEXT("a place and a turn given as lists are read by name"),
               Picks(TEXT("(let at (obj :place (list 10 20 30) :turn (list 1 2 3)))\n(return (+ at.place.x at.place.z at.turn.yaw))")), 42.0);

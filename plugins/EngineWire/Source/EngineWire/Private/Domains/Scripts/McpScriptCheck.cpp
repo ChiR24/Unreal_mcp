@@ -12,7 +12,7 @@ namespace McpScript
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
-                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (map item list stmt ... value), (filter item list stmt ... cond), (try value instead), "
+                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (contains text part), (map item list stmt ... value), (filter item list stmt ... cond), (try value instead), "
                                       "(obj :key value ...), a literal or a name");
 
 bool IsKey(const McpGraphCode::FSExpr& Item)
@@ -183,7 +183,7 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
     const bool bShape = HeadIs(Form, TEXT("not")) || HeadIs(Form, TEXT("len")) ? Args == 1
                       : (HeadIs(Form, TEXT("and")) || HeadIs(Form, TEXT("or")) || IsOperator(Form))
                           ? Args == 2 || (Args > 2 && McpGraphCode::Emit::TakesMany(*Form.Items[0].Text))
-                      : HeadIs(Form, TEXT("nth")) ? Args == 2
+                      : HeadIs(Form, TEXT("nth")) || HeadIs(Form, TEXT("contains")) ? Args == 2
                       : HeadIs(Form, TEXT("range")) || HeadIs(Form, TEXT("try")) ? (Args == 1 || Args == 2)
                       : bObj ? Args % 2 == 0
                       : HeadIs(Form, TEXT("list")) || HeadIs(Form, TEXT("if"));
