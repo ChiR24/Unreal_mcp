@@ -1,15 +1,21 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Blueprint/McpBPActionContext.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
 #include "GameFramework/Actor.h"
 #include "Components/ActorComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/Blueprint.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetResolve.h"
 
@@ -26,6 +32,22 @@ bool ComponentClassMatches(const UClass *ComponentClass, const FString &Filter) 
     }
   }
   return Filter.IsEmpty();
+}
+
+// What a part shows, by the names actor components are listed with: a row said StaticMeshComponent and not which mesh, so
+// a part worth using again had to be looked up a second time.
+void AddShown(const UActorComponent *Template, const TSharedPtr<FJsonObject> &Row) {
+  const UStaticMeshComponent *Static = Cast<UStaticMeshComponent>(Template);
+  const USkeletalMeshComponent *Skeletal = Cast<USkeletalMeshComponent>(Template);
+  const UTextRenderComponent *Label = Cast<UTextRenderComponent>(Template);
+  const UObject *Mesh = Static ? static_cast<const UObject *>(Static->GetStaticMesh()) : nullptr;
+  Mesh = Skeletal ? static_cast<const UObject *>(MCP_SKELETAL_MESH_ASSET(Skeletal)) : Mesh;
+  // A row that names content its caller may not be told of is left out whole (McpReplyScope), and this part is the caller's.
+  if (Mesh && McpHandlerUtils::HeldPackage(Mesh->GetOutermost()->GetName())) {
+    Row->SetStringField(Static ? TEXT("staticMesh") : TEXT("skeletalMesh"), Mesh->GetPathName());
+  } else if (Label) {
+    Row->SetStringField(TEXT("text"), Label->Text.ToString());
+  }
 }
 
 TSharedPtr<FJsonValue> InheritedRow(const FString &Name, const UClass *Class, const FString &OwnerClass) {
@@ -186,6 +208,7 @@ bool HandleScsGet(const FBlueprintActionContext &Context) {
           const USceneComponent *SceneTemplate = Cast<USceneComponent>(Node->ComponentTemplate);
           ComponentObj->SetObjectField(TEXT("transform"), McpHandlerUtils::TransformToJson(
               SceneTemplate ? SceneTemplate->GetRelativeTransform() : FTransform::Identity));
+          AddShown(Node->ComponentTemplate, ComponentObj);
           ComponentsArray.Add(MakeShared<FJsonValueObject>(ComponentObj));
         }
       }

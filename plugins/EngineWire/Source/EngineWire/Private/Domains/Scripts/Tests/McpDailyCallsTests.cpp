@@ -114,7 +114,8 @@ bool FMcpDailyBlueprintsTest::RunTest(const FString& Parameters)
 (let made (blueprint.create :name "BP_DAILY" :savePath "/Game/DAILY" :parentClass "Actor"))
 (blueprint.edit_variable :edit "add_variable" :blueprintPath made.blueprintPath :variableName "Charge" :variableType "Float")
 (blueprint.edit_scs :edit "modify" :blueprintPath made.blueprintPath :compile true :applyAndSave true :operations (list
-  (obj :type "add_component" :componentName "Lamp" :componentClass "PointLightComponent" :properties (obj :Intensity 123))))
+  (obj :type "add_component" :componentName "Lamp" :componentClass "PointLightComponent" :properties (obj :Intensity 123))
+  (obj :type "add_component" :componentName "Crate" :componentClass "StaticMeshComponent" :meshPath "/Engine/BasicShapes/Cube")))
 (let say (blueprint.edit_graph :edit "create_node" :blueprintPath made.blueprintPath :graphName "EventGraph" :nodeType "CallFunction" :memberName "PrintString"))
 (blueprint.edit_graph :edit "set_pin_default_value" :blueprintPath made.blueprintPath :graphName "EventGraph" :nodeId say.nodeId :pinName "InString" :value "Hello DAILY")
 (let found (blueprint.inspect_graph :info "graph" :blueprintPath made.blueprintPath :graphName "EventGraph" :filter "Hello DAILY"))
@@ -130,7 +131,7 @@ bool FMcpDailyBlueprintsTest::RunTest(const FString& Parameters)
 (let p (inspect.get_property :actorName "DAILY_P" :propertyName "Charge"))
 (let q (inspect.get_property :actorName "DAILY_Q" :propertyName "Charge"))
 (let parents (map part parts.components part.parentComponent))
-(return (list (len found.nodes) (> parts.componentCount 0) (len all.variables) p.value q.value b.value (== lit.actorName "DAILY_S") (== (len parents) parts.componentCount)))
+(return (list (len found.nodes) (== parts.components.2.staticMesh "/Engine/BasicShapes/Cube.Cube") (len all.variables) p.value q.value b.value (== lit.actorName "DAILY_S") (== (len parents) parts.componentCount)))
 )"));
     const UBlueprint* Blueprint = Daily.Asset<UBlueprint>(TEXT("BP_"));
     if (Daily.bOff || !TestTrue(TEXT("a Blueprint is there"), Blueprint && Blueprint->GeneratedClass))
