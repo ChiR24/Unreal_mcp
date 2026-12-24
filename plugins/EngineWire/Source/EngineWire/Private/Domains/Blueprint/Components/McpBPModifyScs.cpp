@@ -50,7 +50,8 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
   LocalBP->Modify();
   LocalSCS->Modify();
   McpScsPropagate::Pending().Reset();
-  // Components added one after the other are compiled once, with the last of them (FMcpHoldCompiles).
+  // Components added one after the other are compiled once, with the last of them (FMcpHoldCompiles), and those the batch
+  // ends with by its own compile below: the last one's values were a second undo step after a compile of their own.
   const auto Adds = [&State](int32 At) {
     return State.DeferredOps.IsValidIndex(At) &&
            GetJsonStringField(State.DeferredOps[At]->AsObject(), TEXT("type")).Equals(TEXT("add_component"), ESearchCase::IgnoreCase);
@@ -67,7 +68,8 @@ bool HandleBlueprintModifyScs(const FBlueprintActionContext &Context) {
     OpSummary->SetStringField(TEXT("type"), NormalizedType);
     // An op's durationMs (milliseconds per edit) was log detail in every reply; the handler's time stays in the log.
     LocalSCS = LocalBP->SimpleConstructionScript ? LocalBP->SimpleConstructionScript.Get() : LocalSCS; // a compile can replace it
-    const FMcpHoldCompiles Hold(Adds(Index) && Adds(Index + 1));
+    const bool bCompiledAtTheEnd = State.bCompile && Index + 1 == State.DeferredOps.Num();
+    const FMcpHoldCompiles Hold(Adds(Index) && (Adds(Index + 1) || bCompiledAtTheEnd));
     ApplyModifyScsOperation(LocalBP, LocalSCS, NormalizedType, Op, OpSummary);
     State.FinalSummaries.Add(MakeShared<FJsonValueObject>(OpSummary));
     if (Hold.Held) {
