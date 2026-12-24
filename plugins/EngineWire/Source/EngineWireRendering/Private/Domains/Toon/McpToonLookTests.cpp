@@ -4,16 +4,31 @@
 #include "Domains/Toon/McpToonLookTruth.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/StaticMeshComponent.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Editor.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/PostProcessVolume.h"
 #include "Engine/Scene.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
+#include "Misc/App.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Misc/PackageName.h"
+#include "Safety/McpSafeOperations.h"
 #include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpToonLookTest, "EngineWire.Toon.Quantize", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpToonRequestTest, "EngineWire.Toon.Request", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpToonUndoTest, "EngineWire.Toon.Undo", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Lloyd-Max against known answers: a uniform density's optimal quantiser is uniform (levels at the cell midpoints, error
 // width^2 / 12 per cell); three separated clusters are found exactly; the mean is kept; repeated values still fill every
@@ -166,6 +181,73 @@ bool FMcpToonRequestTest::RunTest(const FString &) {
     Object->MarkAsGarbage();
   }
   Scratch->MarkAsGarbage();
+  return true;
+}
+
+// A compiled look says that undo takes it back, and one undo does: the level draws what it drew before. The look's
+// instance is saved inside the undo step, and the reply described the step after that save: it said that nothing takes
+// the call back.
+bool FMcpToonUndoTest::RunTest(const FString &) {
+  using namespace McpToonLook;
+  if (!FApp::CanEverRender()) {
+    AddInfo(TEXT("This editor does not render (-nullrhi): a look is solved from a frame, so nothing is checked."));
+    return true;
+  }
+  UEngineWireSubsystem *Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+  UWorld *World = McpHandlerUtils::GetEditorWorld();
+  UStaticMesh *Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+  if (!TestNotNull(TEXT("the subsystem"), Bridge) || !TestNotNull(TEXT("an editor level"), World) || !TestNotNull(TEXT("a cube"), Mesh)) {
+    return false;
+  }
+  const bool bWasDirty = World->GetOutermost()->IsDirty();
+  const FString Name = TEXT("Undo_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+  TArray<FString> Made; // the look's instance first: it uses the two shared materials
+  for (const FString &Package : LookPackages(Name)) {
+    if (!FPackageName::DoesPackageExist(Package)) {
+      Made.Insert(Package, 0);
+    }
+  }
+  const auto Drawn = [World]() {
+    bool bMade = false;
+    const APostProcessVolume *Volume = FindVolume(*World, false, bMade);
+    return Volume ? InstanceOn(*Volume) : nullptr;
+  };
+  const UMaterialInstanceConstant *Before = Drawn();
+  // A lit cube by itself, far over whatever the open level holds.
+  AStaticMeshActor *Cube = World->SpawnActor<AStaticMeshActor>(FVector(0, 0, 200000), FRotator::ZeroRotator);
+  ADirectionalLight *Sun = World->SpawnActor<ADirectionalLight>(FVector(0, 0, 200000), FRotator(-50, 60, 0));
+  if (TestTrue(TEXT("a cube and a sun"), Cube && Sun)) {
+    Cube->SetMobility(EComponentMobility::Movable);
+    Cube->GetStaticMeshComponent()->SetStaticMesh(Mesh);
+    Cube->SetActorScale3D(FVector(4));
+    const auto Triple = [](double X, double Y, double Z) {
+      return TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueNumber>(X), MakeShared<FJsonValueNumber>(Y), MakeShared<FJsonValueNumber>(Z)};
+    };
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetStringField(TEXT("subAction"), TEXT("compile_toon_look"));
+    Payload->SetStringField(TEXT("name"), Name);
+    Payload->SetBoolField(TEXT("keepLook"), false);
+    Payload->SetArrayField(TEXT("viewLocation"), Triple(-600, -600, 200400));
+    Payload->SetArrayField(TEXT("viewRotation"), Triple(-25, 45, 0));
+    const FMcpCapturedResponse Reply = McpCaptureResponse(TEXT("toon-undo"), [&]() { McpToonHandlers::HandleToonLook(*Bridge, TEXT("toon-undo"), Payload, nullptr); }, false);
+    if (TestTrue(FString::Printf(TEXT("the look is compiled (%s)"), *Reply.Message), Reply.bSuccess && Reply.Result.IsValid())) {
+      const TSharedPtr<FJsonObject> *Undo = nullptr;
+      TestTrue(TEXT("its reply says that undo takes it back"), Reply.Result->TryGetObjectField(TEXT("undo"), Undo) && (*Undo)->GetBoolField(TEXT("undoable")));
+      TestTrue(TEXT("the level draws it"), Drawn() && Drawn() != Before);
+      TestTrue(TEXT("one undo"), GEditor->UndoTransaction());
+      TestTrue(TEXT("and the level draws what it drew before"), Drawn() == Before);
+    }
+  }
+  for (AActor *Actor : TArray<AActor *>{Cube, Sun}) {
+    if (Actor) {
+      World->EditorDestroyActor(Actor, false);
+    }
+  }
+  GEditor->ResetTransaction(FText::FromString(TEXT("toon look undo test")));
+  for (const FString &Package : Made) {
+    McpSafeOperations::McpDeleteAssetAndFile(Package);
+  }
+  World->GetOutermost()->SetDirtyFlag(bWasDirty);
   return true;
 }
 #endif

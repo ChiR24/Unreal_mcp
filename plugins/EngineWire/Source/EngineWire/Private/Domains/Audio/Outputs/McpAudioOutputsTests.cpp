@@ -3,10 +3,11 @@
 // A MetaSound a compiler owns, put back from the state kept when it was taken once a later step fails: its document
 // holds what it held before the write, and its builder reads that document again (a write after the restore builds on
 // it); a MetaSound made by hand at the path is refused. An output's package metadata (a score's kept timing) is put
-// back with it.
+// back with it. And a compile that saves its output inside its undo step says that undo takes it back.
 
 #include "Domains/Audio/Modal/McpModalGraph.h"
 #include "Domains/Audio/Outputs/McpAudioOutputs.h"
+#include "Domains/Audio/Soundscape/McpSweetenerSteps.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
 
@@ -165,6 +166,73 @@ bool FMcpAudioOutputsMetadataTest::RunTest(const FString& Parameters)
              McpAudioOutputs::FOutputs(Owner).Check(Folder, Name, USoundAttenuation::StaticClass(), Error, Code));
     Asset->ClearFlags(RF_Public | RF_Standalone);
     Asset->MarkAsGarbage();
+    return true;
+}
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_SWEETENERS
+#include "Editor.h"
+#include "Engine/World.h"
+#include "Misc/Guid.h"
+#include "Safety/McpSafeOperations.h"
+#include "Sound/AmbientSound.h"
+#include "Sound/SoundWave.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAudioOutputsUndoTest, "EngineWire.Audio.AudioOutputs.Undo", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// compile_sweeteners saves its MetaSound inside its undo step and described the step after that save, so its reply said
+// that nothing takes the call back. One undo does: the emitters it placed are gone after it.
+bool FMcpAudioOutputsUndoTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+    if (!TestNotNull(TEXT("an editor level"), World))
+    {
+        return false;
+    }
+    const bool bWasDirty = World->GetOutermost()->IsDirty();
+    McpSweeteners::FSpec Spec;
+    for (const TCHAR* Path : {TEXT("/Engine/EngineSounds/WhiteNoise.WhiteNoise"), TEXT("/Engine/EngineSounds/1kSineTonePing.1kSineTonePing")})
+    {
+        McpMusicScore::FStem& Stem = Spec.Sounds.AddDefaulted_GetRef();
+        Stem.Path = Path;
+        Stem.Wave = LoadObject<USoundWave>(nullptr, Path);
+        Stem.SampleRate = 48000.0;
+        if (!TestNotNull(FString::Printf(TEXT("the engine's %s"), Path), Stem.Wave))
+        {
+            return false;
+        }
+    }
+    const TStrongObjectPtr<UMetaSoundSource> Probe(McpMetaSoundRender::MakeProbe(TEXT("OutputsUndoProbe"), nullptr));
+    McpSweetenerSteps::FPlan Plan;
+    Plan.World = World;
+    Plan.Level = World->GetCurrentLevel();
+    Plan.Prefix = TEXT("McpOutputsUndo_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    Plan.AssetPath = TEXT("/Game/McpOutputsUndo/MS_") + Plan.Prefix;
+    Plan.At = {FVector(0.0, 0.0, 100.0), FVector(500.0, 0.0, 100.0)};
+    Plan.Seeds = McpSweeteners::Seeds(7, Plan.At.Num());
+    Plan.SeedDefault = Plan.Seeds[0];
+    Plan.Rates = McpMetaSoundRender::RatesOf(*Probe, Spec.Sounds[0].SampleRate);
+    const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+    McpSweetenerSteps::FProof Proof;
+    FString Error, Code;
+    const bool bWritten = McpSweetenerSteps::WriteAndPlace(*World, Plan, Spec, Proof, Reply, Error, Code) != nullptr;
+    const auto Emitters = [World, &Plan]() { return McpSweetenerSteps::Emitters(World, Plan.Prefix); };
+    if (TestTrue(FString::Printf(TEXT("the graph is saved and its emitters placed (%s %s)"), *Code, *Error), bWritten))
+    {
+        const TSharedPtr<FJsonObject>* Undo = nullptr;
+        TestTrue(TEXT("its reply says that undo takes it back"), Reply->TryGetObjectField(TEXT("undo"), Undo) && (*Undo)->GetBoolField(TEXT("undoable")));
+        TestEqual(TEXT("two emitters stand in the level"), Emitters().Num(), 2);
+        TestTrue(TEXT("one undo"), GEditor->UndoTransaction());
+        TestEqual(TEXT("takes them out"), Emitters().Num(), 0);
+    }
+    for (const McpSweetenerSteps::FEmitter& Left : Emitters())
+    {
+        World->EditorDestroyActor(Left.Actor, false);
+    }
+    GEditor->ResetTransaction(FText::FromString(TEXT("audio outputs undo test")));
+    McpSafeOperations::McpDeleteAssetAndFile(Plan.AssetPath);
+    World->GetOutermost()->SetDirtyFlag(bWasDirty);
     return true;
 }
 #endif
