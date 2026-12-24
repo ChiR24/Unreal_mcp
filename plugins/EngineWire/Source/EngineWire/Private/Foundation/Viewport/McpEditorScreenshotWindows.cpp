@@ -1,6 +1,7 @@
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Misc/App.h"
 
+#include "Application/ThrottleManager.h"
 #include "Containers/Ticker.h"
 #include "Editor/EditorPerformanceSettings.h"
 #include "Misc/CommandLine.h"
@@ -251,6 +252,12 @@ void HoldEditorMinimizedAtStartupForMcp() {
 
 static TSet<uint32> GMcpRunsHeld; // by number, so a run ended twice is ended once
 
+void KeepGameGoingForMcp(const bool bOn) {
+#if MCP_HAS_SLATE_THROTTLE_OFF
+  FSlateThrottleManager::Get().DisableThrottle(bOn);
+#endif
+}
+
 bool IsEditorRunHeldForMcp() {
   return GMcpRunsHeld.Num() > 0;
 }
@@ -260,6 +267,7 @@ FMcpEditorRunHold BeginEditorRunForMcp(const bool bDrawn) {
   FMcpEditorRunHold Hold;
   Hold.Run = ++Runs;
   GMcpRunsHeld.Add(Hold.Run);
+  KeepGameGoingForMcp(true);
   const TSharedPtr<SWindow> Root = FGlobalTabmanager::Get()->GetRootWindow();
   if (Root.IsValid() && (bDrawn || !MCP_HAS_EDITOR_THROTTLE_VETO)) {
     Hold.bWindowRestored = RestoreWindowForCaptureForMcp(Root.ToSharedRef());
@@ -285,7 +293,9 @@ void HoldFixedStepForMcp(FMcpEditorRunHold &Hold, double Fps) {
 }
 
 void EndEditorRunForMcp(const FMcpEditorRunHold &Hold) {
-  GMcpRunsHeld.Remove(Hold.Run);
+  if (GMcpRunsHeld.Remove(Hold.Run) > 0) {
+    KeepGameGoingForMcp(false);
+  }
   if (Hold.bFixedStep) {
     FApp::SetUseFixedTimeStep(Hold.bWasFixed);
     FApp::SetFixedDeltaTime(Hold.WasDelta);

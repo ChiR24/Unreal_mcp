@@ -5,12 +5,14 @@
 #include "Domains/Play/McpPlaySession.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Application/ThrottleManager.h"
 #include "AudioDevice.h"
 #include "Domains/ControlEditor/McpEditorVideoCapture.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -55,6 +57,8 @@ struct FRun
     double GameSeconds = 0.0, Clock = 0.0, SoundFrom = 0.0;
     TWeakObjectPtr<UWorld> First;
     McpVideoCapture::FMcpVideoCapture Capture;
+    FThrottleRequest Held; // what a notification that fades in asks of Slate, all through the test
+    ~FRun() { FSlateThrottleManager::Get().LeaveResponsiveMode(Held); }
     bool Late() const { return FPlatformTime::Seconds() > Until; }
     // Takes the sound up to now, as the capture does each frame.
     void Listen() { McpVideoCapture::TickAudioForMcp(Capture, McpVideoCapture::ClockForMcp(Capture)); }
@@ -75,6 +79,9 @@ bool FMcpPlayFilmTest::RunTest(const FString& Parameters)
     }
     const TSharedRef<FRun> Run = MakeShared<FRun>();
     Run->Capture.bGameClock = true;
+#if MCP_HAS_SLATE_THROTTLE_OFF
+    Run->Held = FSlateThrottleManager::Get().EnterResponsiveMode();
+#endif
     FString Error;
     TestTrue(TEXT("the Play is asked for"), McpPlaySession::RequestPlayInWindow(TEXT("642x362"), Error, Rate));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Run]() -> bool
@@ -139,6 +146,11 @@ bool FMcpPlayFilmTest::RunTest(const FString& Parameters)
         }
         TestTrue(TEXT("another level was played"), Run->First.IsValid() || Run->Frame > 0);
         TestTrue(TEXT("the Play over, the editor's clock is its own again"), FApp::UseFixedTimeStep() == Run->bWasFixed && McpPlaySession::FilmFrameRate() == 0.0);
+        const FMcpEditorRunHold Measured = BeginEditorRunForMcp();
+        const bool bGoesOn = FSlateThrottleManager::Get().IsAllowingExpensiveTasks();
+        EndEditorRunForMcp(Measured);
+        EndEditorRunForMcp(Measured); // a run ended twice is ended once
+        TestTrue(TEXT("Slate may hold a game again, but not one that is measured"), !Run->Held.IsValid() || (bGoesOn && !FSlateThrottleManager::Get().IsAllowingExpensiveTasks()));
         TestTrue(TEXT("and so are its sound and its messages"), !McpPlaySession::FilmHasSound() && NeverMute() == Run->MuteWas && GAreScreenMessagesEnabled == Run->bMessagesWere);
         return true;
     }));

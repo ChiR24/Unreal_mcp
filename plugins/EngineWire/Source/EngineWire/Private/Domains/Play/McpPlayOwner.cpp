@@ -15,6 +15,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/App.h"
 #include "Misc/DateTime.h"
@@ -55,8 +56,21 @@ FEditorDelegates::FOnPIEEvent& PlayEndedEvent()
 #endif
 }
 
+// A Play a call began goes on whatever the editor's own windows do: a notification held a film's pictures, and a level full of
+// new materials stood still until its shaders were built. The user's own keeps the editor's way.
+void GoOn(bool bOn)
+{
+    static bool bGoesOn = false;
+    if (bGoesOn != bOn)
+    {
+        bGoesOn = bOn;
+        KeepGameGoingForMcp(bOn);
+    }
+}
+
 void ForgetStartedBy()
 {
+    GoOn(false);
     FScopeLock Lock(&GStartedByMutex);
     GStartedBy = FStartedBy();
 }
@@ -73,6 +87,7 @@ void HoldStartedBy(FStartedBy By)
             ForgetStartedBy();
         });
     }
+    GoOn(true);
     By.Utc = FDateTime::UtcNow();
     FScopeLock Lock(&GStartedByMutex);
     GStartedBy = MoveTemp(By);

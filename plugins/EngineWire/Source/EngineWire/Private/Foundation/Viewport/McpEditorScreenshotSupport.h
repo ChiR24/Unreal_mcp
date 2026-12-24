@@ -124,6 +124,9 @@ struct FMcpEditorRunHold {
 // machine (S12's determinism): the samples land on frames, not on wall time.
 ENGINEWIRE_API void HoldFixedStepForMcp(FMcpEditorRunHold &Hold, double Fps);
 ENGINEWIRE_API FMcpEditorRunHold BeginEditorRunForMcp(bool bDrawn = false);
+/** Slate holds the running game, no frame of which passes, while a notification fades in, a menu is open or, from UE 5.8, any
+ *  texture, mesh or shader compiles. On, it does not, until off is said as often as on. */
+void KeepGameGoingForMcp(bool bOn);
 /** Whether a timed run is on, which the editor is not to slow down. */
 bool IsEditorRunHeldForMcp();
 // A configure_editor request to restore the window, counted even when the window is up already: the startup hold and
