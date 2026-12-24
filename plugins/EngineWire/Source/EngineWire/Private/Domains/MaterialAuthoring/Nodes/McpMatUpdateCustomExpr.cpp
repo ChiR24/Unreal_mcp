@@ -1,5 +1,7 @@
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
 
+#include "Core/Security/McpResolvedPaths.h"
+#include "Foundation/HandlerUtils/McpTextEdits.h"
 
 namespace McpMaterialAuthoringHandlers
 {
@@ -33,7 +35,26 @@ bool HandleUpdateCustomExpression(UEngineWireSubsystem* Bridge, const FString& R
     }
 
     FString NewCode;
-    if (Payload->TryGetStringField(TEXT("code"), NewCode)) {
+    bool bNewCode = Payload->TryGetStringField(TEXT("code"), NewCode);
+    // edits: places in the code there is, in place of all of it. One number of a skin's 6,000 characters took them all.
+    TArray<TPair<FString, FString>> Edits;
+    FString Error, ErrorCode;
+    TArray<McpTextEdits::FPiece> Whole = {{TEXT("this node's code"), CustomExpr->Code.Replace(TEXT("\r\n"), TEXT("\n"))}};
+    if (McpTextEdits::Read(Payload, Edits, Error, ErrorCode) && Edits.Num() > 0 &&
+        McpTextEdits::Apply(Whole, Edits, TEXT("nowhere in this node's code: give the text exactly as it is there, spaces included"), Error, ErrorCode)) {
+      bNewCode = true;
+      NewCode = Whole[0].Text;
+      // Two harmless pieces can join into a path outside those a caller is held to.
+      const TSharedPtr<FJsonObject> Joined = MakeShared<FJsonObject>();
+      Joined->SetStringField(TEXT("code"), NewCode);
+      Error = McpResolvedPaths::Refusal(Joined);
+      ErrorCode = McpResolvedPaths::RefusalCode();
+    }
+    if (!Error.IsEmpty()) {
+      Bridge->SendAutomationError(Socket, RequestId, Error, ErrorCode);
+      return true;
+    }
+    if (bNewCode) {
       CustomExpr->Code = NewCode;
     }
 

@@ -58,11 +58,20 @@ const NODE_PROPS_IN = schema({ materialPath: MAT, assetPath: MAT_ALIAS, nodeId: 
 // or material property setter, run in-process by the same single-step handler.
 // A step's strings are held to the name limit (DEFAULT_STRING_MAX_LENGTH) unless declared here: a Custom node's HLSL takes the
 // single call's length.
+const CUSTOM_EDITS = {
+  type: 'array', minItems: 1, maxItems: 32,
+  items: {
+    type: 'object', additionalProperties: false,
+    properties: { find: codeStr('Text that stands exactly once in the code there is, spaces included.'), replaceWith: codeStr('What stands there afterwards; empty takes it out.') },
+    required: ['find', 'replaceWith'],
+  },
+  description: 'In place of code, to change a few places of long HLSL without sending the rest: [{ "find": "* 3.0f", "replaceWith": "* 2.5f" }], replaced one after the other. EDIT_NOT_FOUND and EDIT_AMBIGUOUS change nothing.',
+} as const;
 const OPERATIONS = {
   type: 'array',
   items: {
     type: 'object',
-    properties: { code: codeStr('HLSL code of an add_custom_expression or update_custom_expression step.') },
+    properties: { code: codeStr('HLSL code of an add_custom_expression or update_custom_expression step.'), edits: CUSTOM_EDITS },
     additionalProperties: true,
     'x-unreal-reflection-boundary': true,
   },
@@ -143,11 +152,11 @@ export const MATERIAL_GRAPH_RECORDS: readonly RecordSpec[] = [
     { whenToUse: ['An unused or wrong node must leave a material or function graph, taking its wires with it.', 'Several stray nodes must go in one call (nodeIds).'],
       whenNotToUse: ['Only the wire to a node must be cleared while the node stays (use material.disconnect_nodes).', 'Unused nodes must be found first (use material.get_material_info with info=subgraph and orphansOnly=true).'],
       examples: [ex('Delete an unused multiply node', { materialPath: M, nodeId: MULTIPLY }, DONE)] }),
-  r('update_custom_expression', 'material', 'Update a custom expression node: its HLSL code, inputs, output type, additional outputs or title. An input that keeps its name keeps its wire. The material is then compiled and saved, and compiled, compileErrors and saved in the reply say how that went (a step of build_material_graph leaves both to the batch).', schema({ materialPath: MAT, nodeId: str('Node ID.'), code: codeStr('Updated HLSL code.'), inputs: arrObj('Replacement input list, each {name}; inputs whose names stay keep their connections.'), outputType: str('Output type: Float1, Float2, Float3, Float4 or MaterialAttributes.'), description: str('Node title shown in the material editor.'), additionalOutputs: arrObj('Extra output pins after the return value, each {name, type}: type Float1 (default), Float2, Float3, Float4 or MaterialAttributes. Assign each by name in the HLSL (Emis = ...;) and wire it as "$node.Name".') }, ['materialPath', 'nodeId', 'code']), CUSTOM_UPDATE_OUT, WRITE, WRITE_POLICY, LOW,
+  r('update_custom_expression', 'material', 'Update a custom expression node: its HLSL code, inputs, output type, additional outputs or title. An input that keeps its name keeps its wire. The material is then compiled and saved, and compiled, compileErrors and saved in the reply say how that went (a step of build_material_graph leaves both to the batch).', schema({ materialPath: MAT, nodeId: str('Node ID.'), code: codeStr('Updated HLSL code, whole.'), edits: CUSTOM_EDITS, inputs: arrObj('Replacement input list, each {name}; inputs whose names stay keep their connections.'), outputType: str('Output type: Float1, Float2, Float3, Float4 or MaterialAttributes.'), description: str('Node title shown in the material editor.'), additionalOutputs: arrObj('Extra output pins after the return value, each {name, type}: type Float1 (default), Float2, Float3, Float4 or MaterialAttributes. Assign each by name in the HLSL (Emis = ...;) and wire it as "$node.Name".') }, ['materialPath', 'nodeId'], ['code', 'edits', 'inputs', 'outputType', 'description', 'additionalOutputs']), CUSTOM_UPDATE_OUT, WRITE, WRITE_POLICY, LOW,
     { topics: ['edit shader code', 'custom hlsl code'],
       whenToUse: ['The HLSL code of an existing Custom node must be rewritten without rebuilding its wiring.', 'Inputs, output type, extra outputs or the title of a Custom node must change; inputs that keep their name keep their wire.'],
       whenNotToUse: ['A new Custom node is needed (use material.add_material_node with nodeKind=custom_expression).', 'The node is a parameter or any other non-Custom expression; only Custom nodes are accepted (parameter values use material.set_material_parameter).'],
-      examples: [ex('Rewrite a custom node\'s HLSL', { materialPath: M, nodeId: 'MaterialExpressionCustom_0', code: 'return saturate(A * 3.0f);' }, DONE)] }),
+      examples: [ex('Rewrite a custom node\'s HLSL', { materialPath: M, nodeId: 'MaterialExpressionCustom_0', code: 'return saturate(A * 3.0f);' }, DONE), ex('Change one number of it', { materialPath: M, nodeId: 'MaterialExpressionCustom_0', edits: [{ find: '* 3.0f', replaceWith: '* 2.5f' }] }, DONE)] }),
   r('get_node_chain', 'material', 'Retrieve the chain of nodes connected to a starting node.', schema({ materialPath: MAT, assetPath: MAT_ALIAS, nodeId: str('Starting node ID; required, or send it as startNodeId (refused with INVALID_ARGUMENT when neither is sent).'), startNodeId: str('Starting node ID accepted by the handler in place of nodeId.'), endPin: str('The main material pin the walk ends at, by any name connect_nodes takes (BaseColor, Base Color, Cloth...); a name that is no main pin is INVALID_PIN, with the list.') }, [], ['materialPath', 'assetPath']), OK, READ, READ_POLICY, LOW,
     { whenToUse: ['The wiring of a node must be traced across the graph, for example to see where its result ends up at the material output.'],
       whenNotToUse: ['A wire must be added, cut or rerouted, not traced (use material.connect_nodes or material.disconnect_nodes).'],

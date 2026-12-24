@@ -6,7 +6,7 @@
 
 #include "Core/Security/McpResolvedPaths.h"
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
-#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/HandlerUtils/McpTextEdits.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -19,12 +19,8 @@ namespace Write
 {
 namespace EditParts // named: a unity blob merges files, and anonymous helper names collide
 {
-struct FForm
-{
-    FString Name; // empty for the lines before the first event or function of a graph
-    FString Text;
-    bool bChanged = false;
-};
+// Its name is empty for the lines before the first event or function of a graph.
+using FForm = McpTextEdits::FPiece;
 
 TArray<FForm> FormsOf(const FString& Text)
 {
@@ -44,66 +40,15 @@ TArray<FForm> FormsOf(const FString& Text)
     return Forms;
 }
 
-int32 TimesIn(const FString& Text, const FString& Find)
-{
-    int32 Times = 0;
-    for (int32 At = Text.Find(Find, ESearchCase::CaseSensitive); At != INDEX_NONE;
-         At = Text.Find(Find, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + Find.Len()))
-    {
-        ++Times;
-    }
-    return Times;
-}
-
-// Where Find's first line stands, with what really follows it there: what a find that is nearly right has to be.
-FString Near(const TArray<FForm>& Forms, const FString& Find)
-{
-    TArray<FString> Wanted;
-    Find.TrimStartAndEnd().ParseIntoArrayLines(Wanted, false);
-    for (const FForm& Form : Forms)
-    {
-        TArray<FString> Lines;
-        Form.Text.ParseIntoArrayLines(Lines, false);
-        const int32 At = Wanted.Num() == 0 ? INDEX_NONE : Lines.IndexOfByPredicate([&Wanted](const FString& Line) { return Line.Contains(Wanted[0].TrimEnd(), ESearchCase::CaseSensitive); });
-        if (At != INDEX_NONE)
-        {
-            const TArray<FString> There(&Lines[At], FMath::Min3(Wanted.Num(), Lines.Num() - At, 12));
-            return FString::Printf(TEXT(" Its first line stands in %s, where the code reads:\n%s"), *Form.Name, *FString::Join(There, TEXT("\n")));
-        }
-    }
-    return FString();
-}
 } // namespace EditParts
 
 bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits, FString& OutCode, FString& OutError, FString& OutErrorCode)
 {
     using namespace EditParts;
     TArray<FForm> Forms = FormsOf(Text);
-    for (int32 At = 0; At < Edits.Num(); ++At)
+    if (!McpTextEdits::Apply(Forms, Edits, TEXT("in no event or function of this Blueprint: give the text exactly as read_graph_as_code prints it, spaces and ; comments included"), OutError, OutErrorCode))
     {
-        const FString Find = Edits[At].Key.Replace(TEXT("\r\n"), TEXT("\n"));
-        int32 Times = 0;
-        FForm* Holder = nullptr;
-        TArray<FString> Where;
-        for (FForm& Form : Forms)
-        {
-            if (const int32 Here = Find.IsEmpty() ? 0 : TimesIn(Form.Text, Find))
-            {
-                Times += Here;
-                Holder = &Form;
-                Where.Add(Form.Name);
-            }
-        }
-        if (Times != 1)
-        {
-            OutErrorCode = Times == 0 ? TEXT("EDIT_NOT_FOUND") : TEXT("EDIT_AMBIGUOUS");
-            OutError = Times == 0
-                ? FString::Printf(TEXT("edits[%d].find stands in no event or function of this Blueprint: give the text exactly as read_graph_as_code prints it, spaces and ; comments included. Nothing was written.%s"), At, *Near(Forms, Find))
-                : FString::Printf(TEXT("edits[%d].find stands %d times (in %s): take in more of the lines around it. Nothing was written."), At, Times, *FString::Join(Where, TEXT(", ")));
-            return false;
-        }
-        Holder->Text.ReplaceInline(*Find, *Edits[At].Value.Replace(TEXT("\r\n"), TEXT("\n")), ESearchCase::CaseSensitive);
-        Holder->bChanged = true;
+        return false;
     }
     for (const FForm& Form : Forms)
     {
@@ -114,35 +59,15 @@ bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits
 
 bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FString& OutCode, FString& OutError, FString& OutErrorCode)
 {
-    const bool bCode = Context.Payload->TryGetStringField(TEXT("code"), OutCode) && !OutCode.IsEmpty();
-    const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
-    if (!Context.Payload->TryGetArrayField(TEXT("edits"), Rows) || !Rows || Rows->Num() == 0)
+    Context.Payload->TryGetStringField(TEXT("code"), OutCode);
+    TArray<TPair<FString, FString>> Edits;
+    if (!McpTextEdits::Read(Context.Payload, Edits, OutError, OutErrorCode))
+    {
+        return false;
+    }
+    if (Edits.Num() == 0)
     {
         return true; // what is wrong with the code, or that there is none, the parse says
-    }
-    if (bCode)
-    {
-        OutErrorCode = TEXT("INVALID_ARGUMENT");
-        OutError = TEXT("code writes whole events and functions, edits changes places in those there are: send one of them. Nothing was written.");
-        return false;
-    }
-    // Whole forms answer with what the caller sent; edits answer with code that was there, and write does not imply read.
-    if (!McpCapabilityPrincipal::ActiveRequestHoldsScope(EMcpCapabilityScope::Read))
-    {
-        OutErrorCode = TEXT("SCOPE_NOT_GRANTED");
-        OutError = TEXT("edits reads the code this Blueprint has, which needs the read scope too; this caller does not hold it. Nothing was written: send the whole event or function as code.");
-        return false;
-    }
-    TArray<TPair<FString, FString>> Edits;
-    for (const TSharedPtr<FJsonValue>& Row : *Rows)
-    {
-        const TSharedPtr<FJsonObject>* Edit = nullptr;
-        TPair<FString, FString>& Each = Edits.AddDefaulted_GetRef();
-        if (Row.IsValid() && Row->TryGetObject(Edit) && Edit)
-        {
-            (*Edit)->TryGetStringField(TEXT("find"), Each.Key);
-            (*Edit)->TryGetStringField(TEXT("replaceWith"), Each.Value);
-        }
     }
     // The graph named, else the event graph an (event) form goes to and every function.
     TArray<UEdGraph*> Graphs;

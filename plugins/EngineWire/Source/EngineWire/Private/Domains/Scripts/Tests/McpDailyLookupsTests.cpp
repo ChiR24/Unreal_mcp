@@ -6,10 +6,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
-#include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpressionCustom.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyLookupsTest, "EngineWire.Daily.Lookups", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailySavesTest, "EngineWire.Daily.Saves", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyShaderTest, "EngineWire.Daily.ShaderEdits", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyLookupsTest::RunTest(const FString& Parameters)
 {
@@ -55,6 +57,33 @@ bool FMcpDailyLookupsTest::RunTest(const FString& Parameters)
 (return (list graph.nodeCount graph.parameterCount knob.type (len rows.tracks)))
 )ew"));
     TestEqual(TEXT("a material of one node, a parameter; a sequence of one track"), Looked, FString(TEXT("1 1 MaterialExpressionScalarParameter 1")));
+    return true;
+}
+
+bool FMcpDailyShaderTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FMcpDaily Daily(*this);
+    const FString Read = Daily.Run(TEXT(R"ew(
+(material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
+(let made (material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list
+  (obj :edit "add_custom_expression" :id "skin" :outputType "Float3" :code "float a = 0.25; float b = 0.25; return float3(a, b, 1.0);")
+  (obj :edit "connect_nodes" :from "$skin" :to "Main.BaseColor"))))
+(let skin (material.update_custom_expression :materialPath "/Game/DAILY/M_DAILY" :nodeId made.nodeIds.skin :edits (list (obj :find "b = 0.25" :replaceWith "b = 0.5") (obj :find "float3(a, b" :replaceWith "float3(b, a"))))
+(let twice (try (material.update_custom_expression :materialPath "/Game/DAILY/M_DAILY" :nodeId made.nodeIds.skin :edits (list (obj :find "1.0" :replaceWith "0.9") (obj :find "float " :replaceWith "half "))) "refused"))
+(let none (try (material.update_custom_expression :materialPath "/Game/DAILY/M_DAILY" :nodeId made.nodeIds.skin :edits (list (obj :find "c = 1" :replaceWith "c = 2"))) "refused"))
+(let step (material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list (obj :edit "update_custom_expression" :nodeId made.nodeIds.skin :edits (list (obj :find ", 1.0)" :replaceWith ", 0.75)"))))))
+(return (list skin.compiled skin.saved twice none step.compiled))
+)ew"));
+    const UMaterial* Material = Daily.bOff ? nullptr : Daily.Asset<UMaterial>(TEXT("M_"));
+    if (Daily.bOff || !TestNotNull(TEXT("the material"), Material))
+    {
+        return Daily.bOff;
+    }
+    TestEqual(TEXT("two places changed; one that stands three times and one that stands nowhere refused; a third in a batch"), Read, FString(TEXT("1 1 refused refused 1")));
+    const TConstArrayView<TObjectPtr<UMaterialExpression>> Nodes = Material->GetExpressions();
+    const UMaterialExpressionCustom* Skin = Nodes.Num() > 0 ? Cast<UMaterialExpressionCustom>(Nodes[0].Get()) : nullptr;
+    TestEqual(TEXT("the rest of the code is as it was, a refused call's first edit too"), Skin ? Skin->Code : FString(), FString(TEXT("float a = 0.25; float b = 0.5; return float3(b, a, 0.75);")));
     return true;
 }
 
