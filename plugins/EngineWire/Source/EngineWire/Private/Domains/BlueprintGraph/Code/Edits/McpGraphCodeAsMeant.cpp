@@ -8,17 +8,18 @@
 namespace McpGraphCode
 {
 // \" and \\, and \n, \r and \t as every language reads them: shader code and Blueprint code sent inside a script kept a
-// backslash and an n for each line break. A backslash before anything else stays. The reader doubles each backslash of a
-// value, so what it prints reads back as it was.
+// backslash and an n for each line break. A backslash before anything else stays, and so does each one of a text that starts as
+// a Windows path does (C:\new\thing.fbx). The reader doubles each backslash of a value, so what it prints reads back as it was.
 FString Unescape(const FString& Raw)
 {
     const FString Written = TEXT("\"\\nrt"), Meant = TEXT("\"\\\n\r\t");
+    const bool bPath = Raw.Len() > 3 && FChar::IsAlpha(Raw[0]) && Raw[1] == TEXT(':') && Raw[2] == TEXT('\\') && Raw[3] != TEXT('\\');
     FString Out;
     Out.Reserve(Raw.Len());
     for (int32 At = 0; At < Raw.Len(); ++At)
     {
         int32 Which = INDEX_NONE;
-        const bool bEscape = Raw[At] == TEXT('\\') && At + 1 < Raw.Len() && Written.FindChar(Raw[At + 1], Which);
+        const bool bEscape = Raw[At] == TEXT('\\') && At + 1 < Raw.Len() && Written.FindChar(Raw[At + 1], Which) && (!bPath || Which < 2);
         Out.AppendChar(bEscape ? Meant[Which] : Raw[At]);
         At += bEscape ? 1 : 0;
     }

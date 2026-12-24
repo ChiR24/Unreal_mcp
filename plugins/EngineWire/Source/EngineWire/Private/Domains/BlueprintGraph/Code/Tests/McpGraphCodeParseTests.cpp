@@ -42,6 +42,7 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
     }
     TestEqual(TEXT("\\n and \\t in a string are a line break and a tab"), ItemText(TEXT("(f \"a;\\nb\\tc\")"), 1), FString(TEXT("a;\nb\tc")));
     TestEqual(TEXT("an escaped backslash before an n is a backslash"), ItemText(TEXT("(f \"C:\\\\new\")"), 1), FString(TEXT("C:\\new")));
+    TestEqual(TEXT("a Windows path written as it is keeps its own"), ItemText(TEXT("(f \"C:\\new\\tree.fbx\")"), 1), FString(TEXT("C:\\new\\tree.fbx")));
     TestEqual(TEXT("any other backslash stays"), ItemText(TEXT("(f \"\\d+\")"), 1), FString(TEXT("\\d+")));
     TestEqual(TEXT("Equal(==) stays one symbol"), ItemText(TEXT("(Utilities|Operators|Equal(==) a b)"), 0), FString(TEXT("Utilities|Operators|Equal(==)")));
     TestEqual(TEXT("a formula that starts with a bracket goes on after it"), ItemText(TEXT("(|((A>B)&&(C<D))&&(E>(0-1)) x)"), 0), FString(TEXT("|((A>B)&&(C<D))&&(E>(0-1))")));
