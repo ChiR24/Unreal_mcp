@@ -133,16 +133,25 @@ bool Tick(FRun& Run)
 		{
 			return true; // the worker still reads the problem: it is put back once the solve is done
 		}
-		if (bStep && Run.View > 0)
-		{
-			Set(Run, Run.Steps[Run.Step], false);
-		}
+		if (bStep && Run.View > 0) Set(Run, Run.Steps[Run.Step], false);
 		Finish(Run, TEXT("CANCELLED"), TEXT("The measure was cancelled or the level closed; every texture and mesh is as it was."));
 		return false;
 	}
+	TArray<float> Frame;
+	if (Run.Step < 0 || bStep)
+	{
+		if (bStep && Run.View == 0) Set(Run, Run.Steps[Run.Step], true);
+		const FView& View = Run.Call->Sight.Views[Run.View];
+		Frame = CaptureLuminance(Run.World.Get(), View, Run.Call->Captures);
+		if (Frame.Num() != View.Size.X * View.Size.Y) // compared with a whole one it would read as no loss
+		{
+			if (bStep) Set(Run, Run.Steps[Run.Step], false);
+			Finish(Run, TEXT("CAPTURE_FAILED"), FString::Printf(TEXT("%s could not be rendered whole (%d of %d x %d pixels), so nothing was measured; every texture and mesh is as it was."), *View.Name, Frame.Num(), View.Size.X, View.Size.Y));
+			return false;
+		}
+	}
 	if (Run.Step < 0)
 	{
-		const TArray<float> Frame = CaptureLuminance(Run.World.Get(), Run.Call->Sight.Views[Run.View], Run.Call->Captures);
 		if (Run.Step == -2)
 		{
 			Run.Base.Add(Frame);
@@ -155,19 +164,12 @@ bool Tick(FRun& Run)
 	else if (bStep)
 	{
 		const FStep& Step = Run.Steps[Run.Step];
-		if (Run.View == 0)
-		{
-			Set(Run, Step, true);
-		}
-		const double Added = FMath::Max(0.0, LuminanceError(Run.Base[Run.View], CaptureLuminance(Run.World.Get(), Run.Call->Sight.Views[Run.View], Run.Call->Captures)) - Run.Noise[Run.View]);
+		const double Added = FMath::Max(0.0, LuminanceError(Run.Base[Run.View], Frame) - Run.Noise[Run.View]);
 		FProblem& Problem = Run.Call->Problem;
 		TArray<double>& Measured = Step.Kind == EStep::Plan ? Run.Call->Joint : Step.Kind == EStep::Swap ? Problem.Groups[Step.At].SwapLoss
 			: Step.Kind == EStep::Mesh ? Problem.Meshes[Step.At].Measured : Problem.Textures[Step.At].Measured;
 		Measured[Step.Kind == EStep::Plan ? Step.At : Step.Drop] += Added;
-		if (Run.View == Views - 1)
-		{
-			Set(Run, Step, false);
-		}
+		if (Run.View == Views - 1) Set(Run, Step, false);
 	}
 	if (++Run.View < Views)
 	{

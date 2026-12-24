@@ -53,13 +53,13 @@ FFinding Render(const FRead& Read, const FString& Kind, int32 Index, int32 K, co
     }
     if (Kind == TEXT("nanite_translucent"))
     {
-        return {TEXT("nanite"), Kind, Read.Meshes[Index], FString::Printf(TEXT("slot %d uses translucent %s, which Nanite does not draw"), K, *Read.SlotMaterial.FindRef({Index, K}))};
+        return {TEXT("nanite"), Kind, Read.Meshes[Index], FString::Printf(TEXT("slot %d uses translucent %s, which Nanite does not draw"), K, *Read.UndrawnMaterial.FindRef({Index, K}))};
     }
     if (Kind == TEXT("nanite_programmable"))
     {
         const bool bMasked = Read.MaskedSlots.Contains({Index, K});
         return {TEXT("nanite"), Kind, Read.Meshes[Index], FString::Printf(TEXT("slot %d's %s is %s: Nanite rasterizes it on its slower programmable path"), K,
-                                                                          *Read.SlotMaterial.FindRef({Index, K}), bMasked ? TEXT("masked") : TEXT("moved by world position offset")), false};
+                                                                          *Read.SlowMaterial.FindRef({Index, K}), bMasked ? TEXT("masked") : TEXT("moved by world position offset")), false};
     }
     if (Kind == TEXT("shader_over_budget"))
     {

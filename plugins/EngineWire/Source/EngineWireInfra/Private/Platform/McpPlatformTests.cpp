@@ -60,6 +60,14 @@ bool FMcpPlatformTest::RunTest(const FString& Parameters)
 	Result = McpPlatform::Verify(Facts);
 	TestTrue(TEXT("built lighting carries a Lumen project"), McpPfTestHas(Result, TEXT("notes"), TEXT("lumen_uses_built_lighting")));
 	TestEqual(TEXT("then nothing is a problem"), Result->GetStringField(TEXT("verdict")), FString(TEXT("ok")));
+	McpPlatform::FCompiled Late;
+	Late.Material = TEXT("/Game/M_Sky.M_Sky");
+	Late.Target = Mobile.Name;
+	Facts.Materials = {Late};
+	Result = McpPlatform::Verify(Facts);
+	TestTrue(TEXT("a material the time ran out on is named"), McpPfTestHas(Result, TEXT("notes"), TEXT("material_timed_out")));
+	TestEqual(TEXT("and proves nothing"), Result->GetStringField(TEXT("verdict")), FString(TEXT("not_compiled")));
+	Facts.Materials.Reset();
 	Facts.Targets[0].bTargeted = false;
 	TestTrue(TEXT("nothing targeted"), McpPfTestHas(McpPlatform::Verify(Facts), TEXT("problems"), TEXT("no_targeted_shader_platform")));
 

@@ -136,7 +136,8 @@ TSharedPtr<FJsonObject> Judge(const TArray<FChoice>& Choices, const TArray<FOutc
 	McpFindings::Finding(Notes, TEXT("pairs_not_covered"), Pairs - CoveredPairs, FString::Printf(TEXT("%d of %d option pairs were not generated together (raise maxInstances)."), Pairs - CoveredPairs, Pairs));
 
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-	Out->SetStringField(TEXT("verdict"), Problems.IsEmpty() ? TEXT("ok") : TEXT("problems"));
+	// No problem among what was generated says nothing of the pairs that were not.
+	Out->SetStringField(TEXT("verdict"), !Problems.IsEmpty() ? TEXT("problems") : CoveredPairs < Pairs ? TEXT("partial") : TEXT("ok"));
 	Out->SetArrayField(TEXT("problems"), Problems);
 	Out->SetArrayField(TEXT("notes"), Notes);
 	TArray<TSharedPtr<FJsonValue>> ChoiceRows;

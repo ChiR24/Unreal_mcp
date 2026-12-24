@@ -62,7 +62,7 @@ void ReadNanite(UWorld* World, int64 CandidateTriangles, FRead& Read, const TSha
     using McpDatalog::FValue;
     const auto N = [](int64 V) { return FValue::Number(V); };
     Read.Facts.Add(TEXT("setting"), {FValue::Symbol(TEXT("candidate_triangles")), N(CandidateTriangles)});
-    TSet<const UStaticMesh*> Seen;
+    TMap<const UStaticMesh*, int32> Seen; // each mesh's row: its triangles count once, its materials at every use
     int32 Nanite = 0, Plain = 0;
     for (TActorIterator<AActor> It(World); It; ++It)
     {
@@ -70,21 +70,23 @@ void ReadNanite(UWorld* World, int64 CandidateTriangles, FRead& Read, const TSha
         for (UStaticMeshComponent* Component : Components)
         {
             const UStaticMesh* Mesh = Component ? Component->GetStaticMesh() : nullptr;
-            if (!Mesh || Seen.Contains(Mesh))
+            if (!Mesh)
             {
                 continue;
             }
-            Seen.Add(Mesh);
             const bool bNanite = MCP_STATIC_MESH_NANITE_ENABLED(Mesh);
-            const int32 M = Read.Meshes.Add(Mesh->GetPathName());
-            Read.Triangles.Add(bNanite ? 0 : Mesh->GetNumTriangles(0));
-            Read.Facts.Add(TEXT("mesh"), {N(M), FValue::Bool(bNanite), N(Read.Triangles[M])});
+            const int32* Known = Seen.Find(Mesh);
+            const int32 M = Known ? *Known : Seen.Add(Mesh, Read.Meshes.Add(Mesh->GetPathName()));
+            if (!Known)
+            {
+                Read.Triangles.Add(bNanite ? 0 : Mesh->GetNumTriangles(0));
+                Read.Facts.Add(TEXT("mesh"), {N(M), FValue::Bool(bNanite), N(Read.Triangles[M])});
+                ++(bNanite ? Nanite : Plain);
+            }
             if (!bNanite)
             {
-                ++Plain;
                 continue;
             }
-            ++Nanite;
             for (int32 Slot = 0; Slot < Component->GetNumMaterials(); ++Slot)
             {
                 const UMaterialInterface* Material = Component->GetMaterial(Slot);
@@ -95,11 +97,17 @@ void ReadNanite(UWorld* World, int64 CandidateTriangles, FRead& Read, const TSha
                 }
                 const EBlendMode Blend = Material->GetBlendMode();
                 const TCHAR* Kind = Blend == BLEND_Opaque ? TEXT("opaque") : Blend == BLEND_Masked ? TEXT("masked") : TEXT("translucent");
-                Read.Facts.Add(TEXT("slot"), {N(M), N(Slot), FValue::Symbol(Kind), FValue::Bool(MCP_GET_MATERIAL_INPUT(Base, WorldPositionOffset).IsConnected())});
-                Read.SlotMaterial.Add({M, Slot}, Material->GetName());
-                if (Blend == BLEND_Masked)
+                const bool bMoved = MCP_GET_MATERIAL_INPUT(Base, WorldPositionOffset).IsConnected();
+                Read.Facts.Add(TEXT("slot"), {N(M), N(Slot), FValue::Symbol(Kind), FValue::Bool(bMoved)});
+                const TPair<int32, int32> At(M, Slot);
+                if (Blend != BLEND_Opaque && Blend != BLEND_Masked)
                 {
-                    Read.MaskedSlots.Add({M, Slot});
+                    Read.UndrawnMaterial.FindOrAdd(At, Material->GetName());
+                }
+                else if ((Blend == BLEND_Masked || bMoved) && !Read.SlowMaterial.Contains(At))
+                {
+                    Read.SlowMaterial.Add(At, Material->GetName());
+                    if (Blend == BLEND_Masked) Read.MaskedSlots.Add(At);
                 }
             }
         }

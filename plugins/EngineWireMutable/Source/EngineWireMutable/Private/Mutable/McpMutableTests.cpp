@@ -61,6 +61,11 @@ bool FMcpMutableTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("unswept"), MuCounts(Verdict, TEXT("notes")).FindRef(TEXT("unswept")), 1);
 	TestEqual(TEXT("compile_failed"), MuCounts(McpMutable::Judge(Choices, {}, Budget, {TEXT("bad")}, {}, {}, 0, 0), TEXT("problems")).FindRef(TEXT("compile_failed")), 1);
 
+	// No problem in what was generated is not ok while pairs were left out.
+	const auto Alone = [&](int32 Swept) { return McpMutable::Judge(Choices, {MuOutcome({0, 0, 1}, TEXT("Success"), 900, TEXT("a"))}, Budget, {}, {}, {}, Pairs, Swept)->GetStringField(TEXT("verdict")); };
+	TestEqual(TEXT("every pair swept"), Alone(Pairs), FString(TEXT("ok")));
+	TestEqual(TEXT("some left out"), Alone(Pairs - 1), FString(TEXT("partial")));
+
 	// The compile log takes the compiler's lines from its worker threads as they come, not on a later flush.
 	McpMutable::FMutableCompileLog Log;
 	TestTrue(TEXT("the log takes lines on any thread"), Log.CanBeUsedOnAnyThread());

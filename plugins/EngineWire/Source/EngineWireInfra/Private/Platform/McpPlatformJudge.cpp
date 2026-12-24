@@ -177,7 +177,8 @@ TSharedPtr<FJsonObject> Verify(const FFacts& Facts)
 	const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	// Materials were asked for but no targeted shader platform could compile them here: nothing was proven, which is
 	// not ok (it answered ok with nothing compiled).
-	const bool bNothingCompiled = Facts.bMaterialsChecked && bAnyTargeted && !bAnyCompilable;
+	// Nor are materials the time ran out on.
+	const bool bNothingCompiled = (Facts.bMaterialsChecked && bAnyTargeted && !bAnyCompilable) || At.Contains(TEXT("material_timed_out"));
 	Out->SetStringField(TEXT("verdict"), !Problems.IsEmpty() ? TEXT("problems") : bNothingCompiled ? TEXT("not_compiled") : TEXT("ok"));
 	Out->SetArrayField(TEXT("problems"), Problems);
 	Out->SetArrayField(TEXT("notes"), Notes);

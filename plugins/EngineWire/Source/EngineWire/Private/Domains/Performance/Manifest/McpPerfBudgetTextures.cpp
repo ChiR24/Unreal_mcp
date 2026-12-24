@@ -41,7 +41,8 @@ TSharedPtr<FJsonValue> EntryJson(const FEntry& Entry)
     return MakeShared<FJsonValueObject>(Json);
 }
 
-// Each row counts what it judged and what it could not; with nothing built to judge it is not measured.
+// Each row counts what it judged and what it could not; with nothing built to judge it is not measured. With some of
+// them built it is measured, and unmeasured too: over stands, within would claim what nobody looked at (budgets.dl).
 bool Counted(FBudgetRead& Read, const TSharedPtr<FJsonObject>& Row, int32 Judged, int32 NotBuilt)
 {
     Row->SetNumberField(TEXT("textures"), Judged);
@@ -52,6 +53,11 @@ bool Counted(FBudgetRead& Read, const TSharedPtr<FJsonObject>& Row, int32 Judged
                                               "editor running without rendering builds none)"),
                                          NotBuilt));
         return false;
+    }
+    if (NotBuilt > 0)
+    {
+        NotMeasured(Read, Row, FString::Printf(TEXT("%d of the %d textures the level loads have no data built for this platform, so what they add is not in measured"),
+                                               NotBuilt, Judged + NotBuilt));
     }
     return true;
 }

@@ -26,6 +26,7 @@ namespace McpBudgetAllocate
 namespace
 {
 constexpr double NearestM = 0.1; // closer than this, a surface is at the near plane
+constexpr int32 MostTraces = 4000000; // for the whole level; past it a sample counts as seen, so its loss is overrated, never missed
 
 // Whether the view reaches At on Component: nothing blocks the ray short of it (within a centimetre or a hundredth).
 bool Reaches(const UWorld& World, const FView& View, const FVector& At, const UStaticMeshComponent& Component)
@@ -65,13 +66,13 @@ const TArray<float>& SeenBy(FSight& Sight, const UStaticMeshComponent& Component
 				continue;
 			}
 			bool bReached = true;
-			if (Traced == Sample)
+			if (Traced == Sample && Sight.Traces < MostTraces)
 			{
 				++Sight.Traces;
 				bReached = !World || Reaches(*World, Seer, At, Component);
 				Sight.Hidden += bReached ? 0 : 1;
 			}
-			else
+			else if (Traced != Sample)
 			{
 				bReached = Out[Traced * Views + View] > 0.f || !Seer.Frustum.IntersectSphere(Transform.TransformPosition(FVector(Surface.Centres[Traced])), 0.f);
 			}

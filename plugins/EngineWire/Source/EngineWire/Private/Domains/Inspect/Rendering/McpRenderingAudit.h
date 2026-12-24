@@ -33,7 +33,10 @@ struct FRead
     TArray<FString> LumenMeshes;
     TArray<FString> Meshes;
     TArray<int64> Triangles;
-    TMap<TPair<int32, int32>, FString> SlotMaterial; // (mesh, slot): the material's name
+    // (mesh, slot): the first material found there that Nanite does not draw, and the first it draws on its slower path
+    // (masked, or moved by world position offset). Two components may give one mesh's slot two materials.
+    TMap<TPair<int32, int32>, FString> UndrawnMaterial;
+    TMap<TPair<int32, int32>, FString> SlowMaterial;
     TSet<TPair<int32, int32>> MaskedSlots;
     TArray<FString> Materials;
     TArray<FIntVector> MaterialStats;                // pixel, vertex instructions, samplers

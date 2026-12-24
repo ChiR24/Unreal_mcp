@@ -261,7 +261,8 @@ bool Fit(const FMerl &Merl, const FFitOptions &Options, FFitReport &Out, FString
   ParallelFor(Starts.Num(), [&](int32 I) { Runs[I] = Marquardt(S, FromSlab(Starts[I]), Options.Tau, Options.Shading, Options.MaxIterations); });
   int32 Best = 0;
   for (int32 I = 1; I < Runs.Num(); ++I) {
-    Best = Runs[I].Cost < Runs[Best].Cost ? I : Best;
+    // Also past a first start whose cost is no number, which nothing compares less than.
+    Best = FMath::IsFinite(Runs[I].Cost) && !(Runs[Best].Cost <= Runs[I].Cost) ? I : Best;
   }
   // A cost that is not a finite number at every start (a measurement too large for tau) took no step from where it
   // began: there is no fit to keep.

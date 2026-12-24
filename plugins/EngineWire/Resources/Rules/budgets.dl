@@ -3,7 +3,7 @@
 // features in use) and enters as facts with each budget that applies; every verdict is a rule: a row is over when what
 // it measured passes its limit, when a feature a platform does not allow is on, when foliage that is never culled
 // meets a cull limit, or when texel density has outliers; within when judged and not over; not_measured when the
-// editor could not read it; not_budgeted otherwise. The offenders each list keeps are rules too, and so is which meshes
+// editor could not read it, or read a part that is not over yet; not_budgeted otherwise. The offenders each list keeps are rules too, and so is which meshes
 // the triangle cap counts: a Nanite mesh draws its own clusters, so the cap counts it only where Nanite is not drawn.
 
 .decl row(c: symbol)
@@ -47,7 +47,8 @@ over(c) :- outliers(c, n), n > 0.
 judged(c) :- value(c, _), limit(c, _).
 judged(c) :- used(c, _), allowed(c, _).
 judged(c) :- outliers(c, _).
-status(c, "not_measured") :- row(c), lost(c).
-status(c, "over") :- row(c), over(c), !lost(c).
+// What was measured may already pass the limit, whatever was left out.
+status(c, "over") :- row(c), over(c).
+status(c, "not_measured") :- row(c), lost(c), !over(c).
 status(c, "within") :- row(c), judged(c), !over(c), !lost(c).
 status(c, "not_budgeted") :- row(c), !judged(c), !lost(c).
