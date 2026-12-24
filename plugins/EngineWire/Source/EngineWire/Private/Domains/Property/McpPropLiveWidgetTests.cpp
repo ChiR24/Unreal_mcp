@@ -42,7 +42,7 @@ bool FMcpPropLiveWidgetTest::RunTest(const FString& Parameters)
         UTextBlock* const Text = NewObject<UTextBlock>(Game->GetGameInstance(), NAME_None, RF_Transactional);
         const int32 Steps = GEditor->Trans->GetQueueLength();
         const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
-        Payload->SetStringField(TEXT("subAction"), TEXT("set_property"));
+        Payload->SetStringField(TEXT("action"), TEXT("set_property"));
         Payload->SetStringField(TEXT("objectPath"), Text->GetPathName());
         Payload->SetStringField(TEXT("propertyName"), TEXT("RenderOpacity"));
         Payload->SetNumberField(TEXT("value"), 0.5);
