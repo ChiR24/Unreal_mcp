@@ -501,7 +501,7 @@ Each paged list is also kept whole, as a table, behind a handle: `page.handle`, 
 The first four hold for a reply over the 100k safety limit too.
 
 - **A read of which nothing would be left**, or one over the 100k safety limit that cannot fit, is refused `RESULT_TOO_LARGE`, with its size in `resultChars` and the ways under it (`select`, `aggregate`, and the capability's own optional filters).
-- **A call that changed something** ran, so it is answered without its largest fields under either limit, and must not be sent again for them (only what the output contract requires being too large by itself refuses it).
+- **A call that changed something** ran, so it is answered without its largest fields under either limit, and must not be sent again for them. What its output contract requires stays; when that alone is too large, its long strings are cut (the code a graph write returns).
 - **A picture** rides in its own image content block, so its base64 is not counted and never cut: the ceiling is on the text.
 
 <details>

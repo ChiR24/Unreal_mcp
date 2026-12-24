@@ -36,8 +36,8 @@ bool CutStrings(TSharedPtr<FJsonObject>& Payload, int32 Budget, TArray<FString>&
 /** Payload becomes a copy without its largest top-level fields, taken one at a time until it fits Limit; the verdict,
  *  the message and what the output schema requires stay. Each field left out is named in OutCuts with its size and what
  *  to do: for a call that changed something nothing (refused, it read as a write that had failed, and sent again it ran
- *  twice or met what its first run had made), for a read (bRead) how to read it. False when what must stay is too large
- *  by itself, or a read would keep nothing but its verdict. */
+ *  twice or met what its first run had made), for a read (bRead) how to read it. What must stay and is too large by itself
+ *  has its strings cut for the first, and refuses a read, as does one that would keep nothing but its verdict. */
 bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& OutputSchema, int32 Limit, TArray<FString>& OutCuts, bool bRead = false);
 /** What brings any call under a limit, for a refusal to suggest: keeping fields with options.select, and counting a
  *  list with options.aggregate where the output has one. Each names real fields of OutputSchema: a made-up name in an

@@ -218,6 +218,7 @@ TSharedPtr<FJsonObject> McpBuildGatewayExecuteReceipt(
 				FMcpSemanticError TooLarge = McpOutputError(TEXT("RESULT_TOO_LARGE"), Budget > 0
 					? FString::Printf(TEXT("Result is %lld chars, over options.maxReplyChars %d even with its details dropped and long strings cut. Raise it, keep only the fields you read with options.select, or count a list with options.aggregate."), SerializedChars, Budget)
 					: FString::Printf(TEXT("Result exceeded the gateway safety limit (%lld chars). Keep only the fields you read with options.select, count a list with options.aggregate, or narrow the request with one of this capability's own filter parameters."), SerializedChars));
+				if (bPayloadOk && !bRead) TooLarge.Message += TEXT(" The call ran, and what it changed stays: do not send it again.");
 				TooLarge.bHasResultChars = true;
 				TooLarge.ResultChars = SerializedChars;
 				return McpBuildErrorReceipt(CapabilityId, TooLarge, Context, NarrowingGuidance(CapabilityId, OutputSchema));

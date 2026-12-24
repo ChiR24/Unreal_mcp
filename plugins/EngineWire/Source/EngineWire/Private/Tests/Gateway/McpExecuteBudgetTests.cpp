@@ -99,7 +99,9 @@ bool FMcpExecuteBudgetTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("on a copy, as the other rungs"), Before->HasField(TEXT("proof")));
     TSharedPtr<FJsonObject> Stuck = MakeShared<FJsonObject>();
     Stuck->SetStringField(TEXT("assetPath"), FString::ChrN(5000, TEXT('p')));
-    TestFalse(TEXT("what must stay and is too large by itself still refuses"), McpExecuteBudget::DropLargest(Stuck, Contract, 1000, Left));
+    TestFalse(TEXT("what must stay and is too large by itself still refuses a read"), McpExecuteBudget::DropLargest(Stuck, Contract, 1000, Left, true));
+    TestTrue(TEXT("a call that ran is answered with it cut"), McpExecuteBudget::DropLargest(Stuck, Contract, 1000, Left) &&
+             Stuck->GetStringField(TEXT("assetPath")).Len() < 1000 && Left.Last().StartsWith(TEXT("cut 1 string(s) to ")));
     TSharedPtr<FJsonObject> Seen = MakeShared<FJsonObject>();
     Seen->SetStringField(TEXT("imageBase64"), TEXT("QUJD"));
     Seen->SetObjectField(TEXT("proof"), Proof);

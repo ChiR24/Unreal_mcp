@@ -193,7 +193,12 @@ bool DropLargest(TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>
         }
         if (Largest.IsEmpty())
         {
-            return false;
+            // What must stay is too large by itself: a call that changed something answers all the same, its long strings cut.
+            // A graph write, whose contract requires the code, read as failed at a small ceiling, and its edit was sent again.
+            TSharedPtr<FJsonObject> Rest = Out;
+            const bool bCut = !bRead && CutStrings(Rest, Limit, OutCuts);
+            Payload = bCut ? Rest : Payload;
+            return bCut;
         }
         Out->RemoveField(Largest);
         OutCuts.Add(FString::Printf(TEXT("left out %s (%lld characters): "), *Largest, LargestChars) +
