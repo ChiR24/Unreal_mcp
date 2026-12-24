@@ -117,6 +117,19 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (let sunk (control_actor.audit_placement :nameFilter "DAILY_" :kinds (list "sunk")))
 (return (list sunk.flagged))
 )ew")), FString(TEXT("2")));
+        // The same said another way: a folder as path, a place as a list, a shader's inputs by their names alone.
+        TestEqual(TEXT("a Blueprint in its folder, a light at its place, a shader node with its input wired"), Daily.Run(TEXT(R"ew(
+(let made (blueprint.create :name "BP_DAILY" :path "/Game/DAILY" :parentClass "Actor"))
+(manage_level.create_light :lightType "point" :name "DAILY_S" :location (list 10 20 500300) :rotation (list 0 45 0))
+(let at (control_actor.get_transform :actorName "DAILY_S"))
+(material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
+(material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list
+  (obj :edit "add_scalar_parameter" :id "glow" :parameterName "Glow" :defaultValue 2)
+  (obj :edit "add_custom_expression" :id "skin" :outputType "Float1" :code "return Tint;" :inputs (list "Tint"))
+  (obj :edit "connect_nodes" :from "$glow" :to "$skin.Tint") (obj :edit "connect_nodes" :from "$skin" :to "Main.EmissiveColor")))
+(let graph (asset.query_asset :lookup "graph" :assetPath "/Game/DAILY/M_DAILY"))
+(return (list (== made.blueprintPath "/Game/DAILY/BP_DAILY") at.location.x at.location.y at.location.z at.rotation.yaw graph.nodeCount))
+)ew")), FString(TEXT("1 10 20 500300 45 2")));
     }
     return true;
 }

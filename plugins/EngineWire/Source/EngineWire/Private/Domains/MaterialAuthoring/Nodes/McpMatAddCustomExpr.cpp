@@ -26,6 +26,19 @@ FString CheckCustomExpressionPayload(const TSharedPtr<FJsonObject>& Payload)
       !ParseCustomOutputType(OutputType, Parsed)) {
     return FString::Printf(TEXT("outputType '%s' is not %s."), *OutputType, Types);
   }
+  // An input is its name and nothing else, so a list of plain names says all of it.
+  const TArray<TSharedPtr<FJsonValue>>* Sent = nullptr;
+  if (Payload->TryGetArrayField(TEXT("inputs"), Sent) && Sent) {
+    TArray<TSharedPtr<FJsonValue>> Inputs = *Sent;
+    for (TSharedPtr<FJsonValue>& Input : Inputs) {
+      if (Input.IsValid() && Input->Type == EJson::String) {
+        const TSharedPtr<FJsonObject> Named = MakeShared<FJsonObject>();
+        Named->SetStringField(TEXT("name"), Input->AsString());
+        Input = MakeShared<FJsonValueObject>(Named);
+      }
+    }
+    Payload->SetArrayField(TEXT("inputs"), Inputs);
+  }
   for (const TCHAR* Field : {TEXT("inputs"), TEXT("additionalOutputs")}) {
     const TArray<TSharedPtr<FJsonValue>>* Entries = nullptr;
     if (!Payload->TryGetArrayField(Field, Entries) || !Entries) {

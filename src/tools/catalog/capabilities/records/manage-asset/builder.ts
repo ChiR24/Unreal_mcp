@@ -39,6 +39,8 @@ export const TRANSLUCENCY_LIGHTING_MODE: JsonObject = { type: 'string', descript
 export const SHADING_MODEL: JsonObject = { type: 'string', description: 'Shading model, such as DefaultLit, Unlit, Subsurface, ClearCoat or TwoSidedFoliage. The Details panel label and the MSM_ name work too.' };
 export const arr = (desc: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description: desc });
 export const arrObj = (desc: string): JsonObject => ({ type: 'array', items: { type: 'object', 'x-unreal-reflection-boundary': true }, description: desc });
+/** A list of things known by their names alone: each "Name", or {name}. */
+export const namedList = (desc: string): JsonObject => ({ type: 'array', items: { type: ['object', 'string'], 'x-unreal-reflection-boundary': true }, description: desc });
 export const refObj = (desc: string): JsonObject => ({ type: 'object', 'x-unreal-reflection-boundary': true, description: desc });
 
 // Bounded list-limit property for continuation-modeling list operations.
