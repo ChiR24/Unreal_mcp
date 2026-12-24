@@ -106,6 +106,14 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
     {
         TestEqual(TEXT("two tagged, one unknown; three looked at, two kept out, the third in mid-air; the tag off two, then all three in mid-air"),
                   Read, FString(TEXT("2 1 3 2 1 2 0 3")));
+        // Two cubes 40 into a floor, their tops in one plane over 40 x 100: the plane weighs more than the 40.
+        TestEqual(TEXT("both are found by an audit for sunk ones"), Daily.Run(TEXT(R"ew(
+(control_actor.spawn :spawnKind "batch" :actors (list (obj :actorName "DAILY_Q" :meshPath "/Engine/BasicShapes/Cube.Cube" :location (list 0 0 499930) :scale (list 40 40 0.2))))
+(control_actor.set_transform :actorName "DAILY_A" :location (list 0 0 499950))
+(control_actor.set_transform :actorName "DAILY_B" :location (list 60 0 499950))
+(let sunk (control_actor.audit_placement :nameFilter "DAILY_" :kinds (list "sunk")))
+(return (list sunk.flagged))
+)ew")), FString(TEXT("2")));
     }
     return true;
 }

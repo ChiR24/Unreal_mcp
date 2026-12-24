@@ -8,6 +8,7 @@
 #include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 #include "Domains/ControlActor/Placement/McpPartPlacement.h"
 #include "Domains/ControlActor/Placement/McpPlacementTilt.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 
 // Per-call warnings only help the actor you just touched. A level assembled by
 // a script accumulates bad placements nobody ever calls back into, so this
@@ -219,8 +220,13 @@ bool UEngineWireSubsystem::HandleControlActorAuditPlacement(
     SendAutomationError(Socket, RequestId, ContentError, TEXT("INTERNAL_ERROR"));
     return true;
   }
+  // Not looked for when the caller asks for other kinds: it is the longest part of an audit, and a sunk actor whose face
+  // in another's plane weighed more was a coplanar finding then, so an audit for sunk ones left it out.
   FString CoplanarNote;
-  McpMergeCoplanar(World, NameFilter, Findings, FindingIndex, CoplanarNote);
+  if (WantedKinds.Num() == 0 || WantedKinds.Contains(TEXT("coplanar"))) {
+    const FMcpSlowPhase Timed(TEXT("looking for faces in one plane in the level"), 0.2);
+    McpMergeCoplanar(World, NameFilter, Findings, FindingIndex, CoplanarNote);
+  }
 
   // Count only what survives minSeverity, so byKind and flagged describe the
   // same set rather than two different ones.
