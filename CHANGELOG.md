@@ -132,6 +132,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`audit_widget`** leaves text in a retainer box, layered widgets and big headlines alone.
 - **Test runs** wait until the editor has read the project's assets, and a test that only ran past its limit is not called stopped.
 - **Moves in a crowded level**: `set_transform` checks the moved actor against what stands at its own meshes. One whose effects reach far had every mesh instance in between compared, two minutes in a level of 30,000. Letters built of thousands of rounded cubes get through the search for faces in one plane too, in `audit_placement` and `fix_coplanar`, which ended after 20 seconds there.
+- **A shape nobody sees**: an `sdf` shape that lies wholly inside the others, or a cut that meets nothing, is warned of; its material was refused two calls later, as if simplifying the mesh had lost it.
 - **Volumes on an actor**: `create_volume` with `actorPath` uses the place and name sent with it, which it dropped without a word.
 - **A weather day and sweeteners can be undone**: `compile_weather_cycle` and `compile_sweeteners` say so; they answered that no undo takes them back, though one does.
 - **What a call made outlives its undo**: a new asset stays as it was saved when the call is undone, and the call can be sent again. An undo left it dead over its file, and after `compile_sweeteners`, `compile_impact_sound`, `compile_adaptive_music`, `place_smart_objects` or `plan_crowd_schedule` it could end the editor.

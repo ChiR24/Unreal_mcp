@@ -263,6 +263,15 @@ bool HandleCreateSdf(UEngineWireSubsystem* Self, const FString& RequestId,
                                                              : TEXT("its surface can come out ragged or patchy");
             Part->SetStringField(TEXT("warning"), FString::Printf(TEXT("%.1f cm across, under two %.1f cm cells: %s. Raise resolution or thicken it."), Thinnest, Cubes.CubeSize, Outcome));
         }
+        if (PartTriangles[Index] == 0)
+        {
+            // An eye sunk a finger's breadth into a whale: its count of 0 stood in parts alone, and the material that was made
+            // for it was refused two calls later, as if the simplifying between had lost it.
+            McpHandlerUtils::AppendWarning(Result, First && First->Op != EOp::Union
+                ? FString::Printf(TEXT("shapes[%d] cuts nothing: it meets no surface of the others."), Index)
+                : FString::Printf(TEXT("shapes[%d] is nowhere on the mesh: it lies wholly inside the others, or falls between the grid's samples, so materialId %d "
+                                       "gets no triangle of it. Move it out, enlarge it or raise resolution."), Index, First ? First->MaterialId : 0));
+        }
         Parts.Add(MakeShared<FJsonValueObject>(Part));
     }
     Result->SetArrayField(TEXT("parts"), Parts);
