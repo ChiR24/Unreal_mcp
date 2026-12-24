@@ -8,13 +8,14 @@
 // code that took a minute on a busy machine, where others took one second, left nothing to tell where.
 struct FMcpSlowPhase
 {
-    explicit FMcpSlowPhase(FString InWhat) : What(MoveTemp(InWhat)), From(FPlatformTime::Seconds()) {}
+    /** Over: how many seconds are slow for this step. One a call takes many times a minute is told of sooner. */
+    explicit FMcpSlowPhase(FString InWhat, double InOver = 2.0) : What(MoveTemp(InWhat)), Over(InOver), From(FPlatformTime::Seconds()) {}
     ~FMcpSlowPhase()
     {
         const double Took = FPlatformTime::Seconds() - From;
-        if (Took > 2.0)
+        if (Took > Over)
         {
-            UE_LOG(LogEngineWireSubsystem, Display, TEXT("Slow: %s took %.1f s"), *What, Took);
+            UE_LOG(LogEngineWireSubsystem, Display, TEXT("Slow: %s took %.2f s"), *What, Took);
         }
     }
     FMcpSlowPhase(const FMcpSlowPhase&) = delete;
@@ -22,5 +23,6 @@ struct FMcpSlowPhase
 
 private:
     FString What;
+    double Over;
     double From;
 };

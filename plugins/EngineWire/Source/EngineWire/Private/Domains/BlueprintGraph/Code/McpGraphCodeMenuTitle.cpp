@@ -127,6 +127,34 @@ FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Nam
     return OfFunction;
 }
 
+TArray<UEdGraph*> GraphsHolding(const TArray<UEdGraph*>& Graphs, const FString& Name)
+{
+    TArray<UEdGraph*> Whole, Short;
+    for (UEdGraph* Graph : Graphs)
+    {
+        for (const UEdGraphNode* Node : Graph->Nodes)
+        {
+            const auto Runs = [Node](EEdGraphPinDirection Way)
+            {
+                return Node->Pins.ContainsByPredicate([Way](const UEdGraphPin* Pin) { return Pin && Pin->Direction == Way && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Exec; });
+            };
+            const UK2Node* Start = Cast<UK2Node>(Node);
+            const FString Entry = Start && Runs(EGPD_Output) && !Runs(EGPD_Input) ? EntryName(TypeIdOf(Start)) : FString();
+            FString Last = Entry;
+            Entry.Split(TEXT("|"), nullptr, &Last, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+            if (!Entry.IsEmpty() && Last.Equals(Name, ESearchCase::IgnoreCase))
+            {
+                Short.AddUnique(Graph);
+            }
+            if (!Entry.IsEmpty() && Entry.Equals(Name, ESearchCase::IgnoreCase))
+            {
+                Whole.AddUnique(Graph);
+            }
+        }
+    }
+    return Whole.Num() > 0 ? Whole : Short.Num() > 0 ? Short : Graphs;
+}
+
 // An entry that is one head's whole name keeps that head alone: BeginPlay's EventBeginPlay, not a custom event's
 // Custom|EventBeginPlay as well, whose own name it also is. An entry no head has whole finds a custom event by its own name
 // (Fire for Custom|Fire).

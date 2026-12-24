@@ -55,11 +55,20 @@ bool FMcpGraphCodeMenuKnownTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("renamed, it is found by its new title"), Offered(TEXT("McpNewTitle")) > 0);
     TestEqual(TEXT("and by the old one no more"), Offered(TEXT("McpOldTitle")), 0);
 
+    // A read of one entry reads the graph that holds it, and all of them for a name none has, whose entries the refusal names.
+    const TArray<UEdGraph*> All = ReadGraphs(Blueprint);
+    TestTrue(TEXT("one function is read alone, in any case"), GraphsHolding(All, TEXT("mcpnewtitle")) == TArray<UEdGraph*>{Function});
+    TestTrue(TEXT("one event with its graph alone"), All.Num() > 1 && GraphsHolding(All, TEXT("EventBeginPlay")) == TArray<UEdGraph*>{Events});
+    TestTrue(TEXT("a name nobody has with all of them"), GraphsHolding(All, TEXT("McpNobody")) == All);
+
     const TSet<FString> Common = {MenuTitleKey(TEXT("PrintString")), MenuTitleKey(TEXT("GetActorLocation")), MenuTitleKey(TEXT("Delay"))};
     const TArray<FMenuEntry> First = MenuCandidates(Common);
     const double From = FPlatformTime::Seconds();
     const TArray<FMenuEntry> Second = MenuCandidates(Common);
-    AddInfo(FString::Printf(TEXT("a look through the menu took %.1f ms"), (FPlatformTime::Seconds() - From) * 1000.0));
+    const double Looked = FPlatformTime::Seconds();
+    MenuEntries(Blueprint, Events, Second, Common);
+    AddInfo(FString::Printf(TEXT("a look through the menu took %.1f ms, judging the %d entries it found for one graph %.1f ms"), (Looked - From) * 1000.0,
+                            Second.Num(), (FPlatformTime::Seconds() - Looked) * 1000.0));
     bool bSame = First.Num() >= Common.Num() && First.Num() == Second.Num();
     for (int32 At = 0; bSame && At < First.Num(); ++At)
     {

@@ -54,15 +54,15 @@ bool Wanted(const FString& Title, const TSet<FString>& Titles, bool bPrefix)
 
 TArray<FMenuEntry> MenuCandidates(const TSet<FString>& Titles, bool bPrefix)
 {
-    const FMcpSlowPhase Timed(TEXT("looking through the node menu"));
+    const FMcpSlowPhase Timed(TEXT("looking through the node menu"), 0.05);
     const FMenuRead Reading;
     TArray<FMenuEntry> Candidates;
     if (Titles.Num() == 0)
     {
         return Candidates;
     }
-    // The hash of each entry's title, kept from one look to the next: one known to have another title is passed over. The
-    // engine makes an entry's title anew each time, over the whole menu 0.3 s of every graph read as code.
+    // The hash of each entry's title, kept from one look to the next: one known to have another title is passed over, where
+    // its text was made and folded anew for every entry of the menu.
     static TMap<FObjectKey, uint32> Known;
     TSet<uint32> Hashes;
     Algo::Transform(Titles, Hashes, [](const FString& Title) { return GetTypeHash(Title); });

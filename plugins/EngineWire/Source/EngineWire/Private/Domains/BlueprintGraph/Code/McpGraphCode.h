@@ -136,6 +136,10 @@ FString EntryName(const FString& TypeId);
  *  no event has that name (McpGraphCodeMenuTitle.cpp). */
 FString EntryOfEventFunction(const TArray<UEdGraph*>& Graphs, const FString& Name);
 
+/** Of Graphs those that hold the entry Name, by the rule KeepEntry keeps it by; all of them when none does, whose entries a
+ *  refusal then names. A read of one event read every function of its Blueprint first (McpGraphCodeMenuTitle.cpp). */
+TArray<UEdGraph*> GraphsHolding(const TArray<UEdGraph*>& Graphs, const FString& Name);
+
 /** The name an (event or (fn head line of printed code gives its entry; empty for any other line (McpGraphCodeMenuTitle.cpp). */
 FString HeadName(const FString& Line);
 

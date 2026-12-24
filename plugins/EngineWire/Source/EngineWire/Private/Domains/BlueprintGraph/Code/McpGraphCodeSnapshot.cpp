@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCode.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpStandardMacros.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 
 #include "BlueprintActionDatabase.h"
 #include "BlueprintActionFilter.h"
@@ -143,6 +144,7 @@ void ShortenIds(TArray<FGraph>& Graphs)
 
 FGraph Snapshot(UEdGraph* Graph)
 {
+    const FMcpSlowPhase Timed(TEXT("reading the nodes of ") + Graph->GetName(), 0.05);
     FGraph Out;
     Out.Name = Graph->GetName();
     const UBlueprint* Blueprint = FBlueprintEditorUtils::FindBlueprintForGraph(Graph);
@@ -240,6 +242,7 @@ void ExpandTypeIds(UBlueprint* Blueprint, const TArray<UEdGraph*>& Graphs, TArra
         }
     }
     const TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
+    const FMcpSlowPhase Timed(FString::Printf(TEXT("judging %d menu entries for %d graph(s)"), Candidates.Num(), Graphs.Num()), 0.05);
     const auto Rank = [](const FString& Id)
     {
         return Id.StartsWith(TEXT("Variables|"), ESearchCase::CaseSensitive) ? 0 : Id.StartsWith(TEXT("Components|"), ESearchCase::CaseSensitive) ? 1 : 2;
