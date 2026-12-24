@@ -19,7 +19,7 @@ const OWN_READER: string[] = [];
 
 describe('module rules', () => {
   it('read FeatureDetection.json only through the shared EngineWireFeatures (markerCount, unreadable files)', () => {
-    const shared = code(core).slice(code(core).indexOf('public static class EngineWireFeatures'));
+    const shared = code(core).slice(code(core).indexOf('class EngineWireFeatures'));
     expect(shared).toContain('markerCount');
     expect(shared).toMatch(/catch \(IOException\)/);
     expect(shared).toContain('ExternalDependencies.Add(Table);');
