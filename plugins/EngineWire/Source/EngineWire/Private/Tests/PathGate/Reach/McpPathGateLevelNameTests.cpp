@@ -45,10 +45,10 @@ FMcpCapturedResponse Volumes(UEngineWireSubsystem& Bridge, const FMcpCapabilityP
 	return Ask(Bridge, Caller, TEXT("manage_level_structure"), TEXT("set_streaming_distance"), TEXT("levelName"), Name);
 }
 
-// Open lists the level at Package among its streaming levels, by an entry that never loads it and is never saved.
+// Open lists the level at Package among its sublevels, by an entry that never loads it. The test takes it off again.
 void List(UWorld& Open, const FString& Package)
 {
-	ULevelStreamingDynamic* Entry = NewObject<ULevelStreamingDynamic>(&Open, NAME_None, RF_Transient);
+	ULevelStreamingDynamic* Entry = NewObject<ULevelStreamingDynamic>(&Open);
 	Entry->SetWorldAssetByPackageName(FName(*Package));
 	Open.AddStreamingLevel(Entry);
 }
@@ -103,8 +103,10 @@ bool FMcpPathGateLevelNameTest::RunTest(const FString& Parameters)
 	Alias->DestinationObject = Fixture.Make<UMaterial>(Fixture.TeamB, TEXT("M_NameTheirs"));
 	List(*Open, Fixture.TeamA + TEXT("/L_NameAlias"));
 	TestEqual(TEXT("Team B's sublevel is not found by its name"), Volumes(*Bridge, &Own, TEXT("L_NameTheirs")).ErrorCode, NotFound);
-	TestEqual(TEXT("nor to be removed"),
-		Ask(*Bridge, &Own, TEXT("manage_level"), TEXT("remove_sublevel"), TEXT("levelPath"), TEXT("L_NameTheirs")).ErrorCode, FString(TEXT("SUBLEVEL_NOT_FOUND")));
+	const FMcpCapturedResponse Remove = Ask(*Bridge, &Own, TEXT("manage_level"), TEXT("remove_sublevel"), TEXT("levelPath"), TEXT("L_NameTheirs"));
+	TestEqual(TEXT("nor to be removed"), Remove.ErrorCode, FString(TEXT("SUBLEVEL_NOT_FOUND")));
+	TestTrue(TEXT("where the refusal names Team A's own (") + Remove.Message + TEXT(")"), Remove.Message.Contains(TEXT("/L_NameOurs")));
+	TestFalse(TEXT("but not the one that leads to Team B's"), Remove.Message.Contains(TEXT("L_NameAlias")));
 	TestEqual(TEXT("nor one its own folder only redirects to"), Volumes(*Bridge, &Own, TEXT("L_NameAlias")).ErrorCode, NotFound);
 	TestTrue(TEXT("which the owner finds"), Volumes(*Bridge, nullptr, TEXT("L_NameAlias")).bSuccess);
 	TestTrue(TEXT("Team A's own is"), Volumes(*Bridge, &Own, TEXT("L_NameOurs")).bSuccess);

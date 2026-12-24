@@ -10,8 +10,13 @@ class UWorld;
 namespace McpLevelHandlers {
 TArray<ULevel*> GetAllLevelsFromWorld(UWorld* World);
 
+/** Whether the running request's caller may reach the level of Streaming: by the name its entry has, by the level it has
+ *  loaded, and by where a redirector at that name leads (the engine follows one and can leave the entry's name as it
+ *  was). */
+bool MayReachStreamed(const ULevelStreaming& Streaming);
+
 /** The streaming levels whose package (PIE prefix removed) is Name or ends in /Name; an exact path wins outright. One
- *  outside the paths the running request's caller is held to is passed over, as if the world did not stream it. */
+ *  the running request's caller may not reach (MayReachStreamed) is passed over, as if the world did not stream it. */
 TArray<ULevelStreaming*> FindStreamingLevels(UWorld* World, const FString& Name);
 
 /** False for a Level Instance's level or one loaded at run time: a transient entry the open level never saves, which

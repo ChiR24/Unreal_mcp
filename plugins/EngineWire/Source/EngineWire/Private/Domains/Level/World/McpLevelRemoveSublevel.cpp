@@ -10,7 +10,6 @@
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
-#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "LevelUtils.h"
 #include "UObject/Package.h"
@@ -68,9 +67,8 @@ bool HandleRemoveSublevelAction(UEngineWireSubsystem& Subsystem, const FString& 
     }
     if (Matches.Num() == 0) {
       for (const ULevelStreaming* Streaming : World->GetStreamingLevels()) {
-        // Not another caller's: it was just passed over as no match, and is not named either.
-        if (Streaming && IsUserSublevel(Streaming) &&
-            McpCapabilityPrincipal::ActiveRequestPermitsPath(Streaming->GetWorldAssetPackageName())) {
+        // Not one the lookup passes over: it is not named either.
+        if (Streaming && IsUserSublevel(Streaming) && MayReachStreamed(*Streaming)) {
           Paths.Add(Streaming->GetWorldAssetPackageName());
         }
       }
