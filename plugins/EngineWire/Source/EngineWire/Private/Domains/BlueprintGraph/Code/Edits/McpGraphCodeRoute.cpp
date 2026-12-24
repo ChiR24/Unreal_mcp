@@ -15,6 +15,7 @@
 #include "Engine/Blueprint.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "K2Node_FunctionEntry.h"
 
 namespace McpGraphCode
@@ -142,7 +143,10 @@ bool MakeFunctions(const McpBlueprintGraphHandlers::FActionContext& Context, TAr
         Payload->SetStringField(TEXT("functionName"), FormName(*ToMake[Index].Key));
         Payload->SetArrayField(TEXT("inputs"), ToMake[Index].Value);
         const FString Id = FString::Printf(TEXT("%s#function%d"), *Context.RequestId, Index);
-        const FMcpHoldCompiles Hold(Index + 1 < ToMake.Num()); // compiled once, with the last
+        // Compiled and saved with its body, by the write: each of the two ends the undo step, and an empty function is no
+        // state to keep.
+        const FMcpHoldCompiles Hold(true);
+        const FMcpDeferAssetSaves DeferSave;
         const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&]
         {
             Context.Subsystem->RunHandlerInProcess(Id, TEXT("manage_blueprint"), Payload, Context.RequestingSocket);
