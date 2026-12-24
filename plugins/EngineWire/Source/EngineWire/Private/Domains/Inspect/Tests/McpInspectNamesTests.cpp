@@ -73,6 +73,13 @@ bool FMcpInspectNamesTest::RunTest(const FString &Parameters)
         }
         TestTrue(FString::Printf(TEXT("a property is keyed as it was asked for (%s)"), *Key), Key.Equals(TEXT("bhidden"), ESearchCase::CaseSensitive));
     }
+
+    const TSharedRef<FJsonObject> Several = MakeShared<FJsonObject>();
+    Several->SetStringField(TEXT("action"), TEXT("get_property"));
+    Several->SetStringField(TEXT("actorName"), Label);
+    Several->SetArrayField(TEXT("propertyNames"), McpHandlerUtils::ToJsonStringArray({FString(TEXT("NoSuchSetting"))}));
+    const FMcpCapturedResponse None = Ask(TEXT("inspect"), Several);
+    TestTrue(FString::Printf(TEXT("names of which none is there are refused by name (%s)"), *None.Message), !None.bSuccess && None.Message.Contains(TEXT("NoSuchSetting")));
     World->EditorDestroyActor(Light, false);
     return true;
 }

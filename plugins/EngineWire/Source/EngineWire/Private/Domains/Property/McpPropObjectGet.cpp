@@ -147,7 +147,8 @@ bool UEngineWireSubsystem::HandleGetObjectProperty(
     Data->SetArrayField(TEXT("properties"), Rows);
     if (Missing.Num() > 0) Data->SetArrayField(TEXT("missingProperties"), Missing);
     SendAutomationResponse(RequestingSocket, RequestId, Rows.Num() > 0,
-        FString::Printf(TEXT("Read %d of %d properties."), Rows.Num(), Names->Num()), Data,
+        FString::Printf(TEXT("Read %d of %d properties.%s"), Rows.Num(), Names->Num(),
+                        Rows.Num() > 0 ? TEXT("") : *(TEXT(" ") + Missing[0]->AsString())), Data, // a script hands on this sentence alone
         Rows.Num() > 0 ? FString() : BatchFailureCode(Codes));
     return true;
   }
