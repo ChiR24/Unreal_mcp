@@ -182,8 +182,9 @@ bool FMcpGraphCodeOperandTypesTest::RunTest(const FString& Parameters)
         return false;
     }
     Scratch.AddVariable(TEXT("Ammo"), UEdGraphSchema_K2::PC_Int);
+    Scratch.AddVariable(TEXT("Gear"), UEdGraphSchema_K2::PC_Byte);
     Scratch.List();
-    const FString Code = TEXT("(event Custom|Grow\n  (bind s (* 2.0 (Utilities|Time|GetWorldDeltaSeconds)))\n  (Utilities|FlowControl|Delay s)\n"
+    const FString Code = TEXT("(event Custom|Grow\n  (Variables|Default|SetAmmo (+ (Variables|Default|GetAmmo) (Variables|Default|GetGear)))\n  (bind s (* 2.0 (Utilities|Time|GetWorldDeltaSeconds)))\n  (Utilities|FlowControl|Delay s)\n"
         "  (Transformation|SetActorScale3D (* (Transformation|GetActorScale3D) s))\n"
         "  (Transformation|SetActorLocation (Math|Vector|vector*float (Transformation|GetActorLocation) (- 1.0 (Utilities|Time|GetWorldDeltaSeconds))))\n"
         "  (Utilities|FlowControl|Delay (* (Utilities|Time|GetWorldDeltaSeconds) (/ (Variables|Default|GetAmmo) 2))))");
@@ -197,6 +198,7 @@ bool FMcpGraphCodeOperandTypesTest::RunTest(const FString& Parameters)
     const UEdGraphPin* Wait = InputOf(Scratch.Events, TEXT("Delay"), TEXT("Duration"));
     TestTrue(TEXT("the number read twice keeps both its wires"), Wait && Wait->LinkedTo.Num() == 1 && Wait->LinkedTo[0]->LinkedTo.Num() == 2);
     TestNotNull(TEXT("a whole number is divided as one beside a decimal one"), InputOf(Scratch.Events, TEXT("Divide_IntInt"), TEXT("A")));
+    TestNotNull(TEXT("a byte beside a whole number is added as one"), InputOf(Scratch.Events, TEXT("Add_IntInt"), TEXT("B")));
     return true;
 }
 
