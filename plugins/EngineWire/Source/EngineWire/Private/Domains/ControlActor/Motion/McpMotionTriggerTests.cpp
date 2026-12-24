@@ -36,6 +36,18 @@ bool FMcpMotionTriggerTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("a name the actor does not hold is refused"), McpInitMotionTrigger(Actor, When(TEXT("NoSuchThing"), 1, false), World, Trigger, Refusal));
     TestTrue(TEXT("and the refusal says an attribute is a name too"), Refusal.Contains(TEXT("gameplay attribute")));
 
+    // Which presses a pawn would move at (McpIgnoredInputsWarning): not a word typed or a prompt answered.
+    const auto Press = [](const TCHAR* Key, double Hold)
+    {
+        FMcpMotionInput Input;
+        Input.Key = Key;
+        Input.Hold = Hold;
+        return Input;
+    };
+    TestFalse(TEXT("letters and Enter, tapped, ask for no step"), McpAsksToMove({Press(TEXT("P"), 0.07), Press(TEXT("Enter"), 0.1)}));
+    TestTrue(TEXT("a key held down does"), McpAsksToMove({Press(TEXT("Enter"), 0.1), Press(TEXT("D"), 7.1)}));
+    TestTrue(TEXT("and the jump key, however short"), McpAsksToMove({Press(TEXT("SpaceBar"), 0.05)}));
+
     // An ability system that holds the engine's own test set, made by class path: Mana is a gameplay attribute there.
     UClass* SystemClass = FindObject<UClass>(nullptr, TEXT("/Script/GameplayAbilities.AbilitySystemComponent"));
     UClass* SetClass = FindObject<UClass>(nullptr, TEXT("/Script/GameplayAbilities.AbilitySystemTestAttributeSet"));

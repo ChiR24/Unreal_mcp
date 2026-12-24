@@ -340,6 +340,7 @@ bool McpInitMotionTrigger(AActor *Gate, const TSharedPtr<FJsonObject> &When, UWo
 bool McpMotionTriggerFired(FMcpMotionTrigger &Trigger);
 FString McpStartWhenTimeoutWarning(const FMcpMotionTrigger &Trigger);
 FString McpGamePausedWarning(const UWorld *World);
+bool McpAsksToMove(const TArray<FMcpMotionInput> &Inputs);
 FString McpIgnoredInputsWarning(const AActor *Actor, const TArray<FMcpMotionInput> &Inputs, int32 SampleCount,
                                 const FBox &Extent);
 FString McpSlowFrameWarning(double GameSeconds, int32 Frames);

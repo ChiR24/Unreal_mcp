@@ -150,6 +150,12 @@ FString McpGamePausedWarning(const UWorld *World) {
                          TEXT("run again."), World && World->IsPaused() ? TEXT("reads") : TEXT("does not read"));
 }
 
+// Presses a pawn would move at: a key held down, or the jump key. A tapped letter types a word or answers a prompt, and a
+// pawn that stands still at it is right: 30 of 42 warnings of a key the game did not act on were about such.
+bool McpAsksToMove(const TArray<FMcpMotionInput> &Inputs) {
+  return Inputs.ContainsByPredicate([](const FMcpMotionInput &Input) { return Input.Hold >= 0.2 || Input.Key.Equals(TEXT("SpaceBar"), ESearchCase::IgnoreCase); });
+}
+
 // Keys pressed while the player's pawn stood perfectly still never reached it:
 // a title or pause menu was up, or the game had locked its input. The samples
 // alone read like a level that blocks the way, so the reply says it.
@@ -164,7 +170,7 @@ FString McpIgnoredInputsWarning(const AActor *Actor, const TArray<FMcpMotionInpu
                            *Lost->Key);
   }
   const APawn *Pawn = Cast<APawn>(Actor);
-  if (Inputs.Num() == 0 || SampleCount < 2 || !Pawn || !Pawn->IsPlayerControlled() || Extent.GetSize().GetMax() > 1.0) {
+  if (!McpAsksToMove(Inputs) || SampleCount < 2 || !Pawn || !Pawn->IsPlayerControlled() || Extent.GetSize().GetMax() > 1.0) {
     return FString();
   }
   // As each key went down: a pressed menu button can close its menu, taking the focus away before the run ends.
