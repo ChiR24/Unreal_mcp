@@ -2,6 +2,7 @@
 // and are what was asked for all the same: each default on the class, a wrong one refused under its own step's number, and
 // nothing left uncompiled when the last of them was there already.
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
