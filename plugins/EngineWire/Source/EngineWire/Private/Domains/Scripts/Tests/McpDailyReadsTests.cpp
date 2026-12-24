@@ -12,6 +12,7 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyReadsTest, "EngineWire.Daily.Reads", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyCompilersTest, "EngineWire.Daily.Compilers", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyLeftOutTest, "EngineWire.Daily.LeftOut", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyExportsTest, "EngineWire.Daily.Exports", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPicturesTest, "EngineWire.Daily.Pictures", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyReadsTest::RunTest(const FString& Parameters)
@@ -109,6 +110,54 @@ bool FMcpDailyLeftOutTest::RunTest(const FString& Parameters)
     {
         TestEqual(TEXT("the actor met, none met, and no place of it; two components, one bare; a slip"), Read, Daily.Name + TEXT("_A none 1 2 1 refused"));
     }
+    return true;
+}
+
+// A mesh as a file: what its material works out is baked into textures of the size asked for, and with 0 into none.
+bool FMcpDailyExportsTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    Daily->Start(TEXT(R"ew(
+(material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
+(material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list
+  (obj :edit "add_texture_coordinate" :id "uv")
+  (obj :edit "add_custom_expression" :id "stripes" :outputType "Float1" :code "return frac(UV.x * 5);" :inputs (list "UV"))
+  (obj :edit "connect_nodes" :from "$uv" :to "$stripes.UV") (obj :edit "connect_nodes" :from "$stripes" :to "Main.BaseColor")))
+(asset.duplicate :sourcePath "/Engine/BasicShapes/Cube" :destinationPath "/Game/DAILY/SM_DAILY")
+(asset.process_asset :process "mesh_materials" :assetPath "/Game/DAILY/SM_DAILY" :materials (list (obj :slot 0 :materialPath "/Game/DAILY/M_DAILY")))
+(let out (map size (list 0 128 1024) (let one (asset.export_mesh :assetPath "/Game/DAILY/SM_DAILY" :outputPath (+ "Saved/DAILY_" size ".glb") :bakeSize size)) one.bytes))
+(let none (try (asset.export_mesh :assetPath "/Game/DAILY/SM_DAILY" :outputPath "Saved/DAILY.obj" :bakeSize 128) (obj :bytes 0)))
+(return (list (nth out 0) (nth out 1) (nth out 2) none.bytes))
+)ew"), {TEXT("asset.process_asset")});
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, From = FPlatformTime::Seconds()]() -> bool
+    {
+        if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
+        {
+            return false;
+        }
+        TestTrue(TEXT("the script answers"), Daily->IsDone());
+        TArray<FString> Bytes;
+        Daily->Finish().ParseIntoArrayWS(Bytes);
+        FDateTime Last(0);
+        for (const int32 Size : {0, 128, 1024})
+        {
+            const FString File = FPaths::ProjectSavedDir() / FString::Printf(TEXT("%s_%d.glb"), *Daily->Name, Size);
+            const FDateTime At = IFileManager::Get().GetTimeStamp(*File);
+            AddInfo(FString::Printf(TEXT("%d: %lld bytes, %.2f s after the one before"), Size, IFileManager::Get().FileSize(*File), Last.GetTicks() > 0 ? (At - Last).GetTotalSeconds() : 0.0));
+            Last = At;
+            IFileManager::Get().Delete(*File, false, true, true);
+        }
+        if (!Daily->bOff && TestEqual(TEXT("three files, and none with a size for obj"), Bytes.Num(), 4))
+        {
+            // An editor that draws nothing bakes nothing.
+            const bool bDraws = FApp::CanEverRender();
+            const double None = FCString::Atod(*Bytes[0]), Small = FCString::Atod(*Bytes[1]), Large = FCString::Atod(*Bytes[2]);
+            TestTrue(TEXT("each larger than the one before, where textures are baked"), None > 500.0 && (bDraws ? None < Small && Small < Large : None == Small && Small == Large));
+            TestEqual(TEXT("bakeSize is refused for obj"), Bytes[3], FString(TEXT("0")));
+        }
+        return true;
+    }));
     return true;
 }
 

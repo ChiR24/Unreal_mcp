@@ -35,9 +35,25 @@ TMap<FString, FDateTime> McpFolderFiles(const FString& Folder)
     return Files;
 }
 
+// The glTF exporter's options, what a material works out baked into textures of Size pixels, or not at all for 0. By name, as the
+// exporter is a plugin's; null where it has no such option. A plain look baked at the exporter's own 1024 took two seconds a mesh.
+UObject* McpGltfBaking(int32 Size)
+{
+    UClass* const Class = FindObject<UClass>(nullptr, TEXT("/Script/GLTFExporter.GLTFExportOptions"));
+    UObject* const Options = Class ? NewObject<UObject>(GetTransientPackage(), Class) : nullptr;
+    const auto Set = [Class, Options](const TCHAR* Name, const FString& Text)
+    {
+        FProperty* const Property = Class ? Class->FindPropertyByName(Name) : nullptr;
+        return Property && MCP_PROPERTY_IMPORT_TEXT(Property, *Text, Property->ContainerPtrToValuePtr<void>(Options), Options, PPF_None) != nullptr;
+    };
+    const bool bSet = Size == 0 ? Set(TEXT("BakeMaterialInputs"), TEXT("Disabled")) :
+        Set(TEXT("DefaultMaterialBakeSize"), FString::Printf(TEXT("(X=%d,Y=%d,bAutoDetect=False)"), Size, Size));
+    return bSet ? Options : nullptr;
+}
+
 // Runs the editor's exporter for Asset into File, inside the project already checked, and answers.
 void ExportAndReply(UEngineWireSubsystem* Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
-                    UObject* Asset, const FString& Format, const FString& File)
+                    UObject* Asset, const FString& Format, const FString& File, const TOptional<int32>& BakeSize = {})
 {
     const FString Folder = FPaths::GetPath(File);
     IFileManager::Get().MakeDirectory(*Folder, true);
@@ -50,6 +66,12 @@ void ExportAndReply(UEngineWireSubsystem* Bridge, const FString& RequestId, TSha
     Task->bReplaceIdentical = true;
     Task->bPrompt = false;
     Task->bAutomated = true;
+    Task->Options = BakeSize.IsSet() ? McpGltfBaking(BakeSize.GetValue()) : nullptr;
+    if (BakeSize.IsSet() && !Task->Options)
+    {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("This engine's glTF exporter has no bakeSize: leave it out."), TEXT("FEATURE_UNAVAILABLE"));
+        return;
+    }
 
     const TMap<FString, FDateTime> Before = McpFolderFiles(Folder);
     bool bExported = false;
@@ -140,6 +162,16 @@ bool HandleExportMesh(UEngineWireSubsystem* Bridge, const FString& RequestId,
         return Fail(FString::Printf(TEXT("outputPath ends in .%s but format is %s."), *PathExtension, *Format),
                     TEXT("INVALID_ARGUMENT"));
     }
+    TOptional<int32> BakeSize;
+    double Pixels = 0.0;
+    if (Payload->TryGetNumberField(TEXT("bakeSize"), Pixels))
+    {
+        BakeSize = static_cast<int32>(FMath::Clamp(Pixels, 0.0, 4096.0));
+        if (Format != TEXT("glb") && Format != TEXT("gltf"))
+        {
+            return Fail(FString::Printf(TEXT("bakeSize is for glb and gltf: no texture is baked for %s."), *Format), TEXT("INVALID_ARGUMENT"));
+        }
+    }
 #if MCP_HAS_FBX_SKELETAL_EXPORT_RENDERS
     // The FBX exporter reads a skeletal mesh (or an animation's preview mesh) through a temporary mesh component's
     // CPU skinning, which has no render data in an editor that cannot render (-nullrhi): the engine asserted and
@@ -169,10 +201,10 @@ bool HandleExportMesh(UEngineWireSubsystem* Bridge, const FString& RequestId,
     if (Format == TEXT("glb") || Format == TEXT("gltf"))
     {
         const TWeakObjectPtr<UObject> Weak(Asset);
-        Bridge->RunOutsideTicker(RequestId, TEXT("manage_asset export_mesh"), [Bridge, RequestId, Socket, Weak, Format, File]() {
+        Bridge->RunOutsideTicker(RequestId, TEXT("manage_asset export_mesh"), [Bridge, RequestId, Socket, Weak, Format, File, BakeSize]() {
             if (UObject* Live = Weak.Get())
             {
-                ExportAndReply(Bridge, RequestId, Socket, Live, Format, File);
+                ExportAndReply(Bridge, RequestId, Socket, Live, Format, File, BakeSize);
                 return;
             }
             Bridge->SendAutomationError(Socket, RequestId, TEXT("The asset was unloaded before its export ran."),

@@ -196,6 +196,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       assetPath: str('Asset to export, e.g. /Game/Meshes/SM_Rock or /Engine/BasicShapes/Cube. A skeletal mesh is written with its skeleton; an animation sequence is written on its skeleton\'s preview mesh.'),
       format: { type: 'string', enum: ['glb', 'gltf', 'fbx', 'obj'], description: 'File format; default glb, or the extension outputPath ends in. glb and gltf are scaled to meters with materials converted to glTF PBR; fbx and obj keep centimeters.' },
       outputPath: str('Where to write, inside the project, project-relative or absolute: a file (Saved/Exports/Rocks/SM_Rock.glb) or a folder, which gets <asset name>.<format>. A file already there is replaced, so naming one needs the write scope.'),
+      bakeSize: { type: 'integer', minimum: 0, maximum: 4096, description: 'glb and gltf: the side in pixels of the textures that what a material works out is baked into (default its largest texture\'s, else 1024). The baking takes most of an export: 128 does for a plain look; 0 bakes none, which leaves the shapes, their UVs, and the plain values and textures of the materials.' },
     }, ['assetPath']),
     schema({
       success: bool('Operation succeeded.'),
