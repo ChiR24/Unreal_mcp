@@ -19,6 +19,7 @@
 #include "MCP/Execute/McpNativeGatewayExecuteRequest.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
+#include "MCP/Gateway/McpNativeGatewayFolding.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -252,6 +253,20 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 	};
 	TestEqual(TEXT("a choice it has not got is searched for"), WrapSearched(TEXT("used_by")), FString(TEXT("asset used by")));
 	TestEqual(TEXT("a slip of its own is not"), WrapSearched(TEXT("exist")), FString());
+	// A word that names a field one of its choices answers with is read by that choice, in a family that only reads.
+	WrapRecord.DispatchByOutputsBy.Add(TEXT("bytes"), TArray<FString>{TEXT("size")});
+	WrapRecord.Effect = TEXT("write");
+	TestEqual(TEXT("no next call changes what nobody asked to change"), WrapSearched(TEXT("bytes")), FString(TEXT("asset bytes")));
+	WrapRecord.Effect = TEXT("read");
+	WrapSent->SetStringField(TEXT("lookup"), TEXT("bytes"));
+	const TSharedPtr<FJsonObject> WrapRead = GatewaySchemaViolationGuidance(TEXT("manage_asset"), TEXT("query_asset"), TEXT("/lookup"), WrapRecord, WrapSent)->GetObjectField(TEXT("nextCall"));
+	TestTrue(TEXT("a field's name is read by the choice that answers with it"), WrapRead->HasField(TEXT("options")) &&
+		WrapRead->GetObjectField(TEXT("params"))->GetStringField(TEXT("lookup")) == TEXT("size") && WrapSent->GetStringField(TEXT("lookup")) == TEXT("bytes"));
+	// The right choice under a name the contract has not got is the choice, by its word or by its member's old action.
+	const TSharedPtr<FJsonObject> WrapMisnamed = MakeShared<FJsonObject>();
+	WrapMisnamed->SetStringField(TEXT("inspect"), TEXT("asset_size"));
+	McpInferFoldSelector(WrapRecord, WrapMisnamed);
+	TestTrue(TEXT("a choice under another name counts"), WrapMisnamed->HasField(TEXT("lookup")) && WrapMisnamed->GetStringField(TEXT("lookup")) == TEXT("size") && !WrapMisnamed->HasField(TEXT("inspect")));
 
 	// Fail-closed: a keyword this validator does not implement must be refused.
 	TSharedPtr<FJsonObject> ConditionalSchema = MakeShared<FJsonObject>();

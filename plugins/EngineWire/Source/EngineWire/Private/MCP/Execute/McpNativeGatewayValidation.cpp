@@ -172,15 +172,15 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 		// A missing selector whose sent params fit several variants names those (a struct node's params fit two edits).
 		const TArray<FString> Fits = Violation.Pointer == TEXT("/") + Request.Record->DispatchBySelector
 			? McpFoldSelectorCandidates(*Request.Record, Request.Params) : TArray<FString>();
-		const TSharedPtr<FJsonObject> WhatNext = GatewaySchemaViolationGuidance(
-			ParentTool, DispatchTarget.IsEmpty() ? LegacyAction : DispatchTarget, Violation.Pointer, *Request.Record, Request.Params);
-		FString Query;
-		WhatNext->GetObjectField(TEXT("nextCall"))->TryGetStringField(TEXT("query"), Query);
-		// The violation, the capability it is for, and where the contract is, or what finds the capability that was meant
-		// (in the text too: a script's refusal is its text alone).
+		const TSharedPtr<FJsonObject> WhatNext = GatewaySchemaViolationGuidance(ParentTool, DispatchTarget.IsEmpty() ? LegacyAction : DispatchTarget, Violation.Pointer, *Request.Record, Request.Params);
+		// The violation, the capability it is for, and where the contract is, or what was meant (in the text: a script's
+		// refusal is its text alone).
+		FString Hint = TEXT("Call describe before execution.");
+		WhatNext->TryGetStringField(TEXT("hint"), Hint);
+		WhatNext->RemoveField(TEXT("hint"));
 		const FString Message = FString::Printf(TEXT("%s%s for %s. %s"), *Violation.Message,
 			Fits.Num() > 1 ? *FString::Printf(TEXT(" (the params sent fit %s)"), *FString::Join(Fits, TEXT(" or "))) : TEXT(""),
-			*Request.CapabilityId, Query.IsEmpty() ? TEXT("Call describe before execution.") : *FString::Printf(TEXT("Another capability may do that: search '%s'."), *Query));
+			*Request.CapabilityId, *Hint);
 		FMcpSemanticError SchemaError = Violation.Reason == EMcpSchemaViolation::Range
 			? McpRangeError(Violation.Pointer, Message)
 			: McpValidationError(Code, Message, Violation.Pointer);

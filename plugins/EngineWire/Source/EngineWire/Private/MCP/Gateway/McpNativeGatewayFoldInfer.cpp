@@ -70,6 +70,30 @@ void McpInferFoldSelector(const FMcpCapabilityRecord& Record, const TSharedPtr<F
 	{
 		return;
 	}
+	// One of its choices, or the old name of one, under a name the contract has not got: inspect "find_functions" for info
+	// "functions". Two of them say nothing.
+	const TSharedPtr<FJsonObject>* Declared = nullptr;
+	TArray<TPair<FString, FString>> Misnamed;
+	for (const auto& Param : Params->Values)
+	{
+		const FString Name(*Param.Key);
+		FString Word;
+		if (Record.InputSchema.IsValid() && Record.InputSchema->TryGetObjectField(TEXT("properties"), Declared) && !(*Declared)->HasField(Name) &&
+			Param.Value.IsValid() && Param.Value->Type == EJson::String && Param.Value->TryGetString(Word))
+		{
+			const FString* const OfAction = Record.DispatchByActions.FindKey(Word);
+			if (OfAction || Record.DispatchByActions.Contains(Word))
+			{
+				Misnamed.Emplace(Name, OfAction ? *OfAction : Word);
+			}
+		}
+	}
+	if (Misnamed.Num() == 1)
+	{
+		Params->RemoveField(Misnamed[0].Key);
+		Params->SetStringField(Record.DispatchBySelector, Misnamed[0].Value);
+		return;
+	}
 	const TArray<FString> Candidates = McpFoldSelectorCandidates(Record, Params);
 	if (Candidates.Num() == 1)
 	{

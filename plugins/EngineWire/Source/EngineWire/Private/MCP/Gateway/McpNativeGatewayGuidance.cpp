@@ -2,6 +2,7 @@
 
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "MCP/Execute/Guidance/McpWrongChoiceGuidance.h"
 #include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 
@@ -252,23 +253,12 @@ TSharedPtr<FJsonObject> GatewaySchemaViolationGuidance(const FString& ParentTool
 	Guidance->SetArrayField(TEXT("allowedParameters"), McpHandlerUtils::ToJsonStringArray(Declared));
 	Guidance->SetObjectField(TEXT("nextCall"), GatewayBuildNextCall(TEXT("describe"), ParentTool, Action,
 		Suggestions.Num() > 0 ? Suggestions[0] : FString()));
-	// A choice the family does not have: the refusal lists those it has, and the word is often what another capability does
-	// (who uses an asset, asked of query_asset, is inspect_asset's), so the next call searches for it with the family's noun.
-	FString Choice;
-	if (Pointer == TEXT("/") + Record.DispatchBySelector && Sent.IsValid() && Sent->TryGetStringField(Record.DispatchBySelector, Choice) && !Choice.IsEmpty())
+	// Of the offending choice of a family more can be said than where its contract is; hint is the refusal's to put into words.
+	FString Hint;
+	if (const TSharedPtr<FJsonObject> Meant = Pointer == TEXT("/") + Record.DispatchBySelector ? McpWrongChoiceNextCall(Record, ParentTool, Action, Sent, Hint) : nullptr)
 	{
-		TArray<FString> Choices;
-		Record.DispatchByActions.GetKeys(Choices);
-		const bool bSlip = Choices.ContainsByPredicate([&Choice](const FString& Each)
-			{ return Each.Contains(Choice) || Choice.Contains(Each) || GatewayLevenshtein(Each.ToLower(), Choice.ToLower()) <= 2; });
-		if (!bSlip)
-		{
-			FString Verb, Noun;
-			McpCapabilityPublicAction(Record).Split(TEXT("_"), &Verb, &Noun);
-			const TSharedPtr<FJsonObject> Search = GatewayBuildNextCall(TEXT("search"), FString(), FString(), FString());
-			Search->SetStringField(TEXT("query"), (Noun + TEXT(" ") + Choice).Replace(TEXT("_"), TEXT(" ")).TrimStart());
-			Guidance->SetObjectField(TEXT("nextCall"), Search);
-		}
+		Guidance->SetObjectField(TEXT("nextCall"), Meant);
+		Guidance->SetStringField(TEXT("hint"), Hint);
 	}
 	return Guidance;
 }

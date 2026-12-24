@@ -53,14 +53,17 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and is refused with the reason"), Daily.ErrorCode, FString(TEXT("PROPERTY_SET_FAILED")));
     TestTrue(TEXT("a choice the family has not got is told the search that finds it"),
              Daily.Run(TEXT(R"ew((asset.query_asset :lookup "referencers" :assetPath "/Game/DAILY/BP_DAILY"))ew")).Contains(TEXT("search 'asset referencers'")));
+    TestTrue(TEXT("a choice that is a field of the reply is told which choice answers with it"),
+             Daily.Run(TEXT(R"ew((blueprint.get_blueprint :blueprintPath "/Game/DAILY/BP_DAILY" :info "variables"))ew")).Contains(TEXT("is a field of what info 'blueprint' answers")));
     TestTrue(TEXT("a statement in a value's place is told where it goes"),
              Daily.Run(TEXT(R"ew((return (filter a (list 1 2) (try (let r a) 0))))ew")).Contains(TEXT("(let ...) is a statement")));
     Daily.bStops = false;
     TestFalse(TEXT("no turns it off"), Consume(TEXT("no")));
-    TestEqual(TEXT("a filter looks each item up before it judges it"), Daily.Run(TEXT(R"ew(
+    TestEqual(TEXT("a filter looks each item up before it judges it, and a choice under another name counts"), Daily.Run(TEXT(R"ew(
 (let there (filter at (list "/Game/DAILY/BP_DAILY" "/Game/DAILY/BP_NONE") (let r (try (asset.query_asset :lookup "exists" :assetPath at) (obj :exists false))) r.exists))
-(return (list (len there)))
-)ew")), FString(TEXT("1")));
+(let found (blueprint.inspect_graph :blueprintPath "/Game/DAILY/BP_DAILY" :inspect "find_functions" :words "print string" :limit 3))
+(return (list (len there) (if (> (len found.functions) 0) "found" "none")))
+)ew")), FString(TEXT("1 found")));
     const TSharedPtr<FJsonObject> Press = MakeShared<FJsonObject>();
     Press->SetStringField(TEXT("type"), TEXT("key_press"));
     TestEqual(TEXT("a key press is a tap"), NormalizeSimulatedInputTypeForMcp(Press), FString(TEXT("key_tap")));
