@@ -42,7 +42,7 @@ bool HandleAddTrack(UEngineWireSubsystem *Subsystem,
     if (!BindingGuid.IsValid()) {
       Subsystem->SendAutomationError(
           RequestingSocket, RequestId,
-          FString::Printf(TEXT("Binding not found for actor: %s"), *ActorName),
+          FString::Printf(TEXT("The sequence does not hold %s yet: add it first (edit_sequence_bindings, edit add_actor)"), *ActorName),
           TEXT("BINDING_NOT_FOUND"));
       return true;
     }
