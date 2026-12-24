@@ -6,7 +6,7 @@
 #include "Domains/AssetQuery/McpAssetQueryPrivate.h"
 #include "Domains/AssetQuery/Retrieval/McpAssetIndex.h"
 #include "Domains/Perception/McpPerceptionSheet.h"
-#include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsHeldAssets.h"
 
 namespace McpAssetQueryHandlers
 {
@@ -53,7 +53,7 @@ bool NamedAssets(UEngineWireSubsystem* Bridge, const FString& RequestId, const T
     for (const FString& Raw : Paths)
     {
         const FString Path = FPackageName::ObjectPathToPackageName(SanitizeProjectRelativePath(Raw));
-        if (Path.IsEmpty() || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Path))
+        if (Path.IsEmpty() || !McpHandlerUtils::HeldPackage(Path))
         {
             Bridge->SendAutomationError(Socket, RequestId, McpPathRefusalMessage(TEXT("assetPaths"), Raw), TEXT("INVALID_PATH"));
             return false;

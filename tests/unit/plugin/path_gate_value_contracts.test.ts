@@ -114,6 +114,7 @@ describe('path confinement reads values as handlers read them', () => {
       'McpSafeOperationsEnumUndo.h': 'what it exported before',
       'McpSCSPropagate.h': 'the template\'s own value, onto its placed copies',
       'McpTacticsProps.h': 'text the handler wrote',
+      'McpAssetMeshExport.cpp': 'text the handler wrote',
       'McpPlacementGraph.cpp': 'text the handler wrote',
       'McpClothDataflowBuild.cpp': 'text the handler wrote',
       'McpMutableGraph.cpp': 'text the handler wrote, its asset paths judged at the gate',
