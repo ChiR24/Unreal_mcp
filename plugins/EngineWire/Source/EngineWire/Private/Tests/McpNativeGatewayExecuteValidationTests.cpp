@@ -239,6 +239,19 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 		return GatewaySchemaViolationGuidance(TEXT("manage_asset"), Action, TEXT("/assetPat"), WrapRecord)->GetArrayField(TEXT("allowedParameters")).Num();
 	};
 	TestTrue(TEXT("a member's refusal lists what that member reads"), WrapAllowed(TEXT("asset_size")) == WrapAllowed(TEXT("asset_exists")) + 1);
+	// A choice the family has not got is searched for with the family's noun; a slip of one of its own is described.
+	WrapRecord.Id = TEXT("asset.query_asset");
+	const auto WrapSearched = [&WrapRecord](const TCHAR* Choice)
+	{
+		const TSharedPtr<FJsonObject> Sent = MakeShared<FJsonObject>();
+		Sent->SetStringField(TEXT("lookup"), Choice);
+		FString Query;
+		GatewaySchemaViolationGuidance(TEXT("manage_asset"), TEXT("query_asset"), TEXT("/lookup"), WrapRecord, Sent)
+			->GetObjectField(TEXT("nextCall"))->TryGetStringField(TEXT("query"), Query);
+		return Query;
+	};
+	TestEqual(TEXT("a choice it has not got is searched for"), WrapSearched(TEXT("used_by")), FString(TEXT("asset used by")));
+	TestEqual(TEXT("a slip of its own is not"), WrapSearched(TEXT("exist")), FString());
 
 	// Fail-closed: a keyword this validator does not implement must be refused.
 	TSharedPtr<FJsonObject> ConditionalSchema = MakeShared<FJsonObject>();

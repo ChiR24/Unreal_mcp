@@ -72,7 +72,8 @@ struct FMcpDaily
     /** True once the script that was started has answered. */
     bool IsDone() const { return FMcpResponseCaptureRegistry::Get().HasReply(Name); }
 
-    /** The values the script returned, in one line; the test fails when it was refused or stopped. */
+    /** The values the script returned, in one line; the test fails when it was refused or stopped. Of one that is to stop
+     *  (bStops), what the refusal said. */
     FString Finish()
     {
         const FMcpCapturedResponse Reply = FMcpResponseCaptureRegistry::Get().End(Name);
@@ -85,7 +86,7 @@ struct FMcpDaily
         }
         ErrorCode = Reply.ErrorCode;
         Test.TestTrue(FString::Printf(TEXT("%s (%s)"), bStops ? TEXT("the script stops") : TEXT("every step runs"), *Reply.Message), Reply.bSuccess != bStops);
-        FString Said;
+        FString Said = bStops ? Reply.Message : FString();
         const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
         if (Reply.Result.IsValid() && Reply.Result->TryGetArrayField(TEXT("returned"), Values))
         {

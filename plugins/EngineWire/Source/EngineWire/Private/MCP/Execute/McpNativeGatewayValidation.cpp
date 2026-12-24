@@ -172,15 +172,19 @@ TSharedPtr<FJsonObject> ValidateAndResolveGatewayExecute(
 		// A missing selector whose sent params fit several variants names those (a struct node's params fit two edits).
 		const TArray<FString> Fits = Violation.Pointer == TEXT("/") + Request.Record->DispatchBySelector
 			? McpFoldSelectorCandidates(*Request.Record, Request.Params) : TArray<FString>();
-		// The violation, the capability it is for, and where the contract is.
-		const FString Message = FString::Printf(TEXT("%s%s for %s. Call describe before execution."), *Violation.Message,
+		const TSharedPtr<FJsonObject> WhatNext = GatewaySchemaViolationGuidance(
+			ParentTool, DispatchTarget.IsEmpty() ? LegacyAction : DispatchTarget, Violation.Pointer, *Request.Record, Request.Params);
+		FString Query;
+		WhatNext->GetObjectField(TEXT("nextCall"))->TryGetStringField(TEXT("query"), Query);
+		// The violation, the capability it is for, and where the contract is, or what finds the capability that was meant
+		// (in the text too: a script's refusal is its text alone).
+		const FString Message = FString::Printf(TEXT("%s%s for %s. %s"), *Violation.Message,
 			Fits.Num() > 1 ? *FString::Printf(TEXT(" (the params sent fit %s)"), *FString::Join(Fits, TEXT(" or "))) : TEXT(""),
-			*Request.CapabilityId);
+			*Request.CapabilityId, Query.IsEmpty() ? TEXT("Call describe before execution.") : *FString::Printf(TEXT("Another capability may do that: search '%s'."), *Query));
 		FMcpSemanticError SchemaError = Violation.Reason == EMcpSchemaViolation::Range
 			? McpRangeError(Violation.Pointer, Message)
 			: McpValidationError(Code, Message, Violation.Pointer);
-		return McpBuildErrorReceipt(Request.CapabilityId, SchemaError, Context,
-			GatewaySchemaViolationGuidance(ParentTool, DispatchTarget.IsEmpty() ? LegacyAction : DispatchTarget, Violation.Pointer, *Request.Record, Request.Params));
+		return McpBuildErrorReceipt(Request.CapabilityId, SchemaError, Context, WhatNext);
 	}
 
 	// Availability gate: McpCheckBuildGate refuses an integration switched off, a feature the record's compiled list names

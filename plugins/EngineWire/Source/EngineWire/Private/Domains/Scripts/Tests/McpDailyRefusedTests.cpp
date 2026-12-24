@@ -1,11 +1,13 @@
 // McpDailyRefusedTests.cpp — a widget's property and a node's setting, sent as text or as an object: a struct's text keeps the
-// fields it does not name, a value that is refused leaves nothing of itself, and a word that is no boolean is refused.
+// fields it does not name, a value that is refused leaves nothing of itself, and a word that is no boolean is refused. What a
+// refusal says of a word another capability takes, and of a statement where a script needs a value.
 
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Blueprint/WidgetTree.h"
 #include "Components/TextBlock.h"
+#include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleText.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "K2Node_InputKey.h"
@@ -49,8 +51,19 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
     };
     TestTrue(TEXT("a word that is no boolean leaves the setting on"), Consume(TEXT("perhaps")));
     TestEqual(TEXT("and is refused with the reason"), Daily.ErrorCode, FString(TEXT("PROPERTY_SET_FAILED")));
+    TestTrue(TEXT("a choice the family has not got is told the search that finds it"),
+             Daily.Run(TEXT(R"ew((asset.query_asset :lookup "referencers" :assetPath "/Game/DAILY/BP_DAILY"))ew")).Contains(TEXT("search 'asset referencers'")));
+    TestTrue(TEXT("a statement in a value's place is told where it goes"),
+             Daily.Run(TEXT(R"ew((return (filter a (list 1 2) (try (let r a) 0))))ew")).Contains(TEXT("(let ...) is a statement")));
     Daily.bStops = false;
     TestFalse(TEXT("no turns it off"), Consume(TEXT("no")));
+    TestEqual(TEXT("a filter looks each item up before it judges it"), Daily.Run(TEXT(R"ew(
+(let there (filter at (list "/Game/DAILY/BP_DAILY" "/Game/DAILY/BP_NONE") (let r (try (asset.query_asset :lookup "exists" :assetPath at) (obj :exists false))) r.exists))
+(return (list (len there)))
+)ew")), FString(TEXT("1")));
+    const TSharedPtr<FJsonObject> Press = MakeShared<FJsonObject>();
+    Press->SetStringField(TEXT("type"), TEXT("key_press"));
+    TestEqual(TEXT("a key press is a tap"), NormalizeSimulatedInputTypeForMcp(Press), FString(TEXT("key_tap")));
     return true;
 }
 #endif
