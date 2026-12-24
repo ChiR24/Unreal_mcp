@@ -1,11 +1,16 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Effect/Juice/McpJuice.h"
+#include "Domains/Effect/Juice/McpJuiceBurstStack.h"
 #include "Domains/Effect/Juice/McpJuiceLive.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
+#include "Editor.h"
+#include "Editor/Transactor.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Safety/McpSafeOperations.h"
 #include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpJuiceTest, "EngineWire.Effect.Juice", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -103,4 +108,33 @@ bool FMcpJuiceHearingTest::RunTest(const FString &Parameters) {
   TestEqual(TEXT("silence has no pitch"), Pitch(Quiet, 48000, 80, 4000), 0.0);
   return true;
 }
+
+#if MCP_JUICE_AUTHORS_BURST
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpJuiceBurstUndoTest, "EngineWire.Effect.JuiceBurstUndo", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A new burst is no part of an undo step: compile_juice saves it, and an undo left it dead over its file, with the next
+// compile refused. Built again it is one step, and undone it can be built once more.
+bool FMcpJuiceBurstUndoTest::RunTest(const FString &) {
+  using namespace McpJuice;
+  FSpec Spec;
+  FString Why;
+  if (!TestTrue(TEXT("the default bundle reads"), GEditor && GEditor->Trans && ReadSpec(JuiceAsk(TEXT("{}")), Spec, Why))) {
+    return false;
+  }
+  const FText Clean = FText::FromString(TEXT("juice burst undo test"));
+  const FString Path = TEXT("/Game/McpJuiceUndo/NS_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+  GEditor->ResetTransaction(Clean);
+  const UNiagaraSystem *Made = AuthorBurst(Path, Spec.Events[0], Why);
+  if (TestNotNull(FString::Printf(TEXT("a burst is made (%s)"), *Why), Made)) {
+    TestEqual(TEXT("and leaves no undo step"), GEditor->Trans->GetQueueLength(), 0);
+    TestTrue(TEXT("built again, it is the same system"), AuthorBurst(Path, Spec.Events[0], Why) == Made);
+    TestEqual(TEXT("in one undo step"), GEditor->Trans->GetQueueLength(), 1);
+    TestTrue(TEXT("one undo"), GEditor->UndoTransaction());
+    TestTrue(FString::Printf(TEXT("and it can be built once more (%s)"), *Why), AuthorBurst(Path, Spec.Events[0], Why) == Made);
+  }
+  GEditor->ResetTransaction(Clean);
+  McpSafeOperations::McpDeleteAssetAndFile(Path);
+  return true;
+}
+#endif
 #endif

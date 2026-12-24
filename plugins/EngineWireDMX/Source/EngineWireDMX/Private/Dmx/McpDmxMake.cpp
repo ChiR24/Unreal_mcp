@@ -216,8 +216,9 @@ bool HandlePatchDmxFixtures(UEngineWireSubsystem& Bridge, const FString& Request
 		return true;
 	}
 
-	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PatchDmxFixtures", "Patch DMX Fixtures"));
 	const bool bMade = !Library;
+	// A step for a library that is there. A new one, saved below, is no part of any: undo would leave it dead over its file.
+	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "PatchDmxFixtures", "Patch DMX Fixtures"), !bMade);
 	if (bMade)
 	{
 		FString NewError, NewCode;

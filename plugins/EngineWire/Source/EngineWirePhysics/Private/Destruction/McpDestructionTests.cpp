@@ -3,14 +3,24 @@
 #include "Destruction/McpDestruction.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_DESTRUCTION
+#include "Components/StaticMeshComponent.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
+#include "Editor.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "GeometryCollection/Facades/CollectionAnchoringFacade.h"
 #include "GeometryCollection/GeometryCollection.h"
 #include "GeometryCollection/GeometryCollectionClusteringUtility.h"
 #include "GeometryCollection/GeometryCollectionEngineConversion.h"
 #include "GeometryCollection/GeometryCollectionObject.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
+#include "Safety/McpSafeOperations.h"
 #include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDestructionReadTest, "EngineWire.Physics.Destruction",
@@ -73,6 +83,60 @@ bool FMcpDestructionReadTest::RunTest(const FString& Parameters)
 		bUnsupported |= Problem->AsObject()->GetStringField(TEXT("check")) == TEXT("unsupported");
 	}
 	TestTrue(TEXT("and it is the unsupported beam"), bUnsupported);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDestructionUndoTest, "EngineWire.Physics.DestructionUndo",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// make_destructible undone: the meshes it took stand again, and the collection it made and saved is whole. Recorded in the
+// step, it was left dead over its file.
+bool FMcpDestructionUndoTest::RunTest(const FString& Parameters)
+{
+	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (!TestTrue(TEXT("undo: a subsystem, a level and a cube"), Bridge && World && Cube))
+	{
+		return false;
+	}
+	const bool bWasDirty = World->GetOutermost()->IsDirty();
+	const FString Name = TEXT("GC_McpUndo_") + FGuid::NewGuid().ToString(EGuidFormats::Digits), Path = TEXT("/Game/McpDestructionUndo/") + Name;
+	const TArray<FString> Labels = {Name + TEXT("_Base"), Name + TEXT("_Top")};
+	TArray<TSharedPtr<FJsonValue>> Asked;
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		AStaticMeshActor* Piece = World->SpawnActor<AStaticMeshActor>(FVector(0.0, 0.0, 50.0 + 100.0 * Index), FRotator::ZeroRotator);
+		Piece->GetStaticMeshComponent()->SetStaticMesh(Cube);
+		Piece->SetActorLabel(Labels[Index]);
+		Asked.Add(MakeShared<FJsonValueString>(Labels[Index]));
+	}
+	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+	Payload->SetArrayField(TEXT("actorNames"), Asked);
+	Payload->SetStringField(TEXT("path"), TEXT("/Game/McpDestructionUndo"));
+	Payload->SetStringField(TEXT("name"), Name);
+	Payload->SetNumberField(TEXT("cells"), 0);
+	Payload->SetStringField(TEXT("anchor"), TEXT("none"));
+	const FMcpCapturedResponse Reply = McpCaptureResponse(TEXT("destruction-undo"), [&]() { McpDestruction::HandleMakeDestructible(*Bridge, TEXT("destruction-undo"), Payload, nullptr); }, false);
+	const auto Standing = [World, &Labels]() { return (FindActorByNameInWorldForMcp(World, Labels[0], true) ? 1 : 0) + (FindActorByNameInWorldForMcp(World, Labels[1], true) ? 1 : 0); };
+	if (TestTrue(FString::Printf(TEXT("undo: the structure is made (%s)"), *Reply.Message), Reply.bSuccess))
+	{
+		const TWeakObjectPtr<UGeometryCollection> Asset = FindObject<UGeometryCollection>(nullptr, *(Path + TEXT(".") + Name));
+		TestEqual(TEXT("undo: the meshes are taken"), Standing(), 0);
+		TestTrue(TEXT("undo: one undo"), GEditor->UndoTransaction());
+		TestEqual(TEXT("undo: the meshes stand again"), Standing(), 2);
+		TestTrue(TEXT("undo: the collection is whole"), Asset.IsValid() && Asset->GetGeometryCollection() && Asset->GetGeometryCollection()->Transform.Num() >= 2);
+	}
+	for (const FString& Label : Labels)
+	{
+		if (AActor* Piece = FindActorByNameInWorldForMcp(World, Label, true))
+		{
+			World->EditorDestroyActor(Piece, false);
+		}
+	}
+	GEditor->ResetTransaction(FText::FromString(TEXT("destruction undo test")));
+	McpSafeOperations::McpDeleteAssetAndFile(Path);
+	World->GetOutermost()->SetDirtyFlag(bWasDirty);
 	return true;
 }
 #endif

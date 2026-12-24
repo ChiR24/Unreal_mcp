@@ -110,7 +110,6 @@ void FinishFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 	}
 	const int32 Pinned = Pin(*Collection, FMath::Clamp(GetJsonNumberField(Payload, TEXT("pinBottomPercent"), 0.0), 0.0, 100.0));
 
-	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeFleshAsset", "Make Flesh Asset"));
 	FString PackageName = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/Flesh")) / GetJsonStringField(Payload, TEXT("name"), TEXT("FA_") + MeshName);
 	FString AssetName = FPackageName::GetShortName(PackageName);
 	if (FPackageName::DoesPackageExist(PackageName) || FindPackage(nullptr, *PackageName))
@@ -137,6 +136,8 @@ void FinishFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 	if (UWorld* World = Edit.World)
 	{
 		// Placed: a flesh actor on the asset, simulated by a deformable solver of its own.
+		// The step holds what the level gets. The new asset, saved, is no part of it: undo would leave it dead over its file.
+		const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeFleshAsset", "Make Flesh Asset"));
 		FActorSpawnParameters Params;
 		Params.Name = MakeUniqueObjectName(World->GetCurrentLevel(), AFleshActor::StaticClass(), FName(*ActorName));
 		const FVector Location = ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector);

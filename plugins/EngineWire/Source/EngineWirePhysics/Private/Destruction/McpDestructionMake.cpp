@@ -142,14 +142,17 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 	const FText Title = NSLOCTEXT("EngineWire", "MakeDestructible", "Make Destructible");
 	const bool bOutermost = GEditor->Trans && !GEditor->IsTransactionActive();
 	TUniquePtr<FScopedTransaction> Transaction = MakeUnique<FScopedTransaction>(Title);
+	const FGuid Own = GUndo ? GUndo->GetContext().TransactionId : FGuid();
 	const FTransform Reference(Sources[0]->GetActorRotation(), Sources[0]->GetActorLocation());
-	UGeometryCollection* Asset = NewObject<UGeometryCollection>(Package, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
+	// Transactional only once it is saved, below: recorded in the step, undo would leave it dead over its file.
+	UGeometryCollection* Asset = NewObject<UGeometryCollection>(Package, FName(*AssetName), RF_Public | RF_Standalone);
 	const auto Abandon = [&](const FString& Text, const TCHAR* FailCode)
 	{
 		Transaction.Reset();
 		const int32 Last = bOutermost ? GEditor->Trans->GetQueueLength() - 1 : INDEX_NONE;
 		const FTransaction* Top = Last >= 0 ? GEditor->Trans->GetTransaction(Last) : nullptr;
-		const bool bUndone = Top && GEditor->Trans->GetUndoCount() == 0 && Top->GetTitle().EqualTo(Title) && GEditor->UndoTransaction(false);
+		// A step that recorded nothing was dropped as it closed: the one on top is somebody else's, and nothing is to undo.
+		const bool bUndone = bOutermost && (!Top || Top->GetContext().TransactionId != Own || (GEditor->Trans->GetUndoCount() == 0 && GEditor->UndoTransaction(false)));
 		McpSafeOperations::McpDeleteAssetAndFile(Asset->GetPathName());
 		Bridge.SendAutomationError(Socket, RequestId, Text + (bUndone ? TEXT(" The sources were put back and the asset deleted.") : TEXT(" The step could not be undone: use Undo in the editor.")), FailCode);
 		return true;
@@ -280,6 +283,7 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 		return Abandon(Error, TEXT("NOT_A_GEOMETRY_COLLECTION"));
 	}
 	Transaction.Reset();
+	Asset->SetFlags(RF_Transactional);
 	const bool bSaved = McpSafeAssetSave(Asset);
 	const TSharedPtr<FJsonObject> Result = Verify(Model, 10);
 	Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());

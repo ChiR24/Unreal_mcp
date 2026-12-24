@@ -21,7 +21,6 @@
 #include "GroomBuilder.h"
 #include "HairDescription.h"
 #include "Misc/PackageName.h"
-#include "ScopedTransaction.h"
 #include "Safety/McpSafeOperations.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 
@@ -173,7 +172,6 @@ bool HandleMakeGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 	{
 		FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
 	}
-	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeGroom", "Make Groom"));
 	FString NewError, NewCode;
 	UGroomAsset* Groom = McpNewObjectInNewPackage<UGroomAsset>(PackageName, FName(*AssetName), NewError, NewCode);
 	if (!Groom)

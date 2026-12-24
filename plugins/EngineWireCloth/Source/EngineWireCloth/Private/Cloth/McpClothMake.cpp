@@ -159,7 +159,6 @@ bool HandleMakeClothAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 	const TSharedRef<FManagedArrayCollection> Collection = MakeCollection(Surface, MaterialPath, FMath::Clamp(GetJsonNumberField(Payload, TEXT("pinPercent"), 2.0), 0.0, 100.0),
 		GetJsonStringField(Payload, TEXT("pinSide"), TEXT("top")) == TEXT("left"), FMath::Max(GetJsonNumberField(Payload, TEXT("maxDistanceCm"), 1000.0), 0.0), Pinned);
 
-	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeClothAsset", "Make Cloth Asset"));
 	FString PackageName = GetJsonStringField(Payload, TEXT("path"), TEXT("/Game/Cloth")) / GetJsonStringField(Payload, TEXT("name"), TEXT("CA_") + SourceName);
 	FString AssetName = FPackageName::GetShortName(PackageName);
 	if (FPackageName::DoesPackageExist(PackageName) || FindPackage(nullptr, *PackageName))
@@ -194,6 +193,8 @@ bool HandleMakeClothAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 	if (Edit.World)
 	{
 		// Placed: an actor whose root is a cloth component on the asset.
+		// The step holds what the level gets. The new asset, saved, is no part of it: undo would leave it dead over its file.
+		const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeClothAsset", "Make Cloth Asset"));
 		if (const AActor* Actor = PlaceCloth(*Edit.World, *Asset, ActorName, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector)))
 		{
 			Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());

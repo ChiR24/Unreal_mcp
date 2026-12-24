@@ -68,7 +68,6 @@ bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 	{
 		FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().CreateUniqueAssetName(PackageName, TEXT(""), PackageName, AssetName);
 	}
-	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "BindGroom", "Bind Groom"));
 	FString NewError, NewCode;
 	UGroomBindingAsset* Binding = McpNewObjectInNewPackage<UGroomBindingAsset>(PackageName, FName(*AssetName), NewError, NewCode);
 	if (!Binding)
@@ -99,6 +98,8 @@ bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 	Binding->MarkPackageDirty();
 	const bool bSaved = McpSafeAssetSave(Binding);
 
+	// The step holds the groom component. The new asset, saved, is no part of it: undo would leave it dead over its file.
+	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "BindGroom", "Bind Groom"));
 	// The groom component: the one of that name on the actor, or a new one on the mesh.
 	const FName ComponentName(*GetJsonStringField(Payload, TEXT("componentName"), TEXT("Groom")));
 	Actor->Modify();

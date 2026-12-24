@@ -243,7 +243,6 @@ bool HandleMakeClothDataflow(UEngineWireSubsystem& Bridge, const FString& Reques
 		return true;
 	}
 
-	FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeClothDataflow", "Make Cloth Dataflow"));
 	FString NewError, NewCode;
 	UPackage* GraphOuter = McpCreatePackageForNewAsset(GraphPackage, NewError, NewCode);
 	UPackage* AssetOuter = GraphOuter ? McpCreatePackageForNewAsset(AssetPackage, NewError, NewCode) : nullptr;
@@ -277,6 +276,8 @@ bool HandleMakeClothDataflow(UEngineWireSubsystem& Bridge, const FString& Reques
 	const TSharedPtr<FJsonObject> Result = VerifyDataflow(*Asset, FMath::Max(GetJsonNumberField(Payload, TEXT("maxAspectRatio"), 20.0), 1.2));
 	Result->SetNumberField(TEXT("pinnedVertices"), Pinned);
 	Result->SetBoolField(TEXT("saved"), bSaved);
+	// The step holds what the level gets. The new asset, saved, is no part of it: undo would leave it dead over its file.
+	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MakeClothDataflow", "Make Cloth Dataflow"));
 	if (const AActor* Actor = Edit.World ? PlaceCloth(*Edit.World, *Asset, ActorName, ExtractVectorField(Payload, TEXT("location"), FVector::ZeroVector)) : nullptr)
 	{
 		Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
