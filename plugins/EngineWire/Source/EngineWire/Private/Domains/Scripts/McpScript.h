@@ -181,7 +181,7 @@ private:
     // What a path reads as at a field its holder can have (Declare) and this reply left out: an empty list or null, success as
     // true (a step that failed stops the run). Null when it is no such field.
     TSharedPtr<FJsonValue> Unsent(const FString& Path, const FNames& Names) const;
-    void Declare(const TSharedPtr<FJsonObject>& Object, const TSharedPtr<FJsonObject>& Schema);
+    void Declare(const TSharedPtr<FJsonObject>& Object, const TSharedPtr<FJsonObject>& Schema, const TSharedPtr<FJsonObject>& Reply);
     bool Recall(TSharedPtr<FJsonValue>& Out);         // true with what an earlier pass met here
     bool Remember(const TSharedPtr<FJsonValue>& Out); // a new outcome; true
 

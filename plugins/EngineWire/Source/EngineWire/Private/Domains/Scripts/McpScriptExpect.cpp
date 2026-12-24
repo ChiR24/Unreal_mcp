@@ -10,6 +10,7 @@
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Internationalization/Regex.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 
 namespace McpScript
@@ -70,46 +71,69 @@ bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShared
     return Expr.Items.Num() < 3 || Eval(Expr.Items[2], Names, Out);
 }
 
-// What a call answered, and every object in it, by what it can hold: the fields its contract declares and, of a list's rows, those
-// any row of the list has. Three scripts of a day stopped at a component without a mesh or a ray that met nothing, whose
-// neighbours in the list had the field that was read.
-void FRunner::Declare(const TSharedPtr<FJsonObject>& Object, const TSharedPtr<FJsonObject>& Schema)
+namespace
+{
+// What a value of Shape can hold: the fields declared of it, or of its rows, and those its description names. Most lists spell their
+// rows out there alone, and a capital inside a word (pinName, staticMesh) tells a field from prose.
+TSharedRef<FJsonObject> CanHold(const TSharedPtr<FJsonObject>& Shape)
+{
+    using McpHandlerUtils::GetObjectFieldOrNull;
+    const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>(), Fields = MakeShared<FJsonObject>();
+    const TSharedPtr<FJsonObject> Items = GetObjectFieldOrNull(Shape, TEXT("items"));
+    if (const TSharedPtr<FJsonObject> Written = GetObjectFieldOrNull(Items.IsValid() ? Items : Shape, TEXT("properties")))
+    {
+        Fields->Values = Written->Values;
+    }
+    static const FRegexPattern FieldName(TEXT("\\b[a-z]+[A-Z][A-Za-z]*\\b"));
+    FRegexMatcher Named(FieldName, Shape.IsValid() ? GetJsonStringField(Shape, TEXT("description")) : FString());
+    while (Named.FindNext())
+    {
+        if (!Fields->HasField(Named.GetCaptureGroup(0))) Fields->SetObjectField(Named.GetCaptureGroup(0), MakeShared<FJsonObject>());
+    }
+    Out->SetObjectField(TEXT("properties"), Fields);
+    return Out;
+}
+} // namespace
+
+// What a call answered, and every object in it, by what it can hold (CanHold) and, of a list's rows, what any row of the list has.
+// Three scripts of a day stopped at a component without a mesh or a ray that met nothing, whose neighbours in the list had the
+// field that was read, and five of four days at a pin without a default. A list inside a row that is described at the top of the
+// reply alone (the pins of nodes) holds what it does there.
+void FRunner::Declare(const TSharedPtr<FJsonObject>& Object, const TSharedPtr<FJsonObject>& Schema, const TSharedPtr<FJsonObject>& Reply)
 {
     using McpHandlerUtils::GetObjectFieldOrNull;
     Declared.Add(Object.Get(), Schema);
-    const TSharedPtr<FJsonObject> Fields = GetObjectFieldOrNull(Schema, TEXT("properties"));
+    const TSharedPtr<FJsonObject> Fields = GetObjectFieldOrNull(Schema, TEXT("properties")), Top = GetObjectFieldOrNull(Reply, TEXT("properties"));
     for (const auto& Field : Object->Values)
     {
-        const TSharedPtr<FJsonObject> Shape = GetObjectFieldOrNull(Fields, FString(*Field.Key));
-        const TSharedPtr<FJsonObject>* Inner = nullptr;
-        if (Field.Value.IsValid() && Field.Value->Type == EJson::Object && Field.Value->TryGetObject(Inner))
+        TArray<TSharedPtr<FJsonObject>> Rows; // the objects it is or lists
+        const bool bList = Field.Value.IsValid() && Field.Value->Type == EJson::Array;
+        for (const TSharedPtr<FJsonValue>& Each : bList ? Field.Value->AsArray() : TArray<TSharedPtr<FJsonValue>>{Field.Value})
         {
-            Declare(*Inner, Shape);
+            const TSharedPtr<FJsonObject>* Inner = nullptr;
+            if (Each.IsValid() && Each->Type == EJson::Object && Each->TryGetObject(Inner))
+            {
+                Rows.Add(*Inner);
+            }
         }
-        else if (Field.Value.IsValid() && Field.Value->Type == EJson::Array)
+        if (Rows.Num() == 0)
         {
-            const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>(), Holds = MakeShared<FJsonObject>();
-            if (const TSharedPtr<FJsonObject> Written = GetObjectFieldOrNull(GetObjectFieldOrNull(Shape, TEXT("items")), TEXT("properties")))
+            continue;
+        }
+        const FString Name(*Field.Key);
+        const TSharedPtr<FJsonObject> Own = GetObjectFieldOrNull(Fields, Name);
+        const TSharedRef<FJsonObject> Row = CanHold(Own.IsValid() && Own->Values.Num() > 0 ? Own : GetObjectFieldOrNull(Top, Name));
+        const TSharedPtr<FJsonObject> Holds = Row->GetObjectField(TEXT("properties"));
+        for (const TSharedPtr<FJsonObject>& Each : Rows)
+        {
+            for (const auto& Held : Each->Values)
             {
-                Holds->Values = Written->Values;
+                if (!Holds->HasField(FString(*Held.Key))) Holds->SetObjectField(FString(*Held.Key), MakeShared<FJsonObject>());
             }
-            Row->SetObjectField(TEXT("properties"), Holds);
-            TArray<TSharedPtr<FJsonObject>> Rows;
-            for (const TSharedPtr<FJsonValue>& Each : Field.Value->AsArray())
-            {
-                if (Each.IsValid() && Each->Type == EJson::Object && Each->TryGetObject(Inner))
-                {
-                    Rows.Add(*Inner);
-                    for (const auto& Held : (*Inner)->Values)
-                    {
-                        if (!Holds->HasField(FString(*Held.Key))) Holds->SetObjectField(FString(*Held.Key), MakeShared<FJsonObject>());
-                    }
-                }
-            }
-            for (const TSharedPtr<FJsonObject>& Each : Rows)
-            {
-                Declare(Each, Row);
-            }
+        }
+        for (const TSharedPtr<FJsonObject>& Each : Rows)
+        {
+            Declare(Each, Row, Reply);
         }
     }
 }

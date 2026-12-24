@@ -105,11 +105,15 @@ bool FMcpDailyLeftOutTest::RunTest(const FString& Parameters)
 (let scs (blueprint.get_scs :blueprintPath made.blueprintPath))
 (let bare (filter c scs.components (== c.staticMesh null)))
 (let slip (try (map c scs.components c.staticMehs) "refused"))
-(return (list (try rays.hits.0.actorName "none") (try miss.hits.0.actorName "none") (== miss.hits.0.location null) (len scs.components) (len bare) slip))
+(let graph (blueprint.inspect_graph :info "graph" :blueprintPath made.blueprintPath :graphName "EventGraph" :includePins true))
+(let node (nth graph.nodes 0))
+(let bound (filter p node.pins (not (== p.defaultValue null))))
+(let worse (try (map p node.pins p.defaultValeu) "refused"))
+(return (list (try rays.hits.0.actorName "none") (try miss.hits.0.actorName "none") (== miss.hits.0.location null) (len scs.components) (len bare) slip (> (len node.pins) 0) (len bound) worse))
 )ew"));
     if (!Daily.bOff)
     {
-        TestEqual(TEXT("the actor met, none met, and no place of it; two components, one bare; a slip"), Read, Daily.Name + TEXT("_A none 1 2 1 refused"));
+        TestEqual(TEXT("the actor met, none met, and no place of it; two components, one bare; a slip; pins of an event, none with a default"), Read, Daily.Name + TEXT("_A none 1 2 1 refused 1 0 refused"));
     }
     return true;
 }
