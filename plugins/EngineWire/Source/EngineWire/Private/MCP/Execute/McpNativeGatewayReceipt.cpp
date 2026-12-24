@@ -142,7 +142,7 @@ TSharedPtr<FJsonObject> McpBuildErrorReceipt(
 {
 	TSharedPtr<FJsonObject> Receipt = BuildReceiptShell(CapabilityId, Context);
 	Receipt->SetStringField(TEXT("status"), TEXT("error"));
-	const TSharedRef<FJsonObject> LiveRevisions = FMcpLiveStateRevisions::Get().Snapshot().ToJson();
+	const TSharedRef<FJsonObject> LiveRevisions = FMcpLiveStateRevisions::Get().SnapshotFor(Context.CallerPathPrefixes).ToJson();
 	Receipt->SetObjectField(TEXT("liveRevisions"), LiveRevisions);
 
 	// `success` and `message` are retained so earlier gateway clients keep
@@ -222,7 +222,7 @@ TSharedPtr<FJsonObject> McpBuildSuccessReceipt(
 {
 	TSharedPtr<FJsonObject> Receipt = BuildReceiptShell(CapabilityId, Context);
 	Receipt->SetStringField(TEXT("status"), TEXT("success"));
-	const TSharedRef<FJsonObject> LiveRevisions = FMcpLiveStateRevisions::Get().Snapshot().ToJson();
+	const TSharedRef<FJsonObject> LiveRevisions = FMcpLiveStateRevisions::Get().SnapshotFor(Context.CallerPathPrefixes).ToJson();
 	Receipt->SetObjectField(TEXT("liveRevisions"), LiveRevisions);
 	Receipt->SetBoolField(TEXT("success"), true);
 	Receipt->SetStringField(TEXT("operation"), TEXT("execute"));

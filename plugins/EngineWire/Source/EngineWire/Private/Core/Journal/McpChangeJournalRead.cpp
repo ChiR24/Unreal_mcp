@@ -26,11 +26,6 @@ const TCHAR* const JournalEventWords[] = {TEXT("added"), TEXT("modified"), TEXT(
                                           TEXT("renamed"), TEXT("removed"), TEXT("opened")};
 const TCHAR* const JournalByWords[] = {TEXT("mcp"), TEXT("user"), TEXT("editor")};
 
-FString JournalCursor(uint64 Seq)
-{
-    return JournalState().Session + TEXT(".") + LexToString(Seq);
-}
-
 // What a row calls its object: a live actor's reply name, a deleted one's label, an asset's package path.
 FString JournalObjectName(const FJournalEntry& Entry)
 {
@@ -120,30 +115,6 @@ TSharedPtr<FJsonObject> JournalRow(const FJournalEntry& Entry, uint64 After)
     }
     return Row;
 }
-
-// since is "<session>.<seq>"; false with the refusal for a cursor this journal cannot answer.
-bool ParseSince(const FString& Since, uint64& OutSeq, FString& OutCode, FString& OutMessage)
-{
-    const FJournalState& State = JournalState();
-    FString Session;
-    FString SeqText;
-    if (!Since.Split(TEXT("."), &Session, &SeqText) || SeqText.IsEmpty() || !SeqText.IsNumeric())
-    {
-        OutCode = TEXT("INVALID_ARGUMENT");
-        OutMessage = FString::Printf(TEXT("since '%s' is not a cursor changes_since returned."), *Since);
-        return false;
-    }
-    OutSeq = FCString::Strtoui64(*SeqText, nullptr, 10);
-    if (Session != State.Session || OutSeq > State.Seq || OutSeq < State.DroppedThrough)
-    {
-        OutCode = TEXT("CHANGE_CURSOR_EXPIRED");
-        OutMessage = Session != State.Session || OutSeq > State.Seq
-            ? FString(TEXT("That cursor is from before the editor restarted: read what you need again, then use the cursor this reply gives."))
-            : FString(TEXT("More objects changed since that cursor than the journal keeps (4096): read what you need again, then use the cursor this reply gives."));
-        return false;
-    }
-    return true;
-}
 } // namespace
 
 bool HandleChangesSince(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -161,10 +132,12 @@ bool HandleChangesSince(UEngineWireSubsystem& Subsystem, const FString& RequestI
     uint64 After = 0;
     FString Code;
     FString Message;
-    if (!Since.IsEmpty() && !ParseSince(Since, After, Code, Message))
+    // A caller held to paths gets cursors of its own rows alone, sealed (McpChangeJournalVisibility.cpp): the change
+    // number counts every caller's changes.
+    if (!Since.IsEmpty() && !OpenCallerCursor(Since, After, Code, Message))
     {
         TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
-        Details->SetStringField(TEXT("cursor"), JournalCursor(State.Seq));
+        Details->SetStringField(TEXT("cursor"), CallerCursor(CallerLatest()));
         Subsystem.SendAutomationResponse(Socket, RequestId, false, Message, Details, Code);
         return true;
     }
@@ -188,7 +161,8 @@ bool HandleChangesSince(UEngineWireSubsystem& Subsystem, const FString& RequestI
         Rows.Add(MakeShared<FJsonValueObject>(JournalRow(*Changed[Index], After)));
     }
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetStringField(TEXT("cursor"), JournalCursor(bTruncated ? Changed[End - 1]->LastSeq : State.Seq));
+    const uint64 Listed = Changed.Num() > 0 ? Changed.Last()->LastSeq : After;
+    Result->SetStringField(TEXT("cursor"), CallerCursor(bTruncated ? Changed[End - 1]->LastSeq : FMath::Max(Listed, CallerLatest())));
     Result->SetNumberField(TEXT("count"), Rows.Num());
     Result->SetArrayField(TEXT("changes"), Rows);
     if (bTruncated)

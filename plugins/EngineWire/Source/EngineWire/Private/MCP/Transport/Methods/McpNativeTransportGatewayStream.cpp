@@ -62,6 +62,8 @@ void FMcpNativeTransport::StreamToolCall(
 	};
 	const FMcpCapabilityPrincipal Caller = GetSessionPrincipal(SessionId);
 	Conn->Principal = McpNativeCallOwner(Caller); // before the call is visible: a task may outlive its session
+	Conn->Client = Caller.Client;
+	Conn->CallerPathPrefixes = Caller.AllowedPathPrefixes;
 	// Every local 2026-07-28 client of one token is on the same implicit session, so a session's share would be the share
 	// of them all: five clients had four calls between them. The overall limit holds them; a remote app keeps its share.
 	const bool bSharedSession = Conn->bModern && !Caller.bRemote;

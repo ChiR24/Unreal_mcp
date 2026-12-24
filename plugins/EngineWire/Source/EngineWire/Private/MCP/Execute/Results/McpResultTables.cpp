@@ -168,7 +168,8 @@ TArray<TSharedPtr<FJsonValue>> SchemaJson(const TArray<FColumn>& Columns)
 }
 
 bool Keep(const FString& Handle, const FString& Principal, const FString& CapabilityId, const FString& Field,
-          const TSharedPtr<FJsonObject>& Call, const TArray<TSharedPtr<FJsonValue>>& Rows, int64 Chars)
+          const TSharedPtr<FJsonObject>& Call, const TArray<TSharedPtr<FJsonValue>>& Rows, int64 Chars,
+          const TArray<FString>& Prefixes)
 {
     // mcp-cap: reported (a list larger than the whole budget is not kept, and its page names no handle for it)
     if (Chars > BudgetChars)
@@ -183,7 +184,8 @@ bool Keep(const FString& Handle, const FString& Principal, const FString& Capabi
     Table->Call = Call;
     Table->Rows = Rows;
     Table->Columns = SchemaOf(Rows);
-    Table->Revisions = FMcpLiveStateRevisions::Get().Snapshot();
+    Table->Prefixes = Prefixes;
+    Table->Revisions = FMcpLiveStateRevisions::Get().SnapshotFor(Prefixes);
     Table->Made = FDateTime::UtcNow();
     Table->Chars = Chars;
     const double Now = FPlatformTime::Seconds();
@@ -221,7 +223,7 @@ TSharedPtr<const FTable> Find(const FString& Handle, const FString& Principal, F
 
 TArray<FString> ChangedSince(const FTable& Table)
 {
-    const FMcpLiveStateRevisionSnapshot Now = FMcpLiveStateRevisions::Get().Snapshot();
+    const FMcpLiveStateRevisionSnapshot Now = FMcpLiveStateRevisions::Get().SnapshotFor(Table.Prefixes);
     TArray<FString> Out;
     const TPair<int64, int64> Pairs[] = {{Table.Revisions.Selection, Now.Selection}, {Table.Revisions.Level, Now.Level},
                                          {Table.Revisions.AssetRegistry, Now.AssetRegistry}, {Table.Revisions.Package, Now.Package}};

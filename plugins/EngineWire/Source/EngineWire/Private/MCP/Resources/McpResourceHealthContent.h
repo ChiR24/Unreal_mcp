@@ -24,6 +24,8 @@ namespace McpResourceHealth
 	 * exposition: the body of `ue://health`.
 	 * Bounded and redacted by construction: every value is a number, a bool, or
 	 * a member of a closed schema set.
+	 * A caller held to content paths (bCallerHeld) is given readiness alone: the
+	 * diagnostics, sessions and metrics count every caller's requests.
 	 */
-	TSharedRef<FJsonObject> BuildHealthData();
+	TSharedRef<FJsonObject> BuildHealthData(bool bCallerHeld);
 }

@@ -39,8 +39,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	Context.CorrelationId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
 	Context.RequestId = McpCanonicalizeRequestId(Id);
 	Context.QueueRequestId = FGuid::NewGuid().ToString();
-	Context.Caller = McpNativeCallOwner(GetSessionPrincipal(SessionId));
-	Context.Client = GetSessionPrincipal(SessionId).Client;
+	Context.SetCaller(GetSessionPrincipal(SessionId));
 	Context.StartTimeSeconds = FPlatformTime::Seconds();
 	TSharedPtr<FJsonObject> ExecOptions;
 	{
@@ -78,7 +77,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		// What the editor is doing refused it, as a policy refusal is recorded: it never reaches the handler.
 		if (ValidationError == Plan.EditorStateRefusal)
 		{
-			McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), ValidationError);
+			McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), ValidationError, Context.IsCallerHeld());
 		}
 		SendReceipt(ValidationError);
 		return;
@@ -99,7 +98,8 @@ void FMcpNativeTransport::HandleGatewayExecute(
 	}
 	// Who may page through the result if it is too large for one reply: this principal, capability and params.
 	Context.PageOwner = MakeShared<FMcpPageOwner>();
-	Context.PageOwner->Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
+	Context.PageOwner->Principal = Context.Caller;
+	Context.PageOwner->CallerPathPrefixes = Context.CallerPathPrefixes;
 	Context.PageOwner->CapabilityId = Plan.CapabilityId;
 	Context.PageOwner->Fingerprint = McpCanonicalFingerprint(Plan.CapabilityId, Plan.Arguments);
 	// The continuation repeats this call's own routing, so it resolves to the same plan: sent by capability, a folded
@@ -254,7 +254,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 			Guidance->SetObjectField(TEXT("nextCall"), Next);
 			const TSharedPtr<FJsonObject> Refusal = McpBuildErrorReceipt(Plan.CapabilityId, McpAuthorizationSemanticError(Decision), Context,
 				Asked.Declined.IsEmpty() ? Guidance : TSharedPtr<FJsonObject>());
-			McpLedgerRecord(Plan.CapabilityId, McpNativeCallOwner(GetSessionPrincipal(SessionId)), Plan.Arguments, TEXT("refused"), Refusal);
+			McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), Refusal, Context.IsCallerHeld());
 			SendReceipt(Refusal);
 			return;
 		}
@@ -309,7 +309,7 @@ void FMcpNativeTransport::HandleGatewayExecute(
 		{
 			if (Answer == Plan.EditorStateRefusal)
 			{
-				McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), Answer);
+				McpLedgerRecord(Plan.CapabilityId, Context.Caller, Plan.Arguments, TEXT("refused"), Answer, Context.IsCallerHeld());
 			}
 			SendReceipt(Answer);
 			return;

@@ -106,6 +106,9 @@ FMcpAuthorizationDecision StillAllowed(const FString& RequestId, const FString& 
 // request never authorized. Forget at every end: the reply, and any refusal or drop before a handler took it.
 bool RememberRequestPrincipal(const FString& RequestId, const FMcpCapabilityPrincipal& Principal);
 bool FindRequestPrincipal(const FString& RequestId, FMcpCapabilityPrincipal& OutPrincipal);
+
+/** The content path prefixes that request's caller is held to; none for a caller held to no paths or none known. */
+TArray<FString> RequestPathPrefixes(const FString& RequestId);
 void ForgetRequestPrincipal(const FString& RequestId);
 // How many requests hold a principal now (tests, and the busy refusal's message).
 int32 RememberedRequestPrincipals();

@@ -89,6 +89,12 @@ bool FindRequestPrincipal(const FString& RequestId, FMcpCapabilityPrincipal& Out
 	return true;
 }
 
+TArray<FString> RequestPathPrefixes(const FString& RequestId)
+{
+	FMcpCapabilityPrincipal Caller;
+	return FindRequestPrincipal(RequestId, Caller) ? Caller.AllowedPathPrefixes : TArray<FString>();
+}
+
 void ForgetRequestPrincipal(const FString& RequestId)
 {
 	FScopeLock Lock(&PrincipalMutex());

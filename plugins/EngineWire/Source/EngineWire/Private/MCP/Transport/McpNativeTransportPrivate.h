@@ -74,6 +74,10 @@ inline FString McpRemoteClientRateKey(const FMcpCapabilityPrincipal& Principal)
 // piece of its session id's hash (the id itself is the session's key), else nothing.
 FString McpClientLabel(const FParsedHttpRequest& Request);
 
+/** A notification as a listen stream carries it: the listen request's id, verbatim, in params._meta (none for a GET
+ *  stream's). */
+FString McpStreamNotification(const TCHAR* Method, const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonValue>& ListenId);
+
 // Whose a call's task, idempotency slot and result pages are: the principal's identity, marked with the remote door for
 // an app signed in from outside. A scoped token sent through both doors is two callers, so neither lists, reads, cancels
 // or replays what the other started. A local caller's key is its identity, as before.
@@ -108,11 +112,14 @@ struct FMcpNativeRequestScope
     static const FMcpCapabilityPrincipal* Find(const FString& SessionId);
 };
 
-// The receipt context of the call a pending connection carries: its join keys and timing, the gateway's warnings and
-// provenance, who may page its result and how it is aggregated.
+// The receipt context of the call a pending connection carries: its caller, its join keys and timing, the gateway's
+// warnings and provenance, who may page its result and how it is aggregated.
 inline FMcpReceiptContext McpReceiptContextOf(const FSSEConnection& Conn)
 {
     FMcpReceiptContext Context;
+    Context.Caller = Conn.Principal;
+    Context.Client = Conn.Client;
+    Context.CallerPathPrefixes = Conn.CallerPathPrefixes;
     Context.CorrelationId = Conn.CorrelationId;
     Context.RequestId = Conn.RequestId;
     Context.IdempotencyId = Conn.IdempotencyId;

@@ -52,7 +52,6 @@ const JUDGES = 'the one place that judges';
 const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
   'EngineWire/Source/EngineWire/Private/Foundation/HandlerUtils/McpHandlerUtilsWorlds.cpp': {
     playWorld: JUDGES,
-    editorContext: JUDGES,
     worldContexts: JUDGES,
     levelActors: JUDGES,
     selectedActors: JUDGES,
@@ -61,6 +60,9 @@ const ALLOWED: Record<string, Partial<Record<Direct, string>>> = {
     levelViewportClients: JUDGES,
     activeViewport: JUDGES,
     pieViewport: JUDGES,
+  },
+  'EngineWire/Source/EngineWire/Private/Foundation/McpLiveStateRevisionTracker.cpp': {
+    selectedActors: "each caller reach's share of the selection, judged by that reach's prefixes outside any request",
   },
   'EngineWire/Source/EngineWire/Private/Foundation/Viewport/McpEditorViewportSupport.cpp': {
     currentClient: 'finds the active client for GetActiveEditorViewportClientForMcp, which holds it',
@@ -146,6 +148,7 @@ const UNHELD_USERS = [
   'Core/Swarm/McpSwarmRollback.cpp', // the same for a rollback that puts deleted actors back
   'Core/Swarm/McpSwarmStore.cpp', // the level a branch shelf is kept under
   'Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h', // refreshes placed instances after a compile
+  'Foundation/McpLiveStateRevisionTracker.cpp', // which level is current, for each caller's own level revision
   'Safety/McpSafeOperationsAssetDelete.h', // never deletes the open level's package
   'Safety/McpSafeOperationsFolderDeleteAssets.h', // leaves the open level before deleting its folder
   'Safety/McpSafeOperationsMapLoad.h', // which map is open before and after a load

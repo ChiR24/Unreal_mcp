@@ -97,7 +97,7 @@ namespace McpResourceRead
 		return TEXT("RESOURCE_UNAVAILABLE: editor-state resource is not readable from the transport thread");
 	}
 
-	FReadBody BuildReadBody(const FString& Uri, FMcpResourceRevision Revision)
+	FReadBody BuildReadBody(const FString& Uri, FMcpResourceRevision Revision, const TArray<FString>& CallerPathPrefixes)
 	{
 		auto Root = MakeShared<FJsonObject>();
 		TSharedRef<FJsonObject> Data = MakeShared<FJsonObject>();
@@ -107,24 +107,24 @@ namespace McpResourceRead
 		}
 		else if (Uri == McpResourceCatalog::HealthUri())
 		{
-			Data = McpResourceHealth::BuildHealthData();
+			Data = McpResourceHealth::BuildHealthData(CallerPathPrefixes.Num() > 0);
 		}
 		else if (Uri == AutomationBridgeUri)
 		{
-			Data = McpResourceBridge::BuildAutomationBridgeData();
+			Data = McpResourceBridge::BuildAutomationBridgeData(CallerPathPrefixes.Num() > 0);
 		}
 		else if (Uri == McpResourceCatalog::LiveStateRevisionUri())
 		{
-			const FMcpLiveStateRevisionSnapshot Snapshot = FMcpLiveStateRevisions::Get().Snapshot();
+			const FMcpLiveStateRevisionSnapshot Snapshot = FMcpLiveStateRevisions::Get().SnapshotFor(CallerPathPrefixes);
 			Revision = Snapshot.Max();
 			Data = Snapshot.ToJson();
 		}
 		else if (Uri == McpResourceCatalog::ChangesUri())
 		{
 			// Read on this thread: only the published cursor, never the journal itself. The revision moves with it.
-			uint64 Seq = 0;
-			Data->SetStringField(TEXT("cursor"), McpChangeJournal::LatestCursor(&Seq));
-			Revision = static_cast<FMcpResourceRevision>(Seq) + 1;
+			int64 Moves = 0;
+			Data->SetStringField(TEXT("cursor"), McpChangeJournal::LatestCursorFor(CallerPathPrefixes, &Moves));
+			Revision = static_cast<FMcpResourceRevision>(Moves) + 1;
 		}
 		else
 		{

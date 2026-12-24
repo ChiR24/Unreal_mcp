@@ -179,6 +179,12 @@ void PublishSeq(uint64 Seq)
     GPublishedSeq.store(Seq, std::memory_order_relaxed);
 }
 
+FString PublishedSession()
+{
+    FScopeLock Lock(&GPublishedLock);
+    return GPublishedSession;
+}
+
 uint64 LatestSeq()
 {
     return GPublishedSeq.load(std::memory_order_relaxed);
@@ -199,6 +205,7 @@ void Start()
 {
     JournalState().Session = FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8).ToLower();
     PublishSession(JournalState().Session);
+    StartReaches();
     BindObjectEvents();
     BindValueEvents();
     GSavedHandle = UPackage::PackageSavedWithContextEvent.AddStatic(&OnSaved);
@@ -227,6 +234,7 @@ void Stop()
         Module->Get().OnAssetRemoved().Remove(GAssetRemovedHandle);
         Module->Get().OnAssetRenamed().Remove(GAssetRenamedHandle);
     }
+    StopReaches();
     JournalState() = FJournalState();
     PublishSession(FString());
 }

@@ -26,34 +26,16 @@ FMcpLiveStateRevisions& FMcpLiveStateRevisions::Get()
 	return Registry;
 }
 
-void FMcpLiveStateRevisions::Advance(EMcpStateKind Kind)
-{
-	FScopeLock Lock(&Mutex);
-	int64& Value = Revisions.FindOrAdd(Kind, McpInitialStateRevision);
-	++Value;
-}
-
 int64 FMcpLiveStateRevisions::Current(EMcpStateKind Kind) const
 {
 	FScopeLock Lock(&Mutex);
-	const int64* Value = Revisions.Find(Kind);
-	return Value ? *Value : McpInitialStateRevision;
+	return Read(Revisions, Kind);
 }
 
 FMcpLiveStateRevisionSnapshot FMcpLiveStateRevisions::Snapshot() const
 {
 	FScopeLock Lock(&Mutex);
-	const auto Read = [this](EMcpStateKind Kind)
-	{
-		const int64* Value = Revisions.Find(Kind);
-		return Value ? *Value : McpInitialStateRevision;
-	};
-	return {
-		Read(EMcpStateKind::Selection),
-		Read(EMcpStateKind::Level),
-		Read(EMcpStateKind::AssetRegistry),
-		Read(EMcpStateKind::Package),
-	};
+	return SnapshotOf(Revisions);
 }
 
 bool FMcpLiveStateRevisions::CheckPreconditions(
@@ -63,6 +45,32 @@ bool FMcpLiveStateRevisions::CheckPreconditions(
 	int64& OutCurrent) const
 {
 	FScopeLock Lock(&Mutex);
+	return FirstStale(Revisions, Expected, OutKind, OutExpected, OutCurrent);
+}
+
+int64 FMcpLiveStateRevisions::Read(const TMap<EMcpStateKind, int64>& From, EMcpStateKind Kind)
+{
+	const int64* Value = From.Find(Kind);
+	return Value ? *Value : McpInitialStateRevision;
+}
+
+FMcpLiveStateRevisionSnapshot FMcpLiveStateRevisions::SnapshotOf(const TMap<EMcpStateKind, int64>& From)
+{
+	return {
+		Read(From, EMcpStateKind::Selection),
+		Read(From, EMcpStateKind::Level),
+		Read(From, EMcpStateKind::AssetRegistry),
+		Read(From, EMcpStateKind::Package),
+	};
+}
+
+bool FMcpLiveStateRevisions::FirstStale(
+	const TMap<EMcpStateKind, int64>& Live,
+	const TMap<EMcpStateKind, int64>& Expected,
+	EMcpStateKind& OutKind,
+	int64& OutExpected,
+	int64& OutCurrent)
+{
 	// Deterministic order so the "first" stale state a client sees is stable
 	// across runs rather than dependent on TMap iteration order.
 	static const EMcpStateKind Order[] = {
@@ -75,13 +83,12 @@ bool FMcpLiveStateRevisions::CheckPreconditions(
 		{
 			continue;
 		}
-		const int64* LiveValue = Revisions.Find(Kind);
-		const int64 Live = LiveValue ? *LiveValue : McpInitialStateRevision;
-		if (*ExpectedValue != Live)
+		const int64 Current = Read(Live, Kind);
+		if (*ExpectedValue != Current)
 		{
 			OutKind = Kind;
 			OutExpected = *ExpectedValue;
-			OutCurrent = Live;
+			OutCurrent = Current;
 			return false;
 		}
 	}
@@ -92,6 +99,7 @@ void FMcpLiveStateRevisions::Reset()
 {
 	FScopeLock Lock(&Mutex);
 	Revisions.Empty();
+	Reaches.Empty();
 }
 
 const TCHAR* FMcpLiveStateRevisions::KeyFor(EMcpStateKind Kind)

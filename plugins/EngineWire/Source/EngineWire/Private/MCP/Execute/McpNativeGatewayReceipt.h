@@ -12,6 +12,7 @@
 
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpLiveStateRevisions.h"
 
 struct FMcpGatewayExecutePlan;
@@ -55,6 +56,8 @@ struct FMcpSemanticError
 struct FMcpPageOwner
 {
 	FString Principal;
+	/** Its content path prefixes: what a kept result says has changed since is counted within them. Empty: the editor's. */
+	TArray<FString> CallerPathPrefixes;
 	FString CapabilityId;
 	FString Fingerprint;
 	/** The call's own routing (capability, or tool and action) and params, for the page block's continuation call. */
@@ -115,6 +118,18 @@ struct FMcpReceiptContext
 	 *  own work (a Play its own call started) from another app's, and the ledger records it. */
 	FString Caller;
 	FString Client; // which of that app's sessions it is, by its own word (FMcpCapabilityPrincipal::Client)
+	/** The session principal's content path prefixes: a receipt's liveRevisions are that reach's own, so a caller held
+	 *  to paths never reads another team's edits in them (FMcpLiveStateRevisions::SnapshotFor). Empty: the editor's. */
+	TArray<FString> CallerPathPrefixes;
+	/** Caller, Client and CallerPathPrefixes from the session's principal. */
+	void SetCaller(const FMcpCapabilityPrincipal& Principal)
+	{
+		Caller = McpCapabilityPrincipal::CallOwner(Principal);
+		Client = Principal.Client;
+		CallerPathPrefixes = Principal.AllowedPathPrefixes;
+	}
+	/** Whether the caller is held to content paths. */
+	bool IsCallerHeld() const { return CallerPathPrefixes.Num() > 0; }
 	FString IdempotencyId;
 	FString IdempotencySlot;
 	double StartTimeSeconds = 0.0;

@@ -16,18 +16,20 @@ function body(name: string, nextName: string): string {
   return source.slice(start, end);
 }
 
+// A caller held to content paths reads its own reach's revisions (SnapshotFor its session's prefixes), never the
+// editor's, which move with every team's edits.
 describe('Task 42 native live revision receipts', () => {
   it('attaches one snapshot to both outer and canonical error receipts', () => {
     const errorBuilder = body('TSharedPtr<FJsonObject> McpBuildErrorReceipt(', 'TSharedPtr<FJsonObject> McpBuildSuccessReceipt(');
 
     expect(errorBuilder.match(/TEXT\("liveRevisions"\)/gu) ?? []).toHaveLength(2);
-    expect(errorBuilder).toContain('FMcpLiveStateRevisions::Get().Snapshot()');
+    expect(errorBuilder).toContain('FMcpLiveStateRevisions::Get().SnapshotFor(Context.CallerPathPrefixes)');
   });
 
   it('attaches one snapshot to both outer and canonical success receipts', () => {
     const successBuilder = body('TSharedPtr<FJsonObject> McpBuildSuccessReceipt(', 'FString McpReceiptMessage(');
 
     expect(successBuilder.match(/TEXT\("liveRevisions"\)/gu) ?? []).toHaveLength(2);
-    expect(successBuilder).toContain('FMcpLiveStateRevisions::Get().Snapshot()');
+    expect(successBuilder).toContain('FMcpLiveStateRevisions::Get().SnapshotFor(Context.CallerPathPrefixes)');
   });
 });

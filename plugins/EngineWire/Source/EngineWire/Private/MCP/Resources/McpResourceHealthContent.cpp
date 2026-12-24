@@ -67,7 +67,7 @@ namespace
 
 namespace McpResourceHealth
 {
-	TSharedRef<FJsonObject> BuildHealthData()
+	TSharedRef<FJsonObject> BuildHealthData(bool bCallerHeld)
 	{
 		FMcpTelemetryReadinessView View;
 		auto Components = MakeShared<FJsonObject>();
@@ -96,6 +96,10 @@ namespace McpResourceHealth
 		auto Data = MakeShared<FJsonObject>();
 		Data->SetStringField(TEXT("surface"), TEXT("native"));
 		Data->SetObjectField(TEXT("readiness"), Readiness);
+		if (bCallerHeld)
+		{
+			return Data;
+		}
 		Data->SetObjectField(TEXT("diagnostics"), Registry.SnapshotJson());
 		FMcpDiagnosticsSnapshot::Get().SetSessionFields(Data);
 		Data->SetStringField(TEXT("metricsExposition"), Registry.RenderPrometheus(&View));

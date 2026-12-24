@@ -82,6 +82,10 @@ struct FSSEConnection
 	FString ToolName;
 	FString SessionId;  // for touching ActiveSessions during long-running calls
 	FString Principal;  // the session's principal when the call came in: a call answered as a task may outlive the session
+	// That principal's own client and content path prefixes: what is said of the call outside its request (a queue refusal,
+	// a timeout, the task answer) is still said to a caller held to those paths.
+	FString Client;
+	TArray<FString> CallerPathPrefixes;
 	FCriticalSection WriteMutex;  // protects socket writes from GameThread
 	std::atomic<bool> bMarkedForRemoval{false};  // set by failed writes, checked by CleanupStaleRequests
 	// Set by HandleCancelledNotification UNDER SSEConnectionsMutex when the
@@ -139,6 +143,14 @@ struct FSSEConnection
 	TSharedPtr<FJsonObject> Params;
 };
 
+/** A subscriber's place in ue://changes: the prefixes its grant holds it to (none: every caller's changes count) and the
+ *  number it last heard of (McpChangeJournal::MovesFor), so a caller held to paths hears only of changes inside them. */
+struct FMcpChangesHeard
+{
+	TArray<FString> Prefixes;
+	int64 Moves = 0;
+};
+
 /** Persistent SSE notification stream (GET /mcp). */
 struct FNotificationStream
 {
@@ -154,10 +166,10 @@ struct FNotificationStream
 	std::atomic<bool> bReady{false};
 	std::atomic<bool> bMarkedForRemoval{false};
 	// A subscriptions/listen answer instead of GET /mcp: the listen request's id, stamped on all it carries; whether it
-	// asked for ue://changes, and the change journal number it last heard of (keepalive thread, under the stream map).
+	// asked for ue://changes, and where it last heard the journal stood (keepalive thread, under the stream map).
 	TSharedPtr<FJsonValue> ListenId;
 	bool bListenChanges = false;
-	uint64 ChangesSeq = 0;
+	FMcpChangesHeard Changes;
 	// Opened through the remote door: remote apps hold at most half the streams (FMcpNativeTransport::RemoteStreamsFull).
 	bool bRemote = false;
 };

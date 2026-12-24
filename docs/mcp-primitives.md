@@ -33,7 +33,7 @@ What the server offers beyond `tools`, all served by the plugin's native `/mcp`:
 | `ue://state/revisions` | Revision counters of the selection, the level, the asset registry and the packages |
 | `ue://health` | Server health and performance metrics |
 | `ue://automation-bridge` | The automation bridge's diagnostics and recent activity |
-| `ue://changes` | Where the change journal stands (`{cursor}`); read what changed with `inspect changes_since` |
+| `ue://changes` | Where the change journal stands (`{cursor}`); read what changed with `inspect changes_since`. A caller held to content paths reads where [its own changes](security-and-receipts.md#4-what-a-call-is-told) stand |
 
 **One can be subscribed to: `ue://changes`** (`Transport/Methods/McpNativeTransportListen.cpp`).
 

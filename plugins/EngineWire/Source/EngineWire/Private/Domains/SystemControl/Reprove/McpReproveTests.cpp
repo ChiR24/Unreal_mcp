@@ -3,6 +3,7 @@
 #include "Domains/SystemControl/Reprove/McpReprove.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -51,6 +52,39 @@ bool FMcpReproveTest::RunTest(const FString&)
 	FReach Cut(1);
 	const FString Overflow = Touched(*Niagara, FX, Outside, Cut);
 	TestTrue(TEXT("a reach cut short touches the audit"), Overflow.Contains(TEXT("more than the 1 followed")));
+
+	// A held caller's changes are followed to the end whatever that limit: an outside material its own mesh uses runs that
+	// mesh's audit again, and leaves one that does not use it, with no word of how many others do.
+	FChangeSet Held;
+	Held.Prefixes = {TEXT("/Engine/BasicShapes")};
+	Held.Changes.Add({false, TEXT("/Engine/EngineMaterials/WorldGridMaterial"), FString(), false});
+	FollowOwn(Held);
+	TSharedPtr<FJsonObject> Uses = MakeShared<FJsonObject>(), Without = MakeShared<FJsonObject>();
+	Uses->SetStringField(TEXT("widgetPath"), TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Without->SetStringField(TEXT("widgetPath"), TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	TestTrue(TEXT("what its content uses touches it"), Touched(*Widget, Uses, Held, Cut).Contains(TEXT("/Engine/BasicShapes/Cube uses")));
+	TestEqual(TEXT("what it does not use leaves it"), Touched(*Widget, Without, Held, Cut), FString());
+
+	// A full journal drops that material's row. The held caller lost none of its own, so its changes are known: the
+	// material's is followed all the same, and one its last run already saw leaves the audit.
+	using namespace McpChangeJournal;
+	FJournalState& State = JournalState();
+	const FString Material = Held.Changes[0].Path;
+	DroppedFor(Held.Prefixes);
+	const uint64 LastRun = State.Seq;
+	const FJournalEntry Gone = Touch(PackageEntry(FName(*Material)), JournalModified);
+	State.Entries.RemoveAll([&Material](const FJournalEntry& Entry) { return Entry.Path == Material; });
+	Reindex(State);
+	NoteDropped(MakeArrayView(&Gone, 1));
+	FChangeSet Dropped, Seen;
+	ChangesSince(LastRun, Dropped, Held.Prefixes);
+	ChangesSince(Gone.LastSeq, Seen, Held.Prefixes);
+	State.DroppedPackages.Remove(FName(*Material));
+	TestFalse(TEXT("another team's dropped row loses a held caller nothing"), Dropped.bLost);
+	TestTrue(TEXT("a dropped change to what its content uses touches it"),
+		Touched(*Widget, Uses, Dropped, Cut).Contains(TEXT("/Engine/BasicShapes/Cube uses")));
+	TestEqual(TEXT("and leaves what does not use it"), Touched(*Widget, Without, Dropped, Cut), FString());
+	TestEqual(TEXT("one from before the last run leaves it too"), Touched(*Widget, Uses, Seen, Cut), FString());
 
 	FChangeSet Lost;
 	Lost.bLost = true;

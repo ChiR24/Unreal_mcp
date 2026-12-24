@@ -301,11 +301,13 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         // at parse or transport time would admit a request the editor has already
         // invalidated. Origin is passed explicitly because CurrentRequestOrigin
         // is only set inside the ProcessAutomationRequest we are skipping.
+        // A caller held to content paths pins, and is refused against, its own reach's revisions: another team's
+        // edits never refuse its call, nor does a refusal give their number.
         EMcpStateKind StaleKind = EMcpStateKind::Selection;
         int64 StaleExpected = 0;
         int64 StaleCurrent = 0;
         if (Req.ExpectedRevisions.Num() > 0 &&
-            !FMcpLiveStateRevisions::Get().CheckPreconditions(
+            !FMcpLiveStateRevisions::Get().CheckPreconditionsFor(McpPrequeueGate::RequestPathPrefixes(Req.RequestId),
                 Req.ExpectedRevisions, StaleKind, StaleExpected, StaleCurrent))
         {
             Refuse(FString::Printf(

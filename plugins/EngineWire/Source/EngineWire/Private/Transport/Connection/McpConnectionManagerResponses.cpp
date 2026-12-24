@@ -99,7 +99,12 @@ bool FMcpConnectionManager::SendAutomationResponse(
   Response->SetStringField(TEXT("error"), ErrorCode);
   if (Result.IsValid())
     Response->SetObjectField(TEXT("result"), Result.ToSharedRef());
-  const FMcpLiveStateRevisionSnapshot Snapshot = FMcpLiveStateRevisions::Get().Snapshot();
+  // A caller held to content paths is told the revisions of what lies inside them, never counts another team's edits
+  // move (FMcpLiveStateRevisions::SnapshotFor).
+  FMcpCapabilityPrincipal Caller;
+  const bool bKnown = TargetSocket.IsValid() && FindLiveSocketPrincipal(TargetSocket.Get(), Caller);
+  const FMcpLiveStateRevisionSnapshot Snapshot =
+      FMcpLiveStateRevisions::Get().SnapshotFor(bKnown ? Caller.AllowedPathPrefixes : TArray<FString>());
   Response->SetObjectField(TEXT("liveRevisions"), Snapshot.ToJson());
 
   FString Serialized;

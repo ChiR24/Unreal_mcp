@@ -55,6 +55,8 @@ bool FMcpConnectionManager::AuthenticateSocketPrincipal(
 	{
 		FScopeLock Lock(&AuthSocketsMutex);
 		SocketPrincipals.Add(SocketPtr, Principal);
+		// Its changes are heard anew: another set of prefixes counts its own moves (FlushChangesUpdate).
+		HeldChangesHeard.Remove(SocketPtr);
 	}
 	return true;
 }
@@ -114,9 +116,16 @@ void FMcpConnectionManager::SendBridgeAck(
 	Ack->SetArrayField(TEXT("contentRoots"), McpBuildContentRootValues());
 	// Where the change journal stands, for a principal that may read it; changes_moved events follow
 	// (McpConnectionManagerChanges.cpp).
+	// A caller held to paths is given its own cursor, which moves only with changes inside them.
 	if (Principal.IsScopeAuthorized(EMcpCapabilityScope::Read))
 	{
-		Ack->SetStringField(TEXT("changesCursor"), McpChangeJournal::LatestCursor());
+		int64 Moves = 0;
+		Ack->SetStringField(TEXT("changesCursor"), McpChangeJournal::LatestCursorFor(Principal.AllowedPathPrefixes, &Moves));
+		if (Principal.IsPathRestricted())
+		{
+			FScopeLock Lock(&AuthSocketsMutex);
+			HeldChangesHeard.Add(SocketPtr, {Moves, 0.0});
+		}
 	}
 
 	// Additive and secret-free: the resolved profile, its granted scopes, and

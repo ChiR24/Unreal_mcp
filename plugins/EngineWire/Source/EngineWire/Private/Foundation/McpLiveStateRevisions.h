@@ -29,6 +29,9 @@ enum class EMcpStateKind : uint8
 
 using FMcpExpectedRevisions = TMap<EMcpStateKind, int64>;
 
+/** The editor's selection: each package with something selected in it, and a print of what, by name in any order. */
+using FMcpSelectedPackages = TMap<FString, uint32>;
+
 struct FMcpLiveStateRevisionSnapshot
 {
 	int64 Selection = 1;
@@ -56,8 +59,35 @@ public:
 	/** Process-wide registry; the counters outlive any one session or reconnect. */
 	static FMcpLiveStateRevisions& Get();
 
-	/** Bump one state's revision. Called from editor/asset delegates on the game thread. */
+	/** Bump one state's revision, the whole editor's and every reach's (a change every caller sees). Called from
+	 *  editor/asset delegates on the game thread. */
 	void Advance(EMcpStateKind Kind);
+
+	/** Bump one state's revision for the whole editor, and for each reach whose prefixes Sees accepts (a change inside
+	 *  them). A caller held to content paths is told and pinned against its reach's revisions only, so another
+	 *  team's edits neither move what it reads nor refuse its pinned calls. */
+	void AdvanceWithin(EMcpStateKind Kind, TFunctionRef<bool(const TArray<FString>& Prefixes)> Sees);
+
+	/** The selection changed to Selected: the whole editor's revision moves, and a reach's only when what of it lies inside
+	 *  its prefixes, its share, is not what it was. */
+	void AdvanceSelection(FMcpSelectedPackages Selected);
+
+	/** What is selected as the tracker starts: no revision moves. The selection is kept, so a reach first read on any
+	 *  thread starts from its share of it, and the next change after counts for it. */
+	void SetSelection(FMcpSelectedPackages Selected);
+
+	/** The revisions a caller held to Prefixes reads and pins: its reach's, counted from the first time a caller holding
+	 *  them read or pinned, up from a number of the reach's own: a pin read under other prefixes is stale, never equal by
+	 *  chance. Empty Prefixes: the whole editor's, as Snapshot. */
+	FMcpLiveStateRevisionSnapshot SnapshotFor(const TArray<FString>& Prefixes);
+
+	/** CheckPreconditions against the revisions SnapshotFor gives Prefixes. */
+	bool CheckPreconditionsFor(
+		const TArray<FString>& Prefixes,
+		const TMap<EMcpStateKind, int64>& Expected,
+		EMcpStateKind& OutKind,
+		int64& OutExpected,
+		int64& OutCurrent);
 
 	/** Current revision for one state. Starts at McpInitialStateRevision. */
 	int64 Current(EMcpStateKind Kind) const;
@@ -97,6 +127,31 @@ public:
 	static constexpr int64 McpInitialStateRevision = 1;
 
 private:
+	// One set of path prefixes' own counters (McpLiveStateReach.cpp).
+	struct FReach
+	{
+		TArray<FString> Prefixes;
+		TMap<EMcpStateKind, int64> Revisions;
+		uint32 SelectionShare = 0;
+	};
+
+	/** The reach for Prefixes, made on first use. Mutex held. */
+	FReach& ReachFor(const TArray<FString>& Prefixes);
+
+	/** A print of what is selected inside Prefixes. Mutex held. */
+	uint32 SelectionShareOf(const TArray<FString>& Prefixes) const;
+
+	static int64 Read(const TMap<EMcpStateKind, int64>& From, EMcpStateKind Kind);
+	static FMcpLiveStateRevisionSnapshot SnapshotOf(const TMap<EMcpStateKind, int64>& From);
+	static bool FirstStale(
+		const TMap<EMcpStateKind, int64>& Live,
+		const TMap<EMcpStateKind, int64>& Expected,
+		EMcpStateKind& OutKind,
+		int64& OutExpected,
+		int64& OutCurrent);
+
 	mutable FCriticalSection Mutex;
 	TMap<EMcpStateKind, int64> Revisions;
+	TMap<FString, FReach> Reaches;
+	FMcpSelectedPackages Selection;
 };

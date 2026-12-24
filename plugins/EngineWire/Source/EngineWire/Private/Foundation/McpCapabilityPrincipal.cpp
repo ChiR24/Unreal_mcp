@@ -70,11 +70,22 @@ FActiveRequestScope::~FActiveRequestScope()
 bool ActiveRequestPermitsPath(const FString& PackageName)
 {
 	const FMcpCapabilityPrincipal* Principal = ActiveRequestPrincipal();
-	return !Principal || !Principal->IsPathRestricted() ||
-		Principal->AllowedPathPrefixes.ContainsByPredicate([&PackageName](const FString& Prefix)
-		{
-			return McpCapabilityAuthorization::IsPathWithinPrefix(PackageName, Prefix);
-		});
+	return !Principal || !Principal->IsPathRestricted() || PathWithinAny(Principal->AllowedPathPrefixes, PackageName);
+}
+
+bool PathWithinAny(const TArray<FString>& Prefixes, const FString& PackageName)
+{
+	return Prefixes.ContainsByPredicate([&PackageName](const FString& Prefix)
+	{
+		return McpCapabilityAuthorization::IsPathWithinPrefix(PackageName, Prefix);
+	});
+}
+
+FString PrefixSetKey(const TArray<FString>& Prefixes)
+{
+	TArray<FString> Sorted = Prefixes;
+	Sorted.Sort();
+	return FString::Join(Sorted, TEXT("\n"));
 }
 
 FString PackageCountedFor(const UObject* Object)
