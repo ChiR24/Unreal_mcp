@@ -186,7 +186,7 @@ FString NormalizeSimulatedInputTypeForMcp(const TSharedPtr<FJsonObject> &Payload
       InputType == TEXT("up")) {
     return TEXT("key_up");
   }
-  if (InputType == TEXT("key") || InputType == TEXT("tap")) {
+  if (InputType == TEXT("key") || InputType == TEXT("tap") || InputType == TEXT("key_press")) {
     return TEXT("key_tap");
   }
   if (InputType == TEXT("click")) {
