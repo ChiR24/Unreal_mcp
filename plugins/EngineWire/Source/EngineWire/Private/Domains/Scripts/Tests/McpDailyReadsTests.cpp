@@ -5,9 +5,13 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/StaticMesh.h"
+#include "Misc/App.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyReadsTest, "EngineWire.Daily.Reads", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyCompilersTest, "EngineWire.Daily.Compilers", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPicturesTest, "EngineWire.Daily.Pictures", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyReadsTest::RunTest(const FString& Parameters)
 {
@@ -79,6 +83,27 @@ bool FMcpDailyCompilersTest::RunTest(const FString& Parameters)
         }
         return true;
     }));
+    return true;
+}
+
+// A picture of one asset as a file, at the size asked for; an editor that draws nothing says so and leaves no file.
+bool FMcpDailyPicturesTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FMcpDaily Daily(*this);
+    const FString File = FPaths::ProjectSavedDir() / Daily.Name + TEXT(".png");
+    const FString Read = Daily.Run(TEXT(R"((let shot (try (asset.process_asset :process "thumbnail" :assetPath "/Engine/BasicShapes/Cube" :width 64 :height 48 :outputPath "Saved/DAILY.png") (obj :width 0 :height 0)))
+(return (list shot.width shot.height)))"), {TEXT("asset.process_asset")});
+    if (Daily.bOff)
+    {
+        return true;
+    }
+    const bool bDraws = FApp::CanEverRender();
+    TestEqual(TEXT("the size asked for, where the editor draws"), Read, FString(bDraws ? TEXT("64 48") : TEXT("0 0")));
+    TArray<uint8> Png; // its width and height stand at 16 and 20, the highest byte first
+    const bool bFile = FFileHelper::LoadFileToArray(Png, *File, FILEREAD_Silent);
+    TestTrue(TEXT("a PNG of it, or no file where it does not"), bDraws ? bFile && Png.Num() > 24 && Png[1] == 'P' && Png[19] == 64 && Png[23] == 48 : !bFile);
+    IFileManager::Get().Delete(*File, false, true, true);
     return true;
 }
 #endif
