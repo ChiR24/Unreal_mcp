@@ -253,7 +253,7 @@ bool BuildForms(UBlueprint* Blueprint, const TArray<FSExpr>& Forms, TArray<FMenu
         Row->SetStringField(TEXT("form"), Form.Items[0].Text + TEXT(" ") + FormName(Form));
         Row->SetStringField(TEXT("graph"), Plan.Graph->GetName());
         Row->SetNumberField(TEXT("nodes"), Nodes.Num() - 1);
-        Row->SetBoolField(TEXT("entryMade"), Plan.Entries[At] == nullptr);
+        Row->SetBoolField(TEXT("entryMade"), Plan.bMade || Plan.Entries[At] == nullptr);
         if (Transpiler.TakenAs.Num() > 0) Row->SetArrayField(TEXT("takenAs"), McpHandlerUtils::ToJsonStringArray(Transpiler.TakenAs));
         Transpiler.TakenAs.Reset();
         FormRows.Add(MakeShared<FJsonValueObject>(Row));

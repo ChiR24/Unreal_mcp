@@ -13,8 +13,14 @@ class UEdGraphPin;
 // and McpGraphCodeWriteOps.cpp, a Select and delegates as values (an event, a Create Event) in
 // McpGraphCodeWriteFedValues.cpp, statements in McpGraphCodeWriteStmts.cpp and McpGraphCodeWriteFlow.cpp, which graph
 // and entry each form goes to in McpGraphCodeWritePlan.cpp, a form's entry and body in McpGraphCodeWriteForm.cpp, the
-// request in McpGraphCodeWriteHandler.cpp and what its edits make of the code there is in Edits/McpGraphCodeEdits.cpp. A step that fails sets Error (with its line) and the caller puts the
+// request in McpGraphCodeWriteHandler.cpp what its edits make of the code there is in Edits/McpGraphCodeEdits.cpp, and which
+// graph a form goes to, a new function made for it, in Edits/McpGraphCodeRoute.cpp. A step that fails sets Error (with its line) and the caller puts the
 // Blueprint back.
+namespace McpBlueprintBehaviour
+{
+struct FSnapshot;
+}
+
 namespace McpGraphCode
 {
 namespace Write
@@ -219,6 +225,17 @@ bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FStri
 /** False with OutError and OutErrorCode when a text of the parsed code names what is outside the caller's paths. */
 bool InsideCallersPaths(const TArray<FSExpr>& Forms, FString& OutError, FString& OutErrorCode);
 
+// ---- Edits/McpGraphCodeRoute.cpp ----
+struct FGraphPlan;
+/** Makes each function an (fn) form names and the Blueprint lacks, with the inputs its head types, (fn Crack (To:Float) ...),
+ *  and takes the types out of Forms. Before is taken first when there is one to make: a refusal later in the write goes back
+ *  to it. False with OutError and OutErrorCode (an input with no type, a body that returns a value, add_function's own). */
+bool MakeFunctions(const McpBlueprintGraphHandlers::FActionContext& Context, TArray<FSExpr>& Forms, TOptional<McpBlueprintBehaviour::FSnapshot>& Before,
+                   FString& OutError, FString& OutErrorCode);
+/** The graph each form goes to: an (event) to graphName's event graph (the first by default), an (fn) to its function. */
+bool RouteForms(const McpBlueprintGraphHandlers::FActionContext& Context, const TArray<FSExpr>& Forms, TArray<FGraphPlan>& Plans, FString& OutError,
+                FString& OutErrorCode);
+
 // ---- McpGraphCodeWritePlan.cpp ----
 /** Empty when Form is (event Name ...) or (fn Name (params) ...), else why not with its line; the rest take checked forms. */
 FString CheckForm(const FSExpr& Form);
@@ -243,6 +260,7 @@ struct FGraphPlan
     TMap<const UEdGraphNode*, FString> OldIds;
     // Old-body nodes the code kept by their ids (BuildForms takes them out of Old).
     int32 Kept = 0;
+    bool bMade = false; // a function this write made
 };
 /** Fills Entries and Old for Plan.Forms of Forms; false with OutError when two forms name one entry. */
 bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError);

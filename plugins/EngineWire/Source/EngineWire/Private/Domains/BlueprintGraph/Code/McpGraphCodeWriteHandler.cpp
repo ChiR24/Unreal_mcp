@@ -74,45 +74,6 @@ void RefuseRolledBack(const McpBlueprintGraphHandlers::FActionContext& Context, 
     Context.SendError(Message, Code);
 }
 
-// The graph each form goes to: an (event) to graphName's event graph (the first by default), an (fn) to its function.
-bool RouteForms(const McpBlueprintGraphHandlers::FActionContext& Context, const TArray<FSExpr>& Forms, TArray<Write::FGraphPlan>& Plans)
-{
-    using namespace Write;
-    UBlueprint* Blueprint = Context.Blueprint;
-    for (int32 At = 0; At < Forms.Num(); ++At)
-    {
-        const FString Error = CheckForm(Forms[At]);
-        if (!Error.IsEmpty())
-        {
-            Context.SendError(Error, TEXT("CODE_INVALID"));
-            return false;
-        }
-        const FSExpr& Form = Forms[At];
-        const bool bFunction = Form.Items[0].Text == TEXT("fn");
-        UEdGraph* Graph = bFunction ? FindFunction(Blueprint, FormName(Form)) : Context.TargetGraph;
-        if (bFunction && !Graph)
-        {
-            Context.SendError(FString::Printf(TEXT("Line %d: %s has no function %s: add it (manage_blueprint add_function), then write its body."),
-                                              Form.Line, *Blueprint->GetName(), *FormName(Form)),
-                              TEXT("FUNCTION_NOT_FOUND"));
-            return false;
-        }
-        if (!bFunction && !(Graph && Blueprint->UbergraphPages.Contains(Graph)))
-        {
-            Context.SendError(FString::Printf(TEXT("Line %d: (event %s) goes into an event graph, and %s has none by that name; graphName names "
-                                                   "the event graph (the first by default)."),
-                                              Form.Line, *FormName(Form), *Blueprint->GetName()),
-                              TEXT("GRAPH_NOT_FOUND"));
-            return false;
-        }
-        FGraphPlan* Plan = Plans.FindByPredicate([Graph](const FGraphPlan& Each) { return Each.Graph == Graph; });
-        // The event graph's plan is built first: a custom event it makes is then on the menu of each function written after.
-        Plan = Plan ? Plan : (bFunction ? &Plans.AddDefaulted_GetRef() : &Plans.InsertDefaulted_GetRef(0));
-        Plan->Graph = Graph;
-        Plan->Forms.Add(At);
-    }
-    return true;
-}
 } // namespace WriteHandlerParts
 
 bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& Context)
@@ -141,22 +102,26 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
         return Unchanged();
     }
     OperatorHeadsToForms(Forms);
+    TOptional<McpBlueprintBehaviour::FSnapshot> Early; // from before the functions this write makes, when it makes any
     TArray<FGraphPlan> Plans;
-    if (!RouteForms(Context, Forms, Plans))
-    {
-        return Unchanged();
-    }
+    bool bPlanned = MakeFunctions(Context, Forms, Early, Error, ErrorCode) && RouteForms(Context, Forms, Plans, Error, ErrorCode);
     for (FGraphPlan& Plan : Plans)
     {
-        if (!PlanGraph(Forms, Plan, Error))
+        Plan.bMade = Early.IsSet() && !Early->Graphs.Contains(Plan.Graph);
+        if (bPlanned && !PlanGraph(Forms, Plan, Error))
         {
-            Context.SendError(Error, TEXT("CODE_INVALID"));
-            return Unchanged();
+            bPlanned = false;
+            ErrorCode = TEXT("CODE_INVALID");
         }
+    }
+    if (!bPlanned)
+    {
+        RefuseRolledBack(Context, Error, ErrorCode, Early.IsSet() ? Rollback(Blueprint, *Early) : nullptr);
+        return Unchanged();
     }
     const TSet<FString> Titles = CodeTitles(Forms);
     LoadBlueprintsNamedIn(Forms);
-    const McpBlueprintBehaviour::FSnapshot Before = McpBlueprintBehaviour::TakeSnapshot(Blueprint);
+    const McpBlueprintBehaviour::FSnapshot Before = Early.IsSet() ? *Early : McpBlueprintBehaviour::TakeSnapshot(Blueprint);
     // After the snapshot: a dirty Blueprint compiles there, and spawners gathered before name its old skeleton's members
     // (FollowMenu reads the Blueprint's own again for the same reason).
     TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
