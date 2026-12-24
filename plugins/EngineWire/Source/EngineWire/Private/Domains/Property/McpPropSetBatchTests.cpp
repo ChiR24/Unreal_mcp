@@ -1,6 +1,6 @@
 // McpPropSetBatchTests.cpp — several values written by one call are one undo step, and one of them that is refused half-way
-// (a struct stops at the member it cannot take, the ones before it written) leaves nothing of itself, sent alone or beside
-// values that are taken.
+// (a struct stops at the member it cannot take, the ones before it written) leaves nothing of itself, sent alone, beside
+// values that are taken, or as a Blueprint's default.
 
 #include "CoreMinimal.h"
 
@@ -8,12 +8,20 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
+#include "EdGraphSchema_K2.h"
 #include "Editor/Transactor.h"
+#include "Engine/Blueprint.h"
+#include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/Guid.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "UObject/Package.h"
@@ -21,9 +29,13 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPropSetBatchTest, "EngineWire.Property.SetBatch",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPropRefusedDefaultTest, "EngineWire.Property.RefusedDefault",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
 bool FMcpPropSetBatchTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
+    AddExpectedError(TEXT("Unable (to )?import"), EAutomationExpectedErrorFlags::Contains, 0); // the engine's converter logs what it refuses
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     UEngineWireSubsystem* Subsystem = GEditor && GEditor->Trans ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     const bool bWasDirty = World && World->GetOutermost()->IsDirty();
@@ -67,6 +79,41 @@ bool FMcpPropSetBatchTest::RunTest(const FString& Parameters)
     World->EditorDestroyActor(Volume, false);
     World->GetOutermost()->SetDirtyFlag(bWasDirty);
     GEditor->ResetTransaction(FText::FromString(TEXT("property batch test")));
+    return true;
+}
+
+bool FMcpPropRefusedDefaultTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    AddExpectedError(TEXT("Unable (to )?import"), EAutomationExpectedErrorFlags::Contains, 0); // the engine's converter logs what it refuses
+    const FString Path = TEXT("/Temp/McpRefusedDefault_") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT("/BP_Volume");
+    UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(APostProcessVolume::StaticClass(), CreatePackage(*Path), TEXT("BP_Volume"), BPTYPE_Normal,
+                                                                    UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    FEdGraphPinType Look;
+    Look.PinCategory = UEdGraphSchema_K2::PC_Struct;
+    Look.PinSubCategoryObject = FPostProcessSettings::StaticStruct();
+    FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Look"), Look);
+    McpSafeCompileBlueprint(Blueprint);
+    // One the native parent has, one the Blueprint declares: each goes through a writer of its own.
+    for (const TCHAR* Name : {TEXT("Settings"), TEXT("Look")})
+    {
+        const auto Warmth = [Blueprint, Name]
+        {
+            const FStructProperty* Held = FindFProperty<FStructProperty>(Blueprint->GeneratedClass, Name);
+            return Held ? Held->ContainerPtrToValuePtr<FPostProcessSettings>(Blueprint->GeneratedClass->GetDefaultObject())->WhiteTemp : 0.0f;
+        };
+        const float Before = Warmth();
+        TSharedPtr<FJsonObject> Payload;
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(TEXT(R"({"action": "set_default", "value": {"WhiteTemp": 3000, "AutoExposureMethod": "NoSuchMethod"}})"))), Payload);
+        Payload->SetStringField(TEXT("blueprintPath"), Path);
+        Payload->SetStringField(TEXT("propertyName"), Name);
+        const FString Id = TEXT("refused-default-test");
+        const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&] { GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, TEXT("manage_blueprint"), Payload, nullptr); }, false);
+        TestTrue(FString::Printf(TEXT("%s: a value it cannot take whole is refused (%s: %s)"), Name, *Reply.ErrorCode, *Reply.Message), !Reply.bSuccess && Reply.Message.Contains(TEXT("AutoExposureMethod")));
+        TestTrue(FString::Printf(TEXT("%s: and nothing of it is left in the default (%g, was %g)"), Name, Warmth(), Before), Before > 0.0f && Warmth() == Before);
+    }
+    McpLetGoBlueprint(Blueprint);
+    Blueprint->GetPackage()->MarkAsGarbage();
     return true;
 }
 #endif

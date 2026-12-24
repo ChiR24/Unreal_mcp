@@ -150,7 +150,8 @@ describe('a write to a default its copies follow is refused before anything chan
   it('a variable\'s new default changes only the copies not already holding it, and refuses before its text is kept', () => {
     const variable = code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp');
     expect(sliceBetween(variable, 'TArray<UObject *> Changing(', '\n}\n')).toMatch(/!Property->Identical_InContainer\(Follower, CDO\)/u);
-    expect(sliceBetween(variable, 'bool Refuses(', '\n  }\n')).toMatch(/ReachesOutsideCaller\(Changed\)[\s\S]*CopyCompleteValue\(Property->ContainerPtrToValuePtr<void>\(CDO\), Value\)/u);
+    expect(sliceBetween(variable, 'bool Refuses(', '\n  }\n')).toMatch(/ReachesOutsideCaller\(Changed\)[\s\S]*PutBack\(\);/u);
+    expect(code('Foundation/BridgeHelpers/Properties/McpPropKeptValue.h')).toContain('Property.CopyCompleteValue(Place, Value);');
     const write = sliceBetween(variable, 'bool McpWriteVariableDefault(', '\n}\n');
     const refuses = write.search(/if \(Kept\.Refuses\(Changed, OutError, OutCode\)\) \{\s*return false;\s*\}/u);
     expect(refuses).toBeGreaterThan(-1);
@@ -175,7 +176,7 @@ describe('a write to a default its copies follow is refused before anything chan
     const variable = code('Domains/Blueprint/Variables/McpBPVariableObjectDefault.cpp');
     // The write keeps the old default and never compiles; the compile runs once the write has returned.
     const write = sliceBetween(variable, 'bool McpWriteVariableDefault(', '\n}\n');
-    expect(write).toContain('FKept Kept(Property, CDO);');
+    expect(write).toContain('FKept Kept(*Property, CDO);');
     expect(write).not.toMatch(/MarkBlueprintAsStructurallyModified|CompileBlueprint/u);
     const apply = sliceBetween(variable, 'bool McpApplyVariableDefault(', '\n}\n');
     expect(apply).not.toContain('FKept');

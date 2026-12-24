@@ -2,6 +2,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Property/McpPropCdoPropagation.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropKeptValue.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpPropCdoComponents.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -36,34 +37,21 @@ TArray<UObject *> Changing(UObject *CDO, const FProperty *Property, const TArray
 }
 
 // The class default's value before the write, put back when the write is refused.
-struct FKept {
-  const FProperty *Property;
-  UObject *CDO;
-  void *Value;
-  FKept(const FProperty *InProperty, UObject *InCDO)
-      : Property(InProperty), CDO(InCDO), Value(FMemory::Malloc(InProperty->GetSize(), InProperty->GetMinAlignment())) {
-    Property->InitializeValue(Value);
-    Property->CopyCompleteValue(Value, Property->ContainerPtrToValuePtr<void>(CDO));
-  }
-  ~FKept() {
-    Property->DestroyValue(Value);
-    FMemory::Free(Value);
-  }
+struct FKept : FMcpKeptValue {
+  using FMcpKeptValue::FMcpKeptValue;
   // A held caller's write that would change a copy outside its paths is refused, the class default as it was
   // (McpPropertyCdoComponents::ReachesOutsideCaller), as set_property and set_default refuse it.
   bool Refuses(const TArray<UObject *> &Changed, FString &OutError, const TCHAR **OutCode) const {
     if (!McpPropertyCdoComponents::ReachesOutsideCaller(Changed)) {
       return false;
     }
-    Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(CDO), Value);
+    PutBack();
     OutError = McpPropertyCdoComponents::OutsideCopiesRefusal;
     if (OutCode) {
       *OutCode = McpAuthorizationCodes::PathNotPermitted;
     }
     return true;
   }
-  // True when the write left the class default holding what it held before it: the last compile gave it the value.
-  bool Unchanged() const { return Property->Identical(Value, Property->ContainerPtrToValuePtr<void>(CDO)); }
 };
 
 bool IsReal(const FProperty *Property) { return Property->IsA<FDoubleProperty>() || Property->IsA<FFloatProperty>(); }
@@ -156,7 +144,7 @@ bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
     return false;
   }
   const TArray<UObject *> Followers = McpPropertyCdoPropagation::CollectFollowers(CDO, VarName.ToString());
-  const FKept Kept(Property, CDO);
+  const FKept Kept(*Property, CDO);
   FString Text;
   const bool bScalar = McpJsonScalarToString(Value, Text);
   if (bScalar) {
@@ -172,6 +160,7 @@ bool McpWriteVariableDefault(UBlueprint *Blueprint, FName VarName,
   } else {
     CDO->Modify();
     if (!ApplyJsonValueToProperty(CDO, Property, Value, OutError)) {
+      Kept.PutBack(); // a struct stops at the member it cannot take, the ones before it written
       return false;
     }
     Text = VariableDefaultTextOf(Property, Property->ContainerPtrToValuePtr<void>(CDO));

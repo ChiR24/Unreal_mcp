@@ -9,6 +9,7 @@
 #include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 #include "Foundation/Reflection/McpPropertyReflection.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropKeptValue.h"
 
 #include "Engine/Blueprint.h"
 #include "Engine/World.h"
@@ -109,9 +110,8 @@ bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context) {
     // propagates a class default; a compile that keeps the class layout does not reinstance, so
     // without this every placed actor kept the old value under a success reply. They are found before
     // anything changes: a caller held to paths is refused when one lies outside them.
-    void *OldValue = FMemory::Malloc(Property->GetSize(), Property->GetMinAlignment());
-    Property->InitializeValue(OldValue);
-    Property->CopyCompleteValue(OldValue, Property->ContainerPtrToValuePtr<void>(TargetContainer));
+    TOptional<FMcpKeptValue> Old; // let go before the compile below, which frees a declared variable's property
+    Old.Emplace(*Property, TargetContainer);
     TArray<UObject *> Instances, Followers;
     TArray<void *> FollowerContainers;
     CDO->GetArchetypeInstances(Instances);
@@ -121,13 +121,11 @@ bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context) {
       if (IsValid(Instance) && !Instance->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) &&
           (!PropertyName.Contains(TEXT(".")) ||
            ResolveNestedPropertyPath(Instance, PropertyName, InstanceContainer, Unused) == Property) &&
-          InstanceContainer && Property->Identical(Property->ContainerPtrToValuePtr<void>(InstanceContainer), OldValue)) {
+          InstanceContainer && Old->Is(Property->ContainerPtrToValuePtr<void>(InstanceContainer))) {
         Followers.Emplace(Instance);
         FollowerContainers.Emplace(InstanceContainer);
       }
     }
-    Property->DestroyValue(OldValue);
-    FMemory::Free(OldValue);
     if (McpPropertyCdoComponents::ReachesOutsideCaller(Followers)) {
       Bridge.SendAutomationError(RequestingSocket, RequestId, McpPropertyCdoComponents::OutsidePlacedCopiesRefusal,
                                  McpAuthorizationCodes::PathNotPermitted);
@@ -154,12 +152,14 @@ bool HandleBlueprintSetDefaultLiteral(const FBlueprintActionContext &Context) {
       }
     }
     if (!bApplied) {
+      Old->PutBack(); // a struct stops at the member it cannot take, the ones before it written
       Bridge.SendAutomationError(RequestingSocket, RequestId,
                              ConversionError,
                              TEXT("CONVERSION_FAILED"));
       return true;
     }
 
+    Old.Reset();
     // Captured before the compile frees a property the Blueprint declares. An instanced object exports under a new name
     // in every copy, so it never reads back as written and is not compared.
     const FString WrittenText = McpPropertyTarget::ValueText(Property, TargetContainer);

@@ -29,6 +29,15 @@ struct FMcpKeptValue
 	{
 		Property.CopyCompleteValue(Place, Value);
 	}
+	/** Whether what At holds (a value of the same property) is what was kept. */
+	bool Is(const void* At) const
+	{
+		return Property.Identical(At, Value);
+	}
+	bool Unchanged() const
+	{
+		return Is(Place);
+	}
 
 private:
 	const FProperty& Property;
