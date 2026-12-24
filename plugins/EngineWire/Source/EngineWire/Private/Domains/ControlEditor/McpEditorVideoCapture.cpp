@@ -67,7 +67,7 @@ void ListAndEncodeWhenWrittenForMcp(McpVideoCapture::FMcpVideoCapture &C) {
   if (WriteConcatListForMcp(C, Frames, Seconds)) {
     StartEncodeForMcp(C);
   } else {
-    C.EncodeError = TEXT("no frame was captured");
+    C.EncodeError = NoPictureForMcp(C);
   }
 }
 
@@ -111,12 +111,19 @@ bool TickCaptureForMcp(float) {
   }
   TickAudioForMcp(C, Now);
   if (C.Grabber && C.Grabber->IsCapturingFrames() && (C.LastRequest < 0.0 || Now - C.LastRequest >= 1.0 / C.Fps - 1e-4)) {
-    TSharedPtr<FMcpVideoFramePayload, ESPMode::ThreadSafe> P = MakeShared<FMcpVideoFramePayload, ESPMode::ThreadSafe>();
-    P->Index = C.Requested++;
-    P->Seconds = Now;
-    C.Times.Add(-1.0);
-    C.Grabber->CaptureThisFrame(P);
     C.LastRequest = Now;
+    // Asked for while the window is minimised, a picture would wait and take the first one drawn afterwards: every later
+    // picture then stood too early in the video.
+    const TSharedPtr<SWindow> Window = PlayWindowForMcp(C);
+    if (Window.IsValid() && Window->IsWindowMinimized()) {
+      ++C.Undrawn;
+    } else {
+      TSharedPtr<FMcpVideoFramePayload, ESPMode::ThreadSafe> P = MakeShared<FMcpVideoFramePayload, ESPMode::ThreadSafe>();
+      P->Index = C.Requested++;
+      P->Seconds = Now;
+      C.Times.Add(-1.0);
+      C.Grabber->CaptureThisFrame(P);
+    }
   }
   DrainFramesForMcp(C);
   return true;
@@ -148,6 +155,10 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
     }
     FinishCaptureForMcp(C, TEXT("stopped"), true);
     TSharedPtr<FJsonObject> R = McpVideoCapture::StatusForMcp(C);
+    if (C.Written == 0) {
+      Self->SendAutomationResponse(Socket, RequestId, false, TEXT("Video capture stopped: ") + NoPictureForMcp(C), R, TEXT("CAPTURE_FAILED"));
+      return true;
+    }
     const FString Msg = C.bEncoding || C.bWriting ? TEXT("Video capture stopped; encoding (video_capture_status reports when the video is written)")
                         : C.bEncoded ? TEXT("Video capture stopped and encoded")
                                      : TEXT("Video capture stopped; not encoded: ") + C.EncodeError;
@@ -165,7 +176,7 @@ bool HandleVideoCaptureForMcp(UEngineWireSubsystem *Self, const FString &LowerSu
   }
   TSharedPtr<SWindow> Window;
   TSharedPtr<FSceneViewport> Scene = PieSceneViewportForMcp(Window);
-  if (!Scene.IsValid() || !Window.IsValid() || !Window->IsVisible()) {
+  if (!Scene.IsValid() || !Window.IsValid() || !Window->IsVisible() || Window->IsWindowMinimized()) {
     Self->SendAutomationError(Socket, RequestId,
                               Scene.IsValid() ? TEXT("The play viewport is not on screen (behind another tab, or its window is minimised), so no frame of it is presented")
                                               : TEXT("A video capture records a running game; start Play In Editor first (control_editor play)"),

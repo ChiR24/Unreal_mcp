@@ -30,6 +30,7 @@ struct FMcpVideoCapture {
   FString Name, Dir, VideoPath, FfmpegPath, StopReason;
   double Fps = 30.0, MaxSeconds = 0.0, StartSeconds = 0.0, LastRequest = -1.0, StopSeconds = 0.0;
   int32 Quality = 90, Requested = 0, Written = 0, Failed = 0;
+  int32 Undrawn = 0;  // pictures due while the play window was minimised: the engine draws no minimised window
   FIntPoint Size = FIntPoint::ZeroValue;
   TArray<double> Times;  // indexed by frame index; <0 until that frame arrived
   TSharedRef<FThreadSafeCounter> PendingWrites = MakeShared<FThreadSafeCounter>();
@@ -67,6 +68,8 @@ FString FindFfmpegForMcp(const FString &Given);
 FString FramePathForMcp(const FMcpVideoCapture &C, int32 Index);
 /** Hand the frames the grabber has read back to worker threads that write them as JPEG. */
 void DrainFramesForMcp(FMcpVideoCapture &C);
+/** The window the play view is in; null once it is gone. */
+TSharedPtr<SWindow> PlayWindowForMcp(const FMcpVideoCapture &C);
 /** Stop the grabber; with bFlush, draw the play window until the frames already asked for are read. */
 void ShutdownGrabberForMcp(FMcpVideoCapture &C, bool bFlush);
 /** Frame list with each frame shown until the next one was drawn, so the video plays at the game's real pace. */
@@ -85,6 +88,8 @@ void TickAudioForMcp(FMcpVideoCapture &C, double Now);
 void FinishAudioForMcp(FMcpVideoCapture &C);
 void StartEncodeForMcp(FMcpVideoCapture &C);
 void PollEncodeForMcp(FMcpVideoCapture &C);
+/** Why a capture that ended has no picture at all. */
+FString NoPictureForMcp(const FMcpVideoCapture &C);
 /** Seconds on the capture's clock: wall time, or the play world's real-time clock, which a fixed step advances and which goes
  *  on when the game changes level (each world counts from zero). */
 double ClockForMcp(FMcpVideoCapture &C);

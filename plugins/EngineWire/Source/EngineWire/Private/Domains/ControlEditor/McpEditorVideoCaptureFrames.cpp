@@ -87,16 +87,17 @@ void DrainFramesForMcp(FMcpVideoCapture &C) {
   }
 }
 
+TSharedPtr<SWindow> PlayWindowForMcp(const FMcpVideoCapture &C) {
+  const TSharedPtr<SViewport> Widget = C.Viewport.IsValid() ? C.Viewport->GetViewportWidget().Pin() : nullptr;
+  return Widget.IsValid() ? FSlateApplication::Get().FindWidgetWindow(Widget.ToSharedRef()) : nullptr;
+}
+
 void ShutdownGrabberForMcp(FMcpVideoCapture &C, bool bFlush) {
   if (!C.Grabber) return;
   if (C.Grabber->IsCapturingFrames()) C.Grabber->StopCapturingFrames();
   // Frames already requested are read back on the window's next presents; draw it a few times so they arrive.
-  TSharedPtr<SWindow> Window;
   for (int32 Pass = 0; bFlush && Pass < 8 && C.Grabber->HasOutstandingFrames(); ++Pass) {
-    if (C.Viewport.IsValid()) {
-      TSharedPtr<SViewport> Widget = C.Viewport->GetViewportWidget().Pin();
-      Window = Widget.IsValid() ? FSlateApplication::Get().FindWidgetWindow(Widget.ToSharedRef()) : nullptr;
-    }
+    const TSharedPtr<SWindow> Window = PlayWindowForMcp(C);
     if (!Window.IsValid()) break;
     FSlateApplication::Get().ForceRedrawWindow(Window.ToSharedRef());
     FlushRenderingCommands();
@@ -164,6 +165,11 @@ void PollEncodeForMcp(FMcpVideoCapture &C) {
   if (!C.bEncoded) C.EncodeError = FString::Printf(TEXT("ffmpeg exited with code %d"), C.EncoderExit);
 }
 
+FString NoPictureForMcp(const FMcpVideoCapture &C) {
+  return C.Undrawn > 0 ? TEXT("no picture was captured: the play window was minimised, and the engine draws no minimised window; leave it open (behind other windows is fine) and record again")
+                       : TEXT("no picture was captured");
+}
+
 double ClockForMcp(FMcpVideoCapture &C) {
   if (!C.bGameClock) return FPlatformTime::Seconds();
   // Between two levels, and after the last one, the clock stands. Read as wall time there, or from the next level's zero, it
@@ -196,6 +202,10 @@ TSharedPtr<FJsonObject> StatusForMcp(FMcpVideoCapture &C) {
   R->SetNumberField(TEXT("width"), C.Size.X);
   R->SetNumberField(TEXT("height"), C.Size.Y);
   if (!C.StopReason.IsEmpty() && !C.bActive) R->SetStringField(TEXT("stopReason"), C.StopReason);
+  if (C.Undrawn > 0 && C.Written > 0) {
+    McpHandlerUtils::AppendWarning(R, FString::Printf(TEXT("%d of %d pictures are missing: the play window was minimised for a time, and the engine draws no minimised window; the video holds its last picture there."),
+        C.Undrawn, C.Undrawn + C.Requested));
+  }
   if (C.bAudio || !C.AudioPath.IsEmpty() || !C.AudioError.IsEmpty()) {
     R->SetStringField(TEXT("audioClock"), C.bAudioNonRealtime ? TEXT("game") : TEXT("wall"));
     if (!C.AudioPath.IsEmpty()) R->SetStringField(TEXT("audioPath"), C.AudioPath);
