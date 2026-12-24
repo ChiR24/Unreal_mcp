@@ -107,6 +107,12 @@ bool McpExportLandscapeHeightmap(const TSharedPtr<FJsonObject> &Payload, TShared
 
     const int32 SizeX = MaxX - MinX + 1;
     const int32 SizeY = MaxY - MinY + 1;
+    if (static_cast<int64>(SizeX) * SizeY > MAX_int32 / 2) // the file's bytes are counted in 32 bits
+    {
+        OutMessage = FString::Printf(TEXT("%dx%d heights are too many for one file; export the landscape a region at a time"), SizeX, SizeY);
+        OutErrorCode = TEXT("INVALID_REGION");
+        return false;
+    }
     TArray<uint16> Heights;
     Heights.SetNumZeroed(SizeX * SizeY);
     FLandscapeEditDataInterface LandscapeEdit(LandscapeInfo, false);
@@ -203,10 +209,12 @@ bool McpImportLandscapeHeightmap(const TSharedPtr<FJsonObject> &Payload, TShared
     }
 
     const int32 SampleCount = static_cast<int32>(SampleCount64);
-    if (Bytes.Num() / sizeof(uint16) < SampleCount)
+    // A file of another width would be laid row over row askew, too long as much as too short.
+    if (Bytes.Num() / static_cast<int32>(sizeof(uint16)) != SampleCount)
     {
-        OutMessage = FString::Printf(TEXT("Heightmap file has %d samples but selected landscape region needs %d"),
-                                     Bytes.Num() / static_cast<int32>(sizeof(uint16)), SampleCount);
+        OutMessage = FString::Printf(TEXT("The heightmap file has %d samples but the landscape region takes exactly %d (%d x %d, row by row); "
+                                          "name the region it was made for, or make it that size"),
+                                     Bytes.Num() / static_cast<int32>(sizeof(uint16)), SampleCount, SizeX, SizeY);
         OutErrorCode = TEXT("INVALID_ARGUMENT");
         return false;
     }

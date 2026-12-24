@@ -27,11 +27,11 @@ struct FEdgeUse
     bool bSameWay = false;
 };
 
-// An edge with a face on one side only, in welded corners, as that face runs it: a second one on the same two places
-// is the other side of a seam.
-struct FOpenRun
+// The edges with a face on one side only that lie on the same two welded places, by the way their faces run them: from
+// the lower corner to the higher, or back. One each way are the two sides of a seam.
+struct FOpenRuns
 {
-    int32 From = 0, To = 0, Count = 0;
+    int32 Up = 0, Down = 0;
 };
 } // namespace
 
@@ -106,7 +106,7 @@ FReport Analyze(const TArray<FVector3f>& Positions, const TArray<int32>& Corners
     // windings, so one of them faces inward. An edge with a face on one side only is open, unless another open
     // edge lies on the same two places: that pair is a seam, checked for winding the same way.
     TSet<int32> Unclosed; // the parts with an open or a non-manifold edge
-    TMap<uint64, FOpenRun> OpenRuns;
+    TMap<uint64, FOpenRuns> OpenRuns;
     for (const TPair<uint64, FEdgeUse>& Pair : Edges)
     {
         const FEdgeUse& Use = Pair.Value;
@@ -123,31 +123,29 @@ FReport Analyze(const TArray<FVector3f>& Positions, const TArray<int32>& Corners
         }
         else
         {
-            FOpenRun& Seen = OpenRuns.FindOrAdd(EdgeKey(From, To));
-            Report.FlippedEdges += Seen.Count == 1 && Seen.From == From ? 1 : 0;
-            Seen = {From, To, Seen.Count + 1};
+            FOpenRuns& Runs = OpenRuns.FindOrAdd(EdgeKey(From, To));
+            ++(From < To ? Runs.Up : Runs.Down);
         }
     }
-    for (const TPair<uint64, FOpenRun>& Pair : OpenRuns)
+    TArray<int32> OpenAt; // a corner of each open edge
+    for (const TPair<uint64, FOpenRuns>& Pair : OpenRuns)
     {
-        if (Pair.Value.Count == 1)
+        // Of those left once each has met one run the other way, two are a seam with a side flipped, and an odd one is open.
+        const int32 Left = FMath::Abs(Pair.Value.Up - Pair.Value.Down);
+        Report.SeamEdges += FMath::Min(Pair.Value.Up, Pair.Value.Down) + Left / 2;
+        Report.FlippedEdges += Left / 2;
+        if (Left % 2 == 1)
         {
             ++Report.OpenEdges;
-            Join(HoleParent, Pair.Value.From, Pair.Value.To);
-            Unclosed.Add(McpUnionFindRoot(PartParent, Pair.Value.From));
-        }
-        else
-        {
-            ++Report.SeamEdges;
+            OpenAt.Add(static_cast<int32>(Pair.Key >> 32));
+            Join(HoleParent, OpenAt.Last(), static_cast<int32>(Pair.Key & 0xffffffffu));
         }
     }
     TSet<int32> Holes;
-    for (const TPair<uint64, FOpenRun>& Pair : OpenRuns)
+    for (const int32 Corner : OpenAt)
     {
-        if (Pair.Value.Count == 1)
-        {
-            Holes.Add(McpUnionFindRoot(HoleParent, Pair.Value.From));
-        }
+        Holes.Add(McpUnionFindRoot(HoleParent, Corner));
+        Unclosed.Add(McpUnionFindRoot(PartParent, Corner));
     }
     Report.Holes = Holes.Num();
 

@@ -109,6 +109,15 @@ bool FMcpWorldPartitionAuditTest::RunTest(const FString&)
     }
     Wide.Actors.Add(At(200000.0, 0.0, 500.0));
     TestEqual(TEXT("every occupied cell in reach, the far promoted one not"), Audit(Wide).Grids[0].PeakLoadedActors, 3600);
+
+    // Three actors wider than a cell: none stands on the first level, and all three are met, in one cell of 200 by 200 cm.
+    FProblem Big;
+    Big.Grids.Add({TEXT("Big"), 100.0, 150.0, false});
+    Big.Actors.Init(At(100.0, 100.0, 150.0), 3);
+    Big.Speed = 1000.0;
+    const FGridStats Broad = Audit(Big).Grids[0];
+    TestEqual(TEXT("big actors alone: loaded at once"), Broad.PeakLoadedActors, 3);
+    TestTrue(TEXT("and those coming in a second"), FMath::IsNearlyEqual(Broad.ActorsPerSecond, 2.0 * 150.0 * 1000.0 * 3.0 / 40000.0, 1e-6));
     return true;
 }
 #endif

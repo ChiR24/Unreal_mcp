@@ -103,6 +103,24 @@ bool FMcpMeshCheckTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("two cubes: the inside-out one is listed first, at its place"),
              Two.Parts.Num() == 2 && Two.Parts[0].bInsideOut && Two.Parts[0].Box.GetCenter().X > 50000.0);
 
+    // Faces with their own corners on one edge, each running it up or down: one each way closes it, and a third is open there.
+    const auto Fan = [](std::initializer_list<bool> Ups)
+    {
+        TArray<FVector3f> Positions;
+        TArray<int32> Corners;
+        for (const bool bUp : Ups)
+        {
+            const float Turn = 2.0f * Positions.Num() / 3.0f;
+            Corners.Append({Positions.Num(), Positions.Num() + 1, Positions.Num() + 2});
+            Positions.Append({FVector3f(0.0f, 0.0f, bUp ? 0.0f : 100.0f), FVector3f(0.0f, 0.0f, bUp ? 100.0f : 0.0f), FVector3f(100.0f * FMath::Cos(Turn), 100.0f * FMath::Sin(Turn), 50.0f)});
+        }
+        return McpMeshCheck::Analyze(Positions, Corners);
+    };
+    const McpMeshCheck::FReport Three = Fan({true, false, true});
+    TestTrue(TEXT("three faces at an edge: one seam, and an open edge beside the six outside"), Three.SeamEdges == 1 && Three.OpenEdges == 7 && Three.FlippedEdges == 0);
+    const McpMeshCheck::FReport Same = Fan({true, true});
+    TestTrue(TEXT("two that run it the same way: a seam with a side flipped"), Same.SeamEdges == 1 && Same.OpenEdges == 4 && Same.FlippedEdges == 1);
+
     TestEqual(TEXT("a corner past the positions reads nothing"), McpMeshCheck::Analyze({FVector3f::ZeroVector}, {0, 0, 1}).Triangles, 0);
     return true;
 }

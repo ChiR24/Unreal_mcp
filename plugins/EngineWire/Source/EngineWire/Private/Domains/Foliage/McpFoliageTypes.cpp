@@ -32,8 +32,8 @@ bool UEngineWireSubsystem::HandleAddFoliageType(
   }
 
   double MinScale = 1.0, MaxScale = 1.0;
-  Payload->TryGetNumberField(TEXT("minScale"), MinScale);
-  Payload->TryGetNumberField(TEXT("maxScale"), MaxScale);
+  const bool bHasMin = Payload->TryGetNumberField(TEXT("minScale"), MinScale);
+  const bool bHasMax = Payload->TryGetNumberField(TEXT("maxScale"), MaxScale);
 
   if (MinScale <= 0.0 || MaxScale <= 0.0) {
     SendAutomationError(RequestingSocket, RequestId,
@@ -41,7 +41,7 @@ bool UEngineWireSubsystem::HandleAddFoliageType(
                         TEXT("INVALID_ARGUMENT"));
     return true;
   }
-  if (MinScale > MaxScale) {
+  if (bHasMin && bHasMax && MinScale > MaxScale) {
     SendAutomationError(
         RequestingSocket, RequestId,
         FString::Printf(
@@ -134,11 +134,12 @@ bool UEngineWireSubsystem::HandleAddFoliageType(
   if (bCreated || Payload->HasField(TEXT("density"))) {
     FoliageType->Density = static_cast<float>(Density);
   }
-  if (bCreated || Payload->HasField(TEXT("minScale")) || Payload->HasField(TEXT("maxScale"))) {
+  if (bCreated || bHasMin || bHasMax) {
     FoliageType->Scaling = EFoliageScaling::Uniform;
-    // Uniform scaling reads ScaleX only.
-    FoliageType->ScaleX.Min = static_cast<float>(MinScale);
-    FoliageType->ScaleX.Max = static_cast<float>(MaxScale);
+    // Uniform scaling reads ScaleX only. A type updated by one bound keeps its other, moved along where the new one passes it.
+    const float Min = bCreated || bHasMin ? static_cast<float>(MinScale) : FMath::Min(FoliageType->ScaleX.Min, static_cast<float>(MaxScale));
+    FoliageType->ScaleX.Max = bCreated || bHasMax ? static_cast<float>(MaxScale) : FMath::Max(FoliageType->ScaleX.Max, Min);
+    FoliageType->ScaleX.Min = Min;
   }
   if (bCreated || Payload->HasField(TEXT("alignToNormal"))) {
     FoliageType->AlignToNormal = AlignToNormal;

@@ -50,6 +50,12 @@ bool UEngineWireSubsystem::HandlePaintFoliage(
   double PaintDensity = GetJsonNumberField(Payload, TEXT("density"), 1.0);
   PaintDensity = FMath::Clamp(PaintDensity, 0.0, 1.0);
   double CountValue = GetJsonNumberField(Payload, TEXT("count"), 0.0);
+  if (PaintDensity == 0.0 && CountValue <= 0.0) {
+    SendAutomationError(RequestingSocket, RequestId,
+                        TEXT("density 0 fills nothing: give more than 0, or count. Nothing was painted."),
+                        TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
   // count overrides density; otherwise one instance per ~(300uu)^2 at full
   // density. Capped so a huge brush cannot spawn an unbounded number.
   auto TargetFor = [&](double SurfaceArea) {

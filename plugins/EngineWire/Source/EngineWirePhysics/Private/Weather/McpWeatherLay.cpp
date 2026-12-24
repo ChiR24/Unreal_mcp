@@ -144,6 +144,7 @@ TSharedPtr<FJsonObject> Lay(UWorld& World, const TSharedPtr<FJsonObject>& Payloa
         Snow->SetNumberField(TEXT("slidM3"), McpFindings::Round(Field.SlidCm3 * 1e-6, 1e-6));
         Snow->SetNumberField(TEXT("lostM3"), McpFindings::Round(Field.LostCm3 * 1e-6, 1e-6));
         Snow->SetNumberField(TEXT("openDepthCm"), McpFindings::Round(Precip.RateMmH * Precip.Hours * 100.0 / Precip.SnowDensity, 1e-3));
+        Snow->SetBoolField(TEXT("settled"), Field.bSettled);
         Out->SetObjectField(TEXT("snow"), Snow);
     }
     if (Skipped.Num() > 0)

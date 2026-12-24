@@ -48,10 +48,11 @@ TSharedPtr<FJsonObject> HandleCreateNoiseTexture(const TSharedPtr<FJsonObject>& 
             float NoiseValue = 0.0f;
             if (bSeamless)
             {
-                const float Angle1 = NX * PI * 2.0f;
-                const float Angle2 = NY * PI * 2.0f;
-                NoiseValue = FBMNoise(FMath::Cos(Angle1) + FMath::Cos(Angle2),
-                                      FMath::Sin(Angle1) + FMath::Sin(Angle2),
+                // Once round over the texture whatever the scale, which widens the circle: at 1.5 turns the edges would not meet.
+                const float Angle1 = static_cast<float>(X) / static_cast<float>(Width) * PI * 2.0f;
+                const float Angle2 = static_cast<float>(Y) / static_cast<float>(Height) * PI * 2.0f;
+                NoiseValue = FBMNoise(Scale * (FMath::Cos(Angle1) + FMath::Cos(Angle2)),
+                                      Scale * (FMath::Sin(Angle1) + FMath::Sin(Angle2)),
                                       Octaves, Persistence, Lacunarity, Seed);
             }
             else

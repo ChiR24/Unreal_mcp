@@ -148,10 +148,8 @@ bool HandleCompileVegetation(UEngineWireSubsystem& Bridge, const FString& Reques
         return true;
     }
     const bool bDry = GetJsonBoolField(Payload, TEXT("dryRun"), false);
+    const bool bClear = GetJsonBoolField(Payload, TEXT("clear"), false);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    // One undo step for the clearing, the instances, the types' distances and the wind; a dry run opens none.
-    TUniquePtr<FMcpScopedEditorTransaction> Transaction;
-    AInstancedFoliageActor* IFA = nullptr;
     if (!bDry)
     {
         // The level (its foliage actor and wind source) and every type written must be the caller's to change.
@@ -165,21 +163,15 @@ bool HandleCompileVegetation(UEngineWireSubsystem& Bridge, const FString& Reques
             Bridge.SendAutomationError(Socket, RequestId, TEXT("The level or a species' foliage type is outside the caller's allowed paths; nothing was grown."), TEXT("PATH_NOT_PERMITTED"));
             return true;
         }
-        Transaction = MakeUnique<FMcpScopedEditorTransaction>(FText::FromString(TEXT("Compile Vegetation")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
-        // The foliage actor before the area is cleared, so a refusal here has removed nothing.
-        IFA = McpFoliageHandlers::RequireFoliageActor(Bridge, RequestId, Socket);
-        if (!IFA)
-        {
-            return true;
-        }
     }
-    const bool bClear = !bDry && GetJsonBoolField(Payload, TEXT("clear"), false);
-    Result->SetNumberField(TEXT("cleared"), bClear ? ClearArea(World, Ask) : 0);
+    // What clear takes away crowds nothing out; it goes once the new growth is known.
     TArray<FPlant> Standing;
     for (const FStanding& One : ReadStanding(World, Ask.Types, Ask.Rules.Area))
     {
         Standing.Add({FVector2D(One.Location), One.Type, 0.0, One.Scale, true});
     }
+    int32 Cleared = bClear ? Standing.Num() : 0;
+    Standing.SetNum(bClear ? 0 : Standing.Num());
     FGrowSpec Spec;
     Spec.Species = Ask.Species;
     Spec.Area = Ask.Rules.Area;
@@ -191,11 +183,22 @@ bool HandleCompileVegetation(UEngineWireSubsystem& Bridge, const FString& Reques
     Spec.Zones = Ask.bZones ? &Zones : nullptr;
     Spec.SpeciesZones = Ask.SpeciesZones;
     const FGrowth Growth = Grow(Spec, Ground, Standing);
+    if (bClear && Growth.bTimedOut)
+    {
+        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Only %d of %d years grew in time, so nothing was cleared or placed. Grow a smaller area, fewer years or fewer plants."), Growth.Years, Spec.Years), TEXT("TIMEOUT"));
+        return true;
+    }
     TArray<int32> Placed;
     Placed.Init(0, Ask.Types.Num());
     int32 Unplaced = 0;
     if (!bDry)
     {
+        // One undo step for the clearing, the instances, the types' distances and the wind.
+        FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Vegetation")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        // The foliage actor before the area is cleared, so a refusal here has removed nothing.
+        AInstancedFoliageActor* IFA = McpFoliageHandlers::RequireFoliageActor(Bridge, RequestId, Socket);
+        if (!IFA) return true;
+        Cleared = bClear ? ClearArea(World, Ask) : 0;
         IFA->Modify();
         FRandomStream Random(Spec.Seed ^ 0x5EED);
         for (const FPlant& Plant : Growth.Plants)
@@ -225,7 +228,7 @@ bool HandleCompileVegetation(UEngineWireSubsystem& Bridge, const FString& Reques
             Result->SetStringField(TEXT("windSource"), Source ? Source->GetActorLabel() : FString());
         }
         McpFoliageHandlers::SetFoliageActorChanged(Result, IFA);
-        Transaction->DescribeInto(Result);
+        Transaction.DescribeInto(Result);
     }
     TArray<TSharedPtr<FJsonValue>> PerSpecies;
     for (int32 Kind = 0; Kind < Ask.Types.Num(); ++Kind)
@@ -238,6 +241,7 @@ bool HandleCompileVegetation(UEngineWireSubsystem& Bridge, const FString& Reques
     }
     Result->SetArrayField(TEXT("perSpecies"), PerSpecies);
     Result->SetNumberField(TEXT("standing"), Standing.Num());
+    Result->SetNumberField(TEXT("cleared"), Cleared);
     Result->SetNumberField(TEXT("years"), Growth.Years);
     Result->SetNumberField(TEXT("seeded"), Growth.Seeded);
     Result->SetNumberField(TEXT("crowdedOut"), Growth.Crowded);
@@ -249,10 +253,7 @@ bool HandleCompileVegetation(UEngineWireSubsystem& Bridge, const FString& Reques
     Result->SetNumberField(TEXT("unplaced"), Unplaced);
     Result->SetNumberField(TEXT("groundCellCm"), Ground.Cell);
     int32 Total = 0;
-    for (const int32 Count : Placed)
-    {
-        Total += Count;
-    }
+    for (const int32 Count : Placed) Total += Count;
     // The proof: audit_vegetation on what now stands in the area (a dry run judges the growth itself).
     TArray<FStanding> After = ReadStanding(World, Ask.Types, Ask.Rules.Area);
     if (bDry)

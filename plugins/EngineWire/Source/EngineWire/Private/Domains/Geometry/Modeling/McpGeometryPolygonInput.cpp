@@ -223,9 +223,9 @@ static bool RepeatAppendCage(const TSharedPtr<FJsonObject>& Payload, FAppendPoly
         return false;
     }
     const int32 VertexCount = Input.Vertices.Num(), FaceCount = Input.Faces.Num();
-    if (VertexCount * Grid.Num() > MaxAppendVertices)
+    if (VertexCount * Grid.Num() > MaxAppendVertices || FaceCount * Grid.Num() > MaxAppendFaces)
     {
-        OutError = FString::Printf(TEXT("the repeated cage comes to more than %d points; append it in several calls"), MaxAppendVertices);
+        OutError = FString::Printf(TEXT("the repeated cage comes to more than %d points or %d faces; append it in several calls"), MaxAppendVertices, MaxAppendFaces);
         return false;
     }
     for (int32 Copy = 1; Copy < static_cast<int32>(Grid.Num()); ++Copy)

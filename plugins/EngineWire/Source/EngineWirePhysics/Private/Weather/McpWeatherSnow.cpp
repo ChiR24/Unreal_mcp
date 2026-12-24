@@ -176,7 +176,8 @@ bool Accumulate(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
         }
     }
     // level the stable snow: a snow surface steeper than the angle of repose between neighbours sheds its excess
-    for (int32 Sweep = 0; Sweep < 200; ++Sweep)
+    Field.bSettled = false;
+    for (int32 Sweep = 0; Sweep < 200 && !Field.bSettled; ++Sweep)
     {
         if (Deadline.Passed())
         {
@@ -203,10 +204,7 @@ bool Accumulate(UWorld& World, const FPrecip& Precip, const FSampling& Sampling,
             }
         }
         Field.SlidCm3 += Moved;
-        if (Moved <= 1e-6 * FMath::Max(1.0, Field.FallenCm3))
-        {
-            break;
-        }
+        Field.bSettled = Moved <= 1e-6 * FMath::Max(1.0, Field.FallenCm3);
     }
     return true;
 }

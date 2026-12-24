@@ -3,10 +3,43 @@
 #include "Domains/Foliage/Vegetation/McpVegetation.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/StaticMeshComponent.h"
+#include "Editor.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpVegetationTest, "EngineWire.Foliage.Vegetation",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpVegetationEdgeTest, "EngineWire.Foliage.GroundEdge",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// An area of two and a half cells a side on a floor that ends just short of it: the last column and row are read on the part of
+// them inside the area, which stands on the floor, not at the middle of the whole cell, which does not.
+bool FMcpVegetationEdgeTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UWorld* World = GEditor->GetEditorWorldContext().World();
+    AStaticMeshActor* Floor = World->SpawnActor<AStaticMeshActor>(FVector(880120.0, 880120.0, 1000.0), FRotator::ZeroRotator);
+    if (!TestNotNull(TEXT("a floor"), Floor))
+    {
+        return false;
+    }
+    Floor->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+    Floor->SetActorScale3D(FVector(2.4, 2.4, 1.0));
+    McpVegetation::FGround Ground;
+    FString Why;
+    const TSet<const AActor*> Named = {Floor};
+    const bool bRead = McpVegetation::ReadGround(World, FBox2D(FVector2D(880000.0), FVector2D(880250.0)), 100.0, Named, FPlatformTime::Seconds() + 30.0, Ground, Why);
+    int32 Off = 0;
+    for (const auto Kind : Ground.Kind)
+    {
+        Off += Kind == 1 ? 0 : 1;
+    }
+    TestTrue(FString::Printf(TEXT("nine cells, all on the floor (%d, %d off it) %s"), Ground.Kind.Num(), Off, *Why), bRead && Ground.Kind.Num() == 9 && Off == 0);
+    World->EditorDestroyActor(Floor, false);
+    return true;
+}
 
 namespace
 {

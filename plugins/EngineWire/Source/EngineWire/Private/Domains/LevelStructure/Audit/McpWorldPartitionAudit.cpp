@@ -166,33 +166,34 @@ void Measure(const FProblem& Problem, FResult& Result, McpDatalog::FFactSet& Fac
         const double R = FMath::Max(Grid.LoadingRange, 0.0);
         Stats.LoadedCells = CellsInRange(C, R);
         Stats.LoadedAreaRatio = R > 0.0 ? Stats.LoadedCells * C * C / (PI * R * R) : 0.0;
-        const TMap<int64, int32> Empty;
-        const TMap<int64, int32>& First = Cells[Index].Num() > 0 ? Cells[Index][0].Count : Empty;
-        int32 FirstActors = 0;
-        for (const TPair<int64, int32>& Cell : First)
-        {
-            FirstActors += Cell.Value;
-        }
-        // The viewer at each occupied cell's centre: every level's occupied cells within the range, their actors summed.
+        // The viewer at each occupied cell's centre, of whatever level (a level of big actors has none in the first): every
+        // level's occupied cells within the range, their actors summed.
         for (FLevelCells& Level : Cells[Index])
         {
             Level.Order();
         }
-        for (const TPair<int64, int32>& Viewer : First)
+        double Density = 0.0; // actors a square centimetre of the ground they stand on, every level's added up
+        for (int32 Stand = 0; Stand < Cells[Index].Num(); ++Stand)
         {
-            const FVector2D P((int32(Viewer.Key >> 32) + 0.5) * C, (int32(Viewer.Key & 0xffffffff) + 0.5) * C);
-            int64 Loaded = 0;
-            for (int32 Level = 0; Level < Cells[Index].Num(); ++Level)
+            const double Side = C * double(1 << Stand);
+            int32 Held = 0;
+            for (const TPair<int64, int32>& Viewer : Cells[Index][Stand].Count)
             {
-                Loaded += Cells[Index][Level].InRange(P, C * double(1 << Level), R);
+                Held += Viewer.Value;
+                const FVector2D P((int32(Viewer.Key >> 32) + 0.5) * Side, (int32(Viewer.Key & 0xffffffff) + 0.5) * Side);
+                int64 Loaded = 0;
+                for (int32 Level = 0; Level < Cells[Index].Num(); ++Level)
+                {
+                    Loaded += Cells[Index][Level].InRange(P, C * double(1 << Level), R);
+                }
+                Stats.PeakLoadedActors = FMath::Max(Stats.PeakLoadedActors, int32(Loaded));
             }
-            Stats.PeakLoadedActors = FMath::Max(Stats.PeakLoadedActors, int32(Loaded));
+            Density += Held > 0 ? Held / (Cells[Index][Stand].Count.Num() * Side * Side) : 0.0;
         }
         // Moving at Speed, the range's leading edge (2R wide) sweeps 2RV of ground each second.
         if (Problem.Speed > 0.0 && R > 0.0)
         {
             Stats.CellsPerSecond = 2.0 * R * Problem.Speed / (C * C);
-            const double Density = First.Num() > 0 ? FirstActors / (First.Num() * C * C) : 0.0;
             Stats.ActorsPerSecond = 2.0 * R * Problem.Speed * Density;
             Stats.SecondsToReach = R / Problem.Speed;
         }

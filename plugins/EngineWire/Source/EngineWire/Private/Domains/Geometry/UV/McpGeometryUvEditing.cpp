@@ -18,6 +18,12 @@ bool HandleSetUVs(UEngineWireSubsystem* Self, const FString& RequestId,
     auto [TargetActor, DMC, Mesh] = *Target;
     UE::Geometry::FDynamicMesh3& EditMesh = Mesh->GetMeshRef();
 
+    if (VertexIndex < 0 || !EditMesh.IsVertex(VertexIndex)) // before the layer is made: a refusal adds none
+    {
+        Self->SendAutomationError(Socket, RequestId,
+            FString::Printf(TEXT("Invalid vertex index: %d (the dynamic mesh has %d vertices)"), VertexIndex, EditMesh.VertexCount()), TEXT("INVALID_VERTEX"));
+        return true;
+    }
     UE::Geometry::FDynamicMeshUVOverlay* UVOverlay = EnsureUvLayerOrReply(Self, RequestId, Socket, Mesh, UVChannel);
     if (!UVOverlay)
     {
@@ -28,12 +34,6 @@ bool HandleSetUVs(UEngineWireSubsystem* Self, const FString& RequestId,
     int32 ElementsModified = 0;
     int32 ElementsCreated = 0;
 
-    if (VertexIndex < 0 || !EditMesh.IsVertex(VertexIndex))
-    {
-        Self->SendAutomationError(Socket, RequestId,
-            FString::Printf(TEXT("Invalid vertex index: %d (the dynamic mesh has %d vertices)"), VertexIndex, EditMesh.VertexCount()), TEXT("INVALID_VERTEX"));
-        return true;
-    }
     for (int32 ElementID : UVOverlay->ElementIndicesItr())
     {
         if (UVOverlay->GetParentVertex(ElementID) == VertexIndex)

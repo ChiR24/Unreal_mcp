@@ -75,7 +75,9 @@ bool ReadGround(UWorld* World, const FBox2D& Area, double CellCm, const TSet<con
         {
             FHitResult Hit;
             bool bGround = false;
-            if (TraceGround(World, Out.Origin + FVector2D(X, Y) * Out.Cell, Ground, Hit, bGround))
+            // The last column and row may reach past the area: read at the middle of the part inside it.
+            const FVector2D Low = Area.Min + FVector2D(X, Y) * Out.Cell;
+            if (TraceGround(World, 0.5 * (Low + FVector2D(FMath::Min(Low.X + Out.Cell, Area.Max.X), FMath::Min(Low.Y + Out.Cell, Area.Max.Y))), Ground, Hit, bGround))
             {
                 const int32 I = Y * Out.Width + X;
                 Out.Z[I] = Hit.ImpactPoint.Z;

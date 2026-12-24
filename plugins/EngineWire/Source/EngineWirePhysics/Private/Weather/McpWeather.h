@@ -132,6 +132,7 @@ struct FField
     double FallenCm3 = 0.0;     // snow volume laid before stability
     double SlidCm3 = 0.0;       // moved by stability
     double LostCm3 = 0.0;       // fell off onto nothing sampled
+    bool bSettled = true;       // the snow lies at its angle of repose; false when the sweeps ended with it still moving
     int64 Traces = 0;
     const TCHAR* Refinement = TEXT("complete"); // or what stopped it: maxSites (the site budget), budgetSeconds (the time)
 };
