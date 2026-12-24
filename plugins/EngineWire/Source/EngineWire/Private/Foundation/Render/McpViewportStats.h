@@ -21,7 +21,8 @@ inline bool McpIsStatShown(const FString& Stat)
 // Whether Name is one of the Stat command's own verbs (the engine's StatsCommand.cpp), which act instead of showing a stat
 // group: a file capture (startfile, stopfile and their raw forms) writes a stats file outside content and stops whichever
 // capture runs, testfile reads one, the dumps log every stat, testdisable and toggledebug switch the stats system for every
-// caller, namedmarker marks the capture. Matched by prefix, as the engine parses them.
+// caller, namedmarker marks the capture. Matched by prefix. group (group none, group enable X) switches which groups are
+// collected for every caller; it is matched as the whole word, so a stat group whose name starts with it still shows.
 inline bool McpIsStatVerb(const FString& Name)
 {
     for (const TCHAR* Verb : {TEXT("startfile"), TEXT("stopfile"), TEXT("testfile"), TEXT("testdisable"), TEXT("dump"),
@@ -32,5 +33,5 @@ inline bool McpIsStatVerb(const FString& Name)
             return true;
         }
     }
-    return false;
+    return Name.Equals(TEXT("group"), ESearchCase::IgnoreCase);
 }

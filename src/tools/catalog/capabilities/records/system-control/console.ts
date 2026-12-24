@@ -92,7 +92,7 @@ export const CONSOLE_RECORDS: readonly CapabilityRecordSource[] = [
     editorStates: ANY_EDITOR_STATE,
     domain: 'console',
     family: 'console',
-    summary: 'Execute a validated, non-empty console command (empty input is rejected). A command that runs text of its own as another command (ServerExec, SendToConsole, SetBind) is held to the same rules for that text.',
+    summary: 'Execute a validated, non-empty console command (empty input is rejected). A command that runs text of its own as another command (ServerExec, SendToConsole, SetBind) is held to the same rules for that text. A caller held to content paths runs only the display commands (stat, show, viewmode) and reads console variables (a name alone, or with ?); a value after a name sets it, which it may not (PATH_NOT_PERMITTED).',
     topics: ['active sounds', 'live coding', 'compile c++', 'recompile code', 'hot reload'],
     whenToUse: ['A console command must be run with explicit empty-input rejection.', 'The sounds playing right now must be listed (is the music still on, did a loop stop): au.DumpActiveSounds puts each one with its asset, owner and volume in log; filter with a sound\'s name to find one.', 'C++ must be recompiled while the editor runs: LiveCoding.Compile (read_log shows the result; a Live Coding patch is lost when the editor restarts, so a lasting change needs a full build with the editor closed). Not for an app signed in from outside this machine (REMOTE_NOT_PERMITTED).'],
     whenNotToUse: ['The command is empty or whitespace-only.'],
@@ -111,7 +111,7 @@ export const CONSOLE_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'console',
     family: 'console',
     topics: ['console variable', 'cvar', 'set console variable', 'engine setting', 'rendering setting'],
-    summary: 'Set a console variable value, derived from name/cvar/key/command plus value. A read-only variable (one read at startup, such as r.AllowStaticLighting) is refused with CVAR_READ_ONLY: set its project setting and restart the editor instead. Refused with CVAR_NOT_FOUND when this engine has no console variable of that name (versions add and drop some).',
+    summary: 'Set a console variable value, derived from name/cvar/key/command plus value. A read-only variable (one read at startup, such as r.AllowStaticLighting) is refused with CVAR_READ_ONLY: set its project setting and restart the editor instead. Refused with CVAR_NOT_FOUND when this engine has no console variable of that name (versions add and drop some). A caller held to content paths sets none (PATH_NOT_PERMITTED; without a value it reads one): set_quality, set_resolution and configure_performance change its display.',
     whenToUse: ['A single CVar must be set to a value.'],
     whenNotToUse: ['The target is a scalability group (use set_quality) or a full command (use execute_command).'],
     inputProps: {

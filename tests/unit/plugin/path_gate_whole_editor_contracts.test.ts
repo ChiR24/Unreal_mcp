@@ -102,6 +102,9 @@ describe('a caller held to paths is refused what acts on the whole editor or pro
     // Before the display commands, stat among them, are let through.
     expect(verbAt).toBeLessThan(refusal.search(/TEXT\s*\(\s*"viewmode"\s*\)/u));
     expect(sliceBetween(code('Domains/Performance/McpPerfProfiling.cpp'), 'bool IsValidStatCategory(', '\n}\n')).toMatch(/McpIsStatVerb\s*\(/u);
+    // group is the whole word: a stat group whose name starts with it still shows.
+    const verbs = sliceBetween(code('Foundation/Render/McpViewportStats.h'), 'inline bool McpIsStatVerb(', '\n}\n');
+    expect(verbs).toMatch(/return\s+Name\s*\.\s*Equals\s*\(\s*TEXT\s*\(\s*"group"\s*\)\s*,\s*ESearchCase::IgnoreCase\s*\)\s*;/u);
   });
 
   it("tells a held caller nothing of other callers' leases outside its paths, and leases it only by path", () => {
@@ -199,7 +202,8 @@ describe("a confined variant that names no content path reaches nothing past the
     expect(sliceBetween(streamed, 'TArray<ULevelStreaming*> FindStreamingLevels(', '\n}\n')).toMatch(
       /if\s*\(\s*!\s*MayReachStreamed\s*\(\s*\*Streaming\s*\)\s*\)\s*\{\s*continue;/u);
     // The sublevels a removal's refusal names are judged by the same check.
-    expect(code('Domains/Level/World/McpLevelRemoveSublevel.cpp')).toMatch(/IsUserSublevel\s*\(\s*Streaming\s*\)\s*&&\s*MayReachStreamed\s*\(\s*\*Streaming\s*\)/u);
+    expect(code('Domains/Level/World/McpLevelRemoveSublevel.cpp')).toMatch(
+      /if\s*\(\s*Streaming\s*&&\s*IsUserSublevel\s*\(\s*Streaming\s*\)\s*&&\s*MayReachStreamed\s*\(\s*\*Streaming\s*\)\s*\)\s*\{\s*Paths\.Add/u);
     // Its entry's name, the level it has loaded and where a redirector at that name leads.
     const reach = sliceBetween(streamed, 'bool MayReachStreamed(', '\n}\n');
     for (const asked of [/ActiveRequestPermitsPath\s*\(\s*Package\s*\)/u, /ActiveRequestPermitsObject\s*\(\s*Streaming\.GetLoadedLevel\s*\(/u, /McpRedirectChain::Follow\s*\(/u]) {

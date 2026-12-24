@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Foundation/BridgeHelpers/Properties/McpPropConsoleVariables.h"
 #include "Foundation/BridgeHelpers/Security/McpRedirectChain.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "UObject/SoftObjectPtr.h"
@@ -136,12 +137,17 @@ struct FGuard
 	FGuard& operator=(const FGuard&) = delete;
 
 	// After a write, whether it succeeded or not: false, with the property put back as it was and OutError naming the
-	// reference, when the write added a reference the caller may not reach.
+	// reference, when the write added a reference the caller may not reach, or saying so when it gave a Level Sequence's
+	// console variable section its variables, or a preset those it holds (McpPropConsoleVariables.h).
 	bool Held(FString& OutError) const
 	{
 		if (!Saved)
 		{
 			return true;
+		}
+		if (McpPropConsoleVariables::Sets(Property))
+		{
+			return RefuseConsoleVariables(OutError);
 		}
 		TMap<FString, FRef> After;
 		Collect(Property, Container, After);
@@ -153,6 +159,10 @@ struct FGuard
 				continue;
 			}
 			const UObject* Object = Each.Value.Object.Get();
+			if (McpPropConsoleVariables::Holds(Object))
+			{
+				return RefuseConsoleVariables(OutError);
+			}
 			// As the resolvers that read a name: inside the caller's paths (an actor by its level), or the engine's own
 			// classes and content, which every team may name.
 			const FString Package = Object ? Object->GetOutermost()->GetName() : FSoftObjectPath(Each.Value.Path).GetLongPackageName();
@@ -166,7 +176,7 @@ struct FGuard
 				: McpRedirectChain::EVerdict::Ends;
 			if (!bPermitted || Chain != McpRedirectChain::EVerdict::Ends)
 			{
-				Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(Container), Saved);
+				PutBack();
 				const FString Why = !bPermitted ? FString(TEXT("outside the paths this caller may use"))
 					: Chain == McpRedirectChain::EVerdict::LeavesPaths
 					? FString(TEXT("a redirector to content outside the paths this caller may use"))
@@ -178,6 +188,19 @@ struct FGuard
 			}
 		}
 		return true;
+	}
+
+	void PutBack() const
+	{
+		Property->CopyCompleteValue(Property->ContainerPtrToValuePtr<void>(Container), Saved);
+	}
+
+	bool RefuseConsoleVariables(FString& OutError) const
+	{
+		PutBack();
+		OutError = FString::Printf(TEXT("%s would give a console variable track, or a preset one reads, the variables it sets while the sequence plays: ")
+			TEXT("every caller's settings, which a caller held to paths reads but does not set. It was left as it was."), *Property->GetName());
+		return false;
 	}
 
 	void* Container = nullptr;

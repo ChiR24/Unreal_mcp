@@ -1,5 +1,5 @@
 // McpCodeRunningCallsTests.cpp — a Blueprint call that runs code of the caller's choosing (Execute Console Command,
-// Launch URL, Launch External Url, Python's Execute Python Command) is held to the rule for running that code directly: an app signed in
+// Launch URL, Launch External Url, Python's Execute Python Command, a console variable section's Set From String) is held to the rule for running that code directly: an app signed in
 // from outside this machine, a caller held to paths and a caller without the Destructive scope are refused it, each
 // with its own code; a caller on this machine with that scope, and the editor's own work, are not. Other calls are
 // never refused, and only a node's inputs count as feeding it. Python's settings are held to the same rule, and a remote
@@ -94,6 +94,19 @@ bool FMcpCodeRunningCallsTest::RunTest(const FString& Parameters)
 	UK2Node_CallFunction* External = Call(*Events, System->FindFunctionByName(TEXT("LaunchExternalUrl")));
 	const UClass* PythonLibrary = FindObject<UClass>(nullptr, TEXT("/Script/PythonScriptPlugin.PythonScriptLibrary"));
 	UK2Node_CallFunction* Python = PythonLibrary ? Call(*Events, PythonLibrary->FindFunctionByName(TEXT("ExecutePythonCommand"))) : nullptr;
+	const UClass* VariableSection = FindObject<UClass>(nullptr, TEXT("/Script/MovieSceneTracks.MovieSceneCVarSection"));
+	UFunction* NameVariables = VariableSection ? VariableSection->FindFunctionByName(TEXT("SetFromString")) : nullptr;
+	UK2Node_CallFunction* Variables = NameVariables ? Call(*Events, NameVariables) : nullptr;
+	const UClass* VariablePreset = FindObject<UClass>(nullptr, TEXT("/Script/ConsoleVariablesEditorRuntime.ConsoleVariablesAsset"));
+	const auto FillPreset = [&Events, VariablePreset](const TCHAR* Name)
+	{
+		UFunction* Function = VariablePreset ? VariablePreset->FindFunctionByName(Name) : nullptr;
+		return Function ? Call(*Events, Function) : nullptr;
+	};
+	UK2Node_CallFunction* Replace = FillPreset(TEXT("ReplaceSavedCommands"));
+	UK2Node_CallFunction* AddOne = FillPreset(TEXT("AddOrSetConsoleObjectSavedData"));
+	UK2Node_CallFunction* CopyAll = FillPreset(TEXT("CopyFrom"));
+	UK2Node_CallFunction* AddAll = FillPreset(TEXT("AddFrom"));
 
 	TestTrue(TEXT("Execute Console Command runs code"), McpCodeRunningCalls::IsCodeRunningNode(Console));
 	TestTrue(TEXT("Launch URL runs code"), McpCodeRunningCalls::IsCodeRunningNode(Launch));
@@ -114,7 +127,7 @@ bool FMcpCodeRunningCallsTest::RunTest(const FString& Parameters)
 	const FString PathCode = McpAuthorizationCodes::PathNotPermitted;
 	const FString ScopeCode = McpAuthorizationCodes::ScopeNotGranted;
 
-	for (const UK2Node_CallFunction* Node : { Console, Launch, External, Python })
+	for (const UK2Node_CallFunction* Node : { Console, Launch, External, Python, Variables, Replace, AddOne, CopyAll, AddAll })
 	{
 		if (!Node)
 		{

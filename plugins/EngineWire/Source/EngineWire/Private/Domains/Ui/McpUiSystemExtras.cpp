@@ -1,6 +1,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
+#include "Domains/ConsoleCommand/McpConsoleNamedSetting.h"
 #include "Domains/Ui/McpUiPrivate.h"
 #include "Domains/Render/McpRenderPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -49,6 +50,14 @@ bool RunConsole(UEngineWireSubsystem &Bridge, const FString &RequestId,
   TSharedPtr<FJsonObject> CommandPayload = McpHandlerUtils::CreateResultObject();
   CommandPayload->SetStringField(TEXT("command"), Command);
   return FMcpUiHandlerAccess::ConsoleCommand(Bridge, RequestId, CommandPayload, Socket);
+}
+
+// A display setting by the console variable this action names itself (a quality group, r.SetRes, r.FullScreenMode),
+// which a caller held to paths may change; set_cvar's variable is the caller's to name, so it is not one.
+bool RunNamedSetting(UEngineWireSubsystem &Bridge, const FString &RequestId,
+                     const FString &Command, TSharedPtr<FMcpBridgeWebSocket> Socket) {
+  const FMcpConsoleNamedSetting Named(Command);
+  return RunConsole(Bridge, RequestId, Command, Socket);
 }
 
 } // namespace
@@ -139,7 +148,7 @@ bool HandleSystemExtrasAction(UEngineWireSubsystem &Bridge,
       return true;
     }
     double Level = GetJsonNumberField(Payload, TEXT("level"), 1.0);
-    return RunConsole(Bridge, RequestId, FString::Printf(TEXT("%s %d"), Cvar, FMath::Clamp(FMath::RoundToInt32(Level), 0, 4)), Socket);
+    return RunNamedSetting(Bridge, RequestId, FString::Printf(TEXT("%s %d"), Cvar, FMath::Clamp(FMath::RoundToInt32(Level), 0, 4)), Socket);
   }
   if (LowerSub == TEXT("set_resolution")) {
     const FString Resolution = ReadResolution(Payload);
@@ -149,7 +158,7 @@ bool HandleSystemExtrasAction(UEngineWireSubsystem &Bridge,
     }
     bool bWindowed = true;
     Payload->TryGetBoolField(TEXT("windowed"), bWindowed);
-    return RunConsole(Bridge, RequestId, FString::Printf(TEXT("r.SetRes %s%s"), *Resolution, bWindowed ? TEXT("w") : TEXT("f")), Socket);
+    return RunNamedSetting(Bridge, RequestId, FString::Printf(TEXT("r.SetRes %s%s"), *Resolution, bWindowed ? TEXT("w") : TEXT("f")), Socket);
   }
   if (LowerSub == TEXT("set_fullscreen")) {
     bool bEnabled = true;
@@ -165,9 +174,9 @@ bool HandleSystemExtrasAction(UEngineWireSubsystem &Bridge,
     }
     const FString Resolution = ReadResolution(Payload);
     if (!Resolution.IsEmpty()) {
-      return RunConsole(Bridge, RequestId, FString::Printf(TEXT("r.SetRes %s%s"), *Resolution, bEnabled ? TEXT("f") : TEXT("w")), Socket);
+      return RunNamedSetting(Bridge, RequestId, FString::Printf(TEXT("r.SetRes %s%s"), *Resolution, bEnabled ? TEXT("f") : TEXT("w")), Socket);
     }
-    return RunConsole(Bridge, RequestId, FString::Printf(TEXT("r.FullScreenMode %d"), bEnabled ? 0 : 2), Socket);
+    return RunNamedSetting(Bridge, RequestId, FString::Printf(TEXT("r.FullScreenMode %d"), bEnabled ? 0 : 2), Socket);
   }
   if (LowerSub == TEXT("profile")) {
     static const TMap<FString, FString> StatByType = {

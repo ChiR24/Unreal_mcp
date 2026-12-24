@@ -1,5 +1,6 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Core/Routing/McpConsolidatedActionRouting.h"
+#include "Domains/ConsoleCommand/McpConsoleNamedSetting.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 #include "Domains/ControlEditor/EditorUi/McpEditorUi.h"
 #include "Domains/ControlEditor/Selection/McpEditorSelection.h"
@@ -168,10 +169,10 @@ bool UEngineWireSubsystem::HandleControlEditorAction(
     }
     TSharedPtr<FJsonObject> ConsolePayload = MakeShared<FJsonObject>();
     ConsolePayload->Values = Payload->Values;
-    ConsolePayload->SetStringField(
-        TEXT("command"), FString::Printf(TEXT("r.SetRes %dx%d"),
-                                         static_cast<int32>(Width),
-                                         static_cast<int32>(Height)));
+    const FString Command = FString::Printf(TEXT("r.SetRes %dx%d"), static_cast<int32>(Width), static_cast<int32>(Height));
+    ConsolePayload->SetStringField(TEXT("command"), Command);
+    // The variable is this action's own, so a caller held to paths may set it (McpConsoleNamedSetting.h).
+    const FMcpConsoleNamedSetting Named(Command);
     return HandleConsoleCommandAction(RequestId, TEXT("console_command"), ConsolePayload,
                                       RequestingSocket);
   }

@@ -44,6 +44,12 @@ describe('held callers: what a caller held to paths may do with a capability tha
     }
   });
 
+  it('a record whose content path is not what it writes says so: the path checks alone would let it through', () => {
+    expect(byId.get('manage_networking.configure_iris')?.policy.heldCallers).toBe('refused');
+    expect(byId.get('manage_networking.configure_game_mode')?.policy.heldRefusedParams).toEqual(['makeDefault']);
+    expect(byId.get('manage_networking.configure_replication')?.policy.heldRefusedActions).toEqual(['configure_net_driver']);
+  });
+
   it('a confined record refuses only folded actions it dispatches and parameters it declares', () => {
     for (const record of CANONICAL_CAPABILITY_RECORDS) {
       const actions = new Set<string>(record.legacyIds.map((legacy) => legacy.action));

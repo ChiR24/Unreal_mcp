@@ -9,14 +9,15 @@
 //     callers share, the tools every caller sees, or the records of every caller's work. The gate refuses it to a held
 //     caller (PATH_NOT_PERMITTED) before it is queued.
 //   - confined: what it changes is the caller's own: actors and content the gate, the held worlds, the checked actor
-//     finders and the write barrier keep to its paths, console variables and the viewport, or state kept per caller.
+//     finders and the write barrier keep to its paths, display settings the action itself names, and the viewport, or
+//     state kept per caller.
 //     `actions` and `params` name the folded actions, and the parameters, that still act on the whole editor or project.
 // Every record that changes something and declares no content-path parameter must be listed (held-callers.test.ts
 // holds the catalogue to it), and the gate refuses an unlisted one to a held caller (McpPrequeueRecordPolicy.cpp), so a
 // new one cannot reach a held caller without saying which it is. So must a folded family one of whose variants declares
 // none: the gate judges the variant a call runs, whose own parameters are all it reads, so a path another variant
 // declares holds nothing of what this one does. A record that does declare one may be listed too, when it acts on the
-// whole editor beside its path (remove_build_output) or reads what every caller did.
+// whole editor beside its path (remove_build_output, configure_iris) or reads what every caller did.
 
 import type { CapabilityRecordSource } from '../model.js';
 
@@ -28,6 +29,8 @@ const REFUSED: readonly string[] = [
   'system_control.set_budgets', 'system_control.set_project_thumbnail', 'manage_networking.add_legacy_mapping',
   'manage_networking.remove_legacy_mapping', 'manage_networking.configure_online_services',
   'manage_networking.configure_session', 'manage_gas.register_gameplay_tags',
+  // Its paths only choose the Blueprints its reply checks: it sets the replication system for every caller.
+  'manage_networking.configure_iris',
   // Plugins and the .uproject.
   'system_control.enable_plugin', 'system_control.create_plugin', 'system_control.remove_plugin',
   'system_control.set_game_feature_active', 'system_control.make_ugc_pack',
@@ -82,6 +85,8 @@ const NARROWED: Readonly<Record<string, Narrowed>> = {
   // A saved scenario is a file every caller shares; join starts a game process.
   'manage_level_structure.generate_scenario': { params: ['saveAs', 'replaceSaved', 'scenarioFile'] },
   'manage_networking.test_matchmaking': { params: ['join'] },
+  // makeDefault writes the project's default game mode to DefaultEngine.ini, not to the Blueprint such a call names.
+  'manage_networking.configure_game_mode': { params: ['makeDefault'] },
   // Voice settings are project config, and a mute goes through the editor-wide online subsystem.
   'manage_networking.configure_voice': { actions: ['configure_voice_settings', 'mute_player'] },
   // Demo settings are written to the engine ini; a demo recording is a file every caller shares.

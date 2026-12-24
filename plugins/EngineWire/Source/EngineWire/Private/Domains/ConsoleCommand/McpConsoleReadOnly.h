@@ -8,8 +8,10 @@
 #include "CoreMinimal.h"
 #include "HAL/IConsoleManager.h"
 
-// Why Command cannot be run as written, or an empty string. Reading a variable (its name alone, or with ?) still runs.
-inline FString McpReadOnlyCvarRefusal(const FString& Command)
+// The console variable Command gives a value, or nullptr, with its name in OutName. The console sets one whenever text
+// follows its name, unless that text is ? once the quotes around it and the leading = of an ini line are dropped (its
+// help): "r.Foo ?x" and "r.Foo \"\"" set it. Its name alone, or with ?, reads it.
+inline IConsoleVariable* McpConsoleAssignedVariable(const FString& Command, FString& OutName)
 {
     // The name ends at the first whitespace of any kind, as the console splits it (a tab-separated assignment ran).
     const FString Trimmed = Command.TrimStartAndEnd();
@@ -18,13 +20,31 @@ inline FString McpReadOnlyCvarRefusal(const FString& Command)
     {
         Gap = FChar::IsWhitespace(Trimmed[Index]) ? Index : INDEX_NONE;
     }
-    const FString Name = Gap == INDEX_NONE ? Trimmed : Trimmed.Left(Gap);
-    const FString Value = Gap == INDEX_NONE ? FString() : Trimmed.Mid(Gap).TrimStartAndEnd();
-    if (Value.IsEmpty() || Value.StartsWith(TEXT("?")))
+    OutName = Gap == INDEX_NONE ? Trimmed : Trimmed.Left(Gap);
+    if (Gap == INDEX_NONE)
     {
-        return FString();
+        return nullptr;
     }
-    const IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(*Name);
+    FString Value = Trimmed.Mid(Gap).TrimStartAndEnd();
+    if (Value.Len() >= 2)
+    {
+        if (Value[0] == TEXT('"') && Value[Value.Len() - 1] == TEXT('"'))
+        {
+            Value.MidInline(1, Value.Len() - 2);
+        }
+        if (Value.Len() > 0 && Value[0] == TEXT('='))
+        {
+            Value.MidInline(1);
+        }
+    }
+    return Value == TEXT("?") ? nullptr : IConsoleManager::Get().FindConsoleVariable(*OutName);
+}
+
+// Why Command cannot be run as written, or an empty string. Reading a variable (its name alone, or with ?) still runs.
+inline FString McpReadOnlyCvarRefusal(const FString& Command)
+{
+    FString Name;
+    const IConsoleVariable* Variable = McpConsoleAssignedVariable(Command, Name);
     if (!Variable || !Variable->TestFlags(ECVF_ReadOnly))
     {
         return FString();

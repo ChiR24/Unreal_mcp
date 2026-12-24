@@ -7,6 +7,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Async/Async.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Domains/ConsoleCommand/McpConsoleNamedSetting.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Log/McpLogReaders.h"
 #include "Domains/Log/McpScriptErrors.h"
@@ -211,6 +212,8 @@ bool FMcpPathGateLogReachTest::RunTest(const FString& Parameters)
 	FMcpCapabilityPrincipal OpenToA = Fixture.A;
 	if (Open) { OpenToA.AllowedPathPrefixes.Add(Open->GetOutermost()->GetName()); }
 	FString ForA, ForOwner;
+	// Team A sets a variable only as a display setting an action names (McpConsoleNamedSetting.h): this one stands in.
+	const FMcpConsoleNamedSetting Named(Name + TEXT(" ForA"));
 	const bool bRanForA = ConsoleLog(*Subsystem, &OpenToA, Name + TEXT(" ForA"), TEXT("pathgate-logreach-console-a-") + Id, ForA);
 	const bool bRanForOwner = ConsoleLog(*Subsystem, nullptr, Name + TEXT(" ForOwner"), TEXT("pathgate-logreach-console-owner-") + Id, ForOwner);
 	IConsoleManager::Get().UnregisterConsoleObject(Variable, false);
