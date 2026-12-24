@@ -1,6 +1,8 @@
 #include "Domains/Sequence/Validation/McpSeqFrameMath.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "Domains/Sequence/McpSeqFrameRate.h"
 #include "Misc/AutomationTest.h"
 #include "MovieScene.h"
 #include "UObject/Package.h"
@@ -13,6 +15,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FMcpSequenceFrameMathTest::RunTest(const FString &Parameters) {
   (void)Parameters;
   FString Error;
+  // A rate sent as a number is the editor's own fraction for it.
+  const TPair<double, FFrameRate> Rates[] = {{30.0, FFrameRate(30, 1)}, {24.0, FFrameRate(24, 1)}, {23.976, FFrameRate(24000, 1001)},
+                                             {29.97, FFrameRate(30000, 1001)}, {59.94, FFrameRate(60000, 1001)}, {12.5, FFrameRate(25, 2)}};
+  for (const TPair<double, FFrameRate> &Each : Rates) {
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetNumberField(TEXT("frameRate"), Each.Key);
+    FFrameRate Rate;
+    TestTrue(FString::Printf(TEXT("%g frames a second"), Each.Key),
+             McpSequenceFrameRate::TryParse(Payload, TEXT("frameRate"), Rate, Error) && Rate == Each.Value);
+  }
   FFrameNumber Frame;
   TestTrue(
       TEXT("safe transformed frame is accepted"),

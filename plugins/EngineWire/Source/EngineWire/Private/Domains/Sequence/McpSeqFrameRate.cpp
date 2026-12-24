@@ -8,6 +8,8 @@ namespace {
 constexpr double MaxFrameRate = 1000000.0;
 constexpr int32 DecimalDenominator = 1000;
 
+// The rate as the editor keeps one typed in: 30 is 30/1 and 29.97 is 30000/1001. Kept as 30000/1000, thirty was none of the
+// editor's own rates, since the engine compares both halves.
 bool BuildDecimalRate(double Value, FFrameRate &OutRate) {
   if (!FMath::IsFinite(Value) || Value <= 0.0 || Value > MaxFrameRate)
     return false;
@@ -17,7 +19,14 @@ bool BuildDecimalRate(double Value, FFrameRate &OutRate) {
   const int32 Numerator = FMath::RoundToInt(Scaled);
   if (Numerator <= 0)
     return false;
-  OutRate = FFrameRate(Numerator, DecimalDenominator);
+  for (const int32 Broadcast : {24, 30, 60}) {
+    if (FMath::IsNearlyEqual(Value, Broadcast * 1000.0 / 1001.0, 0.005)) {
+      OutRate = FFrameRate(Broadcast * 1000, 1001);
+      return true;
+    }
+  }
+  const int32 Common = FMath::GreatestCommonDivisor(Numerator, DecimalDenominator);
+  OutRate = FFrameRate(Numerator / Common, DecimalDenominator / Common);
   return true;
 }
 
