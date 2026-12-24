@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "CoreMinimal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -51,8 +52,7 @@ bool FMcpBlueprintCreateParentTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("it is not answered for a parent that is no class"), Create(TEXT("BP_There"), NoClass).ErrorCode, FString(TEXT("CLASS_NOT_FOUND")));
         TestTrue(TEXT("and is for the parent it has"), Create(TEXT("BP_There"), TEXT("/Script/Engine.Actor")).bSuccess);
         FAssetRegistryModule::AssetDeleted(There);
-        There->ClearFlags(RF_Standalone | RF_Public);
-        There->MarkAsGarbage();
+        McpLetGoBlueprint(There);
     }
     Package->ClearDirtyFlag();
     Package->MarkAsGarbage();

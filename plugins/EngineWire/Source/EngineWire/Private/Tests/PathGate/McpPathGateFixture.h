@@ -6,6 +6,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/Guid.h"
@@ -40,6 +41,11 @@ struct FMcpPathGateFixture
 			if (!Object->IsA<UObjectRedirector>() || IsRedirectionRegistered(*Object))
 			{
 				FAssetRegistryModule::AssetDeleted(Object);
+			}
+			if (UBlueprint* Blueprint = Cast<UBlueprint>(Object))
+			{
+				McpLetGoBlueprint(Blueprint);
+				continue;
 			}
 			Object->ClearFlags(RF_Public | RF_Standalone);
 			Object->MarkAsGarbage();

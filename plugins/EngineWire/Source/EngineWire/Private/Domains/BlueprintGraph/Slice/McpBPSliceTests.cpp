@@ -154,15 +154,10 @@ bool FMcpBPSliceTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("asked about its child"), McpBPSlice::SliceCalls(Child, TEXT("Use"), All).Count, 1);
     }
 
-    for (UBlueprint* Made : {Child, Sibling, Interface})
+    for (UBlueprint* Made : {Child, Sibling, Interface, Blueprint})
     {
-        if (Made)
-        {
-            Made->ClearFlags(RF_Public | RF_Standalone);
-            Made->MarkAsGarbage();
-        }
+        McpLetGoBlueprint(Made);
     }
-    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
     return true;
 }

@@ -2,6 +2,7 @@
 // transition's settings, a timeline's keys, a sense's settings and a skeleton's slot groups are in objects of their own: a
 // step that did not record those left them as the call had set them, while undo named the call as undone.
 
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -96,10 +97,12 @@ bool FMcpUndoReachTest::RunTest(const FString& Parameters)
         GEditor->Trans->Reset(FText::FromString(TEXT("Mcp undo reach test")));
         for (UObject* Made : TArray<UObject*>{Anim, Actor, Skeleton})
         {
-            Made->ClearFlags(RF_Public | RF_Standalone);
             Made->GetPackage()->SetDirtyFlag(false);
-            Made->MarkAsGarbage();
         }
+        McpLetGoBlueprint(Anim);
+        McpLetGoBlueprint(Actor);
+        Skeleton->ClearFlags(RF_Public | RF_Standalone);
+        Skeleton->MarkAsGarbage();
     };
     const auto Undo = [this](const TCHAR* What) { TestTrue(FString::Printf(TEXT("undo of %s"), What), GEditor->UndoTransaction()); };
 

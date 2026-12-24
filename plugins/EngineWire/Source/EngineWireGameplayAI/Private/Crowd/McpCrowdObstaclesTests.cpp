@@ -8,6 +8,7 @@
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/SCS_Node.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
 #include "GameFramework/Character.h"
 #include "HAL/FileManager.h"
@@ -85,14 +86,14 @@ bool FMcpCrowdSeatObstacleStoredTest::RunTest(const FString& Parameters)
 	Unwritable.Area = UNavArea_Null::StaticClass();
 	TestTrue(TEXT("unwritable: the refusal can name what was not saved"), PutBackSeatObstacle(Unwritable).Contains(Locked->GetPathName()));
 	TestTrue(TEXT("unwritable: the editor holds the earlier size"), CrowdObstacleOf(Locked)->FailsafeExtent.Equals(Walker));
-	Locked->MarkAsGarbage();
+	McpLetGoBlueprint(Locked);
 	Scratch->MarkAsGarbage();
 
 	TestEqual(TEXT("made: put back whole"), PutBackSeatObstacle(Made), FString());
 	TestFalse(TEXT("made: the call's own obstacle is gone"), OnDisk());
 	IFileManager::Get().DeleteDirectory(*FPaths::GetPath(File), false, true);
 	Agent->GetOutermost()->SetDirtyFlag(false);
-	Agent->MarkAsGarbage();
+	McpLetGoBlueprint(Agent);
 	return true;
 }
 #endif

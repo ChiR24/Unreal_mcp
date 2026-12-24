@@ -132,7 +132,7 @@ TOptional<int32> ProbePackedInstanceCount(FPackedLevelActorBuilder& Builder, con
     const bool bPacked = Builder.CreateOrUpdateBlueprint(WorldAsset, ProbeAsset, false, false);
     const TOptional<int32> Instances = bPacked ? TOptional<int32>(CountPackedBlueprintInstances(ProbeAsset.Get(), IsmComponents)) : TOptional<int32>();
     OutError = bPacked ? FString() : FString(TEXT("the engine's packer did not pack the level"));
-    Probe->MarkAsGarbage();
+    McpLetGoBlueprint(Probe.Get());
     return Instances;
 }
 #endif

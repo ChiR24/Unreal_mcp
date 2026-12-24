@@ -62,7 +62,11 @@ describe('handlers create and save only through the checked sinks', () => {
 // collector read: UE 5.8 crashed there. Native tests are held to it too: theirs brought the editor down in a later test.
 describe('a Blueprint made for a check is let go, never marked as garbage', () => {
   it('goes through McpLetGoBlueprint', () => {
-    const marked = pluginSources().filter((file) => /Blueprint(?:\.Get\(\))?->MarkAsGarbage\(\)/u.test(readFileSync(join('plugins', file), 'utf8')));
+    // By what a variable is declared as, whatever its name.
+    const marked = pluginSources().filter((file) => {
+      const body = readFileSync(join('plugins', file), 'utf8');
+      return [...body.matchAll(/U\w*Blueprint\s*(?:\*\s*(?:const\s+)?|>\s*)(\w+)/gu)].some(([, name]) => new RegExp(`\\b${name}(?:\\.Get\\(\\))?->MarkAsGarbage\\(\\)`, 'u').test(body));
+    });
     expect(marked).toEqual([]);
   });
 });
