@@ -126,28 +126,6 @@ bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<
     }
 }
 
-TSharedPtr<FJsonValue> FRunner::Unsent(const FString& Path, const FNames& Names) const
-{
-    FString Name, Field;
-    const TSharedPtr<FJsonValue>* Root = Path.Split(TEXT("."), &Name, &Field) ? Named(Names, Name) : nullptr;
-    const TSharedPtr<FJsonObject>*Result = nullptr, *Fields = nullptr, *Shape = nullptr;
-    const TSharedPtr<FJsonObject> Schema = Root && Root->IsValid() && (*Root)->TryGetObject(Result) ? Declared.FindRef(Result->Get()) : nullptr;
-    if (!Schema.IsValid() || !Schema->TryGetObjectField(TEXT("properties"), Fields) || !(*Fields)->TryGetObjectField(Field, Shape))
-    {
-        return nullptr;
-    }
-    if (Field == TEXT("success"))
-    {
-        return MakeShared<FJsonValueBoolean>(true);
-    }
-    FString Type;
-    if ((*Shape)->TryGetStringField(TEXT("type"), Type) && Type == TEXT("array"))
-    {
-        return MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>());
-    }
-    return MakeShared<FJsonValueNull>();
-}
-
 TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B)
 {
     using namespace ScriptValueParts;

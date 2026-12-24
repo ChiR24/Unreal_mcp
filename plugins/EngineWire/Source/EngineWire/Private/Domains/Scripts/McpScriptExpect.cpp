@@ -1,13 +1,15 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What a script (McpScript.h) does where something does not hold: (expect ...), a condition the script holds or an assertion
-// in execute's expect language, stops it; (try value instead) goes on with another value.
+// in execute's expect language, stops it; (try value instead) goes on with another value. And what a field reads as that its
+// holder can have and has not.
 
 #include "Domains/Scripts/McpScript.h"
 
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 
 namespace McpScript
@@ -55,7 +57,9 @@ bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShared
         const TGuardValue<bool> Strict(bReturning, false); // a (return ...) reads such a field as null, and there would be nothing to catch
         if (Eval(Expr.Items[1], Names, Out))
         {
-            return true;
+            // A path alone, to a field its reply can hold and this one left out.
+            const bool bLeftOut = Expr.Items.Num() > 2 && Expr.Items[1].Type == McpGraphCode::FSExpr::EType::Symbol && Out.IsValid() && Out->IsNull();
+            return !bLeftOut || Eval(Expr.Items[2], Names, Out);
         }
     }
     if (!Caught())
@@ -64,6 +68,74 @@ bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShared
     }
     Out = MakeShared<FJsonValueNull>();
     return Expr.Items.Num() < 3 || Eval(Expr.Items[2], Names, Out);
+}
+
+// What a call answered, and every object in it, by what it can hold: the fields its contract declares and, of a list's rows, those
+// any row of the list has. Three scripts of a day stopped at a component without a mesh or a ray that met nothing, whose
+// neighbours in the list had the field that was read.
+void FRunner::Declare(const TSharedPtr<FJsonObject>& Object, const TSharedPtr<FJsonObject>& Schema)
+{
+    using McpHandlerUtils::GetObjectFieldOrNull;
+    Declared.Add(Object.Get(), Schema);
+    const TSharedPtr<FJsonObject> Fields = GetObjectFieldOrNull(Schema, TEXT("properties"));
+    for (const auto& Field : Object->Values)
+    {
+        const TSharedPtr<FJsonObject> Shape = GetObjectFieldOrNull(Fields, FString(*Field.Key));
+        const TSharedPtr<FJsonObject>* Inner = nullptr;
+        if (Field.Value.IsValid() && Field.Value->Type == EJson::Object && Field.Value->TryGetObject(Inner))
+        {
+            Declare(*Inner, Shape);
+        }
+        else if (Field.Value.IsValid() && Field.Value->Type == EJson::Array)
+        {
+            const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>(), Holds = MakeShared<FJsonObject>();
+            if (const TSharedPtr<FJsonObject> Written = GetObjectFieldOrNull(GetObjectFieldOrNull(Shape, TEXT("items")), TEXT("properties")))
+            {
+                Holds->Values = Written->Values;
+            }
+            Row->SetObjectField(TEXT("properties"), Holds);
+            TArray<TSharedPtr<FJsonObject>> Rows;
+            for (const TSharedPtr<FJsonValue>& Each : Field.Value->AsArray())
+            {
+                if (Each.IsValid() && Each->Type == EJson::Object && Each->TryGetObject(Inner))
+                {
+                    Rows.Add(*Inner);
+                    for (const auto& Held : (*Inner)->Values)
+                    {
+                        if (!Holds->HasField(FString(*Held.Key))) Holds->SetObjectField(FString(*Held.Key), MakeShared<FJsonObject>());
+                    }
+                }
+            }
+            for (const TSharedPtr<FJsonObject>& Each : Rows)
+            {
+                Declare(Each, Row);
+            }
+        }
+    }
+}
+
+// The value of a field its holder can have and has not: null, an empty list where a list goes, and success, which is left out
+// where it is true. None for any other path.
+TSharedPtr<FJsonValue> FRunner::Unsent(const FString& Path, const FNames& Names) const
+{
+    FString Holder, Field, Ignored, Type;
+    const TSharedPtr<FJsonValue> At = Path.Split(TEXT("."), &Holder, &Field, ESearchCase::CaseSensitive, ESearchDir::FromEnd) ? ReadPath(Holder, Names, Ignored) : nullptr;
+    const TSharedPtr<FJsonObject>* Held = nullptr;
+    const TSharedPtr<FJsonObject> Schema = At.IsValid() && At->Type == EJson::Object && At->TryGetObject(Held) ? Declared.FindRef(Held->Get()) : nullptr;
+    const TSharedPtr<FJsonObject> Shape = McpHandlerUtils::GetObjectFieldOrNull(McpHandlerUtils::GetObjectFieldOrNull(Schema, TEXT("properties")), Field);
+    if (!Shape.IsValid())
+    {
+        return nullptr;
+    }
+    if (Field == TEXT("success"))
+    {
+        return MakeShared<FJsonValueBoolean>(true);
+    }
+    if (Shape->TryGetStringField(TEXT("type"), Type) && Type == TEXT("array"))
+    {
+        return MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>());
+    }
+    return MakeShared<FJsonValueNull>();
 }
 
 // Only a step's own answer, or a value that is not there: a refused parameter is a mistake in the script, and an engine error,

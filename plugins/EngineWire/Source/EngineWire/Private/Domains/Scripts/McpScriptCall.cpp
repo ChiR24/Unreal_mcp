@@ -303,7 +303,7 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
     {
         Fields->SetStringField(TEXT("message"), McpMaskSecrets(Reply.Message));
     }
-    Declared.Add(Fields.Get(), OutputSchema);
+    Declare(Fields, OutputSchema);
     Out = MakeShared<FJsonValueObject>(Fields);
     return Remember(Out);
 }

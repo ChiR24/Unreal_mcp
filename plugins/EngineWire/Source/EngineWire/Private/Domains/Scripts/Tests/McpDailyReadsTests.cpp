@@ -11,6 +11,7 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyReadsTest, "EngineWire.Daily.Reads", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyCompilersTest, "EngineWire.Daily.Compilers", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyLeftOutTest, "EngineWire.Daily.LeftOut", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPicturesTest, "EngineWire.Daily.Pictures", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyReadsTest::RunTest(const FString& Parameters)
@@ -83,6 +84,31 @@ bool FMcpDailyCompilersTest::RunTest(const FString& Parameters)
         }
         return true;
     }));
+    return true;
+}
+
+// A row reads as null where its reply left a field out that is declared (a ray that met nothing) or that another row has (the
+// mesh of a component that is none); one no row has is a slip.
+bool FMcpDailyLeftOutTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FMcpDaily Daily(*this);
+    const FString Read = Daily.Run(TEXT(R"ew(
+(control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000))
+(let rays (inspect.raycast_world :rays (list (obj :start (obj :x 0 :y 0 :z 301000) :end (obj :x 0 :y 0 :z 299000)))))
+(let miss (inspect.raycast_world :rays (list (obj :start (obj :x 9000 :y 0 :z 301000) :end (obj :x 9000 :y 0 :z 300500)))))
+(let made (blueprint.create :name "BP_DAILY" :savePath "/Game/DAILY" :parentClass "Actor"))
+(blueprint.edit_scs :edit "modify" :blueprintPath made.blueprintPath :compile true :applyAndSave true :operations (list
+  (obj :type "add_component" :componentName "Shape" :componentClass "StaticMeshComponent" :meshPath "/Engine/BasicShapes/Cube.Cube")))
+(let scs (blueprint.get_scs :blueprintPath made.blueprintPath))
+(let bare (filter c scs.components (== c.staticMesh null)))
+(let slip (try (map c scs.components c.staticMehs) "refused"))
+(return (list (try rays.hits.0.actorName "none") (try miss.hits.0.actorName "none") (== miss.hits.0.location null) (len scs.components) (len bare) slip))
+)ew"));
+    if (!Daily.bOff)
+    {
+        TestEqual(TEXT("the actor met, none met, and no place of it; two components, one bare; a slip"), Read, Daily.Name + TEXT("_A none 1 2 1 refused"));
+    }
     return true;
 }
 
