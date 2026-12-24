@@ -94,15 +94,12 @@ UEdGraphNode* AddAsync(UEdGraph* Graph, const UFunction* Factory)
     return nullptr;
 }
 
-// Drops a test's Blueprint with its package. Marking the package garbage alone leaves the Blueprint loaded (it is
+// Lets a test's Blueprint go with its package. Marking the package garbage alone leaves the Blueprint loaded (it is
 // standalone), and a later Play In Editor compiles every Blueprint not up to date, logging this one's deliberate errors
-// into whatever runs then; Play skips one that is garbage.
+// into whatever runs then.
 void DropLintBlueprint(UBlueprint* Blueprint, UPackage* Package)
 {
-    if (Blueprint)
-    {
-        McpLetGoBlueprint(Blueprint);
-    }
+    McpLetGoBlueprint(Blueprint);
     Package->MarkAsGarbage();
 }
 } // namespace
@@ -174,7 +171,7 @@ bool FMcpBPLintEveryFrameTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the search every frame and the spawn every frame"), Named.Contains(Search) && Named.Contains(Flood));
     TestFalse(TEXT("not the spawn behind the range check, nor the search after the wait"), Named.Contains(Fire) || Named.Contains(Later));
     DropLintBlueprint(Blueprint, Package);
-    TestFalse(TEXT("and its Blueprint is dropped, so a later Play does not compile it"), IsValid(Blueprint));
+    TestTrue(TEXT("and its Blueprint is let go, so a later Play does not compile it"), Blueprint->IsUpToDate() && !Blueprint->HasAnyFlags(RF_Standalone));
     return true;
 }
 
