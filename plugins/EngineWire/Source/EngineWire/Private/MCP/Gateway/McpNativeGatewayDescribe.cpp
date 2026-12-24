@@ -291,6 +291,10 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 	// A family described by one member's own action answers that member alone (Describe/McpNativeGatewayDescribeMember.h).
 	const FString Member = McpDescribedMember(*Record, Input.Action);
 	if (!Member.IsEmpty()) McpScopeContractToMember(Contract, *Record, Member);
-	else if (Input.MaxBytes > 0) McpIndexLongFamily(Contract, *Record, Input.MaxBytes);
+	else if (Input.MaxBytes > 0 && !McpIndexLongFamily(Contract, *Record, Input.MaxBytes))
+	{
+		Contract = CapabilityContract(*Record, Input.Tool, Revision, IsToolEnabled(Record->Parent));
+		SetMigratedFrom(Contract, Input, *Record);
+	}
 	return Contract;
 }

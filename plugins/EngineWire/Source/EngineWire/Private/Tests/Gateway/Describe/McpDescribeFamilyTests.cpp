@@ -50,6 +50,7 @@ bool FMcpDescribeFamilyTest::RunTest(const FString& Parameters)
 	const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
 	if (!TestTrue(TEXT("the catalog is loaded"), Store.IsReady())) return false;
 	int32 Indexed = 0;
+	int32 KeptWhole = 0; // over the limit, and whole all the same: an index of it is no shorter
 	int32 Before = 0;
 	int32 After = 0;
 	for (const FMcpCapabilityRecord& Record : Store.GetRecords())
@@ -75,6 +76,11 @@ bool FMcpDescribeFamilyTest::RunTest(const FString& Parameters)
 			TestEqual(FString::Printf(TEXT("%s fits, so it is whole"), *Record.Id), FamilyTestLength(Reply), WholeChars);
 			continue;
 		}
+		if (FamilyTestLength(Reply) == WholeChars)
+		{
+			++KeptWhole;
+			continue;
+		}
 		++Indexed;
 		Before += WholeChars;
 		After += FamilyTestLength(Reply);
@@ -97,8 +103,8 @@ bool FMcpDescribeFamilyTest::RunTest(const FString& Parameters)
 		}
 		TestEqual(FString::Printf(TEXT("%s: a call of its own only where the reply is one member's contract"), *Record.Id), Reply->HasField(TEXT("nextCall")), bPrimary);
 	}
-	TestTrue(TEXT("the catalog has long families"), Indexed > 20);
-	AddInfo(FString::Printf(TEXT("%d long families: %d characters whole, %d as an index"), Indexed, Before, After));
+	TestTrue(TEXT("the catalog has long families"), Indexed > 20 && KeptWhole < 4);
+	AddInfo(FString::Printf(TEXT("%d long families: %d characters whole, %d as an index; %d more no shorter as one"), Indexed, Before, After, KeptWhole));
 
 	const FMcpCapabilityRecord* const Graph = Store.FindByParentAction(TEXT("manage_blueprint"), TEXT("edit_graph"));
 	if (!TestNotNull(TEXT("the graph family is there"), Graph)) return false;

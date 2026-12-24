@@ -16,5 +16,6 @@ struct FMcpCapabilityRecord;
 inline constexpr int32 McpFamilyContractChars = 12000;
 
 /** Cuts Contract (a family's whole contract, a fresh object) down to that index when it is longer than MaxChars. A record
- *  that is no family, and a contract that fits, stay as they are. Nothing the record holds is changed. */
-void McpIndexLongFamily(const TSharedPtr<FJsonObject>& Contract, const FMcpCapabilityRecord& Record, int32 MaxChars);
+ *  that is no family, and a contract that fits, stay as they are. Nothing the record holds is changed. False where the
+ *  index came out no shorter (a family of few, one of them long): the caller makes the whole contract again. */
+bool McpIndexLongFamily(const TSharedPtr<FJsonObject>& Contract, const FMcpCapabilityRecord& Record, int32 MaxChars);

@@ -60,11 +60,11 @@ TArray<TSharedPtr<FJsonValue>> MemberRows(const FMcpCapabilityRecord& Record, co
 }
 } // namespace
 
-void McpIndexLongFamily(const TSharedPtr<FJsonObject>& Contract, const FMcpCapabilityRecord& Record, int32 MaxChars)
+bool McpIndexLongFamily(const TSharedPtr<FJsonObject>& Contract, const FMcpCapabilityRecord& Record, int32 MaxChars)
 {
-	if (Record.DispatchBySelector.IsEmpty() || Record.DispatchByActions.Num() < 2) return;
-	int32 Whole = 0;   // as the caller gets it: the reply leaves out every description the parameter list already holds
-	if (!McpSearchSupport::RenderedLength(McpJsonRpcReply::MakeCompactReply(Contract), Whole) || Whole <= MaxChars) return;
+	if (Record.DispatchBySelector.IsEmpty() || Record.DispatchByActions.Num() < 2) return true;
+	int32 Whole = 0, Cut = 0;   // as the caller gets it: the reply leaves out every description the parameter list already holds
+	if (!McpSearchSupport::RenderedLength(McpJsonRpcReply::MakeCompactReply(Contract), Whole) || Whole <= MaxChars) return true;
 	const FString Public = McpCapabilityPublicAction(Record);
 	FString Primary;
 	for (const TPair<FString, FString>& Member : Record.DispatchByActions)
@@ -83,7 +83,7 @@ void McpIndexLongFamily(const TSharedPtr<FJsonObject>& Contract, const FMcpCapab
 			Block->SetArrayField(TEXT("otherMembers"), MemberRows(Record, Primary));   // with what each does: nothing else here says it
 			Block->SetObjectField(TEXT("wholeFamily"), Everything);
 		}
-		return;
+		return McpSearchSupport::RenderedLength(McpJsonRpcReply::MakeCompactReply(Contract), Cut) && Cut < Whole;
 	}
 	// What every member takes stays in full; the selector and the rest are each member's to show.
 	const TArray<TSharedPtr<FJsonValue>>* Parameters = nullptr;
@@ -108,4 +108,5 @@ void McpIndexLongFamily(const TSharedPtr<FJsonObject>& Contract, const FMcpCapab
 	Contract->SetStringField(TEXT("message"), FString::Printf(
 		TEXT("%d members, each with a contract of its own: pick the one the task needs from members and send that row's nextCall. ")
 		TEXT("parameters lists only what every member takes. wholeFamily answers all of it at once, in %d characters."), Record.DispatchByActions.Num(), Whole));
+	return McpSearchSupport::RenderedLength(McpJsonRpcReply::MakeCompactReply(Contract), Cut) && Cut < Whole;
 }
