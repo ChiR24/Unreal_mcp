@@ -5,6 +5,8 @@ using System.IO;
 using EpicGames.Core;
 using UnrealBuildTool;
 
+#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
+
 /**
  * The online sessions pack (v2 L3): manage_networking test_matchmaking, a matchmaking round run through the Online
  * Subsystem's session interface. That interface is C++ (IOnlineSession), not reachable by reflection, so the pack links

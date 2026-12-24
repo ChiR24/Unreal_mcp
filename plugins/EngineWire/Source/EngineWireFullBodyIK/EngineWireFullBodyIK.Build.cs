@@ -5,6 +5,8 @@ using System.IO;
 using EpicGames.Core;
 using UnrealBuildTool;
 
+#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
+
 /**
  * The Full Body IK solver: compile_foot_lock's solve (an IK Rig with the FBIK solver, run key by key through
  * FIKRigProcessor), linked against the IK Rig in a module of its own so the Character pack, which loads in every project,

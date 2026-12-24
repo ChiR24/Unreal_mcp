@@ -4,6 +4,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
+#include <limits>
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFlipTest, "EngineWire.Foundation.Image.Flip",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -112,8 +114,8 @@ bool FMcpFlipTest::RunTest(const FString& Parameters)
     {
         // A renderer can write a value that is not a number: it reads as black and is counted, and the result stays a number.
         TArray<FLinearColor> Broken = Reference;
-        Broken[5].R = NAN;
-        Broken[6].G = INFINITY;
+        Broken[5].R = std::numeric_limits<float>::quiet_NaN();
+        Broken[6].G = std::numeric_limits<float>::infinity();
         McpFlip::FResult Out;
         TestTrue(TEXT("a frame holding NaN compares"), McpFlip::Ldr(Reference, Broken, Size, 67.02, Out, Error));
         TestEqual(TEXT("both pixels are counted"), Out.NonFinitePixels, 2);

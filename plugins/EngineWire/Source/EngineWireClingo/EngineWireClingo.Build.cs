@@ -5,6 +5,8 @@ using System.IO;
 using System.Reflection;
 using UnrealBuildTool;
 
+#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
+
 // clingo 5.8.3 (Potassco, MIT), built from its sources under ThirdParty/clingo. The module holds upstream code only (and
 // its one-line module file), so it is built as upstream builds it (EngineWireVendoredModule below: exceptions, RTTI,
 // no unity, upstream's warnings off). Its users see clingo's C interface (libclingo/clingo.h), whose calls report

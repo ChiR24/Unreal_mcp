@@ -17,8 +17,11 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Framework/Docking/TabManager.h"
 #include "RHI.h"
-#if __has_include("RenderTimer.h") // the thread times moved into a header of their own after 5.0
+// The thread times: in RenderTimer.h where the engine has that header, in RenderCore.h before it.
+#if __has_include("RenderTimer.h")
 #include "RenderTimer.h"
+#else
+#include "RenderCore.h"
 #endif
 #include "Widgets/SWindow.h"
 

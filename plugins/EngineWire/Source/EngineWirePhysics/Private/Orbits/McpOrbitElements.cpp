@@ -7,6 +7,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "GameFramework/Actor.h"
 
 namespace McpOrbit

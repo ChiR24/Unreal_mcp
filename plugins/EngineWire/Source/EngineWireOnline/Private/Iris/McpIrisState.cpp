@@ -8,6 +8,7 @@
 // judged in turn.
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Iris/McpIris.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -27,7 +28,6 @@
 #if MCP_IRIS_STRUCT_CHECK
 #include "Iris/ReplicationState/PropertyNetSerializerInfoRegistry.h"
 #include "Iris/ReplicationState/ReplicationStateDescriptorConfig.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #endif
 
 namespace McpIris

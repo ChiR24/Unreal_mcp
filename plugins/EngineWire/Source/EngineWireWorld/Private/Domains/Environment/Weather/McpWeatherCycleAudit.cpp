@@ -10,6 +10,7 @@
 #include "Domains/Environment/Weather/McpWeatherCycle.h"
 
 #include "Channels/MovieSceneBoolChannel.h"
+#include "Channels/MovieSceneChannelProxy.h"
 #include "Channels/MovieSceneDoubleChannel.h"
 #include "Channels/MovieSceneFloatChannel.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"

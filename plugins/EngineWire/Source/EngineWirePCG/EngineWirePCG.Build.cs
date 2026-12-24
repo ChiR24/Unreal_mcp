@@ -6,6 +6,8 @@ using System.Linq;
 using EpicGames.Core;
 using UnrealBuildTool;
 
+#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
+
 /**
  * The PCG domain pack: manage_pcg's handlers, linked against the PCG plugin in a module of their own, behind
  * IMcpDomainPack (EngineWire's Public/McpDomainPack.h).

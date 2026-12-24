@@ -5,6 +5,12 @@ using System.Linq;
 using System.Reflection;
 using EpicGames.Core;
 
+// RunUAT BuildPlugin compiles these rules twice: in the host project's rules assembly, and again as the plugin's own,
+// which references the first. A class one rules file takes from another (EngineWirePluginState, EngineWireFeatures,
+// EngineWireVendoredModule) is then in both, and every use of it is warning CS0436. The copy compiled with the file is
+// the one used, which is the one meant, so each rules file that names such a class turns that warning off.
+#pragma warning disable CS0436
+
 public class EngineWire : ModuleRules {
     private const BindingFlags InstanceFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 

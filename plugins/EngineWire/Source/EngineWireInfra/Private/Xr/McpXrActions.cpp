@@ -192,7 +192,6 @@ bool HandleConfigureXr(UEngineWireSubsystem& Bridge, const FString& RequestId, c
 		if (!XrWrite(PutBack, TEXT("DefaultEngine.ini"), Renderer, Line.Key, Line.Value, GEngineIni))
 		{
 			return Fail(FString::Printf(TEXT("%s could not be written to DefaultEngine.ini (read-only or locked?)."), Line.Key), TEXT("PERSIST_FAILED"));
-			return true;
 		}
 		Note(Line.Key, Line.Value);
 	}
