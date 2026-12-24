@@ -22,6 +22,13 @@
 
 // }}}
 
+// EngineWire: the lexer re2c wrote (nongroundlexer.hh) leaves variables unused and conditions out of its switches, errors
+// under the -Wall -Werror UE 5.0 compiles for the Mac with.
+#ifdef __clang__
+#pragma clang diagnostic ignored "-Wunused"
+#pragma clang diagnostic ignored "-Wswitch"
+#endif
+
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #include "potassco/basic_types.h"

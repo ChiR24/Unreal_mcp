@@ -13,6 +13,11 @@
 // limitations under the License.
 
 #pragma once
+// EngineWire: variables only a debug build reads are no errors while the library itself is built. UE 5.0 compiles for the
+// Mac with -Wall -Werror; later engines switch these remarks off themselves.
+#if defined(MANIFOLD_BUILD_LIBRARY) && defined(__clang__)
+#pragma clang diagnostic ignored "-Wunused"
+#endif
 #include <cmath>
 #include <functional>
 #include <limits>

@@ -12,6 +12,8 @@ Manifold, guaranteed-manifold mesh booleans: https://github.com/elalish/manifold
   `ExecutionContext` and `Quality` (not the whole classes, so their private members need no export),
   `ManifoldParams`, `Triangulate`, `TriangulateIdx`, `ReadOBJ`, `WriteOBJ`, and `MeshGL::Merge` and
   `MeshGL64::Merge`, whose specializations (defined in `src/sort.cpp`) `include/manifold/mesh.h` now declares.
+- `include/manifold/common.h` turns clang's remarks about unused variables off while the library itself is built
+  (`MANIFOLD_BUILD_LIBRARY`), not for its users: UE 5.0 compiles for the Mac with `-Wall -Werror`.
 - Patched in `src/sdf.cpp` (`LevelSet`):
   - The hash table resize after a full pass read `vertPos[index[0] - 1]` even when the pass had moved no vertex
     (`index[0] == 0`), and scaled the table by a ratio that could be under 1, NaN or round to the same power of two.

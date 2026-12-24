@@ -22,6 +22,11 @@
 
 // }}}
 
+// EngineWire: one of the printers below is never called, an error under the -Wall -Werror UE 5.0 compiles for the Mac with.
+#ifdef __clang__
+#pragma clang diagnostic ignored "-Wunused-function"
+#endif
+
 #include <clingo/astv2.hh>
 
 namespace Gringo {

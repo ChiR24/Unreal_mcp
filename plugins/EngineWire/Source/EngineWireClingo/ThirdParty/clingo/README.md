@@ -27,6 +27,9 @@ Changes from upstream:
 - The `std::bind1st`/`bind2nd`/`mem_fun` binders (removed in C++17) are lambdas or `std::mem_fn`: in `solver.cpp`,
   `model_enumerators.cpp`, `logic_program.cpp`, `clasp_facade.cpp` and `clasp_app.cpp`.
 - `clasp/src/cb_enumerator.cpp` initializes its members in the order they are declared (`-Wreorder-ctor`).
+- `libpotassco/src/program_options.cpp` prints with `snprintf`: Apple's SDK deprecates `sprintf`, an error in UE 5.2 to 5.5.
+- `libgringo/src/input/nongroundparser.cc` (with the generated lexer it includes) and `libclingo/src/astv2_str.cc` turn
+  clang's remarks about unused names and unhandled conditions off: UE 5.0 compiles for the Mac with `-Wall -Werror`.
 - `third_party/wide-integer/math/wide_integer/uintwide_t.h` named `std::allocator<void>` (deprecated in C++17, an
   error in the UE 5.0 Linux toolchain's libc++) only as the allocator to rebind when none is given; it names
   `std::allocator<char>`, which rebinds to the same limb allocator.

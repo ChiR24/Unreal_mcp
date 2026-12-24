@@ -57,17 +57,17 @@ std::size_t DefaultFormat::format(std::vector<char>& buf, const Option& o, std::
 	}
 	buf.resize(bufSize);
 	char*  buffer = &buf[0];
-	size_t n = sprintf(buffer, "  --%s%s", np, o.name().c_str());
+	size_t n = snprintf(buffer, bufSize, "  --%s%s", np, o.name().c_str());
 	if (o.value()->isImplicit() && *arg) {
-		n += sprintf(buffer+n, "[=%s%s]", arg, ap);
+		n += snprintf(buffer+n, bufSize-n, "[=%s%s]", arg, ap);
 	}
 	if (o.alias()) {
-		n += sprintf(buffer+n, ",-%c", o.alias());
+		n += snprintf(buffer+n, bufSize-n, ",-%c", o.alias());
 	}
 	if (!o.value()->isImplicit()) {
-		n += sprintf(buffer+n, "%c%s%s", (!o.alias()?'=':' '), arg, ap);
+		n += snprintf(buffer+n, bufSize-n, "%c%s%s", (!o.alias()?'=':' '), arg, ap);
 	}
-	if (n < maxW) n += sprintf(buffer+n, "%-*.*s", int(maxW-n), int(maxW-n), " ");
+	if (n < maxW) n += snprintf(buffer+n, bufSize-n, "%-*.*s", int(maxW-n), int(maxW-n), " ");
 	assert(n <= bufSize);
 	return n;
 }
