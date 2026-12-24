@@ -43,9 +43,11 @@ bool Lex(const FString& Source, TArray<FToken>& Out, FString& OutError)
         else if (FChar::IsDigit(Ch) || (Ch == TEXT('-') && FChar::IsDigit(Next)))
         {
             int32 End = At + 1;
+            bool bPoint = false; // one at most: 1.2.3 was read as 1.2
             while (End < Source.Len() && (FChar::IsDigit(Source[End]) ||
-                                          (Source[End] == TEXT('.') && End + 1 < Source.Len() && FChar::IsDigit(Source[End + 1]))))
+                                          (!bPoint && Source[End] == TEXT('.') && End + 1 < Source.Len() && FChar::IsDigit(Source[End + 1]))))
             {
+                bPoint |= Source[End] == TEXT('.');
                 ++End;
             }
             Token.Kind = EKind::Number;

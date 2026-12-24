@@ -49,14 +49,16 @@ bool Arith(EOp Op, const FValue& A, const FValue& B, FValue& Out)
 		case EOp::Add: Out = FValue::Number(X + Y); return true;
 		case EOp::Sub: Out = FValue::Number(X - Y); return true;
 		case EOp::Mul: Out = FValue::Number(X * Y); return true;
-		case EOp::Div: if (Y == 0) return false; Out = FValue::Number(X / Y); return true;
-		case EOp::Mod: if (Y == 0) return false; Out = FValue::Number(X % Y); return true;
+		// By -1 as a negation that wraps: the processor traps on the least number divided by it, which ends the editor.
+		case EOp::Div: if (Y == 0) return false; Out = FValue::Number(Y == -1 ? static_cast<int64>(0 - static_cast<uint64>(X)) : X / Y); return true;
+		case EOp::Mod: if (Y == 0) return false; Out = FValue::Number(Y == -1 ? 0 : X % Y); return true;
 		case EOp::Pow:
 		{
 			if (Y < 0) return false;
-			int64 R = 1;
-			for (int64 I = 0; I < Y && I < 64; ++I) R *= X;
-			Out = FValue::Number(R);
+			// By squaring, wrapping as a product does: cut off at 64 factors, -1 to the 65th was 1.
+			uint64 R = 1, Base = static_cast<uint64>(X);
+			for (uint64 E = static_cast<uint64>(Y); E > 0; E >>= 1, Base *= Base) if (E & 1) R *= Base;
+			Out = FValue::Number(static_cast<int64>(R));
 			return true;
 		}
 		case EOp::BAnd: Out = FValue::Number(X & Y); return true;

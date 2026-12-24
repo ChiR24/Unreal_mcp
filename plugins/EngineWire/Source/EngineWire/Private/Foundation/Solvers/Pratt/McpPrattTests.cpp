@@ -73,6 +73,7 @@ bool FMcpPrattTest::RunTest(const FString& Parameters)
         {TEXT("Lamp on Table extra"), TEXT("found 'extra'")},
         {TEXT("(Lamp on Table"), TEXT("expected ')'")},
         {TEXT("Lamp # Table"), TEXT("'#' at character 6")},
+        {TEXT("S.X == 1.2.3"), TEXT("found '.'")},
     };
     for (const FCase& Case : Refused)
     {

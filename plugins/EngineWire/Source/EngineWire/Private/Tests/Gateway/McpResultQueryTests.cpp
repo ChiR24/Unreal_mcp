@@ -113,6 +113,10 @@ bool FMcpResultQueryFilterTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a rule of the caller's"), QueryTestMatched(QueryTestRun(*this,
         TEXT(R"({"rule":"pick(r) :- t(r, \"class\", c), contains(\"Light\", c), n(r, \"location.z\", z), z < 600.0."})"), Table)), 2);
 
+    // -1 to an odd power, and the least number by -1, on which the processor traps: every row is picked.
+    TestEqual(TEXT("whole-number arithmetic to its ends"), QueryTestMatched(QueryTestRun(*this,
+        TEXT(R"({"rule":"pick(r) :- row(r), m = 0 - 1, m ^ 65 = m, m ^ 66 = 1, 3 ^ 4 = 81, least = 0 - 9223372036854775807 - 1, least / m = least, least % m = 0."})"), Table)), 4);
+
     const TSharedPtr<FJsonObject> Sorted = QueryTestRun(*this, TEXT(R"({"orderBy":[{"field":"location.z","descending":true}],"limit":2,"fields":["name"]})"), Table);
     if (Sorted.IsValid())
     {
@@ -121,6 +125,12 @@ bool FMcpResultQueryFilterTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("highest first"), Rows.Num() > 0 ? Rows[0]->AsObject()->GetStringField(TEXT("name")) : FString(), FString(TEXT("Sun")));
         TestEqual(TEXT("only the field selected"), Rows.Num() > 0 ? Rows[0]->AsObject()->Values.Num() : 0, 1);
         TestTrue(TEXT("more match than were returned"), Sorted->GetBoolField(TEXT("truncated")));
+    }
+    for (const TCHAR* Way : {TEXT("true"), TEXT("false")})
+    {
+        const TSharedPtr<FJsonObject> Few = QueryTestRun(*this, *FString::Printf(TEXT(R"({"orderBy":[{"field":"hidden","descending":%s}]})"), Way), Table);
+        const TArray<TSharedPtr<FJsonValue>> Rows = Few.IsValid() ? Few->GetArrayField(TEXT("rows")) : TArray<TSharedPtr<FJsonValue>>();
+        TestTrue(FString::Printf(TEXT("the one row with the field comes first (descending %s)"), Way), Rows.Num() == 4 && Rows[0]->AsObject()->HasField(TEXT("hidden")));
     }
     FString Error;
     TestFalse(TEXT("lt on text is refused"), QueryTestRun(*this, TEXT(R"({"where":[{"field":"class","op":"lt","value":"B"}]})"), Table, nullptr, &Error).IsValid());
