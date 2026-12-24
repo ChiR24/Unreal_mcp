@@ -6,6 +6,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
+#include "MCP/Execute/Request/McpExecuteContractOptions.h"
 #include "Dom/JsonValue.h"
 #include "Misc/AutomationTest.h"
 #include "Serialization/JsonReader.h"
@@ -149,6 +150,16 @@ bool FMcpExecuteSelectTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("another mask is another fingerprint"),
 		McpExecuteSelect::FingerprintPart(Options(TEXT("select"), {TEXT("a")})) ==
 		McpExecuteSelect::FingerprintPart(Options(TEXT("omit"), {TEXT("a")})));
+	// Neither is a call without its read-back, or without its play test, the call that had it; true is what leaving it out means.
+	TSharedPtr<FJsonObject> Switches = MakeShared<FJsonObject>();
+	Switches->SetBoolField(TEXT("verify"), true);
+	TestTrue(TEXT("verify true is the call as it is"), McpExecuteContracts::FingerprintPart(Switches).IsEmpty());
+	Switches->SetBoolField(TEXT("verify"), false);
+	const FString Unread = McpExecuteContracts::FingerprintPart(Switches);
+	Switches->SetBoolField(TEXT("verify"), true);
+	Switches->SetBoolField(TEXT("generateTest"), false);
+	const FString Untested = McpExecuteContracts::FingerprintPart(Switches);
+	TestTrue(TEXT("verify false and generateTest false are calls of their own"), !Unread.IsEmpty() && !Untested.IsEmpty() && Unread != Untested);
 	return true;
 }
 

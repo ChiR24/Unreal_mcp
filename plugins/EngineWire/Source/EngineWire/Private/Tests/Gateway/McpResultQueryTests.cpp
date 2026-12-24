@@ -179,6 +179,13 @@ bool FMcpResultQueryGroupDiffTest::RunTest(const FString& Parameters)
             TestTrue(TEXT("its height is named"), Fields.Contains(TEXT("location.z")));
         }
     }
+    // 300 that became "300" reads the same and is another value.
+    McpResultTables::FTable Texts = QueryTestTable(false);
+    Texts.Rows[0]->AsObject()->GetObjectField(TEXT("location"))->SetStringField(TEXT("z"), TEXT("300"));
+    Texts.Columns = McpResultTables::SchemaOf(Texts.Rows);
+    const TSharedPtr<FJsonObject> Retyped = QueryTestRun(*this, TEXT(R"({"diff":{"against":"before","key":"name"}})"), Texts, &Before);
+    const TArray<TSharedPtr<FJsonValue>> Retold = Retyped.IsValid() ? Retyped->GetObjectField(TEXT("diff"))->GetArrayField(TEXT("changed")) : TArray<TSharedPtr<FJsonValue>>();
+    TestTrue(TEXT("a number that became its text is a change, and the only one"), Retold.Num() == 1 && Retold[0]->AsObject()->GetStringField(TEXT("name")) == TEXT("Lamp1"));
     return true;
 }
 

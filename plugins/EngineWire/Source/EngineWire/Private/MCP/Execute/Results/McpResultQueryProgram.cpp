@@ -240,6 +240,9 @@ FString Program(const FQuery& Query, const FTable& Table, const FTable* Against,
             TEXT(".decl added(k: symbol)\n.decl removed(k: symbol)\n.decl changed(k: symbol, f: symbol)\n.decl dup(k: symbol)\n.output added, removed, changed, dup\n")
             TEXT("added(k) :- hasa(k), !hasb(k).\nremoved(k) :- hasb(k), !hasa(k).\n")
             TEXT("changed(k, f) :- ka(k, a), kb(k, b), t(a, f, v), !t2(b, f, v).\nchanged(k, f) :- ka(k, a), kb(k, b), t2(b, f, v), !t(a, f, v).\n")
+            // One text, and a number (or a Boolean) on one side only: 1 became "1".
+            TEXT(".decl isnum(r: number, f: symbol)\n.decl isnum2(r: number, f: symbol)\nisnum(r, f) :- n(r, f, _).\nisnum2(r, f) :- n2(r, f, _).\n")
+            TEXT("changed(k, f) :- ka(k, a), kb(k, b), isnum(a, f), t2(b, f, _), !isnum2(b, f).\nchanged(k, f) :- ka(k, a), kb(k, b), isnum2(b, f), t(a, f, _), !isnum(a, f).\n")
             TEXT("dup(k) :- hasa(k), c = count : { ka(k, _) }, c > 1.\ndup(k) :- hasb(k), c = count : { kb(k, _) }, c > 1.\n"), *K, *K);
     }
     if (!Query.GroupBy.IsEmpty())

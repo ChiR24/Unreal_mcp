@@ -102,6 +102,14 @@ FString FingerprintPart(const TSharedPtr<FJsonObject>& Options)
             Out += FString::Printf(TEXT(" %s%d:%s"), Field, Text.Len(), *Text); // length-prefixed: no two lists collide
         }
     }
+    for (const TCHAR* Field : {TEXT("verify"), TEXT("generateTest")})
+    {
+        bool bOn = true; // both are, unless the call says false
+        if (Options.IsValid() && Options->TryGetBoolField(Field, bOn) && !bOn)
+        {
+            Out += FString::Printf(TEXT(" no-%s"), Field);
+        }
+    }
     return Out;
 }
 } // namespace McpExecuteContracts
