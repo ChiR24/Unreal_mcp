@@ -1,8 +1,9 @@
 // McpPathGateSequenceVariablesTests.cpp — a Level Sequence's console variable track sets every variable its sections name
 // while the sequence plays. Team A (held to its folder) adds none to its own sequence, and gives a section of one the owner
 // added there no value: by the sequence's path, by one named variable, by the section itself, in a batch, or inside an
-// object the engine's JSON import makes. Its other tracks and the section's other properties stay its to change, and
-// the owner adds the track and sets its values as before. Nothing is played or saved.
+// object the engine's JSON import makes. Nor does it change what a preset in its own folder saves, which a section's
+// collection may point at. Its other tracks, the section's other properties and the preset's description stay its to
+// change, and the owner adds the track and sets the values as before. Nothing is played or saved.
 
 #include "Foundation/BridgeHelpers/Properties/McpPropConsoleVariables.h"
 
@@ -139,6 +140,40 @@ bool FMcpPathGateSequenceVariablesTest::RunTest(const FString& Parameters)
 		Refused(TEXT("a preset collection"), Set(*Bridge, &Fixture.A, *Section, TEXT("ConsoleVariableCollections"), TEXT("value"),
 			Parsed(TEXT("[{\"bOnlyIncludeChecked\": true}]"))));
 	}
+
+	// A preset of Team A's own folder: a section the owner pointed at it sets what it saves.
+	const UClass* PresetClass = FindObject<UClass>(nullptr, TEXT("/Script/ConsoleVariablesEditorRuntime.ConsoleVariablesAsset"));
+	FProperty* Saved = PresetClass ? PresetClass->FindPropertyByName(TEXT("SavedCommands")) : nullptr;
+	UPackage* PresetPackage = Saved ? McpCreatePackageOrNull(Fixture.TeamA + TEXT("/CVP_PathGateVariables")) : nullptr;
+	if (!PresetPackage)
+	{
+		AddInfo(TEXT("The engine's console variable presets are off here: there is none to hold."));
+	}
+	else
+	{
+		Fixture.Packages.Add(PresetPackage);
+		UObject* Preset = NewObject<UObject>(PresetPackage, PresetClass, TEXT("CVP_PathGateVariables"), RF_Public | RF_Standalone | RF_Transactional);
+		const auto List = [&Name](const TCHAR* Value)
+		{
+			return Parsed(FString::Printf(TEXT("[{\"CommandName\": \"%s\", \"CommandValueAsString\": \"%s\"}]"), *Name, Value));
+		};
+		const FMcpCapturedResponse Filled = Set(*Bridge, nullptr, *Preset, TEXT("SavedCommands"), TEXT("value"), List(TEXT("Owner")));
+		const FString Kept = McpPropertyTarget::ValueText(Saved, Preset);
+		TestTrue(TEXT("positive control: the owner fills a preset (") + Filled.Message + TEXT(")"), Filled.bSuccess && Kept.Contains(TEXT("Owner")));
+		const auto RefusedPreset = [&](const TCHAR* What, const FMcpCapturedResponse& Reply)
+		{
+			TestTrue(FString::Printf(TEXT("%s is refused (%s)"), What, *Reply.Message),
+				Reply.bCaptured && !Reply.bSuccess && Reply.Message.Contains(TEXT("console variable track")));
+			TestEqual(FString::Printf(TEXT("%s leaves the preset"), What), McpPropertyTarget::ValueText(Saved, Preset), Kept);
+		};
+		RefusedPreset(TEXT("Team A writing the preset's list"), Set(*Bridge, &Fixture.A, *Preset, TEXT("SavedCommands"), TEXT("value"), List(TEXT("TeamA"))));
+		RefusedPreset(TEXT("one entry's value"), Set(*Bridge, &Fixture.A, *Preset, TEXT("SavedCommands[0].CommandValueAsString"), TEXT("value"),
+			MakeShared<FJsonValueString>(TEXT("TeamA"))));
+		const FMcpCapturedResponse Described = Set(*Bridge, &Fixture.A, *Preset, TEXT("VariableCollectionDescription"), TEXT("value"),
+			MakeShared<FJsonValueString>(TEXT("Team A's notes")));
+		TestTrue(TEXT("positive control: Team A writes its description (") + Described.Message + TEXT(")"), Described.bSuccess);
+	}
+
 	const FMcpCapturedResponse Row = Set(*Bridge, &Fixture.A, *Section, TEXT("RowIndex"), TEXT("value"), MakeShared<FJsonValueNumber>(3));
 	TestTrue(TEXT("positive control: Team A moves the section to another row (") + Row.Message + TEXT(")"), Row.bSuccess && Section->GetRowIndex() == 3);
 

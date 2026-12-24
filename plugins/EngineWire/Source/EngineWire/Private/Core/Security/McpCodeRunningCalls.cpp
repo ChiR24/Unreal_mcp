@@ -25,6 +25,7 @@ struct FCodeRunningFunction
 constexpr const TCHAR* RunsPython = TEXT("runs Python");
 constexpr const TCHAR* RunsConsole = TEXT("runs any console command, Python's py among them,");
 constexpr const TCHAR* SetsConsoleVariable = TEXT("sets any console variable, Live Coding's program path among them,");
+constexpr const TCHAR* FillsPreset = TEXT("gives a preset the console variables a Level Sequence or a render sets from it,");
 constexpr const TCHAR* OpensProgram = TEXT("opens a program or file");
 
 // Matched by name: the plugins that hold most of them may be switched off in a project.
@@ -37,6 +38,10 @@ constexpr FCodeRunningFunction Functions[] = {
 	{TEXT("KismetSystemLibrary"), TEXT("LaunchURL"), OpensProgram},
 	{TEXT("KismetSystemLibrary"), TEXT("LaunchExternalUrl"), OpensProgram},
 	{TEXT("ConsoleVariablesAsset"), TEXT("ExecuteSavedCommands"), RunsConsole},
+	{TEXT("ConsoleVariablesAsset"), TEXT("ReplaceSavedCommands"), FillsPreset},
+	{TEXT("ConsoleVariablesAsset"), TEXT("AddOrSetConsoleObjectSavedData"), FillsPreset},
+	{TEXT("ConsoleVariablesAsset"), TEXT("CopyFrom"), FillsPreset},
+	{TEXT("ConsoleVariablesAsset"), TEXT("AddFrom"), FillsPreset},
 	{TEXT("ConsoleVariablesEditorFunctionLibrary"), TEXT("AddValidatedCommandToCurrentPreset"), RunsConsole},
 	{TEXT("ConsoleVariablesEditorFunctionLibrary"), TEXT("LoadPresetIntoConsoleVariablesEditor"), RunsConsole},
 	{TEXT("ConsoleVariablesEditorFunctionLibrary"), TEXT("SetConsoleVariableByName_Bool"), SetsConsoleVariable},

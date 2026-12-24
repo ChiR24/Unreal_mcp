@@ -97,6 +97,16 @@ bool FMcpCodeRunningCallsTest::RunTest(const FString& Parameters)
 	const UClass* VariableSection = FindObject<UClass>(nullptr, TEXT("/Script/MovieSceneTracks.MovieSceneCVarSection"));
 	UFunction* NameVariables = VariableSection ? VariableSection->FindFunctionByName(TEXT("SetFromString")) : nullptr;
 	UK2Node_CallFunction* Variables = NameVariables ? Call(*Events, NameVariables) : nullptr;
+	const UClass* VariablePreset = FindObject<UClass>(nullptr, TEXT("/Script/ConsoleVariablesEditorRuntime.ConsoleVariablesAsset"));
+	const auto FillPreset = [&Events, VariablePreset](const TCHAR* Name)
+	{
+		UFunction* Function = VariablePreset ? VariablePreset->FindFunctionByName(Name) : nullptr;
+		return Function ? Call(*Events, Function) : nullptr;
+	};
+	UK2Node_CallFunction* Replace = FillPreset(TEXT("ReplaceSavedCommands"));
+	UK2Node_CallFunction* AddOne = FillPreset(TEXT("AddOrSetConsoleObjectSavedData"));
+	UK2Node_CallFunction* CopyAll = FillPreset(TEXT("CopyFrom"));
+	UK2Node_CallFunction* AddAll = FillPreset(TEXT("AddFrom"));
 
 	TestTrue(TEXT("Execute Console Command runs code"), McpCodeRunningCalls::IsCodeRunningNode(Console));
 	TestTrue(TEXT("Launch URL runs code"), McpCodeRunningCalls::IsCodeRunningNode(Launch));
@@ -117,7 +127,7 @@ bool FMcpCodeRunningCallsTest::RunTest(const FString& Parameters)
 	const FString PathCode = McpAuthorizationCodes::PathNotPermitted;
 	const FString ScopeCode = McpAuthorizationCodes::ScopeNotGranted;
 
-	for (const UK2Node_CallFunction* Node : { Console, Launch, External, Python, Variables })
+	for (const UK2Node_CallFunction* Node : { Console, Launch, External, Python, Variables, Replace, AddOne, CopyAll, AddAll })
 	{
 		if (!Node)
 		{

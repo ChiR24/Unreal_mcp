@@ -138,7 +138,7 @@ struct FGuard
 
 	// After a write, whether it succeeded or not: false, with the property put back as it was and OutError naming the
 	// reference, when the write added a reference the caller may not reach, or saying so when it gave a Level Sequence's
-	// console variable section its variables (McpPropConsoleVariables.h).
+	// console variable section its variables, or a preset those it holds (McpPropConsoleVariables.h).
 	bool Held(FString& OutError) const
 	{
 		if (!Saved)
@@ -198,7 +198,7 @@ struct FGuard
 	bool RefuseConsoleVariables(FString& OutError) const
 	{
 		PutBack();
-		OutError = FString::Printf(TEXT("%s would give a console variable track the variables it sets while the sequence plays: ")
+		OutError = FString::Printf(TEXT("%s would give a console variable track, or a preset one reads, the variables it sets while the sequence plays: ")
 			TEXT("every caller's settings, which a caller held to paths reads but does not set. It was left as it was."), *Property->GetName());
 		return false;
 	}

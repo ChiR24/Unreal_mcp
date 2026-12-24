@@ -8,7 +8,8 @@
 // A Level Sequence's console variable track sets every variable its sections name while the sequence plays or renders.
 // A variable is one setting for every caller, and some name the files, programs or hosts the editor then uses, so a
 // caller held to paths, which sets none it names from the console (McpConsoleRefusal.h), adds no such track and gives
-// no section of one a value. The engine's types are matched by name: a version without the track has none of them.
+// no section of one a value, nor the preset asset a section reads its variables from. The engine's types are matched by
+// name: a version without the track has none of them.
 namespace McpPropConsoleVariables
 {
 // Whether Type is the track, its section, or a struct that holds the section's values (the variables by name, or a
@@ -29,11 +30,20 @@ inline bool IsTrackType(const UStruct* Type)
 	return false;
 }
 
-// Whether a write of Property gives such a section its variables: it is a property one of those types declares, or an
-// element of one. A property made for a single call has no owner.
+// Whether Property holds the variables of a preset (UConsoleVariablesAsset, which a section's collection points at): its
+// saved list, or a field of one entry. A preset's description is not one.
+inline bool IsPresetVariables(const FProperty& Property, const UStruct& Owner)
+{
+	return Owner.GetFName() == FName(TEXT("ConsoleVariablesEditorAssetSaveData")) ||
+		(Owner.GetFName() == FName(TEXT("ConsoleVariablesAsset")) && Property.GetFName() == FName(TEXT("SavedCommands")));
+}
+
+// Whether a write of Property gives such a section its variables, itself or through a preset: it is a property one of
+// those types declares, or an element of one. A property made for a single call has no owner.
 inline bool Sets(const FProperty* Property)
 {
-	return Property && Property->GetOwnerUObject() && IsTrackType(Property->GetOwnerStruct());
+	const UStruct* Owner = Property && Property->GetOwnerUObject() ? Property->GetOwnerStruct() : nullptr;
+	return Owner && (IsTrackType(Owner) || IsPresetVariables(*Property, *Owner));
 }
 
 // Whether Object is such a track or section, or an object the engine's JSON import made for a struct's value (it puts
