@@ -141,11 +141,13 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 	// One undo step, undone with the new asset deleted when the structure cannot be read back (nothing is kept then).
 	const FText Title = NSLOCTEXT("EngineWire", "MakeDestructible", "Make Destructible");
 	const bool bOutermost = GEditor->Trans && !GEditor->IsTransactionActive();
+	// Made before the step opens and transactional again only once it is saved, below: what the engine records of it in the
+	// step would leave it dead, or half built, over its file.
+	UGeometryCollection* Asset = NewObject<UGeometryCollection>(Package, FName(*AssetName), RF_Public | RF_Standalone | RF_Transactional);
+	Asset->ClearFlags(RF_Transactional);
 	TUniquePtr<FScopedTransaction> Transaction = MakeUnique<FScopedTransaction>(Title);
 	const FGuid Own = GUndo ? GUndo->GetContext().TransactionId : FGuid();
 	const FTransform Reference(Sources[0]->GetActorRotation(), Sources[0]->GetActorLocation());
-	// Transactional only once it is saved, below: recorded in the step, undo would leave it dead over its file.
-	UGeometryCollection* Asset = NewObject<UGeometryCollection>(Package, FName(*AssetName), RF_Public | RF_Standalone);
 	const auto Abandon = [&](const FString& Text, const TCHAR* FailCode)
 	{
 		Transaction.Reset();
