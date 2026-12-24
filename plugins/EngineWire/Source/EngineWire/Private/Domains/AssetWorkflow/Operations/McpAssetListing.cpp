@@ -143,9 +143,7 @@ bool UEngineWireSubsystem::HandleListAssets(
 
   // Deterministic, stable ordering before pagination (package path, then name).
   AssetList.Sort([](const FAssetData &A, const FAssetData &B) {
-    const int32 PkgCmp = A.PackagePath.ToString().Compare(B.PackagePath.ToString());
-    if (PkgCmp != 0) return PkgCmp < 0;
-    return A.AssetName.ToString() < B.AssetName.ToString();
+    return A.PackagePath == B.PackagePath ? A.AssetName.LexicalLess(B.AssetName) : A.PackagePath.LexicalLess(B.PackagePath);
   });
 
   const int32 TotalCount = AssetList.Num();

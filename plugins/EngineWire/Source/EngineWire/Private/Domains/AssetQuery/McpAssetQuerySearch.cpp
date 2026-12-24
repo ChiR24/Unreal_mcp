@@ -1,4 +1,5 @@
 #include "Domains/AssetQuery/McpAssetQueryPrivate.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 
 namespace McpAssetQueryHandlers
 {
@@ -185,7 +186,10 @@ bool HandleSearchAssets(
     IAssetRegistry& AssetRegistry = AssetRegistryModule.Get();
 
     TArray<FAssetData> AssetDataList;
-    AssetRegistry.GetAssets(Filter, AssetDataList);
+    {
+        const FMcpSlowPhase Timed(TEXT("asking the asset registry"), 0.1);
+        AssetRegistry.GetAssets(Filter, AssetDataList);
+    }
     // A path-restricted caller sees only its own prefixes, whatever root the search ran from (/Game when omitted).
     AssetDataList.RemoveAll([](const FAssetData& Data)
     {
@@ -200,9 +204,10 @@ bool HandleSearchAssets(
         });
     }
 
+    // By name, not by text: a path made for each side of each comparison was half a million texts over a project's assets.
     AssetDataList.Sort([](const FAssetData& A, const FAssetData& B)
     {
-        return MCP_ASSET_DATA_GET_SOFT_PATH(A) < MCP_ASSET_DATA_GET_SOFT_PATH(B);
+        return A.PackageName == B.PackageName ? A.AssetName.LexicalLess(B.AssetName) : A.PackageName.LexicalLess(B.PackageName);
     });
 
     const int32 TotalCount = AssetDataList.Num();
