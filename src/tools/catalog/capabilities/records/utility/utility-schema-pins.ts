@@ -223,7 +223,7 @@ export const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   serverPassword: 'Server password.',
   travelOptions: 'Extra URL options appended to the travel URL, such as Name=Player1 or ?Team=2.',
   executeTravel: 'Execute travel.',
-  serverAddress: 'Host name or IP of the server to join, such as 127.0.0.1 (no port, which goes in serverPort).',
+  serverAddress: 'IP address, or host name with a dot in it, of the server to join, such as 127.0.0.1 (not localhost; no port, which goes in serverPort).',
   voiceEnabled: 'Whether voice chat is on. settings writes the startup switches [Voice] bEnabled and [OnlineSubsystem] bHasVoiceEnabled; enable answers NOT_SUPPORTED.',
   voiceSettings: 'Voice settings.',
   channelName: 'Channel name.',
