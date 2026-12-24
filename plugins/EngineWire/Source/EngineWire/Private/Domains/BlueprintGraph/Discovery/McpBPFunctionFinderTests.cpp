@@ -40,7 +40,7 @@ bool FMcpBPFunctionFinderTest::RunTest(const FString& Parameters)
 
     const double Start = FPlatformTime::Seconds();
     const FMcpCapturedResponse Several = Ask(TEXT(R"({"searches": [{"words": "game time"}, {"words": "jump", "memberClass": "Character"},
-        {"words": "the a"}, {"words": "jump", "memberClass": "NoSuchClassAnywhere"}, {"words": "zzqx vvkj"}]})"));
+        {"words": "the a"}, {"words": "jump", "memberClass": "NoSuchClassAnywhere"}, "zzqx vvkj"]})")); // the last one as text alone
     AddInfo(FString::Printf(TEXT("five searches took %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000.0));
     if (!TestTrue(*FString::Printf(TEXT("several are answered (%s)"), *Several.Message), Several.bSuccess))
     {

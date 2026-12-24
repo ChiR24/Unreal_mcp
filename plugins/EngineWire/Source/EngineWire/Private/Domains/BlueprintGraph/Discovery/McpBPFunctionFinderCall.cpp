@@ -18,13 +18,18 @@ TArray<TSharedPtr<FJsonValue>> AnswerSearches(const TArray<TSharedPtr<FJsonValue
     OutAsked = 0;
     for (const TSharedPtr<FJsonValue>& Each : Searches)
     {
+        // An entry is {words, memberClass?}, or the words alone as text: three of the first twelve calls wrote it so.
+        FString Words, MemberClass;
         const TSharedPtr<FJsonObject>* Asked = nullptr;
-        if (!Each.IsValid() || !Each->TryGetObject(Asked) || !Asked)
+        if (Each.IsValid() && Each->TryGetObject(Asked) && Asked)
+        {
+            Words = GetJsonStringField(*Asked, TEXT("words"));
+            MemberClass = GetJsonStringField(*Asked, TEXT("memberClass"));
+        }
+        else if (!Each.IsValid() || !Each->TryGetString(Words))
         {
             continue;
         }
-        const FString Words = GetJsonStringField(*Asked, TEXT("words"));
-        const FString MemberClass = GetJsonStringField(*Asked, TEXT("memberClass"));
         TSharedPtr<FJsonObject> Answer = McpHandlerUtils::CreateResultObject();
         Answer->SetStringField(TEXT("words"), Words);
         if (!MemberClass.IsEmpty())

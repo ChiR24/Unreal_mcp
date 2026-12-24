@@ -329,13 +329,13 @@ export const GRAPH_NODES_RECORDS: readonly CapabilityRecordSource[] = [
       searches: {
         type: 'array', minItems: 1, maxItems: 12,
         items: {
-          type: 'object', additionalProperties: false, required: ['words'],
+          type: ['object', 'string'], additionalProperties: false, required: ['words'],
           properties: {
             words: { type: 'string', description: 'What one node does, in a few plain words.' },
             memberClass: { type: 'string', description: 'Only functions an object of this class calls on itself.' },
           },
         },
-        description: 'Several functions looked up in one call, in place of (or besides) words and memberClass: every node a graph is about to need, each as {words, memberClass?}. Each is answered under searches with its best 3.',
+        description: 'Several functions looked up in one call, in place of (or besides) words and memberClass: every node a graph is about to need, each as {words, memberClass?} or its words alone as text. Each is answered under searches with its best 3.',
       },
     },
     requiredOneOf: ['words', 'searches'],
