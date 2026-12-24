@@ -107,7 +107,7 @@ export const SCREENSHOT_RECORDS: readonly CapabilityRecordSource[] = [
     editorStates: ANY_EDITOR_STATE,
     summary: 'Capture a screenshot from the editor viewport, game viewport, or full editor window; pathTraced renders the level viewport with the path tracer, denoised, as a review image.',
     whenToUse: ['A visual snapshot of the editor or game viewport is needed.'],
-    whenNotToUse: ['A real-time capture stream is needed.'],
+    whenNotToUse: ['A real-time capture stream is needed.', 'One asset is to be seen, not the level: asset.process_asset process=thumbnail draws it, at any size; asset.thumbnail_sheet with assetPaths shows several.'],
     inputProps: SCREENSHOT_PROPS,
     required: [],
     outputProps: SCREENSHOT_OUTPUT,
