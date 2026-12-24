@@ -135,6 +135,7 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (let named (control_actor.list :query "DAILY_" :propertyNames (list "bHidden")))
 (let shaped (control_actor.find_by_mesh :mesh "/Engine/BasicShapes/Cube.Cube" :limit 200))
 (let found (blueprint.inspect_graph :info "functions" :search "print string" :limit 1))
+(let kinds (blueprint.list_node_types :query "Fog Cutoff"))
 (let first (nth named.actors 0))
 (return (list (len (filter a named.actors (> (len a.properties) 0))) (len (filter a shaped.actors (== a.label "DAILY_B"))) (len found.functions) (len first.location)))
 )ew")), FString(TEXT("5 1 1 3")));

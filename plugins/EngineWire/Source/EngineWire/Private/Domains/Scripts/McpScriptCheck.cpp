@@ -86,7 +86,9 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
     }
     const TSharedPtr<FJsonObject> Properties = McpHandlerUtils::GetObjectFieldOrNull(Record->InputSchema, TEXT("properties"));
     const int32 Chosen = Form.Items.IndexOfByPredicate([Record](const McpGraphCode::FSExpr& Each) { return IsKey(Each) && Each.Text.Mid(1) == Record->DispatchBySelector; });
-    const FString Variant = Chosen > 0 && Chosen + 1 < Form.Items.Num() ? Form.Items[Chosen + 1].Text : FString();
+    const TSharedPtr<FJsonObject> Pinned = MakeShared<FJsonObject>(); // by an old name: blueprint.find_functions is info "functions"
+    McpApplyFoldedPins(*Record, FPaths::GetExtension(Head), Pinned);
+    const FString Variant = Chosen > 0 && Chosen + 1 < Form.Items.Num() ? Form.Items[Chosen + 1].Text : GetJsonStringField(Pinned, Record->DispatchBySelector);
     TSet<FString> Sent;
     const TSharedPtr<FJsonObject> Values = MakeShared<FJsonObject>();
     for (int32 At = 1; At < Form.Items.Num(); At += 2)
