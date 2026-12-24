@@ -77,10 +77,12 @@ bool FMcpMotionPawnWaitTest::RunTest(const FString& Parameters)
             else
             {
                 const FMcpCapturedResponse Reply = Replies.End(Comes);
-                TestTrue(FString::Printf(TEXT("the pawn that came is followed (%s)"), *Reply.Message), Reply.bSuccess && Reply.Result.IsValid() &&
-                         Reply.Result->GetNumberField(TEXT("sampleCount")) > 1.0 && Reply.Result->GetStringField(TEXT("endedBecause")) == TEXT("duration"));
-                TestTrue(TEXT("under its own name"), Next.IsValid() && Reply.Result.IsValid() &&
-                         (Reply.Result->GetStringField(TEXT("actorName")) == Next->GetName() || Reply.Result->GetStringField(TEXT("actorName")) == Next->GetActorLabel()));
+                const TSharedPtr<FJsonObject>* Data = nullptr;
+                const bool bData = Reply.Result.IsValid() && Reply.Result->TryGetObjectField(TEXT("data"), Data);
+                TestTrue(FString::Printf(TEXT("the pawn that came is followed (%s)"), *Reply.Message), Reply.bSuccess && bData &&
+                         (*Data)->GetNumberField(TEXT("sampleCount")) > 1.0 && (*Data)->GetStringField(TEXT("endedBecause")) == TEXT("duration"));
+                const FString Followed = bData ? (*Data)->GetStringField(TEXT("actorName")) : FString();
+                TestTrue(FString::Printf(TEXT("under its own name (%s)"), *Followed), Next.IsValid() && (Followed == Next->GetName() || Followed == Next->GetActorLabel()));
                 Next->Destroy();
                 Send(Never, 0.3);
             }

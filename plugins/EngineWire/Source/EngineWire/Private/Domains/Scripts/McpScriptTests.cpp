@@ -138,7 +138,7 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and one that is not under details by the path through it"), Picks(*(Replies + TEXT("(return (+ r.details.n flat.details.n))"))), 3.0);
     TArray<FSExpr> Astray;
     FRunner Lost(*Subsystem, TEXT("script-test-lost"), nullptr, FMcpCapabilityPrincipal(), None, Limits);
-    TestTrue(TEXT("a field in neither place stops the script"), McpGraphCode::ParseSExpr(*(Replies + TEXT("(return r.nowhere)")), Astray, Error) && !Lost.Run(Astray));
+    TestTrue(TEXT("a field in neither place stops the script"), McpGraphCode::ParseSExpr(*(Replies + TEXT("(let x r.nowhere)")), Astray, Error) && !Lost.Run(Astray));
     TestTrue(TEXT("naming the fields of both"), Lost.Error.EndsWith(TEXT("r has no nowhere; it has: details, folded, n.")));
     // What two reads found goes to one loop: + joins two lists, in order.
     TestEqual(TEXT("+ joins two lists"), Picks(TEXT("(let xs (+ (list 1 2) (list 30)))\n(return (+ xs.0 xs.2))")), 31.0);

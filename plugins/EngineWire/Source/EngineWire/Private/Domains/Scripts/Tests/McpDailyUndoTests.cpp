@@ -11,6 +11,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Engine/Blueprint.h"
 #include "Engine/StaticMeshActor.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "WidgetBlueprint.h"
@@ -89,7 +90,15 @@ bool FMcpDailyUndoBlueprintsTest::RunTest(const FString& Parameters)
         return Daily.bOff;
     }
     GEditor->ResetTransaction(FText::FromString(TEXT("daily undo test")));
-    const auto State = [Blueprint] { return McpDailyStateOf(*Blueprint); };
+    const auto State = [Blueprint]
+    {
+        // Undo gives the Blueprint a variable back; its class has it again once compiled, which the tool's own undo says.
+        if (Blueprint->NewVariables.ContainsByPredicate([Blueprint](const FBPVariableDescription& Each) { return !Blueprint->GeneratedClass->FindPropertyByName(Each.VarName); }))
+        {
+            McpSafeCompileBlueprint(Blueprint);
+        }
+        return McpDailyStateOf(*Blueprint);
+    };
     // The nodes' ids are the scripts' $1 and $2.
     const TArray<FMcpDailyEdit> Edits = {
         {TEXT("a variable"), TEXT(R"((blueprint.edit_variable :edit "add_variable" :blueprintPath "/Game/DAILY/BP_DAILY" :variableName "Speed" :variableType "Float" :defaultValue 3))")},
@@ -153,7 +162,7 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
     McpDailyUndoEach(Daily, {
         {TEXT("a glow"), TEXT(R"((material.set_material_parameter :parameterKind "scalar" :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Glow" :value 5))")},
         {TEXT("two parameters"), TEXT(R"((material.set_material_parameter :assetPath "/Game/DAILY/MI_DAILY" :parameters (list (obj :parameterName "Glow" :value 6) (obj :parameterName "Haze" :value 0.5))))")},
-        {TEXT("one on two"), TEXT(R"((material.set_material_parameter :parameterKind "scalar" :parameterName "Glow" :value 7 :assets (list (obj :assetPath "/Game/DAILY/MI_DAILY") (obj :assetPath "/Game/DAILY/MJ_DAILY"))))")},
+        {TEXT("one on two"), TEXT(R"((material.set_material_parameter :assets (list (obj :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Glow" :value 7) (obj :assetPath "/Game/DAILY/MJ_DAILY" :parameterName "Glow" :value 7))))")},
         {TEXT("two nodes"), TEXT(R"((material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list (obj :edit "add_vector_parameter" :id "c" :parameterName "Tint" :defaultValue (list 1 0 0 1)) (obj :edit "connect_nodes" :from "$c" :to "Main.EmissiveColor") (obj :edit "set_two_sided" :twoSided true))))")},
         {TEXT("another blend"), TEXT(R"((material.set_material_property :materialProperty "blend_mode" :assetPath "/Game/DAILY/M_DAILY" :blendMode "Masked"))")},
         {TEXT("a widget moved"), TEXT(R"((blueprint.set_widget_layout :layoutProperty "position" :widgetPath "/Game/DAILY/WBP_DAILY" :slotName "Word" :position (obj :x 120 :y 64)))")},

@@ -104,12 +104,12 @@ bool FMcpPropRefusedDefaultTest::RunTest(const FString& Parameters)
         };
         const float Before = Warmth();
         TSharedPtr<FJsonObject> Payload;
-        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(TEXT(R"({"action": "set_default", "value": {"WhiteTemp": 3000, "AutoExposureMethod": "NoSuchMethod"}})"))), Payload);
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(TEXT(R"({"action": "set_default", "propertyValue": {"WhiteTemp": 3000, "AutoExposureMethod": "NoSuchMethod"}})"))), Payload);
         Payload->SetStringField(TEXT("blueprintPath"), Path);
         Payload->SetStringField(TEXT("propertyName"), Name);
         const FString Id = TEXT("refused-default-test");
         const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&] { GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, TEXT("manage_blueprint"), Payload, nullptr); }, false);
-        TestTrue(FString::Printf(TEXT("%s: a value it cannot take whole is refused (%s: %s)"), Name, *Reply.ErrorCode, *Reply.Message), !Reply.bSuccess && Reply.Message.Contains(TEXT("AutoExposureMethod")));
+        TestTrue(FString::Printf(TEXT("%s: a value it cannot take whole is refused (%s: %s)"), Name, *Reply.ErrorCode, *Reply.Message), Reply.ErrorCode == TEXT("CONVERSION_FAILED"));
         TestTrue(FString::Printf(TEXT("%s: and nothing of it is left in the default (%g, was %g)"), Name, Warmth(), Before), Before > 0.0f && Warmth() == Before);
     }
     McpLetGoBlueprint(Blueprint);

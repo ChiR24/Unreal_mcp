@@ -56,6 +56,7 @@ inline FString McpDailyRead(const TCHAR* Tool, const TCHAR* Action, const TCHAR*
 {
     const TSharedPtr<FJsonObject> Ask = MakeShared<FJsonObject>();
     Ask->SetStringField(TEXT("action"), Action);
+    Ask->SetStringField(TEXT("subAction"), Action);
     Ask->SetStringField(Field, Value);
     const FString Id = TEXT("daily-undo-read");
     const FMcpCapturedResponse Reply = McpCaptureResponse(Id, [&] { GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, Tool, Ask, nullptr); }, false);
