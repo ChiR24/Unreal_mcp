@@ -66,8 +66,10 @@ void ReadAsset(FReader& Reader, const UMcpGenericDataAsset& Asset, const FString
             const FString* Item = Entry.Find(TEXT("ItemPath"));
             const FString* Min = Entry.Find(TEXT("MinQuantity"));
             const FString* Max = Entry.Find(TEXT("MaxQuantity"));
+            const FString* Weight = Entry.Find(TEXT("Weight"));
             const double Mean = ((Min ? FCString::Atod(**Min) : 1.0) + (Max ? FCString::Atod(**Max) : 1.0)) / 2.0;
-            if (Item && Mean > 0.0)
+            // An entry of weight 0 stands in the table and is never drawn.
+            if (Item && Mean > 0.0 && !(Weight && FCString::Atod(**Weight) <= 0.0))
             {
                 Loot.Outputs.Add({Reader.Item(*Item), Mean});
             }

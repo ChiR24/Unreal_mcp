@@ -130,7 +130,7 @@ FString WriteReply(UWorld* World, const FGraph& Graph, const FLayout& Layout, co
         const double SpaceArea = Each.Floor * Cell * Cell / 10000.0;
         Rooms += Each.bRoom ? 1 : 0;
         Area += SpaceArea;
-        DeadEnds.Add(Each.Neighbours.Num() == 1 ? Space : INDEX_NONE);
+        DeadEnds.Add(Each.Doorways == 1 ? Space : INDEX_NONE);
         Unreachable.Add(StartNode != INDEX_NONE && !Reached[Space] ? Space : INDEX_NONE);
         Chokes.Add(Each.PassShare >= LayoutChokeShare ? Space : INDEX_NONE);
         if (Space >= LayoutMaxRows)
@@ -144,7 +144,7 @@ FString WriteReply(UWorld* World, const FGraph& Graph, const FLayout& Layout, co
         Row->SetNumberField(TEXT("areaM2"), McpRoundTo(SpaceArea, 10.0));
         Row->SetNumberField(TEXT("widthCm"), FMath::RoundToDouble((2 * Each.Height + 1) * Cell));
         Row->SetArrayField(TEXT("neighbours"), LayoutNames(Layout, Each.Neighbours));
-        Row->SetBoolField(TEXT("deadEnd"), Each.Neighbours.Num() == 1);
+        Row->SetBoolField(TEXT("deadEnd"), Each.Doorways == 1);
         Row->SetNumberField(TEXT("passThroughShare"), McpRoundTo(Each.PassShare, 1000.0));
         Row->SetNumberField(TEXT("sightlineCm"), FMath::RoundToDouble(LayoutSight(World, Graph.Points[Each.Deepest])));
         if (StartNode != INDEX_NONE)

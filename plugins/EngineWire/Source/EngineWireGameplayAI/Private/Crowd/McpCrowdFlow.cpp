@@ -15,9 +15,11 @@ struct FLayout
 	int32 Source, Sink, Home;
 	int32 Agent(int32 A) const { return 2 + A; }
 	int32 Slot(int32 S) const { return 2 + Agents + S; }
-	int32 Activity(int32 K) const { return 2 + Agents + Slots + K; }
+	// What leaves a slot goes through a node of its own, so the slot seats one agent however many activities it serves.
+	int32 SlotOut(int32 S) const { return 2 + Agents + Slots + S; }
+	int32 Activity(int32 K) const { return 2 + Agents + 2 * Slots + K; }
 	int32 Agents, Slots, Activities;
-	int32 Nodes() const { return 3 + Agents + Slots + Activities; }
+	int32 Nodes() const { return 3 + Agents + 2 * Slots + Activities; }
 };
 
 struct FBuilt
@@ -68,9 +70,10 @@ FBuilt Build(const FProblem& P, const FLayout& L, double Limit, bool bOpenHome)
 	Out.ServeEdge.SetNum(P.Slots);
 	for (int32 S = 0; S < P.Slots; ++S)
 	{
+		Out.Net.Add(L.Slot(S), L.SlotOut(S), 1, 0.0);
 		for (const int32 K : P.SlotServes[S])
 		{
-			Out.ServeEdge[S].Add(Out.Net.Add(L.Slot(S), L.Activity(K), 1, 0.0));
+			Out.ServeEdge[S].Add(Out.Net.Add(L.SlotOut(S), L.Activity(K), 1, 0.0));
 		}
 	}
 	for (int32 K = 0; K < P.Demand.Num(); ++K)

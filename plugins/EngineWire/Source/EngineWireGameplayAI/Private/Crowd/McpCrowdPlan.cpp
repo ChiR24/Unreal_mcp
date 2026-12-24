@@ -222,9 +222,10 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 		Result->SetObjectField(TEXT("agent"), AgentReport);
 		if (GetJsonBoolField(Options, TEXT("spawnAgents"), true))
 		{
-			// A rerun replaces this crowd's agents.
+			// A rerun replaces this crowd's agents, once every new one stands.
 			const FString Prefix = TEXT("Crowd_") + Name + TEXT("_");
-			RemoveAgents(*World, Prefix, Result);
+			const TArray<AActor*> Earlier = AgentsPlaced(*World, Prefix, Result);
+			TArray<AActor*> New;
 			const ACharacter* Default = Cast<ACharacter>(Agent->GeneratedClass->GetDefaultObject());
 			const double Lift = Default && Default->GetCapsuleComponent() ? Default->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0 : 90.0;
 			for (int32 A = 0; A < Homes.Num(); ++A)
@@ -234,8 +235,9 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 				AActor* Placed = World->SpawnActor<AActor>(Agent->GeneratedClass, FTransform(Homes[A] + FVector(0.0, 0.0, Lift)), Params);
 				if (!Placed)
 				{
-					continue;
+					break;
 				}
+				New.Add(Placed);
 				Placed->SetActorLabel(Prefix + FString::FromInt(A));
 				Placed->Tags.AddUnique(AgentTag);
 				McpActorStore::SetNumber(Placed, TEXT("CrowdIndex"), A);
@@ -249,7 +251,16 @@ bool HandlePlanCrowdSchedule(UEngineWireSubsystem& Bridge, const FString& Reques
 						Movement->bUseRVOAvoidance = true;
 					}
 				}
-				++Spawned;
+			}
+			Spawned = New.Num();
+			const bool bAll = Spawned == Homes.Num();
+			for (AActor* Each : bAll ? Earlier : New)
+			{
+				World->EditorDestroyActor(Each, true);
+			}
+			if (!bAll)
+			{
+				return Refuse(TEXT("SPAWN_FAILED"), FString::Printf(TEXT("Only %d of %d agents could be placed, so they were removed again and the crowd's %d earlier agents stay. %s is in the level."), Spawned, Homes.Num(), Earlier.Num(), *Label));
 			}
 		}
 	}

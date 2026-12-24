@@ -72,6 +72,20 @@ bool FMcpLevelLocksTest::RunTest(const FString& Parameters)
     McpLevelLocks::MarkBypassed(Both, LockOf, Round);
     TestTrue(TEXT("both ways around it: bypassed"), Round[0].Side == McpLevelLocks::ESide::Bypassed);
 
+    // Two goals behind two doors and one key a door spends: the reply does not call that playable.
+    McpLockKey::FProblem Torn;
+    Torn.NumRooms = 4;
+    Torn.Locks = {{0, 1, 0, true}, {0, 2, 0, true}};
+    Torn.Keys = {{0, 0}};
+    Torn.Goals = {1, 2};
+    McpLevelLocks::FSpec Spec;
+    Spec.Locks.SetNum(2);
+    Spec.Keys.SetNum(1);
+    Spec.Goals.SetNum(2);
+    const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+    const FString Said = McpLevelLocks::WriteReply(Spec, Doors, {0, 1}, Torn, McpLockKey::Solve(Torn), Graph, {TEXT("small")}, TEXT("Start"), false, Reply);
+    TestEqual(TEXT("two goals no one play reaches: ") + Said, Reply->GetStringField(TEXT("verdict")), FString(TEXT("goal_unreachable")));
+
     Problem.Goals = {Graph.GroupCount};
     TestFalse(TEXT("a goal off the floor is never reached"), McpLockKey::Solve(Problem).GoalReached[0]);
     return true;

@@ -16,6 +16,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "GameFramework/Character.h"
+#include "GameplayTagsManager.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
@@ -92,6 +93,20 @@ bool FMcpCrowdTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("shared slot: the other serves Eat"), Plan.Activity[1 - AtBoth], 1);
 	}
 	{
+		// One slot two activities share seats one agent, though each of the two could take one.
+		FProblem P;
+		P.Agents = 2;
+		P.Slots = 1;
+		P.Demand = {1, 1};
+		P.SlotServes = {{0, 1}};
+		P.SlotCost = {1.0, 1.0};
+		P.HomeCost = {0.0, 0.0};
+		const FPlan Plan = Solve(P);
+		TestFalse(TEXT("one seat: incomplete"), Plan.bComplete);
+		TestEqual(TEXT("one seat: one agent there, one at home"), (Plan.Slot[0] == 0 ? 1 : 0) + (Plan.Slot[1] == 0 ? 1 : 0), 1);
+		TestEqual(TEXT("one seat: one activity short"), Plan.Short[0] + Plan.Short[1], 1);
+	}
+	{
 		// An agent with no way anywhere cannot be placed.
 		FProblem P;
 		P.Agents = 1;
@@ -119,6 +134,38 @@ bool FMcpCrowdTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("periods: the night covers 03:00"), Night.Covers(3 * 60));
 		TestFalse(TEXT("periods: the night is over at 07:00"), Night.Covers(7 * 60));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdScheduleRowTest, "EngineWire.GameplayAI.Crowd.ScheduleRow",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The same hour twice is the whole day; a row of seconds, whose ends are the same minute, is refused and not taken for one.
+bool FMcpCrowdScheduleRowTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	FGameplayTagContainer Tags;
+	UGameplayTagsManager::Get().RequestAllGameplayTags(Tags, false);
+	if (Tags.IsEmpty())
+	{
+		AddInfo(TEXT("Not run: this project has no gameplay tag for a row's activity."));
+		return true;
+	}
+	const auto Parsed = [&Tags](double From, double To, FString& Error)
+	{
+		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("activity"), Tags.First().ToString());
+		Row->SetNumberField(TEXT("from"), From);
+		Row->SetNumberField(TEXT("to"), To);
+		Row->SetNumberField(TEXT("agents"), 5);
+		McpCrowd::FSchedule Out;
+		return McpCrowd::ParseSchedule({MakeShared<FJsonValueObject>(Row)}, Out, Error);
+	};
+	FString Error;
+	TestTrue(TEXT("8 to 8 is the whole day ") + Error, Parsed(8.0, 8.0, Error));
+	TestTrue(TEXT("8 to 9 is an hour"), Parsed(8.0, 9.0, Error));
+	TestFalse(TEXT("8 to 8.005 is 18 seconds"), Parsed(8.0, 8.005, Error));
+	TestTrue(TEXT("and is told so: ") + Error, Error.Contains(TEXT("under a minute")));
 	return true;
 }
 

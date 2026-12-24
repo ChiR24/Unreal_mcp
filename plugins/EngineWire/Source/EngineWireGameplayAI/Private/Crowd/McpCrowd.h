@@ -178,9 +178,9 @@ UBlueprint* SeatObstacleBlueprint(const UBlueprint* Agent, FString& Error, FSeat
 FString PutBackSeatObstacle(FSeatObstacleBefore& Before);
 /** The actor tag every agent plan_crowd_schedule places carries. */
 extern const FName AgentTag;
-/** Removes the agents an earlier plan of the crowd placed (labelled Prefix), those in the levels the caller may reach; Out says
- *  when a level outside them is loaded (leftOut). */
-void RemoveAgents(UWorld& World, const FString& Prefix, const TSharedPtr<FJsonObject>& Out);
+/** The agents placed for the crowd (labelled Prefix), those in the levels the caller may reach; Out says when a level outside
+ *  them is loaded (leftOut). */
+TArray<AActor*> AgentsPlaced(UWorld& World, const FString& Prefix, const TSharedPtr<FJsonObject>& Out);
 /** Switches each Static navmesh of the level to Dynamic Modifiers Only, so those holes are cut in the game; returns
  *  each navmesh's mode by label. */
 FString CrowdNavmeshCutsObstacles(UWorld* World);

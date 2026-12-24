@@ -121,6 +121,12 @@ bool ParseSchedule(const TArray<TSharedPtr<FJsonValue>>& Rows, FSchedule& Out, F
 		Parsed.From = Wrap(FMath::RoundToInt(From * 60.0));
 		Parsed.To = Wrap(FMath::RoundToInt(To * 60.0));
 		Parsed.Agents = FMath::RoundToInt(Agents);
+		// The same minute at both ends is the whole day, which a row of seconds must not become.
+		if (const double Hours = FMath::Fmod(To - From + 24.0, 24.0); Parsed.From == Parsed.To && Hours > 0.0 && Hours < 1.0)
+		{
+			Error = FString::Printf(TEXT("schedule[%d]: %g to %g is under a minute, the shortest a schedule holds (0 to 24, or the same hour twice, is the whole day)."), Index, From, To);
+			return false;
+		}
 		Out.Rows.Add(Parsed);
 	}
 	if (Out.Rows.IsEmpty())

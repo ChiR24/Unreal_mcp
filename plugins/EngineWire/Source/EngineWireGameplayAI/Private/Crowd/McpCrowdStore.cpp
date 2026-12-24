@@ -146,7 +146,7 @@ bool Point(UWorld* World, const TSharedPtr<FJsonValue>& Value, FVector& Out, FSt
 
 const FName AgentTag(TEXT("McpCrowdAgent"));
 
-void RemoveAgents(UWorld& World, const FString& Prefix, const TSharedPtr<FJsonObject>& Out)
+TArray<AActor*> AgentsPlaced(UWorld& World, const FString& Prefix, const TSharedPtr<FJsonObject>& Out)
 {
 	TArray<AActor*> Old;
 	for (TActorIterator<AActor> It(&World); It; ++It)
@@ -156,13 +156,10 @@ void RemoveAgents(UWorld& World, const FString& Prefix, const TSharedPtr<FJsonOb
 			Old.Add(*It);
 		}
 	}
-	for (AActor* Each : Old)
-	{
-		World.EditorDestroyActor(Each, true);
-	}
 	if (McpHandlerUtils::HasLevelOutsideCaller(&World))
 	{
 		Out->SetStringField(TEXT("leftOut"), McpHandlerUtils::LeftOutMessage);
 	}
+	return Old;
 }
 } // namespace McpCrowd

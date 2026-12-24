@@ -91,6 +91,21 @@ bool FMcpLevelLayoutTest::RunTest(const FString& Parameters)
         Rim.Floor[Node] = Rim.Cells[Node].X >= 22 && Rim.Cells[Node].Y >= 5 ? 0.5 : 1.0;
     }
     TestEqual(TEXT("a rim-only strip joins the space beside it"), McpLevelLayout::Spaces(Rim, 4).Spaces.Num(), 3);
+
+    // A passage that leaves a room and comes back to it lower down: two doorways with a wall between them, a loop, and no
+    // dead end, though the passage has one neighbour.
+    const McpLevelLayout::FGraph Round = LevelLayoutTestGraph(12, 8, [](int32 X, int32 Y)
+    {
+        return X <= 7 || X >= 10 || Y <= 1 || Y >= 6;
+    });
+    const McpLevelLayout::FLayout Loop = McpLevelLayout::Spaces(Round, 4);
+    if (TestTrue(FString::Printf(TEXT("a room and its passage (%d spaces, %d doors)"), Loop.Spaces.Num(), Loop.Doors.Num()), Loop.Spaces.Num() == 2 && Loop.Doors.Num() == 2))
+    {
+        TestTrue(TEXT("one doorway at each end, not one in the wall between"),
+                 FMath::Min(Loop.Doors[0].Location.Y, Loop.Doors[1].Location.Y) < 200.0 && FMath::Max(Loop.Doors[0].Location.Y, Loop.Doors[1].Location.Y) > 500.0);
+        TestTrue(TEXT("each space has the other once, by two doorways"), Loop.Spaces[1].Neighbours == TArray<int32>({0}) && Loop.Spaces[1].Doorways == 2);
+        TestEqual(TEXT("the way round is a loop"), Loop.Loops, 1);
+    }
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS

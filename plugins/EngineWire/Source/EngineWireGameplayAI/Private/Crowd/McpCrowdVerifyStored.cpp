@@ -7,6 +7,7 @@
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Common/McpActorStore.h"
 #include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 
 namespace McpCrowd::Judging
 {
@@ -103,7 +104,12 @@ void JudgeStored(UWorld* World, AActor* PlanActor, const FStored& Stored, FSite&
 		}
 		const FObjectPropertyBase* Ref = FindFProperty<FObjectPropertyBase>(It->GetClass(), TEXT("CrowdSchedule"));
 		const UObject* Follows = Ref ? Ref->GetObjectPropertyValue_InContainer(*It) : nullptr;
-		if ((Follows == nullptr || Follows == PlanActor) && Index >= 0 && Index < Agents)
+		if (Ref && !Follows && Ref->PropertyClass && Ref->PropertyClass->IsChildOf(AActor::StaticClass()))
+		{
+			// One that names no plan takes the first of the class it holds when play begins (FollowCrowdSchedule).
+			Follows = UGameplayStatics::GetActorOfClass(World, TSubclassOf<AActor>(Ref->PropertyClass));
+		}
+		if (Follows == PlanActor && Index >= 0 && Index < Agents)
 		{
 			++Seen[static_cast<int32>(Index)];
 		}

@@ -3,6 +3,8 @@
 #include "Domains/Inventory/Economy/McpEconomy.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Domains/Inventory/Economy/McpEconomyReader.h"
+#include "Domains/Inventory/McpGenericDataAsset.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpEconomyTest, "EngineWire.Inventory.Economy",
@@ -88,6 +90,16 @@ bool FMcpEconomyTest::RunTest(const FString& Parameters)
     McpEconomy::FProblem Broken = Fruit;
     Broken.Exchanges[0].Outputs[0].Item = 9;
     TestFalse(TEXT("an item out of range is refused"), McpEconomy::Analyze(Broken).Error.IsEmpty());
+
+    // A loot table's entries as read: one of weight 0 is never drawn, so it gives nothing.
+    UMcpGenericDataAsset* Table = NewObject<UMcpGenericDataAsset>();
+    Table->Properties.Add(TEXT("LootEntry_0"), TEXT("ItemPath=/Game/Ore;Weight=1.0;MinQuantity=1;MaxQuantity=3"));
+    Table->Properties.Add(TEXT("LootEntry_1"), TEXT("ItemPath=/Game/Gem;Weight=0.0;MinQuantity=1;MaxQuantity=1"));
+    McpEconomyAudit::FReader Reader;
+    McpEconomyAudit::ReadAsset(Reader, *Table, FString());
+    const bool bOne = Reader.Problem.Exchanges.Num() == 1 && Reader.Problem.Exchanges[0].Outputs.Num() == 1;
+    TestTrue(TEXT("a loot table gives what can be drawn, by its mean quantity"), bOne && Reader.Paths[Reader.Problem.Exchanges[0].Outputs[0].Item] == TEXT("/Game/Ore") &&
+             Reader.Problem.Exchanges[0].Outputs[0].Quantity == 2.0);
     return true;
 }
 #endif

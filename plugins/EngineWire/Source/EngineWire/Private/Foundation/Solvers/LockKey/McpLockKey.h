@@ -74,6 +74,7 @@ struct FResult
     TArray<bool> GoalReached; // per FProblem::Goals entry
     TArray<bool> KeyTaken;
     TArray<bool> LockOpened;
+    bool bAllGoals = false; // one play reaches every goal (GoalReached asks each goal on its own)
     TArray<FStep> Witness; // the shortest play that reaches every goal; empty when none does
     bool bSoftLock = false;
     TArray<FStep> SoftLockTrace; // the shortest play from the start into a soft-lock

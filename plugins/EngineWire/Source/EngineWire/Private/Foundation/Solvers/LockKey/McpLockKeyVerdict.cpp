@@ -56,7 +56,8 @@ void Record(const FProblem& Problem, const FGraph& Graph, FResult& Out)
             Best = At;
         }
     }
-    if (Best != INDEX_NONE)
+    Out.bAllGoals = Best != INDEX_NONE;
+    if (Out.bAllGoals)
     {
         Out.Witness = Trace(Graph, Best);
     }

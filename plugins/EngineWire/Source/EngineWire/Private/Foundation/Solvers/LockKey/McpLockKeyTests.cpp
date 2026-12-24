@@ -74,6 +74,16 @@ bool FMcpLockKeyTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("two small keys: no order strands"), McpLockKey::Solve(TwoDoors(true, 2)).bSoftLock);
     TestFalse(TEXT("keycards are never spent: no order strands"), McpLockKey::Solve(TwoDoors(false, 1)).bSoftLock);
 
+    // A goal behind each door and one small key: each goal can be reached, no one play reaches both. With two keys one does.
+    McpLockKey::FProblem Torn = TwoDoors(true, 1);
+    Torn.Goals = {1, 2};
+    const McpLockKey::FResult Either = McpLockKey::Solve(Torn);
+    TestTrue(TEXT("each goal can be reached on its own"), Either.bExhausted && Either.GoalReached[0] && Either.GoalReached[1]);
+    TestTrue(TEXT("no one play reaches both, which is no soft-lock"), !Either.bAllGoals && !Either.bSoftLock && Either.Witness.Num() == 0);
+    Torn = TwoDoors(true, 2);
+    Torn.Goals = {1, 2};
+    TestTrue(TEXT("with two keys one play reaches both"), McpLockKey::Solve(Torn).bAllGoals);
+
     McpLockKey::FProblem Pit = TwoDoors(false, 1);
     Pit.NumRooms = 4;
     Pit.Passages = {{0, 3}};

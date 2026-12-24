@@ -45,7 +45,8 @@ struct FSpace
     int32 Height = 0;           // its distance from an edge, in cells: the space is about 2 * Height + 1 cells wide
     double Floor = 0.0;         // cells of floor (FGraph::Floor of its samples)
     FVector Center = FVector::ZeroVector;
-    TArray<int32> Neighbours;
+    TArray<int32> Neighbours; // each once, however many doorways lead there
+    int32 Doorways = 0;
     double PassShare = 0.0; // routes between the other spaces that pass through it
 };
 
@@ -71,7 +72,7 @@ struct FLayout
  *  off it); rooms split at narrow doorways (McpWatershed), the rest are corridors. */
 FLayout Spaces(const FGraph& Graph, int32 RoomCells);
 
-/** Layout's doors (sample edges between two spaces), each space's neighbours, the loops of the space graph and every
+/** Layout's doors (each stretch of sample edges that joins two spaces), each space's neighbours and doorways, the loops of the space graph and every
  *  space's and door's share of the routes (McpBetweenness over door distances, spaces weighted by their samples). */
 void AddDoorsAndShares(const FGraph& Graph, FLayout& Layout);
 

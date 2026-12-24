@@ -16,7 +16,7 @@ namespace {
 using McpCpSat::FExpr;
 
 bool Plays(const McpLockKey::FResult &Play) {
-  return Play.Error.IsEmpty() && Play.bExhausted && !Play.bSoftLock && !Play.GoalReached.Contains(false);
+  return Play.Error.IsEmpty() && Play.bExhausted && !Play.bSoftLock && Play.bAllGoals;
 }
 
 int64 Distance(const FIntVector &A, const FIntVector &B) { return FMath::RoundToInt64(FVector(A - B).Size() / 10.0); }

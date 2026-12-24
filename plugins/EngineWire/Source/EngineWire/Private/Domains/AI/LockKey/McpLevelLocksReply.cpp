@@ -186,6 +186,12 @@ FString WriteReply(const FSpec& Spec, const TArray<FDoor>& Doors, const TArray<i
         Verdict = TEXT("goal_unreachable");
         Message = FString::Printf(TEXT("Not finishable from %s: no order of play reaches %s."), *StartName, *FString::Join(Missed, TEXT(", ")));
     }
+    else if (!Solved.bAllGoals)
+    {
+        Verdict = TEXT("goal_unreachable");
+        Message = FString::Printf(TEXT("Not finishable from %s: each goal can be reached, but no one play reaches them all (a key spent on "
+                                       "one door is missing at another)."), *StartName);
+    }
     else if (Solved.bSoftLock)
     {
         Verdict = TEXT("soft_lock");
