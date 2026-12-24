@@ -12,7 +12,7 @@ namespace
 constexpr int32 MostAlone = 10;
 constexpr int32 MostOfSeveral = 3; // each function is described with its pins: ten of each of twelve would not be read
 
-TArray<TSharedPtr<FJsonValue>> AnswerSearches(const TArray<TSharedPtr<FJsonValue>>& Searches, int32& OutAsked, TArray<FString>& OutMissed)
+TArray<TSharedPtr<FJsonValue>> AnswerSearches(const TArray<TSharedPtr<FJsonValue>>& Searches, int32 Most, int32& OutAsked, TArray<FString>& OutMissed)
 {
     TArray<TSharedPtr<FJsonValue>> Answers;
     OutAsked = 0;
@@ -38,7 +38,7 @@ TArray<TSharedPtr<FJsonValue>> AnswerSearches(const TArray<TSharedPtr<FJsonValue
         }
         // One that cannot be asked says why in its place; the others are answered.
         FString Message;
-        if (!FindBlueprintFunctions(Words, MemberClass, MostOfSeveral, Answer, Message))
+        if (!FindBlueprintFunctions(Words, MemberClass, Most, Answer, Message))
         {
             Answer->SetStringField(TEXT("error"), Message);
         }
@@ -65,10 +65,14 @@ bool HandleFindFunctions(FActionContext& Context)
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     FString Message;
     const TArray<TSharedPtr<FJsonValue>>* Searches = nullptr;
-    if (!Context.Payload->TryGetArrayField(TEXT("searches"), Searches) || !Searches || Searches->Num() == 0)
+    const bool bAlone = !Context.Payload->TryGetArrayField(TEXT("searches"), Searches) || !Searches || Searches->Num() == 0;
+    int32 Most = bAlone ? MostAlone : MostOfSeveral;
+    Context.Payload->TryGetNumberField(TEXT("limit"), Most);
+    Most = FMath::Clamp(Most, 1, MostAlone);
+    if (bAlone)
     {
         if (!FindBlueprintFunctions(GetJsonStringField(Context.Payload, TEXT("words")), GetJsonStringField(Context.Payload, TEXT("memberClass")),
-                                    MostAlone, Result, Message))
+                                    Most, Result, Message))
         {
             Context.SendError(Message, TEXT("INVALID_ARGUMENT"));
             return true;
@@ -84,14 +88,14 @@ bool HandleFindFunctions(FActionContext& Context)
     }
     int32 Asked = 0;
     TArray<FString> Missed;
-    const TArray<TSharedPtr<FJsonValue>> Answers = AnswerSearches(All, Asked, Missed);
+    const TArray<TSharedPtr<FJsonValue>> Answers = AnswerSearches(All, Most, Asked, Missed);
     Result->SetArrayField(TEXT("searches"), Answers);
     if (Asked == 0)
     {
         Context.SendErrorWithDetails(TEXT("None of the searches could be asked: each entry's error says why."), TEXT("INVALID_ARGUMENT"), Result);
         return true;
     }
-    Context.SendResponse(FString::Printf(TEXT("%d of %d searches answered, the best %d of each%s."), Asked, Answers.Num(), MostOfSeveral,
+    Context.SendResponse(FString::Printf(TEXT("%d of %d searches answered, the best %d of each%s."), Asked, Answers.Num(), Most,
                                          Missed.Num() > 0 ? *(TEXT("; no function matched ") + FString::Join(Missed, TEXT(", "))) : TEXT("")),
                          Result);
     return true;

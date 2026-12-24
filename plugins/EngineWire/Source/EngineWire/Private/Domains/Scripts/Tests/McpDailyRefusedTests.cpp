@@ -59,10 +59,10 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
              Daily.Run(TEXT(R"ew((return (filter a (list 1 2) (try (let r a) 0))))ew")).Contains(TEXT("(let ...) is a statement")));
     Daily.bStops = false;
     TestFalse(TEXT("no turns it off"), Consume(TEXT("no")));
-    TestEqual(TEXT("a filter looks each item up before it judges it, and a choice under another name counts"), Daily.Run(TEXT(R"ew(
+    TestEqual(TEXT("a filter looks each item up before it judges it, and a function search lists no more than asked"), Daily.Run(TEXT(R"ew(
 (let there (filter at (list "/Game/DAILY/BP_DAILY" "/Game/DAILY/BP_NONE") (let r (try (asset.query_asset :lookup "exists" :assetPath at) (obj :exists false))) r.exists))
-(let found (blueprint.inspect_graph :blueprintPath "/Game/DAILY/BP_DAILY" :inspect "find_functions" :words "print string" :limit 3))
-(return (list (len there) (if (> (len found.functions) 0) "found" "none")))
+(let found (blueprint.inspect_graph :blueprintPath "/Game/DAILY/BP_DAILY" :info "functions" :words "print string" :limit 3))
+(return (list (len there) (if (and (> (len found.functions) 0) (< (len found.functions) 4)) "found" "none")))
 )ew")), FString(TEXT("1 found")));
     const TSharedPtr<FJsonObject> Press = MakeShared<FJsonObject>();
     Press->SetStringField(TEXT("type"), TEXT("key_press"));

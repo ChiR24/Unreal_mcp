@@ -116,8 +116,8 @@ FString FasterForm(const FMcpCapabilityRecord& Record, const TArray<FString>& Ch
 		const TArray<FString>* ReadBy = Member.IsEmpty() ? nullptr : Record.DispatchByDeclaredBy.Find(Name);
 		return !ReadBy || ReadBy->Contains(Member);
 	};
-	// A parameter the running variant does not read (a limit sent to the function finder) changed nothing.
-	const TArray<FString> Varied = Changed.FilterByPredicate(IsRead);
+	// A parameter the running variant does not read changed nothing, nor did how many rows an answer may list.
+	const TArray<FString> Varied = Changed.FilterByPredicate([&IsRead](const FString& Name) { return IsRead(Name) && Name != TEXT("limit"); });
 	if (Varied.Num() == 0) return FString();
 	for (const auto& Field : Properties->Values)
 	{

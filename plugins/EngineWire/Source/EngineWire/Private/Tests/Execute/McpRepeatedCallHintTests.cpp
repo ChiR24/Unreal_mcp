@@ -58,8 +58,8 @@ bool FMcpRepeatedCallHintTest::RunTest(const FString& Parameters)
 		Said[2].Contains(TEXT("searches takes a list of {memberClass, words}")) || Said[2].Contains(TEXT("searches takes a list of {words, memberClass}")));
 	TestTrue(TEXT("and says so once a run"), Said[3].IsEmpty());
 
-	TestTrue(TEXT("a parameter the variant does not read (limit) is no reason to say nothing"),
-		Hints(Finder, {TEXT(R"({"info":"functions","words":"a b","limit":5})"), TEXT(R"({"info":"functions","words":"c d","limit":10})"),
+	TestTrue(TEXT("another limit, and a parameter the variant does not read (offset), are no reason to say nothing"),
+		Hints(Finder, {TEXT(R"({"info":"functions","words":"a b","limit":5})"), TEXT(R"({"info":"functions","words":"c d","limit":10,"offset":3})"),
 			TEXT(R"({"info":"functions","words":"e f"})")}).Last().Contains(TEXT("searches takes a list of {words}")));
 	TestTrue(TEXT("a poll is no run"), Hints(Finder, {A, A, A, A}).Last().IsEmpty());
 	TestFalse(TEXT("a failure neither counts nor ends the run"), Hints(Finder, {A, TEXT("!") + B, C, D}).Last().IsEmpty());

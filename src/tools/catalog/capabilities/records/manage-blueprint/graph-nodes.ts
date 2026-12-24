@@ -326,6 +326,7 @@ export const GRAPH_NODES_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       words: { type: 'string', description: 'A few plain words for what the node does (game time, random number in range, distance between actors); a function matches on its name, keywords, category and description, best first, at most 10.' },
       memberClass: { type: 'string', description: 'Only functions an object of this class calls on itself (Character, or a Blueprint path), no library functions.' },
+      limit: { type: 'number', description: 'Functions listed at most, 1 to 10: 10 when left out, 3 for each of searches.' },
       searches: {
         type: 'array', minItems: 1, maxItems: 12,
         items: {
