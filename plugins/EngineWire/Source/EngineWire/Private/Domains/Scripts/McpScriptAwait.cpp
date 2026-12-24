@@ -30,12 +30,12 @@ namespace McpScript
 namespace ScriptAwaitParts
 {
 // What this bracket's reply would have said of the steps it ran, which a reply sent in a later bracket cannot see: the
-// warnings the engine logged, the placement and content checks on the actors they changed, Data Validation of their assets.
+// warnings the engine logged and Data Validation of their assets. The actors they changed are judged once, with that reply.
 void KeepWhatWasSaid(UEngineWireSubsystem& Subsystem, FRunner& Runner, const FString& RequestId)
 {
     const TSharedPtr<FJsonObject> Said =
         EngineWireSubsystemResponse::McpBuildEnrichedResponseResult(nullptr, FString(), false, Subsystem.CopyErrorCapture());
-    McpChangeWatch::AddWarnings(RequestId, Said);
+    McpChangeWatch::Keep(RequestId);
     McpValidateDelta::AddWarnings(RequestId, Said);
     const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
     if (!Said->TryGetArrayField(TEXT("warnings"), Lines) || !Lines)

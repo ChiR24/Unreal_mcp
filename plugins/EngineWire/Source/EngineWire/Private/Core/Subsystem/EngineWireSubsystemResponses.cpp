@@ -126,8 +126,8 @@ void UEngineWireSubsystem::SendAutomationResponse(
         FString StepMessage = Message;
         TSharedPtr<FJsonObject> StepResult = Result;
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
-        // What a step that answers later changed in brackets of its own, its script's checks never saw.
-        if (bOwnBrackets && bSuccess)
+        // What a step that answers later changed in brackets of its own is judged with its script's reply, or here.
+        if (bOwnBrackets && bSuccess && !McpChangeWatch::KeepForScript(RequestId))
         {
             if (!StepResult.IsValid()) { StepResult = MakeShared<FJsonObject>(); }
             McpChangeWatch::AddWarnings(RequestId, StepResult);
@@ -229,7 +229,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
     const TFunction<void(bool)> NoticeReached = McpChangeJournal::RestartNoticeOutcome(RequestId);
     // What the call expects (options.expect) is judged once its own warnings are in; a failed call judges nothing.
     if (bSuccess) { McpContracts::AddExpectations(RequestId, EffectiveResult); }
-    else { McpContracts::Forget(RequestId); }
+    else { McpContracts::Forget(RequestId); McpChangeWatch::Forget(RequestId); }
     // Told after expect has judged: noWarnings asks what is wrong with a call, not how long it took. A reply sent later held
     // the game a frame at a time.
     const bool bHoldsTheEditor = bSuccess && bProcessingAutomationRequest && !EngineWire::GetInFlightAction().IsEmpty();

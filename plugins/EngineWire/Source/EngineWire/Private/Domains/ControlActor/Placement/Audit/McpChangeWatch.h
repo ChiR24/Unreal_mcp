@@ -15,6 +15,13 @@ namespace McpChangeWatch
 void Begin(const FString& RequestId);
 /** Stops noting: the handler returned. A reply sent after it (a latent task) carries no checks. */
 void End();
+/** The open brackets close with no reply yet (a script that waits): the request's next ones go on from their notes. */
+void Keep(const FString& RequestId);
+/** The same for a script's step in brackets of its own (an import): judged once, with the script's reply. The parts of one
+ *  actor imported in turn had it measured whole after each, half a minute a time. False when StepId is no script's step. */
+bool KeepForScript(const FString& StepId);
+/** The request was answered without its checks (it failed): what was kept for it goes. */
+void Forget(const FString& RequestId);
 /** Appends the checks' findings to Result's warnings when Result answers the watched request. */
 void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 /** This actor's reply already reports its placement (spawn, set_transform): only what it shows is checked. */

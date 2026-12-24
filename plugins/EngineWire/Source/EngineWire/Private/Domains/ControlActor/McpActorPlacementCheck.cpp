@@ -7,6 +7,7 @@
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/ControlActor/Placement/McpPlacementShapes.h"
 #include "Domains/Inspect/World/McpWorldGraph.h"
+#include "Foundation/Diagnostics/McpSlowPhase.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/NavigationObjectBase.h"
@@ -197,6 +198,7 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
   }
   UWorld *World = Actor->GetWorld();
   if (!World) return;
+  const FMcpSlowPhase Timed(FString::Printf(TEXT("judging where %s stands"), *McpActorRef(Actor)), 1.0);
   // The same actors that make useless overlap TARGETS make useless subjects: a
   // level-spanning debug-draw proxy reported itself as sunk into the geometry it
   // was drawn over, and led the list every time. An actor of overlap bodies alone
