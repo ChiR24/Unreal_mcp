@@ -9,6 +9,7 @@
 #include "Misc/AutomationTest.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "UObject/UnrealType.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAnimPoseReadTest, "EngineWire.Animation.PosesAtTimes",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -17,7 +18,8 @@ bool FMcpAnimPoseReadTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
     const FString Walk = TEXT("/Engine/Tutorial/SubEditors/TutorialAssets/Character/Tutorial_Walk_Fwd.Tutorial_Walk_Fwd");
-    if (!LoadObject<UAnimSequence>(nullptr, *Walk, nullptr, LOAD_NoWarn | LOAD_Quiet))
+    UAnimSequence* Sequence = LoadObject<UAnimSequence>(nullptr, *Walk, nullptr, LOAD_NoWarn | LOAD_Quiet);
+    if (!Sequence)
     {
         AddInfo(TEXT("This engine has no tutorial walk: nothing to read."));
         return true;
@@ -49,6 +51,13 @@ bool FMcpAnimPoseReadTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("the foot is near the ground (%s)"), *Foot.ToString()), Foot.Z > -5.0 && Foot.Z < 60.0);
     TestTrue(FString::Printf(TEXT("the hand well above it (%s)"), *Hand.ToString()), Hand.Z > Foot.Z + 30.0 && Hand.Z < 200.0);
     TestTrue(FString::Printf(TEXT("and half a second later the foot has moved (%s)"), *Later.ToString()), Later.Z < 60.0 && FVector::Dist(Foot, Later) > 5.0);
+    // An animation whose keys are counted at another rate than its source's is the same movement at the same seconds.
+    if (const FIntProperty* Keys = FindFProperty<FIntProperty>(UAnimSequence::StaticClass(), TEXT("NumberOfSampledKeys")))
+    {
+        const TGuardValue<int32> Fewer(*Keys->ContainerPtrToValuePtr<int32>(Sequence), 4);
+        const FVector Same = PlaceOf(Ask(TEXT(R"(, "times": [0, 0.5], "boneNames": ["foot_l"])")), 1, TEXT("foot_l"));
+        TestTrue(FString::Printf(TEXT("the foot is there whatever the keys' rate (%s)"), *Same.ToString()), FVector::Dist(Same, Later) < 0.1);
+    }
     const FMcpCapturedResponse Whole = Ask(TEXT(R"(, "times": [99])"));
     TestTrue(TEXT("a time past the end is its last frame, and no names are all bones"), Whole.bSuccess && PlaceOf(Whole, 0, TEXT("head")).Z < 250.0 && PlaceOf(Whole, 0, TEXT("foot_r")).Z < 100.0);
     const FMcpCapturedResponse None = Ask(TEXT(R"(, "times": [0], "boneNames": ["Hand_Of_Nobody"])"));

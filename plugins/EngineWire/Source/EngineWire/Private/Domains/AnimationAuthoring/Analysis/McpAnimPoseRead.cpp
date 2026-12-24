@@ -14,9 +14,8 @@ bool AddPoses(const UAnimSequence& Sequence, const TSharedPtr<FJsonObject>& Para
     {
         return true;
     }
-    const int32 Keys = Sequence.GetNumberOfSampledKeys();
     const double Length = Sequence.GetPlayLength();
-    if (!Sequence.GetSkeleton() || Keys < 2 || Length <= 0.0)
+    if (!Sequence.GetSkeleton() || Sequence.GetNumberOfSampledKeys() < 2 || Length <= 0.0)
     {
         OutError = FString::Printf(TEXT("%s has no skeleton or fewer than two frames, so no pose."), *Sequence.GetName());
         OutCode = TEXT("EMPTY_ANIMATION");
@@ -29,9 +28,11 @@ bool AddPoses(const UAnimSequence& Sequence, const TSharedPtr<FJsonObject>& Para
     TArray<TSharedPtr<FJsonValue>> Poses;
     for (const TSharedPtr<FJsonValue>& Time : *Asked)
     {
-        const int32 Frame = FMath::RoundToInt32(FMath::Clamp(Time.IsValid() ? Time->AsNumber() : 0.0, 0.0, Length) * (Keys - 1) / Length);
+        // By time, not by frame: the engine reads a frame number at the source data's rate, and the keys are counted at the
+        // sequence's target rate, so where the two differ the frame was another moment.
+        const double Seconds = FMath::Clamp(Time.IsValid() ? Time->AsNumber() : 0.0, 0.0, Length);
         FAnimPose Pose;
-        UAnimPoseExtensions::GetAnimPoseAtFrame(&Sequence, Frame, Options, Pose);
+        UAnimPoseExtensions::GetAnimPoseAtTime(&Sequence, Seconds, Options, Pose);
         TArray<FName> Bones;
         UAnimPoseExtensions::GetBoneNames(Pose, Bones);
         const TSharedPtr<FJsonObject> Places = MakeShared<FJsonObject>();
@@ -64,7 +65,7 @@ bool AddPoses(const UAnimSequence& Sequence, const TSharedPtr<FJsonObject>& Para
             Add(Bones[Index]);
         }
         const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-        Row->SetNumberField(TEXT("time"), McpRoundTo(Frame * Length / (Keys - 1), 1000.0));
+        Row->SetNumberField(TEXT("time"), McpRoundTo(Seconds, 1000.0));
         Row->SetObjectField(TEXT("bones"), Places);
         Poses.Add(MakeShared<FJsonValueObject>(Row));
     }
