@@ -364,9 +364,7 @@ bool UEngineWireSubsystem::RunHandlerInProcess(const FString &RequestId, const F
                                                const TSharedPtr<FJsonObject> &Payload,
                                                TSharedPtr<FMcpBridgeWebSocket> Socket) {
   const FAutomationHandler *Handler = AutomationHandlers.Find(Action);
-  if (!Handler) {
-    return false;
-  }
+  if (!Handler) return false;
   // A script step's values are held as a direct call's are, under the script caller's principal, and what it named
   // may be said back to it as to a direct call (its reply is confined when it is taken, McpReplyScope).
   if (McpReplyScope::HeldCaller(RequestId)) { McpReplyScope::Remember(RequestId, Payload); }
@@ -376,5 +374,6 @@ bool UEngineWireSubsystem::RunHandlerInProcess(const FString &RequestId, const F
     return true;
   }
   if (const FString Withheld = McpPlayGuard::Refusal(Action, Payload); !Withheld.IsEmpty()) { SendAutomationError(Socket, RequestId, Withheld, McpResolvedPaths::RefusalCode()); return true; }
+  McpChangeJournal::LetRegistryReadSaves();
   return (*Handler)(RequestId, Action, Payload, Socket);
 }

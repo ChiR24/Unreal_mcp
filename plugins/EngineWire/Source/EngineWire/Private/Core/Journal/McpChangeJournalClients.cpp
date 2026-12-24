@@ -119,6 +119,7 @@ void BeginRequest(const FString& RequestId, const FString& Action)
     FJournalState& State = JournalState();
     if (State.RequestDepth++ == 0)
     {
+        LetRegistryReadSaves();
         State.RequestId = RequestId;
         State.Action = Action;
         State.WarnUntil = State.Seq;

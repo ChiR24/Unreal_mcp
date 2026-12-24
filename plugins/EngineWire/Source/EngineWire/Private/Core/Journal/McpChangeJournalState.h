@@ -125,6 +125,8 @@ struct FJournalState
     TMap<FString, TMap<FString, FRequestRow>> RequestEvents;
     /** The undo step that was open when an asset was last marked dirty inside a request (not valid: none was). */
     FGuid MarkedInStep;
+    /** The files saved since the asset registry was last brought up to date (LetRegistryReadSaves). */
+    TArray<FString> SavedFiles;
 };
 
 FJournalState& JournalState();

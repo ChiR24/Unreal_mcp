@@ -80,7 +80,7 @@ void OnAssetRenamed(const FAssetData& Data, const FString& OldObjectPath)
 
 // An autosave writes a backup, not the asset. A World Partition actor's own package is no journal row, yet saving it
 // saves that actor's changes: its mark is kept all the same.
-void OnSaved(const FString& /*Filename*/, UPackage* Package, FObjectPostSaveContext Context)
+void OnSaved(const FString& Filename, UPackage* Package, FObjectPostSaveContext Context)
 {
     const bool bJournalled = Package && IsJournalledPackage(Package->GetName());
     if (!IsInGameThread() || !Package || (Context.GetSaveFlags() & SAVE_FromAutosave) || Context.IsProceduralSave() ||
@@ -92,6 +92,7 @@ void OnSaved(const FString& /*Filename*/, UPackage* Package, FObjectPostSaveCont
     {
         FJournalEntry& Entry = Touch(PackageEntry(Package->GetFName()), JournalSaved);
         Entry.bLevel = Entry.bLevel || Package->HasAnyPackageFlags(PKG_ContainsMap);
+        JournalState().SavedFiles.AddUnique(Filename);
     }
     NoteClean(Package->GetFName());
 }
@@ -199,6 +200,17 @@ FString LatestCursor(uint64* OutSeq)
         *OutSeq = Seq;
     }
     return GPublishedSession.IsEmpty() ? FString() : GPublishedSession + TEXT(".") + LexToString(Seq);
+}
+
+void LetRegistryReadSaves()
+{
+    const TArray<FString> Files = MoveTemp(JournalState().SavedFiles);
+    JournalState().SavedFiles.Reset();
+    IAssetRegistry* Registry = Files.Num() > 0 ? IAssetRegistry::Get() : nullptr;
+    if (Registry && !Registry->IsLoadingAssets())
+    {
+        Registry->ScanModifiedAssetFiles(Files);
+    }
 }
 
 void Start()

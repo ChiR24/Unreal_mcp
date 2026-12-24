@@ -39,6 +39,11 @@ void BeginRequest(const FString& RequestId, const FString& Action);
 /** The request ended: what changes from now is not its doing. */
 void EndRequest();
 
+/** Has the asset registry read what was saved since the last time, before a request or a script's step begins. It learns what
+ *  an asset needs, and so who uses what, from the file, which the editor reads on a later tick: right after a material
+ *  instance was made, the instance needed nothing and nobody used its material. */
+void LetRegistryReadSaves();
+
 /** One warning in Result when the user changed something in the editor since the previous request (once per change). */
 void AddUserChangeWarning(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 
