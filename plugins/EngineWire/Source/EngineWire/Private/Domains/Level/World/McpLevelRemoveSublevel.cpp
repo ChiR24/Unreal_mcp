@@ -67,7 +67,8 @@ bool HandleRemoveSublevelAction(UEngineWireSubsystem& Subsystem, const FString& 
     }
     if (Matches.Num() == 0) {
       for (const ULevelStreaming* Streaming : World->GetStreamingLevels()) {
-        if (Streaming && IsUserSublevel(Streaming)) {
+        // Not one the lookup passes over: it is not named either.
+        if (Streaming && IsUserSublevel(Streaming) && MayReachStreamed(*Streaming)) {
           Paths.Add(Streaming->GetWorldAssetPackageName());
         }
       }

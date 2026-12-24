@@ -38,7 +38,7 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'create_behavior_tree', summary: 'Create a Behavior Tree asset named name in path (default /Game/AI/BehaviorTrees; savePath when path is absent), saved (saved); an asset already at the path is refused (ASSET_ALREADY_EXISTS). It has no root yet: the first add_composite_node becomes the root.',
     use: 'An AI needs a new Behavior Tree asset.',
     avoid: 'Use create for the graph compatibility route.',
-    props: createProps, required: ['name'], plugins: BT,
+    props: { ...createProps, savePath: A.savePath }, required: ['name'], plugins: BT,
     out: { behaviorTreePath: A.behaviorTreePath },
     example: { name: 'BT_Enemy', path: '/Game/AI' }, result: 'Behavior Tree created',
   }),

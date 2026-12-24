@@ -223,19 +223,27 @@ FMcpAuthorizationDecision CheckPathCoverage(
 		return Scope == EMcpCapabilityScope::Write || Scope == EMcpCapabilityScope::Destructive;
 	};
 	const bool bMutating = Mutates(Demand.RequiredScope) || Demand.AlsoRequiredScopes.ContainsByPredicate(Mutates);
-	if (!bMutating || !Demand.bDeclaresPathParameter || Scan.Targets > 0)
+	// A path the dispatched action never reads (a folded family's other variant's parameter, a key no record declares)
+	// is checked like the rest, but shows nothing of where the action writes.
+	const bool bTargetRead = !Demand.bTargetParamsKnown ? Scan.Targets > 0
+		: Scan.TargetKeys.ContainsByPredicate([&Demand](const FString& Key)
+		{
+			return Demand.TargetParams.ContainsByPredicate([&Key](const FString& Param) { return Param.Equals(Key, ESearchCase::IgnoreCase); });
+		});
+	if (!bMutating || !Demand.bDeclaresPathParameter || bTargetRead)
 	{
 		return FMcpAuthorizationDecision::Allow();
 	}
-	// Nothing was collected, yet the capability declares somewhere to write. The
-	// target therefore comes from a server-side default, from a folder/name join
-	// the scan cannot see, or from the open editor world — none of which
-	// confinement can prove is inside a prefix.
+	// Nothing was collected that the action reads, yet it declares somewhere to
+	// write. The target therefore comes from a server-side default, from a
+	// folder/name join the scan cannot see, or from the open editor world — none
+	// of which confinement can prove is inside a prefix.
 	return FMcpAuthorizationDecision::Deny(
 		McpAuthorizationCodes::PathNotPermitted,
-		TEXT("This capability writes to a path parameter that the request did not supply, "
+		FString(TEXT("This capability writes to a path parameter that the request did not supply, "
 			 "so its target cannot be proven inside the allowed prefixes for this "
-			 "principal. Supply the path parameter explicitly."));
+			 "principal. Supply the path parameter explicitly.")) +
+		(Scan.Targets > 0 ? TEXT(" A path sent under a parameter this action does not read shows nothing of where it writes.") : TEXT("")));
 }
 
 FMcpAuthorizationDecision CheckHeldCallers(

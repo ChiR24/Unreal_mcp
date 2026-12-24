@@ -179,7 +179,9 @@ A [scoped token](#scoped-tokens-and-quota) or the link of a [remote app](remote-
 
 `CheckPathCoverage()` closes what value scanning structurally cannot see: folder/name joins, an omitted optional path parameter that hits a server-side default, bare-relative values. A path-restricted principal running a mutating capability that declares a path parameter must present at least one provable in-prefix target from a scan that **ran to completion**, and names every path in full: a relative one under a path key is refused, not read as `/Game/...`.
 
-**A capability that changes something and names no content path** has nothing for the path checks to see, so its record says what a path-restricted caller may do with it (`policy.heldCallers`, from `records/held-callers.ts`). A record without the field (an extension's, from before it) is refused when it changes something and declares no content path.
+**The target must be under a parameter the action that runs reads.** A folded family's action reads only the parameters it declares (`declaredBy`), so a path another of its actions declares (a `sequencePath` beside `queue_render`) proves nothing, and neither does one under a key no record declares, which the bridge passes on. An old name a family took in is judged as the action it stands for (`create_blackboard_asset` reads `path`, not `savePath`). Whether the action declares a path parameter is judged the same way.
+
+**A capability that changes something and names no content path** has nothing for the path checks to see, so its record says what a path-restricted caller may do with it (`policy.heldCallers`, from `records/held-callers.ts`). A record without the field (an extension's, from before it) is refused when it changes something and the action that runs declares no content path.
 
 | `policy.heldCallers` | What it says of the capability |
 | --- | --- |
@@ -190,6 +192,10 @@ A [scoped token](#scoped-tokens-and-quota) or the link of a [remote app](remote-
 <summary><b>Folded actions, native code, SaveGames, leases, renders and recipes</b></summary>
 
 - **A folded action** is looked up by the name the server resolved for the call, or the one the family's selector picks, never by a field the client controls.
+- **A folded family one of whose actions declares no content path** carries the field too, as the gate judges the action that runs by its own parameters: revision control's `source_control_enable`, `source_control_init` and `source_control_commit_all`, Fab's `cancel_fab_import` and `download_fab_asset`, `configure_net_driver` (which writes the engine ini) and the Take Recorder's `create_take_recorder_panel` and `stop_recording` are refused, whatever path the family's other actions read.
+- **A sublevel named by its plain name or a relative path** (`configure_level_streaming`, `set_streaming_distance`, `stream`, `remove_sublevel`, `set_current_level`, `move_actors_to_level`) is found only inside its paths, among the sublevels the open level streams and on disk: another caller's is answered as one that does not exist, and none is streamed in.
+- **The PCG world grid** (`set_pcg_partition_grid_size` with scope `world`, the default) regenerates every partitioned PCG component in the world, so it is refused; scope `component` sets the grid of one component of its own.
+- **`set_light_flicker`** keeps its materials in `/Game/Materials/Lights`, so turning a flicker on is refused to a caller whose paths leave that folder out; `enabled: false` is not.
 - **Native code.** Live Coding and Module console commands, which compile or load it, are refused to such a caller as they are to a remote app, and it lists and closes only the consent windows opened for it.
 - **`audit_save_games`** audits only its own SaveGame classes: the slots in `Saved/SaveGames` are every caller's, so asking for the `files` check is refused.
 - **Logpoints.** Every caller sets them in one list (`set_logpoints`, `read_logpoints`, `clear_logpoints`). It reads, clears and counts only those on Blueprints inside its paths, so a clear with no `blueprintPath` leaves another team's marks and no count says how many there are. The limit of marks counts its own.

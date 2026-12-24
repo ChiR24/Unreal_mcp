@@ -36,11 +36,14 @@ struct FScanState
 	// canonical form, so an unrestricted principal keeps its previous behaviour.
 	bool bStrict = false;
 	TSet<FString> Seen;
+	// The payload's top-level key the scan is under (FMcpPayloadPathScan::TargetKeys), and those already listed there.
+	FString TopKey;
+	TSet<FString> SeenKeys;
 };
 
 void AddPath(const FString& Path, FScanState& State, bool bTarget = true)
 {
-	// A set beside the ordered list: AddUnique searched the whole list per value, quadratic in a large payload.
+	// A set beside each ordered list: AddUnique searched the whole list per value, quadratic in a large payload.
 	bool bSeen = false;
 	State.Seen.Add(Path, &bSeen);
 	if (!bSeen)
@@ -48,6 +51,15 @@ void AddPath(const FString& Path, FScanState& State, bool bTarget = true)
 		State.Out->Paths.Add(Path);
 	}
 	State.Out->Targets += bTarget ? 1 : 0;
+	if (bTarget && !State.TopKey.IsEmpty())
+	{
+		bool bKeySeen = false;
+		State.SeenKeys.Add(State.TopKey, &bKeySeen);
+		if (!bKeySeen)
+		{
+			State.Out->TargetKeys.Add(State.TopKey);
+		}
+	}
 }
 
 void CollectString(const FString& Text, const FString& Key, FScanState& State)
@@ -120,6 +132,10 @@ void ScanObject(const TSharedPtr<FJsonObject>& Object, int32 Depth, FScanState& 
 		{
 			State.Out->bTruncated = true;
 			return;
+		}
+		if (Depth == 0)
+		{
+			State.TopKey = FString(*Pair.Key);
 		}
 		// A key can name content too (a map from one asset to another): it is read as a value is, under no key.
 		CollectString(FString(*Pair.Key), FString(), State);

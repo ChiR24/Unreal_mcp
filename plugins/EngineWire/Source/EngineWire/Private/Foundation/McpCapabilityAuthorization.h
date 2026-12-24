@@ -54,6 +54,13 @@ struct FMcpCapabilityDemand
 	// mentions. Defaults true: an unresolved capability fails closed.
 	bool bDeclaresPathParameter = true;
 
+	// The top-level parameters the dispatched action reads (Core/Security/Records/McpPrequeueRecordPolicy.h,
+	// DispatchedParams): only an in-prefix target under one of them shows where it writes. A path under a key it never
+	// reads (one a folded family's other variant declares, or one no record declares, which the bridge passes on) shows
+	// nothing. With bTargetParamsKnown false, a target under any key counts.
+	TArray<FString> TargetParams;
+	bool bTargetParamsKnown = false;
+
 	// What refuses the call to a caller held to content paths (policy.heldCallers): the capability id, "<id> action
 	// <name>" or "<id> with <param>"; empty when nothing does (Core/Security/Records/McpPrequeueRecordPolicy.h). An
 	// unresolved capability leaves it empty: it demands Admin, which no caller held to paths holds.
@@ -122,6 +129,9 @@ struct FMcpPayloadPathScan
 	// paths written inside a longer value (a type spec, a list, a command, prose): checked like the others, but not
 	// targets, so they never count as the in-prefix target path coverage asks for.
 	int32 Targets = 0;
+	// The payload's top-level keys a target was found under (in the key's value, or the key itself): coverage counts a
+	// target only under a parameter the dispatched action reads (FMcpCapabilityDemand::TargetParams).
+	TArray<FString> TargetKeys;
 	bool bTruncated = false;
 };
 
@@ -184,9 +194,9 @@ bool IsPathParameterKey(const FString& Key);
 // folder/name join where only the folder was checked, an optional path
 // parameter left out so a server-side default applies, and a bare-relative
 // value under a key no allowlist names. For a path-RESTRICTED principal running
-// a project-MUTATING capability that DECLARES a path parameter, the request must
-// carry at least one provable in-prefix target — and the scan that looked for it
-// must have run to completion.
+// a project-MUTATING capability whose dispatched action DECLARES a path parameter,
+// the request must carry at least one provable in-prefix target under a parameter
+// that action reads — and the scan that looked for it must have run to completion.
 FMcpAuthorizationDecision CheckPathCoverage(
 	const FMcpCapabilityPrincipal& Principal,
 	const FMcpCapabilityDemand& Demand,

@@ -138,7 +138,7 @@ describe('Task 40 Blocker 1 — the gate and the dispatcher resolve the SAME act
     expect(asksFor, 'only an empty value asks for nothing').toMatch(/^\s*return Sent\.IsValid\(\) && Sent->Type != EJson::Null && !\(Sent->Type == EJson::Boolean && !Sent->AsBool\(\)\) &&\s*!\(Sent->Type == EJson::Array && Sent->AsArray\(\)\.Num\(\) == 0\) && !\(Sent->Type == EJson::Object && Sent->AsObject\(\)->Values\.Num\(\) == 0\);\s*$/u);
     expect(source).toMatch(/ReadPolicy\(Record, OutDemand\.RequiredScope, OutDemand\.ConsentMode\);\s*RaiseForPayload\(Record, Payload, OutDemand\.AlsoRequiredScopes\);/u);
     expect(source).toMatch(/ReadPolicy\(\*Record, Scope, Consent\);\s*RaiseForPayload\(\*Record, Request\.Payload, Demand\.AlsoRequiredScopes\);/u);
-    expect(source).toContain('FindById(Request.CapabilityId, Request.Payload, Store, Demand);');
+    expect(source).toContain('FindById(Request.CapabilityId, Request.Payload, Actions, Store, Demand);');
     // A parameter under policy.consentRaisedBy raises the consent the same two ways.
     expect(source).toMatch(/RaiseForPayload\(Record, Payload, OutDemand\.AlsoRequiredScopes\);\s*RaiseConsentForPayload\(Record, Payload, OutDemand\.ConsentMode, OutDemand\.ConsentRaisedBy\);/u);
     expect(source).toMatch(/RaiseConsentForPayload\(\*Record, Request\.Payload, Consent, ConsentRaisedBy\);/u);
@@ -341,6 +341,19 @@ describe('Task 40 Blocker 9 — a confined write must prove an in-prefix target'
     expect(source, 'an unreadable schema must fail closed').toMatch(
       /if\s*\(!Record\.InputSchema\.IsValid\(\)\)\s*\{\s*return true;/u
     );
+  });
+
+  it('a target counts only under a parameter the dispatched action reads', () => {
+    const source = gateDemand();
+    // A folded family's variant reads the parameters declaredBy lists for it and those every variant shares.
+    expect(source).toMatch(/FDispatchedParams DispatchedParams\(/u);
+    expect(source).toContain('Record.DispatchByDeclaredBy.Find(Name)');
+    expect(source).toMatch(/NoteDispatchedParams\(Record, Actions, true, OutDemand\);/u);
+    expect(source).toMatch(/NoteDispatchedParams\(\*Record, Actions, Record == Candidates\[0\], Demand\);/u);
+    const coverage = authorization();
+    expect(coverage).toContain('Scan.TargetKeys.ContainsByPredicate');
+    expect(coverage).toContain('Demand.TargetParams.ContainsByPredicate');
+    expect(pathScan(), 'the scan keeps the top-level key each target is under').toMatch(/State\.Out->TargetKeys\.Add\(State\.TopKey\)/u);
   });
 
   it('the coverage rule only fires for a mutating, path-declaring capability', () => {

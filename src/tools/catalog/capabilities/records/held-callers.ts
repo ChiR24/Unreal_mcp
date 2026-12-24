@@ -14,8 +14,10 @@
 //     `actions` and `params` name the folded actions, and the parameters, that still act on the whole editor or project.
 // Every record that changes something and declares no content-path parameter must be listed (held-callers.test.ts
 // holds the catalogue to it), and the gate refuses an unlisted one to a held caller (McpPrequeueRecordPolicy.cpp), so a
-// new one cannot reach a held caller without saying which it is. A record that does declare one may be listed too, when
-// it acts on the whole editor beside its path (remove_build_output, configure_iris) or reads what every caller did.
+// new one cannot reach a held caller without saying which it is. So must a folded family one of whose variants declares
+// none: the gate judges the variant a call runs, whose own parameters are all it reads, so a path another variant
+// declares holds nothing of what this one does. A record that does declare one may be listed too, when it acts on the
+// whole editor beside its path (remove_build_output, configure_iris) or reads what every caller did.
 
 import type { CapabilityRecordSource } from '../model.js';
 
@@ -83,10 +85,8 @@ const NARROWED: Readonly<Record<string, Narrowed>> = {
   // A saved scenario is a file every caller shares; join starts a game process.
   'manage_level_structure.generate_scenario': { params: ['saveAs', 'replaceSaved', 'scenarioFile'] },
   'manage_networking.test_matchmaking': { params: ['join'] },
-  // makeDefault writes the project's default game mode, and a net driver's limits are its class's, both to
-  // DefaultEngine.ini: the Blueprint such a call names is not what they change.
+  // makeDefault writes the project's default game mode to DefaultEngine.ini, not to the Blueprint such a call names.
   'manage_networking.configure_game_mode': { params: ['makeDefault'] },
-  'manage_networking.configure_replication': { actions: ['configure_net_driver'] },
   // Voice settings are project config, and a mute goes through the editor-wide online subsystem.
   'manage_networking.configure_voice': { actions: ['configure_voice_settings', 'mute_player'] },
   // Demo settings are written to the engine ini; a demo recording is a file every caller shares.
@@ -96,44 +96,66 @@ const NARROWED: Readonly<Record<string, Narrowed>> = {
   'system_control.configure_performance': { actions: ['set_scalability', 'apply_baseline_settings', 'optimize_shaders'] },
   // The profiler is the process's own: one capture, a file outside content; a memory report runs memreport.
   'system_control.profile_performance': { actions: ['start_profiling', 'stop_profiling', 'generate_memory_report'] },
+  // Folded families whose other variants name content paths. Revision control is the editor's: its provider, its
+  // repository, and a commit of every changed file.
+  'asset.source_control': { actions: ['source_control_enable', 'source_control_init', 'source_control_commit_all'] },
+  // The Fab import queue is the editor's one (an operation id cancels any caller's import); a download fills a cache
+  // outside content that every caller shares.
+  'asset.import_marketplace_asset': { actions: ['cancel_fab_import', 'download_fab_asset'] },
+  // The game net driver's rates are written to its class defaults and the engine ini.
+  'manage_networking.configure_replication': { actions: ['configure_net_driver'] },
+  // The Take Recorder is one panel and one recording for the editor.
+  'sequence.take.configure_take_recorder': { actions: ['create_take_recorder_panel', 'stop_recording'] },
 };
 
 const CONFINED: readonly string[] = [
-  'animation_physics.cleanup', 'animation_physics.test_collapse', 'asset.caption_assets',
-  'build_environment.assemble_modules', 'build_environment.build_lane_graph', 'build_environment.compile_archviz_views',
-  'build_environment.compile_city_block', 'build_environment.compile_vegetation', 'build_environment.configure_ray_tracing',
-  'build_environment.create_atmosphere_actor', 'build_environment.create_buoyancy_component',
-  'build_environment.create_capture_actor', 'build_environment.create_light', 'build_environment.create_procedural_terrain',
-  'build_environment.delete', 'build_environment.edit_spline', 'build_environment.fit_buoyancy',
-  'build_environment.remove_spline_point', 'build_environment.set_light_channel',
-  'control_actor.add_tag', 'control_actor.align_actors', 'control_actor.apply_force', 'control_actor.arrange_by_relations',
-  'control_actor.attach', 'control_actor.call_actor_function', 'control_actor.delete', 'control_actor.detach',
-  'control_actor.distribute_actors', 'control_actor.duplicate', 'control_actor.fix_coplanar', 'control_actor.fix_placement',
-  'control_actor.group_actors', 'control_actor.lock_actors', 'control_actor.randomize_transforms', 'control_actor.rename',
-  'control_actor.set_actor_collision', 'control_actor.set_blueprint_variables', 'control_actor.set_transform',
-  'control_actor.set_visibility', 'control_actor.settle_physics', 'control_actor.snap_to_grid',
-  'control_editor.console_command', 'control_editor.create_bookmark', 'control_editor.explore_level',
-  'control_editor.playtest', 'control_editor.set_game_speed', 'control_editor.set_selected_actors',
-  'control_editor.simulate_input', 'control_editor.undo',
-  'inspect.add_tag', 'inspect.create_snapshot', 'inspect.delete_object', 'inspect.set_component_property',
-  'manage_ai.configure_navigation', 'manage_ai.measure_racing_car', 'manage_ai.run_bot_playtest',
-  'manage_audio.control_sound_mix', 'manage_audio.fade_sound', 'manage_audio.set_music_state',
+  'animation_physics.cleanup', 'animation_physics.edit_morph_target', 'animation_physics.setup_ragdoll',
+  'animation_physics.test_collapse', 'asset.caption_assets', 'build_environment.assemble_modules',
+  'build_environment.build_lane_graph', 'build_environment.compile_archviz_views',
+  'build_environment.compile_city_block', 'build_environment.compile_vegetation',
+  'build_environment.configure_atmosphere', 'build_environment.configure_post_process',
+  'build_environment.configure_ray_tracing', 'build_environment.configure_scene_capture',
+  'build_environment.configure_spline_meshes', 'build_environment.configure_water',
+  'build_environment.configure_weather', 'build_environment.create_atmosphere_actor',
+  'build_environment.create_buoyancy_component', 'build_environment.create_capture_actor',
+  'build_environment.create_light', 'build_environment.create_lighting_setup',
+  'build_environment.create_procedural_terrain', 'build_environment.create_sky_light',
+  'build_environment.create_spline', 'build_environment.delete', 'build_environment.edit_spline',
+  'build_environment.fit_buoyancy', 'build_environment.remove_spline_point', 'build_environment.set_light_channel',
+  'control_actor.add_tag', 'control_actor.align_actors', 'control_actor.apply_force',
+  'control_actor.arrange_by_relations', 'control_actor.attach', 'control_actor.call_actor_function',
+  'control_actor.delete', 'control_actor.detach', 'control_actor.distribute_actors', 'control_actor.duplicate',
+  'control_actor.edit_component', 'control_actor.fix_coplanar', 'control_actor.fix_placement',
+  'control_actor.group_actors', 'control_actor.lock_actors', 'control_actor.randomize_transforms',
+  'control_actor.rename', 'control_actor.set_actor_collision', 'control_actor.set_blueprint_variables',
+  'control_actor.set_transform', 'control_actor.set_visibility', 'control_actor.settle_physics',
+  'control_actor.snap_to_grid', 'control_actor.spawn', 'control_editor.console_command',
+  'control_editor.create_bookmark', 'control_editor.explore_level', 'control_editor.playtest',
+  'control_editor.set_game_speed', 'control_editor.set_selected_actors', 'control_editor.simulate_input',
+  'control_editor.undo', 'inspect.add_tag', 'inspect.create_snapshot', 'inspect.delete_object',
+  'inspect.set_component_property', 'manage_ai.configure_navigation', 'manage_ai.create_nav_actor',
+  'manage_ai.measure_racing_car', 'manage_ai.run_bot_playtest', 'manage_audio.control_sound_mix',
+  'manage_audio.create_audio_actor', 'manage_audio.fade_sound', 'manage_audio.set_music_state',
   'manage_character.tune_gameplay_camera', 'manage_character.verify_gameplay_camera', 'manage_combat.apply_damage',
-  'manage_effect.advance_simulation',
-  'manage_effect.cleanup', 'manage_effect.create_dynamic_light', 'manage_effect.debug_shape',
-  'manage_geometry.array_mesh', 'manage_geometry.configure_mesh_collision', 'manage_geometry.create_primitive',
-  'manage_geometry.edit_uvs', 'manage_geometry.mirror', 'manage_geometry.model_mesh', 'manage_geometry.optimize_mesh',
-  'manage_level.create_light', 'manage_level_structure.create_volume', 'manage_level_structure.generate_dungeon',
+  'manage_effect.activate', 'manage_effect.advance_simulation', 'manage_effect.cleanup',
+  'manage_effect.create_dynamic_light', 'manage_effect.create_effect', 'manage_effect.debug_shape',
+  'manage_geometry.array_mesh', 'manage_geometry.boolean_mesh', 'manage_geometry.configure_mesh_collision',
+  'manage_geometry.configure_mesh_lods', 'manage_geometry.create_primitive', 'manage_geometry.deform_mesh',
+  'manage_geometry.edit_dynamic_mesh', 'manage_geometry.edit_uvs', 'manage_geometry.mirror',
+  'manage_geometry.model_mesh', 'manage_geometry.optimize_mesh', 'manage_level.create_light',
+  'manage_level_structure.configure_level_streaming', 'manage_level_structure.create_level_structure',
+  'manage_level_structure.create_volume', 'manage_level_structure.generate_dungeon',
   'manage_level_structure.remove_volume', 'manage_level_structure.set_volume_properties',
   'manage_networking.add_local_player', 'manage_networking.configure_player_start', 'manage_networking.host_lan_server',
   'manage_networking.remove_local_player', 'manage_networking.set_owner', 'manage_networking.test_corrections',
-  'manage_networking.test_rollback', 'manage_sequence.bind_live_link_subject', 'manage_sequence.fix_replay_coverage',
-  'manage_sequence.verify_photo_mode', 'manage_tools.cancel_task', 'manage_tools.revoke_consent_window',
-  'sequence.mrq.cancel_render', 'sequence.planner.frame_shot',
+  'manage_networking.test_rollback', 'manage_pcg.edit_pcg_graph', 'manage_sequence.bind_live_link_subject',
+  'manage_sequence.fix_replay_coverage', 'manage_sequence.verify_photo_mode', 'manage_tools.cancel_task',
+  'manage_tools.revoke_consent_window', 'sequence.cinematic.configure_cinematic', 'sequence.mrq.cancel_render',
+  'sequence.mrq.configure_render_job', 'sequence.mrq.create_render_job', 'sequence.planner.frame_shot',
   'system_control.allocate_budgets', 'system_control.branch', 'system_control.configure_display',
-  'system_control.console_command', 'system_control.fit_frame_budget', 'system_control.lease',
-  'system_control.lumen_update_scene', 'system_control.rollback_agent', 'system_control.run_recipe',
-  'system_control.run_script', 'system_control.subscribe',
+  'system_control.console_command', 'system_control.create_widget', 'system_control.fit_frame_budget',
+  'system_control.lease', 'system_control.lumen_update_scene', 'system_control.rollback_agent',
+  'system_control.run_recipe', 'system_control.run_script', 'system_control.subscribe',
 ];
 
 // The keys the gate reads as content paths (Foundation/McpCapabilityPathScan.cpp, IsPathParameterKey); the unit test
@@ -164,13 +186,22 @@ export function isContentPathKey(key: string): boolean {
   return !NOT_CONTENT_PATH_KEYS.some((suffix) => lower.endsWith(suffix));
 }
 
-/** Whether a record changes something and names no content path: then it must say what a held caller may do. */
+/**
+ * Whether a record changes something and what can run names no content path: then it must say what a held caller may
+ * do. A folded family runs one variant, which reads only the parameters it declares (routing.dispatchBy.declaredBy), so
+ * one variant naming no content path is enough, as the gate judges the variant a call dispatches
+ * (McpPrequeueRecordPolicy.cpp, DispatchedParams).
+ */
 export function needsHeldStance(source: CapabilityRecordSource): boolean {
   const { requiredScope } = source.policy;
   if (requiredScope === 'admin' || (source.behavior.effect === 'read' && requiredScope === 'read')) return false;
   const properties = source.schemas.input.properties;
   const keys = properties !== null && typeof properties === 'object' ? Object.keys(properties) : [];
-  return !keys.some(isContentPathKey);
+  const dispatchBy = source.routing.dispatchBy;
+  const declaredBy = dispatchBy?.declaredBy;
+  if (!dispatchBy || !declaredBy || Object.keys(declaredBy).length === 0) return !keys.some(isContentPathKey);
+  return Object.keys(dispatchBy.actions).some((variant) =>
+    !keys.some((key) => isContentPathKey(key) && (declaredBy[key] === undefined || declaredBy[key].includes(variant))));
 }
 
 const STANCES: ReadonlyMap<string, { stance: 'confined' | 'refused' } & Narrowed> = (() => {
