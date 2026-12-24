@@ -33,12 +33,13 @@ bool FMcpGraphCodeEditTextTest::RunTest(const FString& Parameters)
                               "(event Custom|Open  ; n5a6b7c\n  (Development|PrintString \"Opening\")  ; n0a0b0c\n  (Development|PrintString \"Opening\"))  ; n0a0b0d\n"
                               "; graph Toggle\n(fn Toggle ()  ; n777777\n  (return))\n");
     FString Code, Error, ErrorCode;
+    TArray<FString> Taken;
     const auto Edit = [&](const TArray<TPair<FString, FString>>& Edits)
     {
         Code.Reset();
         Error.Reset();
         ErrorCode.Reset();
-        return Write::EditForms(Text, Edits, Code, Error, ErrorCode);
+        return Write::EditForms(Text, Edits, Code, Error, ErrorCode, Taken);
     };
     TestTrue(TEXT("one place is changed"), Edit({{TEXT("\"Door ready\""), TEXT("\"Door open\"")}}));
     TestEqual(TEXT("and only its event is written, ids and all"), Code,
@@ -57,6 +58,24 @@ bool FMcpGraphCodeEditTextTest::RunTest(const FString& Parameters)
              ErrorCode == TEXT("EDIT_NOT_FOUND") && Error.Contains(TEXT("\"Door ready\"")) && Code.IsEmpty());
     TestFalse(TEXT("a graph's comment line is no code"), Edit({{TEXT("; graph Toggle"), TEXT("")}}));
     TestFalse(TEXT("nor is nothing at all"), Edit({{TEXT(""), TEXT("(return)")}}));
+    TestTrue(TEXT("each name was taken as it was written"), Taken.IsEmpty());
+
+    // The names of values are numbered anew at each read: an edit written from an older one is taken with those of now.
+    const FString Now = TEXT("(event EventTick (DeltaSeconds)  ; n2d03ff\n  (bind _x (.x (Here)))  ; ncff657\n  (bind _x_1 (.x (There)))  ; n86da42\n"
+                             "  (bind _returnvalue_7 (- _x_1 _x))  ; n4451b1\n  (SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))  ; n00f9b7\n");
+    const auto Older = [&](const TCHAR* Find, const TCHAR* ReplaceWith)
+    {
+        Code.Reset();
+        Taken.Reset();
+        return Write::EditForms(Now, {{Find, ReplaceWith}}, Code, Error, ErrorCode, Taken);
+    };
+    TestTrue(*FString::Printf(TEXT("an older name is taken where it stands in one place (%s)"), *Error),
+             Older(TEXT("(>= _returnvalue_3 0)"), TEXT("(and (>= _returnvalue_3 0) (< _returnvalue_3 9.0))")) &&
+                 Code.Contains(TEXT("(select (and (>= _returnvalue_7 0) (< _returnvalue_7 9.0)) 1.0 -1.0)")));
+    TestTrue(TEXT("and that is told"), Taken.Num() == 1 && Taken[0].Contains(TEXT("_returnvalue_3 of edits[0] is _returnvalue_7")));
+    TestTrue(TEXT("two names each as theirs"), Older(TEXT("(- _x_4 _x_2)"), TEXT("(- _x_2 _x_4)")) && Code.Contains(TEXT("(- _x _x_1)")));
+    TestFalse(TEXT("a name only the replacement holds could be any"), Older(TEXT("(>= _returnvalue_3 0)"), TEXT("(>= _x_4 0)")));
+    TestFalse(TEXT("one that stands in more places too"), Older(TEXT("_x_4"), TEXT("0.0")));
     return true;
 }
 
@@ -112,7 +131,7 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
         Error.Reset();
         ErrorCode.Reset();
         TArray<FSExpr> Forms;
-        return Write::CodeToWrite(Context, Code, Error, ErrorCode) && ParseSExpr(Code, Forms, Error) && Write::InsideCallersPaths(Forms, Error, ErrorCode);
+        return Write::CodeToWrite(Context, Code, Error, ErrorCode, Taken) && ParseSExpr(Code, Forms, Error) && Write::InsideCallersPaths(Forms, Error, ErrorCode);
     };
     FMcpCapabilityPrincipal Caller;
     Caller.Identity = TEXT("scoped:edits-test");
@@ -152,7 +171,7 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("both print nodes are the ones that were there, one with the new text"), Wanted.Num() == 2 && Prints().OrderIndependentCompareEqual(Wanted));
     TestEqual(TEXT("and no node was made or left over"), Events->Nodes.Num(), Nodes);
     Context.Payload->SetStringField(TEXT("code"), TEXT("(event EventBeginPlay)"));
-    TestFalse(TEXT("code and edits together are refused"), Write::CodeToWrite(Context, Code, Error, ErrorCode));
+    TestFalse(TEXT("code and edits together are refused"), Write::CodeToWrite(Context, Code, Error, ErrorCode, Taken));
 
     // read_graph_as_code by an event's name in graphName reads that event alone; a name of nothing lists what there is.
     const auto ReadNamed = [Blueprint](const TCHAR* Name)

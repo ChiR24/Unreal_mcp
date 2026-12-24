@@ -12,6 +12,7 @@
 #include "Dom/JsonValue.h"
 #include "EdGraph/EdGraph.h"
 #include "Engine/Blueprint.h"
+#include "Internationalization/Regex.h"
 
 namespace McpGraphCode
 {
@@ -40,13 +41,88 @@ TArray<FForm> FormsOf(const FString& Text)
     return Forms;
 }
 
+// Text as a pattern that matches it alone.
+FString Quoted(const FString& Text)
+{
+    FString Out;
+    for (const TCHAR C : Text)
+    {
+        Out += C < 128 && !FChar::IsAlnum(C) && !FChar::IsWhitespace(C) && C != TEXT('_') ? TEXT("\\") : TEXT("");
+        Out += C;
+    }
+    return Out;
+}
+
+// The names the reader gives values are numbered anew at each read: _returnvalue_3 is _returnvalue_7 once four more stand
+// before it, and an edit written from the older read found nothing. With the numbers left open it is taken where it stands in
+// one place alone, and what replaces it with the names of now. A name in the replacement that the find does not hold could be
+// any by now, and the edit stays refused.
+void TakeNamesOfNow(int32 At, const TArray<FForm>& Forms, TPair<FString, FString>& Edit, TArray<FString>& OutTaken)
+{
+    const FRegexPattern Name(TEXT("(?<![A-Za-z0-9_])(_[a-z][a-z0-9]*)(?:_[0-9]+)?(?![A-Za-z0-9_])"));
+    TArray<FString> Old, Now;
+    FString Pattern;
+    int32 From = 0;
+    for (FRegexMatcher Each(Name, Edit.Key); Each.FindNext(); From = Each.GetMatchEnding())
+    {
+        const int32 Known = Old.Find(Each.GetCaptureGroup(0));
+        Pattern += Quoted(Edit.Key.Mid(From, Each.GetMatchBeginning() - From));
+        Pattern += Known != INDEX_NONE ? FString::Printf(TEXT("\\%d"), Known + 1) : FString::Printf(TEXT("(%s(?:_[0-9]+)?)"), *Each.GetCaptureGroup(1));
+        Pattern += TEXT("(?![A-Za-z0-9_])");
+        if (Known == INDEX_NONE)
+        {
+            Old.Add(Each.GetCaptureGroup(0));
+        }
+    }
+    const FRegexPattern Open(Pattern + Quoted(Edit.Key.Mid(From)));
+    FString Found;
+    int32 Times = 0;
+    for (const FForm& Form : Forms)
+    {
+        for (FRegexMatcher Each(Open, Form.Text); Old.Num() > 0 && Each.FindNext();)
+        {
+            TArray<FString> Here;
+            for (int32 Group = 1; Group <= Old.Num(); ++Group)
+            {
+                Here.AddUnique(Each.GetCaptureGroup(Group));
+            }
+            if (Here.Num() == Old.Num()) // two names of the find are two values
+            {
+                ++Times;
+                Found = Each.GetCaptureGroup(0);
+                Now = Here;
+            }
+        }
+    }
+    FString With;
+    From = 0;
+    for (FRegexMatcher Each(Name, Edit.Value); Times == 1 && Each.FindNext(); From = Each.GetMatchEnding())
+    {
+        const int32 Known = Old.Find(Each.GetCaptureGroup(0));
+        Times += Known == INDEX_NONE;
+        With += Edit.Value.Mid(From, Each.GetMatchBeginning() - From) + (Known == INDEX_NONE ? FString() : Now[Known]);
+    }
+    if (Times != 1)
+    {
+        return;
+    }
+    Edit = TPair<FString, FString>(Found, With + Edit.Value.Mid(From));
+    for (int32 Each = 0; Each < Old.Num(); ++Each)
+    {
+        if (Old[Each] != Now[Each])
+        {
+            OutTaken.Add(FString::Printf(TEXT("%s of edits[%d] is %s"), *Old[Each], At, *Now[Each]));
+        }
+    }
+}
 } // namespace EditParts
 
-bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits, FString& OutCode, FString& OutError, FString& OutErrorCode)
+bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits, FString& OutCode, FString& OutError, FString& OutErrorCode, TArray<FString>& OutTaken)
 {
     using namespace EditParts;
     TArray<FForm> Forms = FormsOf(Text);
-    if (!McpTextEdits::Apply(Forms, Edits, TEXT("in no event or function of this Blueprint: give the text exactly as read_graph_as_code prints it, spaces and ; comments included"), OutError, OutErrorCode))
+    if (!McpTextEdits::Apply(Forms, Edits, TEXT("in no event or function of this Blueprint: give the text exactly as read_graph_as_code prints it, spaces and ; comments included"), OutError, OutErrorCode,
+                             [&](int32 At, TPair<FString, FString>& Edit) { TakeNamesOfNow(At, Forms, Edit, OutTaken); }))
     {
         return false;
     }
@@ -57,7 +133,7 @@ bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits
     return true;
 }
 
-bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FString& OutCode, FString& OutError, FString& OutErrorCode)
+bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FString& OutCode, FString& OutError, FString& OutErrorCode, TArray<FString>& OutTaken)
 {
     Context.Payload->TryGetStringField(TEXT("code"), OutCode);
     TArray<TPair<FString, FString>> Edits;
@@ -87,7 +163,7 @@ bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FStri
     FString Text;
     ReadAsCode(Context.Blueprint, Graphs, {}, true, *Read, Names);
     Read->TryGetStringField(TEXT("code"), Text);
-    if (!EditForms(Text, Edits, OutCode, OutError, OutErrorCode))
+    if (!EditForms(Text, Edits, OutCode, OutError, OutErrorCode, OutTaken))
     {
         if (OutErrorCode == TEXT("EDIT_NOT_FOUND") && Context.Blueprint->UbergraphPages.Num() > 1 && !Context.Payload->HasField(TEXT("graphName")))
         {

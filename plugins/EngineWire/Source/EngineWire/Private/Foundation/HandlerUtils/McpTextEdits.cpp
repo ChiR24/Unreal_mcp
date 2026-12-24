@@ -76,11 +76,17 @@ bool Read(const TSharedPtr<FJsonObject>& Payload, TArray<TPair<FString, FString>
     return true;
 }
 
-bool Apply(TArray<FPiece>& Pieces, const TArray<TPair<FString, FString>>& Edits, const TCHAR* Nowhere, FString& OutError, FString& OutErrorCode)
+bool Apply(TArray<FPiece>& Pieces, const TArray<TPair<FString, FString>>& Edits, const TCHAR* Nowhere, FString& OutError, FString& OutErrorCode,
+           TFunctionRef<void(int32, TPair<FString, FString>&)> Reread)
 {
     for (int32 At = 0; At < Edits.Num(); ++At)
     {
-        const FString Find = Edits[At].Key.Replace(TEXT("\r\n"), TEXT("\n"));
+        TPair<FString, FString> Edit(Edits[At].Key.Replace(TEXT("\r\n"), TEXT("\n")), Edits[At].Value.Replace(TEXT("\r\n"), TEXT("\n")));
+        const FString& Find = Edit.Key;
+        if (!Find.IsEmpty() && !Pieces.ContainsByPredicate([&Find](const FPiece& Piece) { return Piece.Text.Contains(Find, ESearchCase::CaseSensitive); }))
+        {
+            Reread(At, Edit);
+        }
         int32 Times = 0;
         FPiece* Holder = nullptr;
         TArray<FString> Where;
@@ -101,7 +107,7 @@ bool Apply(TArray<FPiece>& Pieces, const TArray<TPair<FString, FString>>& Edits,
                 : FString::Printf(TEXT("edits[%d].find stands %d times (in %s): take in more of the lines around it. Nothing was written."), At, Times, *FString::Join(Where, TEXT(", ")));
             return false;
         }
-        Holder->Text.ReplaceInline(*Find, *Edits[At].Value.Replace(TEXT("\r\n"), TEXT("\n")), ESearchCase::CaseSensitive);
+        Holder->Text.ReplaceInline(*Find, *Edit.Value, ESearchCase::CaseSensitive);
         Holder->bChanged = true;
     }
     return true;

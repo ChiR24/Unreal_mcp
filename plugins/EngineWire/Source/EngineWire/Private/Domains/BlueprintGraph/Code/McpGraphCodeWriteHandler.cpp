@@ -96,7 +96,8 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     FString Code, ErrorCode = TEXT("CODE_PARSE_ERROR");
     FString Error;
     TArray<FSExpr> Forms;
-    if (!CodeToWrite(Context, Code, Error, ErrorCode) || !ParseSExpr(Code, Forms, Error) || Forms.Num() == 0 || !InsideCallersPaths(Forms, Error, ErrorCode))
+    TArray<FString> Taken;
+    if (!CodeToWrite(Context, Code, Error, ErrorCode, Taken) || !ParseSExpr(Code, Forms, Error) || Forms.Num() == 0 || !InsideCallersPaths(Forms, Error, ErrorCode))
     {
         Context.SendError(Error.IsEmpty() ? TEXT("code holds no form: write (event Name ...) or (fn Name (params) ...).") : Error, ErrorCode);
         return Unchanged();
@@ -237,6 +238,10 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     Context.Payload->TryGetBoolField(TEXT("codeOnly"), bCodeOnly);
     ReadBack(Blueprint, Plans, bCodeOnly, *Result);
     Result->SetArrayField(TEXT("forms"), FormRows);
+    if (Taken.Num() > 0)
+    {
+        McpHandlerUtils::AppendWarning(Result, FString::Join(Taken, TEXT(", ")) + TEXT(" by now, and was taken so: values are numbered anew each time the code is read."));
+    }
     Result->SetNumberField(TEXT("created"), Made.Num() - Kept);
     Result->SetNumberField(TEXT("kept"), Kept);
     Result->SetNumberField(TEXT("removed"), Removed);

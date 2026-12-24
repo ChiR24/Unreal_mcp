@@ -23,6 +23,8 @@ bool Read(const TSharedPtr<FJsonObject>& Payload, TArray<TPair<FString, FString>
 
 /** Replaces each find, one after the other: it must stand exactly once in all of Pieces together. False with EDIT_NOT_FOUND or
  *  EDIT_AMBIGUOUS and why, nothing of Pieces then to be written; Nowhere ends "edits[0].find stands ...": where it was looked
- *  for, and how the text is given. */
-bool Apply(TArray<FPiece>& Pieces, const TArray<TPair<FString, FString>>& Edits, const TCHAR* Nowhere, FString& OutError, FString& OutErrorCode);
+ *  for, and how the text is given. Reread is handed the place in Edits and the pair of a find that stands nowhere, to word it
+ *  as the text has it. */
+bool Apply(TArray<FPiece>& Pieces, const TArray<TPair<FString, FString>>& Edits, const TCHAR* Nowhere, FString& OutError, FString& OutErrorCode,
+           TFunctionRef<void(int32, TPair<FString, FString>&)> Reread = [](int32, TPair<FString, FString>&) {});
 } // namespace McpTextEdits

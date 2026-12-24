@@ -218,10 +218,10 @@ UEdGraphPin* GrownExecPin(UEdGraphNode* Node, const FString& Name);
 // ---- Edits/McpGraphCodeEdits.cpp ----
 /** Text (as read_graph_as_code prints it) with each find of Edits, which must stand in one of its events and functions
  *  exactly once, replaced by its value, one after the other: OutCode is the forms that changed. False with OutError and
- *  OutErrorCode (EDIT_NOT_FOUND, EDIT_AMBIGUOUS). */
-bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits, FString& OutCode, FString& OutError, FString& OutErrorCode);
+ *  OutErrorCode (EDIT_NOT_FOUND, EDIT_AMBIGUOUS). OutTaken: the numbered names of an older read, and what they are now. */
+bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits, FString& OutCode, FString& OutError, FString& OutErrorCode, TArray<FString>& OutTaken);
 /** The code a write_graph_from_code request writes: its code, or what its edits make of the code the Blueprint has. */
-bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FString& OutCode, FString& OutError, FString& OutErrorCode);
+bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FString& OutCode, FString& OutError, FString& OutErrorCode, TArray<FString>& OutTaken);
 /** False with OutError and OutErrorCode when a text of the parsed code names what is outside the caller's paths. */
 bool InsideCallersPaths(const TArray<FSExpr>& Forms, FString& OutError, FString& OutErrorCode);
 
