@@ -10,6 +10,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Engine/StaticMesh.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "HAL/PlatformTime.h"
 #include "MeshDescription.h"
 #include "MeshDescriptionToDynamicMesh.h"
@@ -53,7 +54,7 @@ bool ReadRequest(const TSharedPtr<FJsonObject>& Payload, FModuleRequest& Out, FS
         FModulePiece& Piece = Out.Pieces.AddDefaulted_GetRef();
         Piece.Mesh = Safe.IsEmpty() ? nullptr : Cast<UStaticMesh>(McpLoadAsset(Safe));
         Piece.Weight = Entry ? GetJsonNumberField(*Entry, TEXT("weight"), 1.0) : 1.0;
-        if (!Piece.Mesh || !Piece.Mesh->GetMeshDescription(0))
+        if (!McpHandlerUtils::MeshSource(Piece.Mesh))
         {
             Why = FString::Printf(TEXT("modules[%d]: '%s' is not a static mesh with source geometry"), Index, *Path);
             Code = TEXT("MESH_NOT_FOUND");
@@ -100,7 +101,7 @@ bool BuildVariants(FModuleRequest& Request, double Deadline, FString& OutWhy)
     {
         UE::Geometry::FDynamicMesh3& Shape = *Shapes.Add_GetRef(MakeUnique<UE::Geometry::FDynamicMesh3>());
         FMeshDescriptionToDynamicMesh Converter;
-        Converter.Convert(Request.Pieces[Index].Mesh->GetMeshDescription(0), Shape);
+        Converter.Convert(McpHandlerUtils::MeshSource(Request.Pieces[Index].Mesh), Shape);
         // A piece reaching outside its cell box was made for another cell size or pivot: every layout would be shifted.
         const UE::Geometry::FAxisAlignedBox3d Bounds = Shape.GetBounds();
         const FVector Low = Request.Centre - Cell * 0.51, High = Request.Centre + Cell * 0.51;

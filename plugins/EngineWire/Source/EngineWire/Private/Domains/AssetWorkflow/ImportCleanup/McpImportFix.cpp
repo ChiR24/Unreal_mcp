@@ -3,6 +3,7 @@
 // description (faces reoriented, scaled, moved to its pivot, box-mapped UVs), the build settings and collision set, and
 // the mesh rebuilt once.
 #include "Domains/AssetWorkflow/ImportCleanup/McpImportCleanup.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "CompGeom/ConvexHull3.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -138,6 +139,7 @@ int32 Reorient(FMeshDescription &Description) {
 
 TArray<FString> FixMesh(UStaticMesh *Mesh, const TSet<FString> &Rules, const FSpec &Spec, TArray<FString> &Changes) {
   TArray<FString> Fixed;
+  McpHandlerUtils::NoteMeshSource(Mesh);
   FMeshDescription *Description = Mesh->GetMeshDescription(0);
   if (!Description) {
     return Fixed;

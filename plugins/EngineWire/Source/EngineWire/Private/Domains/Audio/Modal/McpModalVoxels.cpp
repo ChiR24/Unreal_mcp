@@ -3,6 +3,7 @@
 #if MCP_HAS_EIGEN_HEADERS
 
 #include "Domains/Audio/Modal/McpModalVoxels.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAABBTree3.h"
@@ -29,7 +30,7 @@ namespace
 {
 bool Load(UStaticMesh* Mesh, const FVector& Scale, FSource& Out, FString& OutError)
 {
-    const FMeshDescription* Description = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    const FMeshDescription* Description = McpHandlerUtils::MeshSource(Mesh);
     if (!Description)
     {
         OutError = TEXT("The static mesh has no source mesh to voxelize.");

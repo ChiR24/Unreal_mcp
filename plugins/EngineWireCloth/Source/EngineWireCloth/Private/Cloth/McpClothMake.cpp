@@ -35,6 +35,7 @@
 #include "Safety/McpSafeOperations.h"
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 namespace McpCloth
 {
@@ -125,7 +126,7 @@ bool HandleMakeClothAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 	if (!MeshPath.IsEmpty())
 	{
 		UStaticMesh* Mesh = Cast<UStaticMesh>(McpHandlerUtils::ResolveObjectFromPath(MeshPath));
-		const FMeshDescription* Description = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+		const FMeshDescription* Description = McpHandlerUtils::MeshSource(Mesh);
 		if (!Description)
 		{
 			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is not a static mesh with source geometry."), *MeshPath), TEXT("ASSET_NOT_FOUND"));

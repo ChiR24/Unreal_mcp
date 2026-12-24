@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // The glass in the level: its triangles, what stops the sun on its way, and what shades the glass (McpGlass.h).
 #include "Domains/Glass/McpGlass.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -44,7 +45,7 @@ bool GlassTriangles(AActor &Actor, McpGlassOptics::FTriangles &Out, double &OutV
   TArray<UStaticMeshComponent *> Meshes;
   Actor.GetComponents(Meshes);
   for (UStaticMeshComponent *M : Meshes) {
-    const FMeshDescription *Md = M->GetStaticMesh() ? M->GetStaticMesh()->GetMeshDescription(0) : nullptr;
+    const FMeshDescription *Md = McpHandlerUtils::MeshSource(M->GetStaticMesh());
     if (!Md) {
       continue;
     }

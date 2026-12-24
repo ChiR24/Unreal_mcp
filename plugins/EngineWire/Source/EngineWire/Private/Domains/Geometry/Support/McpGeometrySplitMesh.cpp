@@ -1,4 +1,5 @@
 #include "Domains/Geometry/McpGeometryHandlers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/Solvers/McpUnionFind.h"
 #include "Safety/McpSafeOperationsAssetDelete.h"
@@ -154,8 +155,8 @@ bool HandleSplitMesh(UEngineWireSubsystem* Self, const FString& RequestId, const
 
     UDynamicMesh* Whole = NewObject<UDynamicMesh>();
     FMcpGeometryScriptOutcome Outcome = EGeometryScriptOutcomePins::Failure;
-    UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshFromStaticMesh(Source, Whole, FGeometryScriptCopyMeshFromAssetOptions(),
-                                                                       FGeometryScriptMeshReadLOD(), Outcome);
+    McpHandlerUtils::NoteMeshSource(Source);
+    UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshFromStaticMesh(Source, Whole, FGeometryScriptCopyMeshFromAssetOptions(), FGeometryScriptMeshReadLOD(), Outcome);
     if (Outcome != EGeometryScriptOutcomePins::Success)
     {
         Self->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not read geometry from %s"), *MeshPath), TEXT("MESH_READ_FAILED"));

@@ -23,6 +23,7 @@
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperations.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 namespace McpGroom
 {
@@ -66,7 +67,7 @@ FString LoadSurface(const FString& Path, const FString& Slot, FSurface& Out)
 	const FMeshDescription* Description = nullptr;
 	if (const UStaticMesh* Static = Cast<UStaticMesh>(Mesh))
 	{
-		Description = Static->GetMeshDescription(0);
+		Description = McpHandlerUtils::MeshSource(Static);
 	}
 	else if (const USkeletalMesh* Skeletal = Cast<USkeletalMesh>(Mesh))
 	{

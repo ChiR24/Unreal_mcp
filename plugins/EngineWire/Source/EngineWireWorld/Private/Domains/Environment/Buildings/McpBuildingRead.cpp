@@ -12,6 +12,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "GameFramework/Actor.h"
 
 namespace McpBuilding
@@ -54,7 +55,7 @@ bool ReadLayout(AActor* Actor, const TSharedPtr<FJsonObject>& Payload, double De
     for (UStaticMeshComponent* Part : Parts)
     {
         UStaticMesh* Mesh = Part->GetStaticMesh();
-        if (!Mesh || !Mesh->GetMeshDescription(0))
+        if (!McpHandlerUtils::MeshSource(Mesh))
         {
             continue;
         }

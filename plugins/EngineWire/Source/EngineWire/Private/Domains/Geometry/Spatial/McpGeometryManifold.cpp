@@ -4,6 +4,7 @@
 // repaired to a closed manifold by the exact pass, the remesh or the solidify (EngineWireSpatial's Repair).
 
 #include "Domains/Geometry/McpGeometryHandlers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
@@ -77,7 +78,7 @@ TSharedPtr<FJsonObject> AttributesJson(int32 UvChannels, bool bColors, int32 Mat
 /** The same, read back from a written static mesh's LOD 0 description (what the asset now holds). */
 TSharedPtr<FJsonObject> StaticMeshAttributesJson(UStaticMesh* Mesh)
 {
-    const FMeshDescription* Description = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    const FMeshDescription* Description = McpHandlerUtils::MeshSource(Mesh);
     if (!Description) return AttributesJson(0, false, Mesh ? Mesh->GetStaticMaterials().Num() : 0);
     const FStaticMeshConstAttributes Attributes(*Description);
     const TVertexInstanceAttributesConstRef<FVector4f> Colors = Attributes.GetVertexInstanceColors();

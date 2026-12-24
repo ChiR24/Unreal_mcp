@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 
@@ -23,7 +24,7 @@ constexpr int32 ImportCheckMaxTriangles = 1000000;
 
 bool ReadStaticTriangles(const UStaticMesh& Mesh, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners, int32 MaxTriangles)
 {
-    const FMeshDescription* Description = Mesh.GetMeshDescription(0);
+    const FMeshDescription* Description = McpHandlerUtils::MeshSource(&Mesh);
     // mcp-cap: bound (the import's check stops at MaxTriangles; AppendInsideOutWarnings says which meshes it left to check_mesh)
     if (!Description || Description->Triangles().Num() > MaxTriangles)
     {
@@ -175,7 +176,7 @@ void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJ
         {
             const UStaticMesh* Static = Cast<UStaticMesh>(Asset);
             const USkeletalMesh* Skeletal = Cast<USkeletalMesh>(Asset);
-            const FMeshDescription* Description = Static ? Static->GetMeshDescription(0) : nullptr;
+            const FMeshDescription* Description = McpHandlerUtils::MeshSource(Static);
             const FSkeletalMeshModel* Model = Skeletal ? Skeletal->GetImportedModel() : nullptr;
             const int64 Triangles = Description ? Description->Triangles().Num()
                 : Model && Model->LODModels.IsValidIndex(0) ? Model->LODModels[0].IndexBuffer.Num() / 3 : 0;

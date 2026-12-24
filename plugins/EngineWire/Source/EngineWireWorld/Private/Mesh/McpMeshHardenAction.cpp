@@ -25,6 +25,7 @@
 #include "MeshDescriptionToDynamicMesh.h"
 #include "ScopedTransaction.h"
 #include "StaticMeshAttributes.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpMeshHarden
@@ -78,7 +79,7 @@ bool HandleHardenMesh(UEngineWireSubsystem& Bridge, const FString& RequestId, co
 {
 	const FString MeshPath = GetJsonStringField(Payload, TEXT("meshPath"));
 	UStaticMesh* Mesh = Cast<UStaticMesh>(MeshPath.IsEmpty() ? nullptr : McpHandlerUtils::ResolveObjectFromPath(MeshPath));
-	const FMeshDescription* Source = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+	const FMeshDescription* Source = McpHandlerUtils::MeshSource(Mesh);
 	if (!Source)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("meshPath '%s' is not a static mesh with source geometry (LOD 0)."), *MeshPath), TEXT("NOT_A_STATIC_MESH"));

@@ -29,6 +29,7 @@
 #include "ScopedTransaction.h"
 #include "Safety/McpSafeOperations.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 namespace McpCloth
 {
@@ -216,7 +217,7 @@ bool HandleMakeClothDataflow(UEngineWireSubsystem& Bridge, const FString& Reques
 	}
 	const FString MeshPath = GetJsonStringField(Payload, TEXT("staticMeshPath"));
 	const UStaticMesh* Mesh = Cast<UStaticMesh>(McpHandlerUtils::ResolveObjectFromPath(MeshPath));
-	if (!Mesh || !Mesh->GetMeshDescription(0))
+	if (!McpHandlerUtils::MeshSource(Mesh))
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is not a static mesh with source geometry."), *MeshPath), TEXT("ASSET_NOT_FOUND"));
 		return true;

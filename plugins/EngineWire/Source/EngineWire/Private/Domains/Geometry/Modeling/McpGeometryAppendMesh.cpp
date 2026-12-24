@@ -6,6 +6,7 @@
 // comes out in mixed colours. The copies keep the asset's own normals and UVs. A model assembled from detailed parts
 // took one actor per part before, and could not be baked into one asset.
 #include "Domains/Geometry/McpGeometryHandlers.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
@@ -79,6 +80,7 @@ bool HandleAppendMesh(UEngineWireSubsystem* Self, const FString& RequestId,
     ReadLOD.LODType = bRender ? EGeometryScriptLODType::RenderData : EGeometryScriptLODType::MaxAvailable;
     if (Source)
     {
+        McpHandlerUtils::NoteMeshSource(Source);
         UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshFromStaticMesh(Source, Part, FGeometryScriptCopyMeshFromAssetOptions(), ReadLOD, Outcome);
     }
     if (Outcome != EGeometryScriptOutcomePins::Success)

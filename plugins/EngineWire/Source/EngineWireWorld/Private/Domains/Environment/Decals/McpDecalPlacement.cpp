@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Environment/Decals/McpDecalPlacement.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SplineMeshComponent.h"
@@ -45,7 +46,7 @@ EDrawnHit DrawnHit(const FHitResult& Hit, const FVector& Start, const FVector& E
     {
         TSharedPtr<FDrawnMesh> Drawn;
         // The source triangles, which LOD 0 and Nanite draw (a Nanite mesh's render data is its coarse fallback).
-        if (const FMeshDescription* Description = Mesh->GetMeshDescription(0))
+        if (const FMeshDescription* Description = McpHandlerUtils::MeshSource(Mesh))
         {
             Drawn = MakeShared<FDrawnMesh>();
             FMeshDescriptionToDynamicMesh Converter;

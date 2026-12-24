@@ -34,6 +34,7 @@
 #include "Spatial/FastWinding.h"
 #include "Safety/McpSafeOperations.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 namespace McpFlesh
 {
@@ -183,7 +184,7 @@ bool HandleMakeFleshAsset(UEngineWireSubsystem& Bridge, const FString& RequestId
 	}
 	const FString MeshPath = GetJsonStringField(Payload, TEXT("staticMeshPath"));
 	UStaticMesh* Mesh = Cast<UStaticMesh>(McpHandlerUtils::ResolveObjectFromPath(MeshPath));
-	const FMeshDescription* Description = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+	const FMeshDescription* Description = McpHandlerUtils::MeshSource(Mesh);
 	if (!Description)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is not a static mesh with source geometry."), *MeshPath), TEXT("ASSET_NOT_FOUND"));

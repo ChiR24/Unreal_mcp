@@ -1,4 +1,5 @@
 #include "Domains/Texture/McpTextureShared.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAABBTree3.h"
@@ -82,7 +83,7 @@ TSharedPtr<FJsonObject> HandleCreateAoFromMesh(const TSharedPtr<FJsonObject>& Pa
     }
     const FString MeshPath = NormalizeTexturePath(GetJsonStringField(Params, TEXT("meshPath")));
     UStaticMesh* StaticMesh = MeshPath.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *MeshPath);
-    const FMeshDescription* Description = StaticMesh ? StaticMesh->GetMeshDescription(0) : nullptr;
+    const FMeshDescription* Description = McpHandlerUtils::MeshSource(StaticMesh);
     if (!Description)
     {
         return AoBakeError(StaticMesh ? TEXT("NO_SOURCE_MESH") : TEXT("MESH_NOT_FOUND"), StaticMesh

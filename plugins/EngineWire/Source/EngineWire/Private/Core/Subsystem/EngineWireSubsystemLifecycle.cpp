@@ -17,6 +17,7 @@
 #include "Foundation/Diagnostics/McpWorldTickTimer.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Log/McpScriptErrors.h"
@@ -203,6 +204,10 @@ bool UEngineWireSubsystem::Tick(float DeltaTime)
     if (!UE::IsSavingPackage() && !IsGarbageCollecting() && !IsAsyncLoading() && !WaitForLookFrame())
     {
         ProcessPendingAutomationRequests();
+        if (!bProcessingAutomationRequest) // a handler that waits for the engine ticks this too, its pointers in use
+        {
+            McpHandlerUtils::TrimMeshSources();
+        }
     }
     if (NativeTransport)
     {

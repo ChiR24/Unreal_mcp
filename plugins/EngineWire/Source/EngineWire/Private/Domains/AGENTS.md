@@ -92,6 +92,7 @@ Enforced by Vitest source-contract tests that read C++ text and fail CI (`tests/
 | `TargetGraph->RemoveNode` | `RemoveNiagaraGraphNodeSafely` |
 | `Blueprint->MarkAsGarbage()`, tests included | `McpLetGoBlueprint`: its class outlives it, and the collector crashed on the pointer it had emptied |
 | `GenerateFullEnumName` | `GetIndexByValue` + `HasMetaData("Hidden")` |
+| `StaticMesh->GetMeshDescription(0)` for a read | `McpHandlerUtils::MeshSource` (what the engine's call loads stays in memory: gigabytes in an evening of imports) |
 | Writing to the socket (`FMcpBridgeWebSocket::Send`) from a handler | `SendAutomationResponse` / `SendAutomationError`; `BroadcastAutomationEvent` for an event |
 | Leaf handler emits "Unknown <X> subAction" | return `false`; let the dispatcher own it |
 | A Blueprint compile inside an open `FScopedTransaction` | compile through `McpCompileBlueprint` with the step handed over (`FMcpOwnTransaction::Hand`: it is paused across the compile), or close your scope before `FinalizeBlueprintSCSChange` |

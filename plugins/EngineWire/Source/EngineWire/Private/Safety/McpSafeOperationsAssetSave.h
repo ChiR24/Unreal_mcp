@@ -3,6 +3,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Security/McpReplyJudge.h"
 #include "Foundation/Diagnostics/McpSlowPhase.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
@@ -253,6 +254,7 @@ inline bool McpSafeAssetSave(UObject* Asset)
     // Unattended, PromptForCheckoutAndSave saves directly and a dialog only logs.
     TGuardValue<bool> UnattendedSave(GIsRunningUnattendedScript, true);
     McpSettleTextureStreamingBeforeSave(Package);
+    McpHandlerUtils::NoteMeshSource(AssetToSave); // the build this save waits for leaves a mesh's source loaded
     if (AssetToSave && AssetToSave != Package)
     {
         TArray<UObject*> ObjectsToSave;

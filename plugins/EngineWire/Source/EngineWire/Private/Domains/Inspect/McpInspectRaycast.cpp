@@ -1,4 +1,5 @@
 #include "Domains/Inspect/McpInspectShared.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAABBTree3.h"
@@ -21,7 +22,7 @@ bool HandleInspectRaycastMeshAction(
 {
     const FString MeshPath = GetJsonStringField(Payload, TEXT("meshPath"));
     UStaticMesh *Mesh = MeshPath.IsEmpty() ? nullptr : Cast<UStaticMesh>(McpHandlerUtils::ResolveObjectFromPath(MeshPath));
-    const FMeshDescription *Description = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    const FMeshDescription *Description = McpHandlerUtils::MeshSource(Mesh);
     if (!Description)
     {
         Bridge.SendAutomationError(RequestingSocket, RequestId,

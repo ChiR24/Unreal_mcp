@@ -4,6 +4,7 @@
 #include "Safety/McpSafeOperations.h"
 #include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -100,6 +101,7 @@ bool HandleAnimationSkinMeshToSkeletonAction(FActionContext &Context,
         Donor, Mesh, FGeometryScriptCopyMeshFromAssetOptions(),
         FGeometryScriptMeshReadLOD(), Outcome);
   } else {
+    McpHandlerUtils::NoteMeshSource(Garment);
     UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshFromStaticMesh(
         Garment, Mesh, FGeometryScriptCopyMeshFromAssetOptions(),
         FGeometryScriptMeshReadLOD(), Outcome);

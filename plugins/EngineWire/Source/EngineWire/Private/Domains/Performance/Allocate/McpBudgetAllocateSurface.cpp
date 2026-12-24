@@ -7,6 +7,7 @@
 // many triangles keeps an even stride of each slot's, each sample weighted so the slot's area is kept.
 
 #include "Domains/Performance/Allocate/McpBudgetAllocate.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "Engine/StaticMesh.h"
 #include "MeshDescription.h"
@@ -28,7 +29,7 @@ const FSurface& SurfaceOf(const UStaticMesh& Mesh, TMap<const UStaticMesh*, FSur
 	FSurface& Out = Cache.Add(&Mesh);
 	Out.SlotAreas.Init(0.0, Mesh.GetStaticMaterials().Num());
 #if WITH_EDITOR
-	const FMeshDescription* Description = Mesh.GetMeshDescription(0);
+	const FMeshDescription* Description = McpHandlerUtils::MeshSource(&Mesh);
 	if (!Description)
 	{
 		return Out;

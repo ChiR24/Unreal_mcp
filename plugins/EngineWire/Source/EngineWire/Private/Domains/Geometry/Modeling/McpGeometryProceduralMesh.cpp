@@ -2,6 +2,7 @@
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
 namespace McpGeometryHandlers
@@ -33,6 +34,7 @@ bool HandleCreateProceduralMesh(UEngineWireSubsystem* Self, const FString& Reque
         FMcpGeometryScriptOutcome Outcome = EGeometryScriptOutcomePins::Failure;
         if (Source)
         {
+            McpHandlerUtils::NoteMeshSource(Source);
             UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshFromStaticMesh(Source, DynMesh, FGeometryScriptCopyMeshFromAssetOptions(),
                                                                                FGeometryScriptMeshReadLOD(), Outcome);
         }
