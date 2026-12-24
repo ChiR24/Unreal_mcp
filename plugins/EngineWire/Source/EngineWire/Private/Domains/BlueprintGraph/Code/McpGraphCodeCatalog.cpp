@@ -2,6 +2,7 @@
 
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
+#include "Algo/Transform.h"
 #include "BlueprintActionDatabase.h"
 #include "BlueprintActionFilter.h"
 #include "BlueprintNodeSpawner.h"
@@ -9,6 +10,7 @@
 #include "Engine/Blueprint.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_Variable.h"
+#include "UObject/ObjectKey.h"
 #include "UObject/UnrealType.h"
 
 namespace McpGraphCode
@@ -59,24 +61,34 @@ TArray<FMenuEntry> MenuCandidates(const TSet<FString>& Titles, bool bPrefix)
     {
         return Candidates;
     }
+    // The hash of each entry's title, kept from one look to the next: one known to have another title is passed over. The
+    // engine makes an entry's title anew each time, over the whole menu 0.3 s of every graph read as code.
+    static TMap<FObjectKey, uint32> Known;
+    TSet<uint32> Hashes;
+    Algo::Transform(Titles, Hashes, [](const FString& Title) { return GetTypeHash(Title); });
+    int32 Seen = 0;
     for (auto It = FBlueprintActionDatabase::Get().GetAllActions().CreateConstIterator(); It; ++It)
     {
         UObject* Owner = It->Key.ResolveObjectPtr();
         for (const UBlueprintNodeSpawner* Spawner : It->Value)
         {
+            ++Seen;
+            const uint32* Hash = bPrefix ? nullptr : Known.Find(FObjectKey(Spawner));
             // A member of a class a recompile replaced is skipped: priming its title spawns a template node on the dead
             // class, and the engine dies there (UE 5.1: GetAuthoritativeClass, ClassGeneratedBy is null).
-            if (!Owner || !Spawner || CatalogParts::IsStale(FBlueprintActionInfo(Owner, Spawner)))
+            if ((Hash && !Hashes.Contains(*Hash)) || !Owner || !Spawner || CatalogParts::IsStale(FBlueprintActionInfo(Owner, Spawner)))
             {
                 continue;
             }
             const FString Title = McpPlainKey(Spawner->PrimeDefaultUiSpec().MenuName.BuildSourceString());
+            if (!Title.IsEmpty()) Known.Add(FObjectKey(Spawner), GetTypeHash(Title));
             if (Title.IsEmpty() || CatalogParts::Wanted(Title, Titles, bPrefix))
             {
-                Candidates.Add(FMenuEntry{Owner, Spawner, FString()});
+                Candidates.Add(FMenuEntry{Owner, Spawner, Title});
             }
         }
     }
+    if (Known.Num() > 2 * Seen) Known.Reset(); // mostly entries of Blueprints compiled since, which are gone
     return Candidates;
 }
 
@@ -90,7 +102,9 @@ TArray<FMenuEntry> MenuEntries(UBlueprint* Blueprint, UEdGraph* Graph, const TAr
     for (const FMenuEntry& Candidate : Candidates)
     {
         FBlueprintActionInfo Info(Candidate.Owner, Candidate.Spawner);
-        if (CatalogParts::IsStale(Info) || Filter.IsFiltered(Info))
+        // One found for another graph's titles is passed over before the filter, which puts some thirty tests to each: a read
+        // of a whole Blueprint asks for each of its graphs.
+        if ((!Candidate.Id.IsEmpty() && !CatalogParts::Wanted(Candidate.Id, Titles, bPrefix)) || CatalogParts::IsStale(Info) || Filter.IsFiltered(Info))
         {
             continue;
         }

@@ -168,7 +168,7 @@ struct FMenuEntry
 };
 
 /** Spawners whose default title (spaces removed, any case) is one of Titles (lower case), or that show none without a graph;
- *  with bPrefix, those whose title starts with one. */
+ *  with bPrefix, those whose title starts with one. Each has that title as its Id. */
 TArray<FMenuEntry> MenuCandidates(const TSet<FString>& Titles, bool bPrefix = false);
 
 /** Of Candidates, those this graph's menu offers with a title in Titles (with bPrefix, starting with one), each with the id
