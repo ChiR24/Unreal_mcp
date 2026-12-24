@@ -119,14 +119,19 @@ bool McpAddSpecToWidget(UEngineWireSubsystem& Subsystem, const FString& RequestI
         return false;
     }
     const FString ParentSlot = ResolveParentSlotName(Payload);
-    UWidget* CreatedRoot = nullptr;
-    if (ParentSlot.IsEmpty() && !Tree->RootWidget)
-    {
-        // A composite seated as the root would stretch across the whole screen.
-        Tree->RootWidget = CreatedRoot = CreateAndRegisterWidget<UCanvasPanel>(WidgetBP, Tree, TEXT("RootCanvas"));
-    }
+    const TSharedPtr<FJsonObject>* SlotSpec = nullptr;
+    const bool bPlaced = Spec->TryGetObjectField(TEXT("slot"), SlotSpec) ||
+                         (Payload.IsValid() && (Payload->HasField(TEXT("positionX")) || Payload->HasField(TEXT("positionY")) ||
+                                                Payload->HasField(TEXT("sizeX")) || Payload->HasField(TEXT("sizeY"))));
     FString Error;
     UWidget* Root = McpBuildWidgetSpec(WidgetBP, Spec, SlotName, OutCreated, Error);
+    UWidget* CreatedRoot = nullptr;
+    if (Root && ParentSlot.IsEmpty() && !Tree->RootWidget && (bPlaced || !Root->IsA<UCanvasPanel>()))
+    {
+        // A composite seated as the root would stretch across the whole screen. A canvas with no place of its own is that
+        // root: it got a second canvas around it, laid out and drawn for nothing.
+        Tree->RootWidget = CreatedRoot = CreateAndRegisterWidget<UCanvasPanel>(WidgetBP, Tree, TEXT("RootCanvas"));
+    }
     if (!Root || !SafeAddWidgetToTree(WidgetBP, Root, ParentSlot))
     {
         // The canvas made for this call goes too: left behind, the next save wrote a stray root.
@@ -140,10 +145,7 @@ bool McpAddSpecToWidget(UEngineWireSubsystem& Subsystem, const FString& RequestI
             TEXT("TREE_ERROR"));
         return false;
     }
-    const TSharedPtr<FJsonObject>* SlotSpec = nullptr;
-    const bool bPlaced = Payload.IsValid() && (Payload->HasField(TEXT("positionX")) || Payload->HasField(TEXT("positionY")) ||
-                                               Payload->HasField(TEXT("sizeX")) || Payload->HasField(TEXT("sizeY")));
-    if (Spec->TryGetObjectField(TEXT("slot"), SlotSpec))
+    if (SlotSpec)
     {
         McpApplySpecSlot(Root, *SlotSpec);
     }
