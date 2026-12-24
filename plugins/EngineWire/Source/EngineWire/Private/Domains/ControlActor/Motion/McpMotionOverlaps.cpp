@@ -97,7 +97,7 @@ FString McpStandsAgainst(const AActor &Actor) {
         (Hit.ImpactNormal | Side.Value) < -0.71) {
       const UPrimitiveComponent *Part = Hit.GetComponent();
       Found.Add(FString::Printf(TEXT("%s (%s%s) on its %s side"), Hit.GetActor() ? *McpActorRef(Hit.GetActor()) : TEXT("the level"), Part ? *Part->GetName() : TEXT("?"),
-                                McpPlacement::IsDrawnPart(Part) ? TEXT("") : TEXT(", which draws nothing"), Side.Key));
+                                Part && McpPlacement::DrawsNothing(*Part, Hit.ImpactPoint) ? TEXT(", which draws nothing") : TEXT(""), Side.Key));
     }
   }
   return FString::Join(Found, TEXT(", "));

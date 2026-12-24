@@ -2,6 +2,7 @@
 // from one it was already in, and from a place it was put; and what a body that does not move stands against.
 
 #include "Domains/ControlActor/Motion/McpMotionPoints.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/SphereComponent.h"
@@ -64,8 +65,18 @@ bool FMcpMotionPassesTest::RunTest(const FString& Parameters)
     Ball->SetActorLocation(Place + FVector(-38.0, 0.0, 0.0));
     const FString Within = McpStandsAgainst(*Ball);
     TestTrue(FString::Printf(TEXT("one it is a unit into on that side alone (%s)"), *Within), Within.Contains(TEXT("on its +X side")) && !Within.Contains(TEXT("on its -X side")) && !Within.Contains(TEXT("Y side")));
-    Wall->GetStaticMeshComponent()->SetHiddenInGame(true);
+    TestFalse(TEXT("one that is seen is not told to draw nothing"), Within.Contains(TEXT("draws nothing")));
+    Wall->SetActorHiddenInGame(true);
     TestTrue(TEXT("one that draws nothing is told as such"), McpStandsAgainst(*Ball).Contains(TEXT("which draws nothing")));
+    // A shape around what one sees is no invisible wall, whichever of the two is met.
+    TestTrue(TEXT("a shape alone draws nothing"), McpPlacement::DrawsNothing(*Round, Round->GetComponentLocation() + FVector(34.0, 0.0, 0.0)));
+    UStaticMeshComponent* Seen = NewObject<UStaticMeshComponent>(Ball);
+    Seen->SetupAttachment(Round);
+    Seen->RegisterComponent();
+    TestTrue(TEXT("nor does a mesh component without a mesh"), McpPlacement::DrawsNothing(*Round, Round->GetComponentLocation() + FVector(34.0, 0.0, 0.0)));
+    Seen->SetStaticMesh(Cube);
+    Seen->SetRelativeScale3D(FVector(0.2));
+    TestFalse(TEXT("one around a mesh is what one sees"), McpPlacement::DrawsNothing(*Round, Round->GetComponentLocation() + FVector(34.0, 0.0, 0.0)));
     Ball->SetActorLocation(Place + FVector(-60.0, 0.0, 0.0));
     TestEqual(TEXT("one further off is not"), McpStandsAgainst(*Ball), FString());
     Ball->Destroy();

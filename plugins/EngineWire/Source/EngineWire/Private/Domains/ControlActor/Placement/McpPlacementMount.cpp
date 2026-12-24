@@ -69,6 +69,23 @@ bool IsDrawnPart(const UPrimitiveComponent *Part) {
   return Part && Part->IsRegistered() && Part->IsVisible() && !Part->bHiddenInGame && !Part->IsEditorOnly();
 }
 
+bool DrawsNothing(const UPrimitiveComponent &Part, const FVector &At) {
+  AActor *Owner = Part.GetOwner();
+  if (!Owner) {
+    return !IsDrawnPart(&Part); // the level's own brushes belong to no actor
+  }
+  TArray<AActor *> Those;
+  Owner->GetAttachedActors(Those);
+  Those.Add(Owner);
+  return !Those.ContainsByPredicate([&At](const AActor *Actor) {
+    TInlineComponentArray<UPrimitiveComponent *> Parts(Actor);
+    return !Actor->IsHidden() && Parts.ContainsByPredicate([&At](const UPrimitiveComponent *Each) {
+      // A mesh component with no mesh has no size, and draws nothing.
+      return IsDrawnPart(Each) && Each->Bounds.SphereRadius > 0.0 && Each->Bounds.GetBox().ExpandBy(50.0).IsInsideOrOn(At);
+    });
+  });
+}
+
 bool IsStandingPart(const UPrimitiveComponent *Part) {
   const APawn *Pawn = Part ? Cast<APawn>(Part->GetOwner()) : nullptr;
   return IsDrawnPart(Part) || (Pawn && Pawn->GetRootComponent() == Part);

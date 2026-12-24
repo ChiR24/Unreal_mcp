@@ -43,7 +43,7 @@ bool FMcpDailyActorsTest::RunTest(const FString& Parameters)
 (let at (control_actor.get_transform :actorName "DAILY_B"))
 (let below (inspect.raycast_world :rays (list (obj :start (obj :x 100 :y 50 :z 301000) :end (obj :x 100 :y 50 :z 299000)))))
 (let life (inspect.get_property :actorName "DAILY_B" :propertyName "InitialLifeSpan"))
-(return (list at.location.x at.location.y at.rotation.yaw (nth at.scale 2) life.value filed.movedCount (len filed.missing) below.hitCount below.hits.0.location.z))
+(return (list at.location.x at.location.y at.rotation.yaw (nth at.scale 2) life.value filed.movedCount (len filed.missing) below.hitCount below.hits.0.location.z (if below.hits.0.drawsNothing "unseen" "seen")))
 )"), {TEXT("control_actor.call_actor_function")});
     const AStaticMeshActor* One = Daily.Actor<AStaticMeshActor>(TEXT("_A"));
     const AStaticMeshActor* Two = Daily.Actor<AStaticMeshActor>(TEXT("_B"));
@@ -51,7 +51,7 @@ bool FMcpDailyActorsTest::RunTest(const FString& Parameters)
     {
         return Daily.bOff;
     }
-    TestEqual(TEXT("the reads answer what was written"), Read, FString(TEXT("100 550 90 2 7 2 1 1 300100")));
+    TestEqual(TEXT("the reads answer what was written"), Read, FString(TEXT("100 550 90 2 7 2 1 1 300100 unseen")));
     const auto Stands = [](const AActor* Actor, const FVector& At)
     {
         return Actor->GetActorLocation().Equals(At, 0.1) && Actor->GetActorRotation().Equals(FRotator(0.0, 90.0, 0.0), 0.1) && Actor->GetActorScale3D().Equals(FVector(2.0), 0.01);

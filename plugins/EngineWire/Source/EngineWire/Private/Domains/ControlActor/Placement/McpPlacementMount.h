@@ -26,6 +26,10 @@ ENGINEWIRE_API FBox DrawnBounds(const AActor &Actor);
 /** A part the game draws: registered, visible, not hidden in game and not editor-only. False for none. */
 bool IsDrawnPart(const UPrimitiveComponent *Part);
 
+/** Whether Part, hit at At, is an invisible wall: nothing of its actor, or of one attached to it, is drawn in the game within
+ *  50 units of there. A shape around what one sees (a character's capsule, the box of a crate) is none. */
+bool DrawsNothing(const UPrimitiveComponent &Part, const FVector &At);
+
 /** A part the actor stands in the level by: one the game draws, or a pawn's own root, its capsule. False for none. */
 bool IsStandingPart(const UPrimitiveComponent *Part);
 

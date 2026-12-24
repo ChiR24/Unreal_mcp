@@ -447,11 +447,12 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     parentTool: 'inspect', action: 'raycast_world', dispatchAction: 'raycast_world', domain: D, family: 'object',
     editorStates: ANY_EDITOR_STATE,
     summary: 'Trace lines through the level against collision and read what each one hits first: the point, the surface normal, the distance, the actor and the component. Finds the ground under a point, checks a line of sight, and proves a wall, floor or volume really blocks. Traces the running game while Play In Editor runs.',
-    topics: ['line trace', 'what does a line trace hit', 'batch of line traces', 'raycast world', 'what is below', 'ground height', 'line of sight', 'does it block', 'collision test', 'trace channel', 'what is under or in front of the player or an actor'],
+    topics: ['line trace', 'what does a line trace hit', 'batch of line traces', 'raycast world', 'what is below', 'ground height', 'line of sight', 'does it block', 'collision test', 'trace channel', 'what is under or in front of the player or an actor', 'invisible wall', 'what blocks the player', 'player stuck'],
     whenToUse: [
       'The ground height under a point, or what a jump or a drop would land on, must be known.',
       'A line of sight between two points (a camera, an enemy, the player) must be checked.',
       'A placed wall, floor, platform or blocking volume must be proven to block: a mesh or volume with no collision is traced straight through.',
+      'The player cannot get past where nothing is seen: channel Pawn finds the invisible wall (drawsNothing).',
     ],
     whenNotToUse: ['The surface of a mesh asset must be found without placing it (use raycast_mesh).', 'Only an actor\'s overall size is needed (use query_object lookup bounding_box).'],
     inputProps: {
@@ -487,6 +488,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
             distance: { type: 'number', description: 'Distance from start, in cm.' },
             actorName: { type: 'string', description: 'Label of the actor hit.' },
             componentName: { type: 'string', description: 'Component whose collision the line hit.' },
+            drawsNothing: { type: 'boolean', description: 'True, and there, when nothing of the actor hit is seen in the game within 50 cm of the hit: an invisible wall. A shape around what one sees (a character\'s capsule) is none.' },
             startedInside: { type: 'boolean', description: 'True when start was already inside the collision it reports: the line begins in a wall, or in a pawn left out of ignoreActors.' },
           },
         },

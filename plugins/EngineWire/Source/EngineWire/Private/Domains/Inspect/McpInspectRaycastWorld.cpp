@@ -1,4 +1,5 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
 #include "Domains/Inspect/McpInspectShared.h"
 
 #include "CollisionQueryParams.h"
@@ -119,6 +120,11 @@ bool HandleInspectRaycastWorldAction(
             if (const UPrimitiveComponent *Component = Result.GetComponent())
             {
                 Hit->SetStringField(TEXT("componentName"), Component->GetName());
+                // An invisible wall: a player stood at one, and nothing in a level's list told it from what is seen.
+                if (McpPlacement::DrawsNothing(*Component, Result.ImpactPoint))
+                {
+                    Hit->SetBoolField(TEXT("drawsNothing"), true);
+                }
             }
             if (Result.bStartPenetrating)
             {
