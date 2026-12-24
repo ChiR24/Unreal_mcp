@@ -223,6 +223,11 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
         {
             Result->SetField(TEXT("returned"), Runner.Returned);
         }
+        // A capability that stopped asking stays in the lists written before: the user is asked for nothing.
+        if (!Run.OnDone && Runner.ListedForNothing(Run.Forms))
+        {
+            Result->SetStringField(TEXT("hint"), TEXT("No step of this script asks for consent: leave destructive out, and the run needs no grant."));
+        }
         Subsystem.SendAutomationResponse(Run.Socket, RequestId, true, FString::Printf(TEXT("The script ran %d step(s)."), Runner.Steps.Num()), Result);
         if (Run.OnDone)
         {

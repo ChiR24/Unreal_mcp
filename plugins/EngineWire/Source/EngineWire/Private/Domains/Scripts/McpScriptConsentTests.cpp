@@ -1,13 +1,18 @@
 // What lets run_script ask for consent only when destructive names a step: the gate, which asks by the payload, and the
 // handler, which reads the list, never disagree on whether one was sent; and a script that lists nothing gets past the
-// check with no capability that asks for consent, by itself or through a parameter, under any name it answers to.
+// check with no capability that asks for consent, by itself or through a parameter, under any name it answers to. A list
+// no step needs is said to be one, so that the next run asks nobody.
 
 #include "Domains/Scripts/McpScript.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Editor.h"
+#include "EngineWireSubsystem.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -112,6 +117,34 @@ bool FMcpScriptConsentTest::RunTest(const FString& Parameters)
     }
     TestTrue(FString::Printf(TEXT("the catalogue holds capabilities that ask (%d)"), Asking), Asking > 50);
     TestEqual(TEXT("control: one that asks for nothing passes"), CodeOf(TEXT("control_actor.list"), FString()), FString(TEXT("ok")));
+
+    UEngineWireSubsystem* Subsystem = GEditor->GetEditorSubsystem<UEngineWireSubsystem>();
+    const FString Id = TEXT("script-consent-test");
+    FMcpCapabilityPrincipal Owner;
+    Owner.Identity = TEXT("test:script-consent");
+    Owner.Scopes = {EMcpCapabilityScope::Admin};
+    Owner.bAuthenticated = true;
+    McpPrequeueGate::RememberRequestPrincipal(Id, Owner);
+    ON_SCOPE_EXIT { McpPrequeueGate::ForgetRequestPrincipal(Id); };
+    const auto Run = [&](const TCHAR* Script, const TCHAR* Listed)
+    {
+        const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+        Payload->SetStringField(TEXT("subAction"), TEXT("run_script"));
+        Payload->SetStringField(TEXT("script"), Script);
+        Payload->SetArrayField(TEXT("destructive"), {MakeShared<FJsonValueString>(Listed)});
+        const auto Handle = [&] { Subsystem->RunHandlerInProcess(Id, TEXT("system_control"), Payload, nullptr); };
+        return McpCaptureResponse(Id, [&] { Subsystem->IsProcessingAutomationRequest() ? Handle() : Subsystem->RunLatentReply(Id, TEXT("system_control run_script"), Handle); }, false);
+    };
+    const FMcpCapturedResponse Needless = Run(TEXT("(control_actor.list :limit 1)"), TEXT("asset.nanite_rebuild_mesh"));
+    if (Needless.ErrorCode == TEXT("SCRIPT_UNAVAILABLE"))
+    {
+        AddWarning(TEXT("The hint is not run: a script needs the native MCP gateway, which is off in this editor (bEnableNativeMCP)."));
+        return true;
+    }
+    const auto Hinted = [](const FMcpCapturedResponse& Reply) { return Reply.Result.IsValid() && Reply.Result->HasField(TEXT("hint")); };
+    TestTrue(FString::Printf(TEXT("a list no step needs is said to be one (%s)"), *Needless.Message), Needless.bSuccess && Hinted(Needless));
+    const FMcpCapturedResponse Branch = Run(TEXT("(if false (control_actor.delete :actorName \"McpNoSuchActor\"))"), TEXT("control_actor.delete"));
+    TestTrue(FString::Printf(TEXT("one that a branch not taken needs is not (%s)"), *Branch.Message), Branch.bSuccess && !Hinted(Branch));
     return true;
 }
 #endif

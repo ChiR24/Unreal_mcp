@@ -72,4 +72,10 @@ FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& 
                                 "whole list (describe with param destructive returns one)."), *CapabilityId,
                            RaisedBy.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" when it is sent %s"), *RaisedBy));
 }
+
+bool FRunner::ListedForNothing(const TArray<McpGraphCode::FSExpr>& Forms) const
+{
+    FString Why, Code; // the check with nothing listed: it also reads the branches this run did not take
+    return Allowed.Num() > 0 && !bAsked && Check(Forms, TSet<FString>(), Why, Code);
+}
 } // namespace McpScript

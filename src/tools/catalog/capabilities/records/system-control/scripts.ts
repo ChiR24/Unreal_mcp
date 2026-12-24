@@ -35,6 +35,7 @@ export const SCRIPT_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       steps: { type: 'array', items: { type: 'string' }, description: 'One line per call of the script, in the order first run: "line N capability ok" ("ok x25" when a loop ran it that often), or "line N capability CODE: message" for the call that stopped the script.' },
       returned: { type: ['string', 'number', 'boolean', 'array', 'object', 'null'], description: 'The value of (return ...), when the script returned one.' },
+      hint: { type: 'string', description: 'Present when destructive was sent for nothing: no step of the script asks for consent, so the next run can leave it out and needs no grant.' },
       stepDetail: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: what the call that stopped the script said beside its message, as a direct call of it would (the outputs a node does have, the step a batch stopped at, the packages that are not saved).' },
       values: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: what the script\'s names held where it stopped, in numbers (how far a loop got, where an actor stood): each number, true or false and list of up to four numbers, and of an object its fields of those kinds. Text is left out.' },
       rolledBack: { type: 'boolean', description: 'On a failure: whether everything the script changed was undone.' },

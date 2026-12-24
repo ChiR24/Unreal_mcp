@@ -148,6 +148,9 @@ public:
     bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by
     bool bDeferred = false; // that step still ran at the deadline: what it does is past any rollback
     bool bOutside = false;  // a step answered later outside any request's brackets: undo may not reach what it made
+    bool bAsked = false;    // a step that ran asks for consent
+    /** McpScriptPolicy.cpp: the run was given a list of capabilities that ask for consent, and no step of the script asks. */
+    bool ListedForNothing(const TArray<McpGraphCode::FSExpr>& Forms) const;
     // Assets a step changed while leaving no undo step (not every handler records a transaction), as packages: a
     // rollback does not reach them (McpScriptRollback.cpp).
     TArray<FString> NotUndone;
