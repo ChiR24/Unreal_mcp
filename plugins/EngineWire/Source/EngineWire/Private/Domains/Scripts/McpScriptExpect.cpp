@@ -46,11 +46,13 @@ bool FRunner::Expect(const McpGraphCode::FSExpr& Form, FNames& Names)
 }
 
 // A measurement of minutes was lost to its last step: the player gone for a moment, between a death and the level that comes
-// again. value, or instead (null when left out) where a step in it answers with an error.
+// again. value, or instead (null when left out) where a step in it answers with an error, or it reads a field that is not
+// there: half of the first 34 of these tried a path alone, (try hit.actorName 0), and stopped at it.
 bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
     {
         const TGuardValue<bool> Tries(bTrying, true);
+        const TGuardValue<bool> Strict(bReturning, false); // a (return ...) reads such a field as null, and there would be nothing to catch
         if (Eval(Expr.Items[1], Names, Out))
         {
             return true;
@@ -64,11 +66,11 @@ bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShared
     return Expr.Items.Num() < 3 || Eval(Expr.Items[2], Names, Out);
 }
 
-// Only a step's own answer: a refused parameter is a mistake in the script, and an engine error, a change outside the caller's
-// paths, the step budget and the deadline end the run wherever they are met.
+// Only a step's own answer, or a value that is not there: a refused parameter is a mistake in the script, and an engine error,
+// a change outside the caller's paths, the step budget and the deadline end the run wherever they are met.
 bool FRunner::Caught()
 {
-    if (!bStepFailed || !Contained())
+    if (ErrorCode != TEXT("SCRIPT_VALUE") && (!bStepFailed || !Contained()))
     {
         return false;
     }

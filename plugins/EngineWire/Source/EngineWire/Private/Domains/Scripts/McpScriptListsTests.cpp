@@ -86,6 +86,10 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
               Picks(TEXT("(let r (obj :a 1))\n(let back (map x (list r) (list x.a)))\n(return (+ 5 (len (list r.missing (nth back 7) (- r.a \"b\")))))")), 8.0);
     TestTrue(FString::Printf(TEXT("each said in a warning, and no error (%s)"), *Warned), Code.IsEmpty() && Warned.Contains(TEXT("r has no missing")) &&
              Warned.Contains(TEXT("the list holds 1 items")) && Warned.Contains(TEXT("takes two numbers")));
+    Warned.Reset();
+    TestEqual(TEXT("(try value instead) takes the other value for it, in a (return ...) as before one"),
+              Picks(TEXT("(let r (obj :a 1))\n(let kept (try r.b 20))\n(return (+ kept (try r.b 7) (try r.a 0) (len (list (try r.b)))))")), 29.0);
+    TestTrue(FString::Printf(TEXT("with nothing said of it (%s)"), *Warned), Code.IsEmpty() && Warned.IsEmpty());
     Picks(TEXT("(let r (obj :a 1))\n(return (map x (list r) (let y x.b) y))"));
     TestEqual(TEXT("a statement inside it stops as anywhere"), Code, FString(TEXT("SCRIPT_VALUE")));
     Picks(TEXT("(let r (obj :a 1))\n(return (list 1 (control_actor.delete :actorName r.name)))"));
