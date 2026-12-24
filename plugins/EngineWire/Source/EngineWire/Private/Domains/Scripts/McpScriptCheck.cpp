@@ -10,7 +10,7 @@ namespace McpScript
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
-                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (map item list stmt ... value), (filter item list cond), (try value instead), "
+                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (map item list stmt ... value), (filter item list stmt ... cond), (try value instead), "
                                       "(obj :key value ...), a literal or a name");
 
 bool IsKey(const McpGraphCode::FSExpr& Item)
@@ -162,7 +162,7 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
         const bool bShaped = Form.Items.Num() >= 4 && IsPlainName(Form.Items[1]);
         Inner.Add(bShaped ? Form.Items[1].Text : FString());
         bool bOk = bShaped ? Expr(Form.Items[2], Bound)
-                           : Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(map item list stmt ... value) takes a plain name, a list and, last, the value to make of each item; (filter item list cond) the condition an item is kept by."));
+                           : Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(map item list stmt ... value) takes a plain name, a list and, last, the value to make of each item; (filter item list stmt ... cond) the condition an item is kept by."));
         for (int32 At = 3; bOk && At < Form.Items.Num() - 1; ++At)
         {
             bOk = Stmt(Form.Items[At], Inner);
@@ -188,8 +188,9 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
     if (!bShape)
     {
         const FString Head = Form.Items.Num() > 0 && Form.Items[0].Type == FSExpr::EType::Symbol ? Form.Items[0].Text : FString(TEXT("()"));
-        return Fail(Form.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s ...) is not an expression with %d argument(s); an expression is %s."),
-                    *Head, Args, Expressions));
+        return Fail(Form.Line, TEXT("SCRIPT_INVALID"), Head == TEXT("let") || Head == TEXT("for") || Head == TEXT("expect") || Head == TEXT("return")
+            ? FString::Printf(TEXT("(%s ...) is a statement and gives no value. Write it before the value and the value after it, as in (filter a list (let r (try (some.call) (obj :value 0))) r.value)."), *Head)
+            : FString::Printf(TEXT("(%s ...) is not an expression with %d argument(s); an expression is %s."), *Head, Args, Expressions));
     }
     for (int32 At = 1; At < Form.Items.Num(); ++At)
     {
