@@ -23,13 +23,19 @@ namespace Write
 {
 namespace RouteParts
 {
-// The inputs an (fn) head lists, each Name or Name:Type, as add_function takes them. The types come out of the head, which
-// then names the inputs alone, as the reader prints them.
+// The inputs an (fn) head lists, each Name or Name:Type, or (Name Type) as other Lisps write it, as add_function takes them.
+// The types come out of the head, which then names the inputs alone, as the reader prints them.
 TArray<TSharedPtr<FJsonValue>> TakeInputs(FSExpr& Head, FString& OutUntyped)
 {
     TArray<TSharedPtr<FJsonValue>> Inputs;
     for (FSExpr& Each : Head.Items)
     {
+        if (Each.Type == FSExpr::EType::List && Each.Items.Num() > 0)
+        {
+            FSExpr Word = Each.Items[0];
+            Word.Text += Each.Items.Num() == 2 ? TEXT(":") + Each.Items[1].Text : FString();
+            Each = MoveTemp(Word);
+        }
         FString Name, Type;
         if (!Each.Text.Split(TEXT(":"), &Name, &Type) || Name.IsEmpty() || Type.IsEmpty())
         {

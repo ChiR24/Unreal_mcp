@@ -62,6 +62,11 @@ bool FMcpGraphCodeNewFunctionTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("but not with a type it does not have (%s)"), *Other.Message),
              !Other.bSuccess && Other.ErrorCode == TEXT("CODE_INVALID") && Other.Message.Contains(TEXT("Word is string, not Int")));
 
+    const FMcpCapturedResponse Paired = Write(TEXT("(fn Drift ((By Float))\n  (Development|PrintString \"drift\"))"));
+    const UFunction* Drift = Blueprint->GeneratedClass->FindFunctionByName(TEXT("Drift"));
+    TestTrue(FString::Printf(TEXT("an input and its type in brackets are one too (%s)"), *Paired.Message),
+             Paired.bSuccess && Drift && Drift->NumParms == 1 && CastField<FNumericProperty>(Drift->FindPropertyByName(TEXT("By"))));
+
     const FMcpCapturedResponse Untyped = Write(TEXT("(fn Fade (To)\n  (Development|PrintString \"fade\"))"));
     TestTrue(FString::Printf(TEXT("an input without a type is refused, with how to write it (%s)"), *Untyped.Message),
              !Untyped.bSuccess && Untyped.ErrorCode == TEXT("FUNCTION_NOT_FOUND") && Untyped.Message.Contains(TEXT("(fn Fade (To:Float) ...)")) && !Has(TEXT("Fade")));
