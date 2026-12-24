@@ -134,7 +134,11 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     if (Expr.Type != FSExpr::EType::List)
     {
         FString Why;
-        return EvalAtom(Expr, Names, Out, Why) || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), Why);
+        if (!EvalAtom(Expr, Names, Out, Why))
+        {
+            Out = Expr.Type == FSExpr::EType::Symbol ? Unsent(Expr.Text, Names) : nullptr;
+        }
+        return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), Why);
     }
     if (IsCall(Expr))
     {

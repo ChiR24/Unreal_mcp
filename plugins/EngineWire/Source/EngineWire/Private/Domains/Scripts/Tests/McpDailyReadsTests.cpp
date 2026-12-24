@@ -22,13 +22,15 @@ bool FMcpDailyReadsTest::RunTest(const FString& Parameters)
 (let drawn (control_actor.get_component_property :actorName "DAILY_A" :componentName one.name :propertyName "StaticMesh"))
 (let tagged (control_actor.find_by_tag :tag "DAILY"))
 (let named (control_actor.find :findBy "name" :name "DAILY_A"))
-(return (list mesh.materialSlotCount tags.tags.ApproxSize tags.tags.Triangles (len parts.components) drawn.value (len tagged.actors) (len named.actors)))
+(let at (control_actor.get_transform :actorName "DAILY_A"))
+(let unsent (+ (len at.samples) (if at.judgeVerdict 1 0) (if at.success 0 1)))
+(return (list mesh.materialSlotCount tags.tags.ApproxSize tags.tags.Triangles (len parts.components) drawn.value (len tagged.actors) (len named.actors) unsent))
 )"));
     if (Daily.bOff)
     {
         return true;
     }
-    TestEqual(TEXT("a cube: one material, a metre wide, twelve triangles, drawn by one component, found by its tag and its name"), Cube, FString(TEXT("1 100x100x100 12 1 /Engine/BasicShapes/Cube.Cube 1 1")));
+    TestEqual(TEXT("a cube: one material, a metre wide, twelve triangles, drawn by one component, found by its tag and its name; what a reply leaves out is nothing"), Cube, FString(TEXT("1 100x100x100 12 1 /Engine/BasicShapes/Cube.Cube 1 1 0")));
     const FString Look = Daily.Run(TEXT(R"(
 (material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY" :shadingModel "Unlit")
 (material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY" :operations (list

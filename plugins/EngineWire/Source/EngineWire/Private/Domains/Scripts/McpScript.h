@@ -174,6 +174,10 @@ private:
     TArray<TSharedPtr<FJsonValue>> Memo;
     int32 Next = 0;
     TSharedPtr<FJsonObject> WaitSchema; // the waiting step's declared output, to project its reply by
+    TMap<const FJsonObject*, TSharedPtr<FJsonObject>> Declared; // each call's result in Memo, with its declared output
+    // What a path reads as at a field the call declares and this reply left out: an empty list or null, success as true (a
+    // step that failed stops the run). Null when it is no such field.
+    TSharedPtr<FJsonValue> Unsent(const FString& Path, const FNames& Names) const;
     bool Recall(TSharedPtr<FJsonValue>& Out);         // true with what an earlier pass met here
     bool Remember(const TSharedPtr<FJsonValue>& Out); // a new outcome; true
 
