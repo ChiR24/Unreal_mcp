@@ -35,6 +35,7 @@
     { "edit": "create_node", "id": "scSet", "nodeType": "VariableSet", "memberName": "MaxWalkSpeed", "memberClass": "/Script/Engine.CharacterMovementComponent" },
     { "edit": "connect_pins", "from": "$scMove.CharacterMovement", "to": "$scSet.self" },
     { "edit": "connect_pins", "from": "$scWalk.WalkSpeed", "to": "$scSet.MaxWalkSpeed" },
-    { "edit": "connect_pins", "from": "$sprintInput.Completed", "to": "$scSet.execute" }
+    { "edit": "connect_pins", "from": "$sprintInput.Completed", "to": "$scSet.execute" },
+    { "edit": "connect_pins", "from": "$sprintInput.Canceled", "to": "$scSet.execute" }
   ]
 }

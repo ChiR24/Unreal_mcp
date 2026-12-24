@@ -28,7 +28,9 @@
     { "edit": "create_node", "id": "pressBoth", "nodeType": "CallFunction", "memberName": "BooleanAND", "memberClass": "/Script/Engine.KismetMathLibrary" },
     { "edit": "create_node", "id": "pressResetBranch", "nodeType": "Branch" },
     { "edit": "create_node", "id": "pressWaitTime", "nodeType": "VariableGet", "memberName": "ResetTime" },
-    { "edit": "create_node", "id": "pressWait", "nodeType": "CallFunction", "memberName": "Delay" },
+    { "edit": "create_node", "id": "pressWait", "nodeType": "CallFunction", "memberName": "RetriggerableDelay", "memberClass": "/Script/Engine.KismetSystemLibrary" },
+    { "edit": "create_node", "id": "pressStillOn", "nodeType": "VariableGet", "memberName": "bIsActivated" },
+    { "edit": "create_node", "id": "pressStillBranch", "nodeType": "Branch" },
     { "edit": "create_node", "id": "pressSetOff", "nodeType": "VariableSet", "memberName": "bIsActivated", "pinDefaults": { "bIsActivated": false } },
     { "edit": "create_node", "id": "pressNotifyOff", "nodeType": "CallDelegate", "memberName": "OnSwitchChanged", "pinDefaults": { "bActivated": false } },
     { "edit": "connect_pins", "from": "$pressEnter_event.OtherActor", "to": "$pressPawn.Object" },
@@ -49,7 +51,9 @@
     { "edit": "connect_pins", "from": "$pressSetOn.then", "to": "$pressNotify.execute" },
     { "edit": "connect_pins", "from": "$pressNotify.then", "to": "$pressResetBranch.execute" },
     { "edit": "connect_pins", "from": "$pressResetBranch.then", "to": "$pressWait.execute" },
-    { "edit": "connect_pins", "from": "$pressWait.then", "to": "$pressSetOff.execute" },
+    { "edit": "connect_pins", "from": "$pressStillOn.bIsActivated", "to": "$pressStillBranch.Condition" },
+    { "edit": "connect_pins", "from": "$pressWait.then", "to": "$pressStillBranch.execute" },
+    { "edit": "connect_pins", "from": "$pressStillBranch.then", "to": "$pressSetOff.execute" },
     { "edit": "connect_pins", "from": "$pressSetOff.then", "to": "$pressNotifyOff.execute" }
   ]
 }

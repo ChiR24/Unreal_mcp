@@ -11,6 +11,7 @@
     { "edit": "create_node", "id": "jumpUp", "nodeType": "CallFunction", "memberName": "Jump", "memberClass": "/Script/Engine.Character" },
     { "edit": "create_node", "id": "jumpDown", "nodeType": "CallFunction", "memberName": "StopJumping", "memberClass": "/Script/Engine.Character" },
     { "edit": "connect_pins", "from": "$jumpInput.Started", "to": "$jumpUp.execute" },
-    { "edit": "connect_pins", "from": "$jumpInput.Completed", "to": "$jumpDown.execute" }
+    { "edit": "connect_pins", "from": "$jumpInput.Completed", "to": "$jumpDown.execute" },
+    { "edit": "connect_pins", "from": "$jumpInput.Canceled", "to": "$jumpDown.execute" }
   ]
 }

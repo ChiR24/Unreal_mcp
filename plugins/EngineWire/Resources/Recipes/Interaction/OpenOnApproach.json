@@ -43,7 +43,7 @@
     { "edit": "create_node", "id": "leaveAuto", "nodeType": "VariableGet", "memberName": "bAutoClose" },
     { "edit": "create_node", "id": "leaveBranch", "nodeType": "Branch" },
     { "edit": "create_node", "id": "leaveDelayTime", "nodeType": "VariableGet", "memberName": "AutoCloseDelay" },
-    { "edit": "create_node", "id": "leaveWait", "nodeType": "CallFunction", "memberName": "Delay" },
+    { "edit": "create_node", "id": "leaveWait", "nodeType": "CallFunction", "memberName": "RetriggerableDelay", "memberClass": "/Script/Engine.KismetSystemLibrary" },
     { "edit": "create_node", "id": "leaveRemaining", "nodeType": "VariableGet", "memberName": "PawnsInside" },
     { "edit": "create_node", "id": "leaveNone", "nodeType": "CallFunction", "memberName": "LessEqual_IntInt", "memberClass": "/Script/Engine.KismetMathLibrary", "pinDefaults": { "B": 0 } },
     { "edit": "create_node", "id": "leaveEmptyBranch", "nodeType": "Branch" },
