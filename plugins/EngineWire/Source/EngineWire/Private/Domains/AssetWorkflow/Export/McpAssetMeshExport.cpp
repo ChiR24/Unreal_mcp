@@ -14,8 +14,8 @@
 #include "HAL/FileManager.h"
 #include "UObject/GCObjectScopeGuard.h"
 
-// What the exporters log while they run (the glTF exporter's notes on materials it baked or could not convert)
-// reaches the reply's warnings through the request's own log capture.
+// What the exporters log while they run reaches the reply's warnings through the request's own log capture; what the glTF
+// exporter notes of each material and mesh section is said once instead (MaterialNotes).
 namespace McpMeshExport
 {
 namespace
@@ -51,6 +51,39 @@ UObject* McpGltfBaking(int32 Size)
     return bSet ? Options : nullptr;
 }
 
+// The glTF exporter's lines on materials, taken out of the request's log: for the reply's message, by the materials' names.
+// One or two came for each material of each mesh section, so an evening's exports filled 50 warnings a script, which is
+// all a script's reply keeps, and nobody acted on one.
+FString MaterialNotes(UEngineWireSubsystem& Bridge, bool bNoneBaked)
+{
+    TArray<FString> Rough, Left;
+    Bridge.ForgetCapturedMessages([&Rough, &Left, bNoneBaked](const FString& Line)
+    {
+        const bool bRough = Line.Contains(TEXT("but the lightmap UV"));
+        const bool bLeft = bNoneBaked && (Line.Contains(TEXT("baking is disabled")) || Line.Contains(TEXT("Failed to export")));
+        FString Name; // the word after the line's first "material "
+        if (!Line.StartsWith(TEXT("[LogGLTFExporter]")) || !(bRough || bLeft) || !Line.Split(TEXT("material "), nullptr, &Name))
+        {
+            return false;
+        }
+        int32 End = INDEX_NONE;
+        (bRough ? Rough : Left).AddUnique(Name.FindChar(TEXT(' '), End) ? Name.Left(End) : Name);
+        return true;
+    });
+    const auto Said = [](const TArray<FString>& Names, const TCHAR* What)
+    {
+        FString Text;
+        for (int32 At = 0; At < Names.Num() && At < 5; ++At)
+        {
+            Text += (At > 0 ? TEXT(", ") : TEXT("")) + Names[At];
+        }
+        const FString More = Names.Num() > 5 ? FString::Printf(TEXT(" and %d more"), Names.Num() - 5) : FString();
+        return Text.IsEmpty() ? Text : FString::Printf(TEXT(" %s: %s%s."), What, *Text, *More);
+    };
+    return Said(Rough, TEXT("Baked over UVs of the mesh that overlap or are empty, so parts may look wrong in the file")) +
+        Said(Left, TEXT("Not baked, as bakeSize 0 asks, so the file lacks what these materials work out"));
+}
+
 // Runs the editor's exporter for Asset into File, inside the project already checked, and answers.
 void ExportAndReply(UEngineWireSubsystem* Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
                     UObject* Asset, const FString& Format, const FString& File, const TOptional<int32>& BakeSize = {})
@@ -81,6 +114,7 @@ void ExportAndReply(UEngineWireSubsystem* Bridge, const FString& RequestId, TSha
         TGuardValue<bool> Unattended(GIsAutomationTesting, true);
         bExported = UExporter::RunAssetExportTask(Task);
     }
+    const FString Notes = MaterialNotes(*Bridge, BakeSize.IsSet() && BakeSize.GetValue() == 0);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("assetPath"), Asset->GetPathName());
@@ -116,7 +150,7 @@ void ExportAndReply(UEngineWireSubsystem* Bridge, const FString& RequestId, TSha
     }
     McpHandlerUtils::MarkNoAssetsChanged(Result);
     Bridge->SendAutomationResponse(Socket, RequestId, true,
-        FString::Printf(TEXT("Exported %s to %s (%lld bytes)."), *Asset->GetName(), *File, Bytes), Result);
+        FString::Printf(TEXT("Exported %s to %s (%lld bytes)."), *Asset->GetName(), *File, Bytes) + Notes, Result);
 }
 } // namespace
 

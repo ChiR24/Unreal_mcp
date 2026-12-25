@@ -133,7 +133,8 @@ bool FMcpDailyExportsTest::RunTest(const FString& Parameters)
 (asset.process_asset :process "mesh_materials" :assetPath "/Game/DAILY/SM_DAILY" :materials (list (obj :slot 0 :materialPath "/Game/DAILY/M_DAILY")))
 (let out (map size (list 0 128 1024) (let one (asset.export_mesh :assetPath "/Game/DAILY/SM_DAILY" :outputPath (+ "Saved/DAILY_" size ".glb") :bakeSize size)) one.bytes))
 (let none (try (asset.export_mesh :assetPath "/Game/DAILY/SM_DAILY" :outputPath "Saved/DAILY.obj" :bakeSize 128) (obj :bytes 0)))
-(return (list (nth out 0) (nth out 1) (nth out 2) none.bytes))
+(let bare (asset.export_mesh :assetPath "/Game/DAILY/SM_DAILY" :outputPath "Saved/DAILY_0.glb" :bakeSize 0))
+(return (list (nth out 0) (nth out 1) (nth out 2) none.bytes (if (contains bare.message "Not baked, as bakeSize 0 asks") 1 0)))
 )ew"), {TEXT("asset.process_asset")});
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, From = FPlatformTime::Seconds()]() -> bool
     {
@@ -153,13 +154,14 @@ bool FMcpDailyExportsTest::RunTest(const FString& Parameters)
             Last = At;
             IFileManager::Get().Delete(*File, false, true, true);
         }
-        if (!Daily->bOff && TestEqual(TEXT("three files, and none with a size for obj"), Bytes.Num(), 4))
+        if (!Daily->bOff && TestEqual(TEXT("three files, and none with a size for obj"), Bytes.Num(), 5))
         {
             // An editor that draws nothing bakes nothing.
             const bool bDraws = FApp::CanEverRender();
             const double None = FCString::Atod(*Bytes[0]), Small = FCString::Atod(*Bytes[1]), Large = FCString::Atod(*Bytes[2]);
             TestTrue(TEXT("each larger than the one before, where textures are baked"), None > 500.0 && (bDraws ? None < Small && Small < Large : None == Small && Small == Large));
             TestEqual(TEXT("bakeSize is refused for obj"), Bytes[3], FString(TEXT("0")));
+            TestTrue(TEXT("what bakeSize 0 leaves out is said, once, in the message"), !bDraws || Bytes[4] == TEXT("1"));
         }
         return true;
     }));
