@@ -26,20 +26,23 @@ bool FRunner::Figure(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<F
     const bool bList = Args[0]->Type == EJson::Array;
     if (Word == TEXT("join"))
     {
-        if (!bList || Args[1]->Type != EJson::String)
+        // (join " " list), as some languages order it, can mean nothing else.
+        const TSharedPtr<FJsonValue>& List = Args[bList ? 0 : 1];
+        const TSharedPtr<FJsonValue>& By = Args[bList ? 1 : 0];
+        if (List->Type != EJson::Array || By->Type != EJson::String)
         {
             return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), TEXT("(join list by) takes a list and the text that goes between its items."));
         }
-        if (SizeOf(Args[0]) + Args[0]->AsArray().Num() * SizeOf(Args[1]) > MaxValueNodes)
+        if (SizeOf(List) + List->AsArray().Num() * SizeOf(By) > MaxValueNodes)
         {
             return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
         }
         TArray<FString> Parts;
-        for (const TSharedPtr<FJsonValue>& Item : Args[0]->AsArray())
+        for (const TSharedPtr<FJsonValue>& Item : List->AsArray())
         {
             Parts.Add(Apply(TEXT("+"), MakeShared<FJsonValueString>(FString()), Item)->AsString());
         }
-        Out = MakeShared<FJsonValueString>(FString::Join(Parts, *Args[1]->AsString()));
+        Out = MakeShared<FJsonValueString>(FString::Join(Parts, *By->AsString()));
         return true;
     }
     const bool bMany = FigureArgs(Expr).Y > 2;
