@@ -5,13 +5,16 @@
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "EditorAssetLibrary.h"
 #include "FoliageType_InstancedStaticMesh.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "Sound/SoundClass.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyStructsTest, "EngineWire.Daily.Structs", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyKeysTest, "EngineWire.Daily.Keys", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailySavedTest, "EngineWire.Daily.Saved", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyOtherKindTest, "EngineWire.Daily.OtherKind", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyStructsTest::RunTest(const FString& Parameters)
 {
@@ -109,6 +112,27 @@ bool FMcpDailySavedTest::RunTest(const FString& Parameters)
     Daily.bStops = true;
     TestTrue(TEXT("a step that names no asset is told the nearest, as a direct call is"),
              Daily.Run(TEXT(R"((inspect.inspect_object :objectPath "/Game/DAILY/Types/FT_DAILY"))")).Contains(TEXT("nearest names: /Game/") + Daily.Name + TEXT("/FT_")));
+    return true;
+}
+
+// What reads or writes one kind of asset refuses another: a sound class was "read" as gameplay ability info, and took a sequence's tags.
+bool FMcpDailyOtherKindTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    FMcpDaily Daily(*this);
+    const FString Read = Daily.Run(TEXT(R"ew(
+(manage_audio.create_audio_asset :kind "sound_class" :name "SCL_DAILY" :path "/Game/DAILY")
+(let info (try (manage_gas.get_gas_info :assetPath "/Game/DAILY/SCL_DAILY") "refused"))
+(let tags (try (sequence.set_metadata :path "/Game/DAILY/SCL_DAILY" :metadata (obj :Owner "me")) "refused"))
+(return (list info tags))
+)ew"));
+    USoundClass* Class = Daily.Asset<USoundClass>(TEXT("SCL_"));
+    if (Daily.bOff || !TestNotNull(TEXT("a sound class"), Class))
+    {
+        return Daily.bOff;
+    }
+    TestEqual(TEXT("neither is answered as done"), Read, FString(TEXT("refused refused")));
+    TestTrue(TEXT("and nothing was written into it"), UEditorAssetLibrary::GetMetadataTag(Class, TEXT("Owner")).IsEmpty());
     return true;
 }
 #endif
