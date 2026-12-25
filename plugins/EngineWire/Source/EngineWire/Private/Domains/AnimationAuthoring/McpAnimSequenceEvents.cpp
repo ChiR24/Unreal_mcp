@@ -162,7 +162,6 @@ TSharedPtr<FJsonObject> HandleSequenceEventActions(const FString& SubAction, con
         Response->SetNumberField(TEXT("frame"), Frame);
         Response->SetNumberField(TEXT("frameRate"), FrameRate);
         Response->SetNumberField(TEXT("trackIndex"), TrackIndex);
-        Response->SetNumberField(TEXT("notifyIndex"), AnimAsset->Notifies.Num() - 1);
         McpHandlerUtils::AddVerification(Response, AnimAsset);
         return Response;
     }
