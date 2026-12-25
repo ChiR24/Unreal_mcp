@@ -3,6 +3,7 @@
 // their settings and source picture, and every asset by the naming convention.
 #include "Domains/AssetWorkflow/ImportCleanup/McpImportCleanup.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Engine/StaticMesh.h"
@@ -23,7 +24,7 @@ void Add(TArray<FFinding> &Out, const UObject *Asset, const TCHAR *Rule, bool bE
 }
 
 void JudgeMesh(UStaticMesh *Mesh, const FSpec &Spec, TArray<FFinding> &Out) {
-  const FMeshDescription *Description = Mesh->GetMeshDescription(0);
+  const FMeshDescription *Description = McpHandlerUtils::MeshSource(Mesh);
   TArray<FVector3f> Positions;
   TArray<int32> Corners;
   if (!Description || !McpMeshCheck::ReadSourceTriangles(Mesh, Positions, Corners)) {

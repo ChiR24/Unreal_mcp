@@ -1,4 +1,5 @@
 #include "Domains/ControlActor/Placement/McpPartPlacement.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -52,7 +53,7 @@ TSharedPtr<FPartShape> BuildShape(UStaticMesh* Mesh, const FVector& Scale)
 {
     // The source mesh, not the render data: a Nanite mesh's render LOD 0 is its coarse fallback
     // (334 triangles for a 40k-triangle body), which would place surfaces a centimetre off.
-    const FMeshDescription* Description = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    const FMeshDescription* Description = McpHandlerUtils::MeshSource(Mesh);
     if (!Description) return nullptr;
     TSharedPtr<FPartShape> Shape = MakeShared<FPartShape>();
     FMeshDescriptionToDynamicMesh Converter;

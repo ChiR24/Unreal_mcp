@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 
@@ -36,6 +37,7 @@ bool ReadStaticMesh(UStaticMesh* Mesh, const FTransform& ToWorld, McpSpatial::FM
     }
     UDynamicMesh* Copy = NewObject<UDynamicMesh>(GetTransientPackage());
     FMcpGeometryScriptOutcome Outcome = EGeometryScriptOutcomePins::Failure;
+    McpHandlerUtils::NoteMeshSource(Mesh);
     UGeometryScriptLibrary_StaticMeshFunctions::CopyMeshFromStaticMesh(Mesh, Copy, FGeometryScriptCopyMeshFromAssetOptions(),
                                                                        FGeometryScriptMeshReadLOD(), Outcome);
     if (Outcome != EGeometryScriptOutcomePins::Success)
