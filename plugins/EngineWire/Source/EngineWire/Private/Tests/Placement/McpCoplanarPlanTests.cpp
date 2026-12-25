@@ -44,6 +44,20 @@ McpCoplanar::FMcpCoplanarPiece CoplanarTestBox(int32 Owner, const FVector& Min, 
     return Piece;
 }
 
+// A block of 64 small cubes, 384 flat faces, as rounded and studded meshes have them.
+McpCoplanar::FMcpCoplanarPiece CoplanarTestStuds(int32 Owner, const FVector& Min)
+{
+    const TArray<McpPlanar::FRegion> Cube = McpPlanar::GroupRegions(CoplanarTestCube(), 0.001, 1e-6, 64);
+    McpCoplanar::FMcpCoplanarPiece Piece = CoplanarTestBox(Owner, Min, Min + FVector(100.0));
+    Piece.Faces.Reset();
+    for (int32 At = 0; At < 64; ++At)
+    {
+        const FVector Middle = Min + 25.0 * FVector(At % 4 + 0.5, At / 4 % 4 + 0.5, At / 16 + 0.5);
+        McpCoplanar::AddRegionFaces(Cube, FTransform(FQuat::Identity, Middle, FVector(25.0)), Piece);
+    }
+    return Piece;
+}
+
 // One fix_coplanar pass planned over every pair of Pieces, the pieces moved where it puts them, and the pairs still in
 // one plane afterwards.
 TArray<McpCoplanar::FMcpCoplanarPair> CoplanarTestPass(TArray<McpCoplanar::FMcpCoplanarPiece>& Pieces,
@@ -136,6 +150,23 @@ bool FMcpCoplanarPlanTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("pinned: handed back with both reasons"),
                  Settle.Left.Num() == 1 && Settle.Left[0].Value.Contains(TEXT("root")) &&
                      Settle.Left[0].Value.Contains(TEXT("not a part")));
+    }
+    {
+        // Two actors of eighty studded blocks each, one sunk halfway into the other: every face with every face took minutes.
+        TArray<FMcpCoplanarPiece> Walls;
+        for (int32 At = 0; At < 160; ++At)
+        {
+            Walls.Add(CoplanarTestStuds(At % 2, FVector(110.0 * (At / 2), At % 2 * 50.0, 0.0)));
+        }
+        const TArray<FMcpCoplanarPair> Pairs = FindPairs(Walls, false);
+        TestTrue(FString::Printf(TEXT("walls: %d pairs"), Pairs.Num()), Pairs.Num() > 5000);
+        const double Began = FPlatformTime::Seconds();
+        const FMcpCoplanarSettle Settle = SettleCoplanar(Walls, Pairs, 0.8); // less than the 1 by which two faces must overlap
+        TestTrue(FString::Printf(TEXT("walls: planned in %.2f s"), FPlatformTime::Seconds() - Began), FPlatformTime::Seconds() - Began < 3.0);
+        TestTrue(TEXT("walls: a move along each axis parts them all"), Settle.Moves.Num() == 3 && Settle.Left.Num() == 0);
+        FMcpCoplanarLimit Spent(-1.0);
+        const FMcpCoplanarSettle Late = SettleCoplanar(Walls, Pairs, 0.8, &Spent);
+        TestTrue(TEXT("walls: past its time it moves nothing and says so"), Late.Moves.Num() == 0 && Late.Left.Num() == Pairs.Num() && Late.Left[0].Value.Contains(TEXT("again")));
     }
     for (const FVector& Where : {FVector::ZeroVector, FVector(40000.0, -30000.0, 500.0)})
     {

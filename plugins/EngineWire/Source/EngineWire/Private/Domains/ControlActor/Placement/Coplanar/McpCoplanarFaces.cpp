@@ -96,13 +96,13 @@ void ReadFacesBesideOthers(TArray<FMcpCoplanarPiece>& Pieces, double Reach, bool
 }
 } // namespace
 
-bool FacesInOnePlane(const FMcpCoplanarFace& A, const FMcpCoplanarFace& B, FMcpCoplanarMeet& Out)
+bool FacesInOnePlane(const FMcpCoplanarFace& A, const FMcpCoplanarFace& B, FMcpCoplanarMeet& Out, const FVector& Shift)
 {
     if (FVector::DotProduct(A.Normal, B.Normal) < McpCoplanarSameNormal)
     {
         return false;
     }
-    const FVector Delta = B.Center - A.Center;
+    const FVector Delta = B.Center + Shift - A.Center;
     Out.Gap = FMath::Abs(FVector::DotProduct(Delta, A.Normal));
     if (Out.Gap > McpCoplanarPlaneTolerance)
     {

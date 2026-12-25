@@ -12,9 +12,6 @@
 
 namespace McpCoplanar
 {
-namespace
-{
-// The faces of Piece that reach into Box: only those can meet a face of what fills it.
 void FacesReaching(const FMcpCoplanarPiece& Piece, const FBox& Box, TArray<int32>& Out)
 {
     Out.Reset();
@@ -30,6 +27,8 @@ void FacesReaching(const FMcpCoplanarPiece& Piece, const FBox& Box, TArray<int32
     }
 }
 
+namespace
+{
 // Largest overlap first, equal ones in the order of their pieces and faces, whichever way the search ran.
 TTuple<double, int32, int32, int32, int32> PairOrder(const FMcpCoplanarPair& Pair)
 {

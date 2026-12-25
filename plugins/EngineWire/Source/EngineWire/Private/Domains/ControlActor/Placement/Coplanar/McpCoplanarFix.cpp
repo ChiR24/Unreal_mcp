@@ -94,8 +94,7 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
     while (Passes < (bDryRun ? 1 : 4))
     {
         FMcpCoplanarLimit* const Within = Passes == 0 ? &Limit : nullptr; // a later pass searches no longer than the first did
-        // An actor goes at most twice the distance for a pair, and seldom for more than a few: what lies further is met on the next pass.
-        TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, NameFilter, nullptr, nullptr, Within, 8.0 * Distance);
+        TArray<FMcpCoplanarPiece> Pieces = CollectPieces(World, NameFilter, nullptr, nullptr, Within, McpCoplanarMostMoves * Distance);
         PairsFound = PairsFound == INDEX_NONE ? FindVisiblePairs(World, Pieces, true, Within).Num() : PairsFound;
         TArray<FMcpCoplanarPair> Targets = FindVisiblePairs(World, Pieces, false, Within);
         if (Limit.bOver) // a move planned on part of the faces can end in the plane of one not read
@@ -116,7 +115,7 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
         // of its own (Set Component Transform), which undo takes back with the copies that followed it.
         TUniquePtr<FScopedTransaction> PassStep =
             bDryRun ? nullptr : MakeUnique<FScopedTransaction>(NSLOCTEXT("McpCoplanar", "FixCoplanar", "Fix Coplanar Faces"));
-        const FMcpCoplanarSettle Settle = SettleCoplanar(Pieces, Targets, Distance);
+        const FMcpCoplanarSettle Settle = SettleCoplanar(Pieces, Targets, Distance, &Limit);
         Left.Reset();
         for (const TPair<int32, FString>& Entry : Settle.Left)
         {
@@ -192,7 +191,7 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
         {
             McpCoplanarSkip(Skipped, SkippedSeen, Line);
         }
-        if (Settle.Moves.Num() == 0)
+        if (Settle.Moves.Num() == 0 || Limit.bOver)
         {
             break;
         }

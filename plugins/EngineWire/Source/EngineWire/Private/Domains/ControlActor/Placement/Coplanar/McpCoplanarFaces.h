@@ -22,6 +22,8 @@ namespace McpCoplanar
 constexpr double McpCoplanarPlaneTolerance = 0.5;
 // An overlap thinner than this is two faces meeting along an edge, not a patch anyone sees.
 constexpr double McpCoplanarMinOverlap = 1.0;
+// A pass moves a piece by the asked distance this often at most: what lies further is met on the next pass.
+constexpr double McpCoplanarMostMoves = 8.0;
 // An instanced mesh with more instances than this (foliage, scatter) is left out: each instance is a piece.
 constexpr int32 McpCoplanarMaxInstances = 16384;
 
@@ -149,8 +151,11 @@ struct FMcpCoplanarMeet
     FVector Center = FVector::ZeroVector;
 };
 
-// Whether B lies in A's plane, faces the same way and covers more than an edge's worth of it.
-bool FacesInOnePlane(const FMcpCoplanarFace& A, const FMcpCoplanarFace& B, FMcpCoplanarMeet& Out);
+// Whether B, moved by Shift, lies in A's plane, faces the same way and covers more than an edge's worth of it.
+bool FacesInOnePlane(const FMcpCoplanarFace& A, const FMcpCoplanarFace& B, FMcpCoplanarMeet& Out, const FVector& Shift = FVector::ZeroVector);
+
+// The faces of Piece that reach into Box: only those can meet a face of what fills it.
+void FacesReaching(const FMcpCoplanarPiece& Piece, const FBox& Box, TArray<int32>& Out);
 
 // Two faces in one plane: Face of Piece, the smaller piece and the one to nudge, and OtherFace of Other.
 struct FMcpCoplanarPair
@@ -233,9 +238,9 @@ struct FMcpCoplanarSettle
 };
 
 // One fix_coplanar pass over Pairs, largest first, each move made on the plan so far: a move is kept only when it
-// parts its pair and the piece it moves meets no face it did not meet before.
+// parts its pair and the piece it moves meets no face it did not meet before. Past Limit the pairs not reached are left.
 FMcpCoplanarSettle SettleCoplanar(const TArray<FMcpCoplanarPiece>& Pieces, const TArray<FMcpCoplanarPair>& Pairs,
-                                  double Distance);
+                                  double Distance, FMcpCoplanarLimit* Limit = nullptr);
 
 // control_actor fix_coplanar: moves the actor of every coplanar pair a unit so one surface is clearly in front.
 bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,

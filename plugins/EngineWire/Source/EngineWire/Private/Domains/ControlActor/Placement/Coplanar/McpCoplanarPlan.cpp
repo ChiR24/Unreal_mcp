@@ -34,6 +34,10 @@ struct FMcpTouch
     {
         return Piece == Rhs.Piece && Face == Rhs.Face && Other == Rhs.Other && OtherFace == Rhs.OtherFace;
     }
+    friend uint32 GetTypeHash(const FMcpTouch& Touch)
+    {
+        return HashCombine(HashCombine(Touch.Piece, Touch.Face), HashCombine(Touch.Other, Touch.OtherFace));
+    }
 };
 
 FMcpTouch McpTouch(int32 Piece, int32 Face, int32 Other, int32 OtherFace)
@@ -94,40 +98,42 @@ TMap<FMcpFaceKey, bool> McpCoplanarColour(const TArray<FMcpCoplanarPiece>& Piece
 bool McpInOnePlane(const TArray<FMcpCoplanarPiece>& Pieces, const TArray<FVector>& Offsets, int32 Piece, int32 Face,
                    int32 Other, int32 OtherFace)
 {
-    FMcpCoplanarFace Moved = Pieces[Other].Faces[OtherFace];
-    Moved.Center += Offsets[Other] - Offsets[Piece];
     FMcpCoplanarMeet Meet;
-    return FacesInOnePlane(Pieces[Piece].Faces[Face], Moved, Meet);
+    return FacesInOnePlane(Pieces[Piece].Faces[Face], Pieces[Other].Faces[OtherFace], Meet, Offsets[Other] - Offsets[Piece]);
 }
 
-// Every face of Members in one plane with a face of a piece outside them, where the plan so far puts them.
-// ponytail: every piece's box is tested per move; sweep along X as FindPairs does if a level makes the fix slow.
-TArray<FMcpTouch> McpTouches(const TArray<FMcpCoplanarPiece>& Pieces, const TArray<FVector>& Offsets,
-                             const TArray<int32>& Members)
+// Hands Met each face of Members in one plane with a face of a piece outside them, where the plan so far puts them, until it
+// answers false. Only the pieces Near each, and of their faces those that reach into each other: with every face of an actor
+// of hundreds of instances compared with every face of every piece, one fix held the editor for three and a half minutes.
+void McpTouches(const TArray<FMcpCoplanarPiece>& Pieces, const TArray<TArray<int32>>& Near, const TArray<FVector>& Offsets,
+                const TArray<int32>& Members, TFunctionRef<bool(const FMcpTouch&)> Met)
 {
-    TArray<FMcpTouch> Touches;
+    const TSet<int32> Inside(Members);
+    TArray<int32> Mine, Theirs;
     for (const int32 Member : Members)
     {
-        const FBox Reach = Pieces[Member].Bounds.ShiftBy(Offsets[Member]).ExpandBy(McpCoplanarPlaneTolerance + 1.0);
-        for (int32 Other = 0; Other < Pieces.Num(); ++Other)
+        for (const int32 Other : Near[Member])
         {
-            if (Members.Contains(Other) || !Reach.Intersect(Pieces[Other].Bounds.ShiftBy(Offsets[Other])))
+            const FVector Apart = Offsets[Other] - Offsets[Member];
+            const FBox There = Pieces[Other].Bounds.ShiftBy(Apart); // as the member's faces, which are read unmoved, see it
+            if (Inside.Contains(Other) || !There.ExpandBy(McpCoplanarPlaneTolerance + 1.0).Intersect(Pieces[Member].Bounds))
             {
                 continue;
             }
-            for (int32 Face = 0; Face < Pieces[Member].Faces.Num(); ++Face)
+            FacesReaching(Pieces[Member], There, Mine);
+            FacesReaching(Pieces[Other], Pieces[Member].Bounds.ShiftBy(-Apart), Theirs);
+            for (const int32 Face : Mine)
             {
-                for (int32 OtherFace = 0; OtherFace < Pieces[Other].Faces.Num(); ++OtherFace)
+                for (const int32 OtherFace : Theirs)
                 {
-                    if (McpInOnePlane(Pieces, Offsets, Member, Face, Other, OtherFace))
+                    if (McpInOnePlane(Pieces, Offsets, Member, Face, Other, OtherFace) && !Met(McpTouch(Member, Face, Other, OtherFace)))
                     {
-                        Touches.Add(McpTouch(Member, Face, Other, OtherFace));
+                        return;
                     }
                 }
             }
         }
     }
-    return Touches;
 }
 
 // Why no move parted Pair: both parts pinned, every move too short to read as two planes, or every move putting a piece
@@ -155,10 +161,17 @@ FString McpLeftWhy(const TArray<FMcpCoplanarPiece>& Pieces, const FMcpCoplanarPa
 } // namespace
 
 FMcpCoplanarSettle SettleCoplanar(const TArray<FMcpCoplanarPiece>& Pieces, const TArray<FMcpCoplanarPair>& Pairs,
-                                  double Distance)
+                                  double Distance, FMcpCoplanarLimit* Limit)
 {
     FMcpCoplanarSettle Settle;
     Settle.Offsets.Init(FVector::ZeroVector, Pieces.Num());
+    TArray<TArray<int32>> Near;
+    Near.SetNum(Pieces.Num());
+    ForNeighbours(Pieces, McpCoplanarMostMoves * Distance + McpCoplanarPlaneTolerance + 1.0, nullptr, [&Near](int32 A, int32 B)
+    {
+        Near[A].Add(B);
+        Near[B].Add(A);
+    });
     TArray<int32> Sides;
     for (const FMcpCoplanarPair& Pair : Pairs)
     {
@@ -189,6 +202,11 @@ FMcpCoplanarSettle SettleCoplanar(const TArray<FMcpCoplanarPiece>& Pieces, const
         {
             continue; // a move made for an earlier pair parted it too
         }
+        if (FMcpCoplanarLimit::IsOver(Limit))
+        {
+            Settle.Left.Emplace(Index, FString::Printf(TEXT("not reached within %.0f s: send the call again"), Limit->Seconds));
+            continue;
+        }
         // The smaller piece comes forward when it lies wholly inside the other face and goes back when it is only
         // partly inside; when the colouring keeps it, the other piece moves the opposite way instead.
         const FMcpFaceKey Mine(McpMover(Pieces, Pair, Pair.Piece), Sides[Index]);
@@ -204,13 +222,15 @@ FMcpCoplanarSettle SettleCoplanar(const TArray<FMcpCoplanarPiece>& Pieces, const
             Shift = -Shift;
         }
         const bool bParts = Pieces[Pair.Piece].Owner == Pieces[Pair.Other].Owner;
-        const FMcpTouch Target = McpTouch(Pair.Piece, Pair.Face, Pair.Other, Pair.OtherFace);
+        TSet<FMcpTouch> Before[2]; // what the first piece and the second touch unmoved, read once each
+        bool bRead[2] = {false, false};
         bool bKept = false;
         bool bParted = false;
         // The preferred move, then the other way, then the other piece both ways; then all four twice as far.
         for (int32 Try = 0; Try < 8 && !bKept; ++Try)
         {
-            const int32 Piece = Try % 4 < 2 ? First : Second;
+            const int32 Which = Try % 4 < 2 ? 0 : 1;
+            const int32 Piece = Which == 0 ? First : Second;
             if (bParts && !Pieces[Piece].PinnedWhy.IsEmpty())
             {
                 continue;
@@ -222,15 +242,21 @@ FMcpCoplanarSettle SettleCoplanar(const TArray<FMcpCoplanarPiece>& Pieces, const
             {
                 Members.Add(Piece);
             }
-            const TArray<FMcpTouch> Before = McpTouches(Pieces, Settle.Offsets, Members);
+            if (!bRead[Which])
+            {
+                bRead[Which] = true;
+                McpTouches(Pieces, Near, Settle.Offsets, Members, [&](const FMcpTouch& Touch) { Before[Which].Add(Touch); return true; });
+            }
             for (const int32 Member : Members)
             {
                 Settle.Offsets[Member] += Delta;
             }
-            const TArray<FMcpTouch> After = McpTouches(Pieces, Settle.Offsets, Members);
-            bParted |= !After.Contains(Target);
-            bKept = !After.Contains(Target) &&
-                    !After.ContainsByPredicate([&Before](const FMcpTouch& Touch) { return !Before.Contains(Touch); });
+            bKept = !McpInOnePlane(Pieces, Settle.Offsets, Pair.Piece, Pair.Face, Pair.Other, Pair.OtherFace);
+            bParted |= bKept;
+            if (bKept) // and it meets no face it did not meet before
+            {
+                McpTouches(Pieces, Near, Settle.Offsets, Members, [&](const FMcpTouch& Touch) { return bKept = Before[Which].Contains(Touch); });
+            }
             if (bKept)
             {
                 Settle.Moves.Add({Index, Piece, Delta});
