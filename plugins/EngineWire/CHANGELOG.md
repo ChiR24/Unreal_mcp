@@ -11,6 +11,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 ### Added
 - **Saved levels** (`Domains/Level/World/McpLevelFile.cpp`): a level read from its file, never made a world; `control_actor list` and `get_level_details` share it.
 - **Materials of the project on an import** (`McpImportIntoFolder.cpp`): with `materialPrefix` the file's are not made, nor a texture only they read.
+- **Unload** (`McpAssetUnload.cpp`): assets with a class, a level, unsaved changes or an open editor stay without being tried; `WhoHolds` names what holds the others.
 - **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value, also from `Saved/Imports`.
 
 ### Fixed

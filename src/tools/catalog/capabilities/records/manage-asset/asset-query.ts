@@ -196,6 +196,21 @@ export const ASSET_QUERY_RECORDS: readonly RecordSpec[] = [
       examples: [ex('Refresh the Blueprints after a class rename', { folderPath: '/Game/Blueprints' }, { success: true })] }
   ),
 
+  r('unload_assets', 'asset', 'Unload saved assets that nothing uses (those listed, or every loaded one under a folder), as the Content Browser\'s Unload does: the editor keeps what it has loaded until it closes, and a loop over hundreds of meshes fills the memory. Each is read from its file again when something asks for it; no file and no undo step changes.',
+    schema({ folderPath: str('Unload what is loaded under this folder, subfolders included.'), assetPaths: arr('The assets to unload.') }, [], ['assetPaths', 'folderPath']),
+    schema({
+      success: bool('Operation succeeded.'),
+      unloaded: arr('The assets that are out of memory now. One that was not loaded is not listed.'),
+      kept: arrObj('The loaded ones that stay, each {assetPath, reason}: unsaved changes, open in its editor, a class, a level, or who uses it.'),
+      freedMegabytes: num('Memory the editor gave back.'),
+    }, ['success']),
+    WRITE, WRITE_POLICY, MEDIUM,
+    { dispatchAction: 'unload_assets',
+      whenToUse: ['The editor has grown over many assets that were read, exported or imported, and its memory is wanted back without a restart.'],
+      whenNotToUse: ['The assets are to be removed from the project (use asset.delete).'],
+      examples: [ex('Give back the memory of a folder of meshes after exporting them', { folderPath: '/Game/Meshes' }, { success: true, unloaded: ['/Game/Meshes/SM_Rock'], kept: [{ assetPath: '/Game/Meshes/SM_Tree', reason: 'it is used by /Game/Maps/L_Forest' }], freedMegabytes: 240 })] }
+  ),
+
   r('find_by_tag', 'asset', 'Find /Game assets that carry an asset-registry tag, optionally with a given value (compared ignoring case).',
     schema({ tag: str('Asset-registry tag name, for example ParentClass, which every Blueprint carries.'), value: str('Optional tag value to match, ignoring case.') }, ['tag']),
     OK, READ, READ_POLICY, LOW,

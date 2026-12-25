@@ -21,7 +21,7 @@ describe('asset.process_asset mesh_materials', () => {
 
   // A Fab pack of 32 meshes took 64 calls (one call and one consent per mesh).
   it('takes assetPaths, as lods does, so one call sets a whole pack', () => {
-    expect(record?.routing.dispatchBy?.declaredBy?.assetPaths).toEqual(['lods', 'mesh_materials']);
+    expect(record?.routing.dispatchBy?.declaredBy?.assetPaths).toEqual(expect.arrayContaining(['lods', 'mesh_materials']));
     expect(String((properties.assetPaths as { description?: string } | undefined)?.description)).toContain('passing over a slot a mesh lacks');
   });
 
