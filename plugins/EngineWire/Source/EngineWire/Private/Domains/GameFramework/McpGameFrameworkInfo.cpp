@@ -98,10 +98,9 @@ bool HandleInfoAction(FActionContext& Context)
         if (ResolvedGameModeClass)
         {
             InfoObj->SetStringField(TEXT("gameModeClass"), ResolvedGameModeClass->GetPathName());
-            if (const AGameModeBase* CDO = ResolvedGameModeClass->GetDefaultObject<AGameModeBase>())
-            {
-                AddGameModeDefaults(CDO, InfoObj);
-            }
+            // The running one, where there is one: Play may have set another pawn or controller on it.
+            const AGameModeBase* Live = World ? World->GetAuthGameMode() : nullptr;
+            AddGameModeDefaults(Live ? Live : ResolvedGameModeClass->GetDefaultObject<AGameModeBase>(), InfoObj);
         }
         if (World)
         {

@@ -82,7 +82,9 @@ bool HandleFillHoles(UEngineWireSubsystem* Self, const FString& RequestId,
     Result->SetStringField(TEXT("actorName"), ActorName);
     Result->SetNumberField(TEXT("filledHoles"), NumFilledHoles);
     Result->SetNumberField(TEXT("failedHoles"), NumFailedHoleFills);
-    Self->SendAutomationResponse(Socket, RequestId, true, TEXT("Holes filled"), Result);
+    Self->SendAutomationResponse(Socket, RequestId, true,
+        NumFailedHoleFills > 0 ? FString::Printf(TEXT("%d hole(s) filled, %d could not be and stay open"), NumFilledHoles, NumFailedHoleFills)
+        : NumFilledHoles > 0   ? FString::Printf(TEXT("%d hole(s) filled"), NumFilledHoles) : FString(TEXT("The mesh has no holes")), Result);
     return true;
 }
 

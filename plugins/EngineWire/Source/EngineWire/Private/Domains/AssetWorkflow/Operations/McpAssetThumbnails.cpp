@@ -113,7 +113,7 @@ bool UEngineWireSubsystem::HandleGenerateThumbnail(
       &ObjectThumbnail);
 
   bool bSuccess = ObjectThumbnail.GetImageWidth() > 0 &&
-                  ObjectThumbnail.GetImageHeight() > 0;
+                  ObjectThumbnail.GetImageHeight() > 0 && ObjectThumbnail.GetUncompressedImageData().Num() > 0;
 
   // The thumbnail goes into the asset's package, as the editor's own capture does: rendered and dropped, it left the
   // asset's thumbnail as it was while the package was marked changed. Engine content keeps its own: a dirty engine

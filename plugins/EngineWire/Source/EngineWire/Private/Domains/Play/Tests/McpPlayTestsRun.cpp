@@ -175,6 +175,7 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             Run.bHeld = true;
         }
         FApp::SetFixedDeltaTime(1.0 / Fps);
+        Run.LogSince = FMcpLogHistory::Now(); // before Play: an error in the level's own BeginPlay is the run's
         McpPlaySession::RequestPlay();
         Run.Phase = FRun::EPhase::Starting;
         Run.PhaseStartReal = Real;
@@ -189,10 +190,8 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             Run.World = Play;
             Run.StartGame = Play->GetTimeSeconds();
             Run.NextSample = Run.FirstSample;
-            Run.LogSince = FMcpLogHistory::Now();
             Run.Phase = FRun::EPhase::Sampling;
             Run.Stall.Start(Real, Play->GetRealTimeSeconds());
-            // After LogSince: what a spawned actor prints from its BeginPlay is the run's.
             const FString Failed = SpawnInPlay(Play, Run.Specs[Run.Index].Spawns);
             if (!Failed.IsEmpty()) Finish(Run, TEXT("error"), Failed);
         }

@@ -33,7 +33,7 @@ bool GetVector(const AActor &Companion, const TCHAR *Name, FVector &Out) {
 }
 
 void Arg(UFunction &Fn, uint8 *Data, const TCHAR *Name, const FVector &Value) {
-  if (const FStructProperty *P = CastField<FStructProperty>(Fn.FindPropertyByName(Name))) {
+  if (const FStructProperty *P = CastField<FStructProperty>(Fn.FindPropertyByName(Name)); P && P->Struct == TBaseStructure<FVector>::Get()) {
     *P->ContainerPtrToValuePtr<FVector>(Data) = Value;
   }
 }

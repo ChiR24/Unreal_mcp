@@ -9,7 +9,7 @@ area/server:
     - any-glob-to-any-file: 'package-lock.json'
     - any-glob-to-any-file: 'server.json'
     - any-glob-to-any-file: 'tsconfig.json'
-    - any-glob-to-any-file: 'eslint.config.js'
+    - any-glob-to-any-file: 'eslint.config.mjs'
 
 area/docs:
   - changed-files:

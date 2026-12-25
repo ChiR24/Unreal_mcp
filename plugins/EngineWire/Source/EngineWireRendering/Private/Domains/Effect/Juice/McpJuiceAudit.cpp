@@ -55,7 +55,7 @@ bool Call(AActor &Probe, const FString &Name, double Magnitude, const FVector &A
   if (const FDoubleProperty *M = CastField<FDoubleProperty>(Fn->FindPropertyByName(TEXT("Magnitude")))) {
     M->SetPropertyValue_InContainer(Params.Data(), Magnitude);
   }
-  if (const FStructProperty *L = CastField<FStructProperty>(Fn->FindPropertyByName(TEXT("Location")))) {
+  if (const FStructProperty *L = CastField<FStructProperty>(Fn->FindPropertyByName(TEXT("Location"))); L && L->Struct == TBaseStructure<FVector>::Get()) {
     *L->ContainerPtrToValuePtr<FVector>(Params.Data()) = At;
   }
   FEditorScriptExecutionGuard Guard;

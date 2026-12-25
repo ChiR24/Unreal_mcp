@@ -52,7 +52,7 @@ export const shardFileStem = (parent: string): string =>
 // no universal-character-name is ever required.
 const toAsciiJson = (json: string): string =>
   json.replace(
-    /[^\x20-\x7e]/gu,
+    /[^\x20-\x7e]/g, // by code unit: with the u flag a character beyond \uFFFF is one match and loses its second half
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
 
