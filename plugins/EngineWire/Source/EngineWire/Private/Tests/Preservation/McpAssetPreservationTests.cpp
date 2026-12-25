@@ -76,6 +76,11 @@ bool FMcpPreserveAsset::RunTest(const FString&)
     TestFalse(TEXT("both names occupied"), McpClearImportTarget(F.TeamA, Dest->GetName(), TEXT("PM_Source.fbx"), true, Why, Code, true));
     TestTrue(TEXT("no early retirement"), Dest->GetPathName() == Path && Other->GetPathName() == Original && Dest->IsAsset());
     TestEqual(TEXT("alternate basename refused before replacement"), Code, FString(TEXT("SOURCE_NAME_TAKEN")));
+    TestFalse(TEXT("a plain file asks first"), McpClearImportTarget(F.TeamA, Dest->GetName(), TEXT("T_New.png"), false, Why, Code, false));
+    TestTrue(TEXT("and says how: ") + Why, Code == TEXT("DESTINATION_OCCUPIED") && Why.Contains(TEXT("overwrite: true")));
+    TestTrue(TEXT("told so, it is written over in place"), McpClearImportTarget(F.TeamA, Dest->GetName(), TEXT("T_New.png"), true, Why, Code, false));
+    TestFalse(TEXT("an FBX with options replaces nothing"), McpClearImportTarget(F.TeamA, Dest->GetName(), Dest->GetName() + TEXT(".fbx"), true, Why, Code, true));
+    TestTrue(TEXT("and names the way: ") + Why, Code == TEXT("REPLACE_FAILED") && Why.Contains(TEXT("reimport puts the file into it")));
     const auto Delete = McpTestFields({{TEXT("subAction"), TEXT("delete")}, {TEXT("path"), Path}});
     const auto Reply = McpPreservation::Run(TEXT("manage_sequence"), Delete);
     TestEqual(TEXT("wrong kind refused"), Reply.ErrorCode, FString(TEXT("INVALID_SEQUENCE")));

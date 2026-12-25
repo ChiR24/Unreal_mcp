@@ -134,8 +134,17 @@ bool UEngineWireSubsystem::HandleImportAsset(
                                  bOverwrite, SetupError, SetupCode, ImportData->Factory != nullptr);
           }
           if (!SetupError.IsEmpty()) {
+            // Not for an uploaded file, which goes with the refusal.
+            TSharedPtr<FJsonObject> Way;
+            if (!Staged && ImportData->Factory && (SetupCode == TEXT("REPLACE_FAILED") || SetupCode == TEXT("DESTINATION_OCCUPIED"))) {
+              const TSharedRef<FJsonObject> Reimport = MakeShared<FJsonObject>();
+              Reimport->SetArrayField(TEXT("assetPaths"), McpHandlerUtils::ToJsonStringArray(TArray<FString>{DestPath / DestName}));
+              Reimport->SetStringField(TEXT("sourceFile"), ResolvedSourcePath);
+              Way = McpHandlerUtils::CreateResultObject();
+              Way->SetObjectField(TEXT("nextCall"), McpHandlerUtils::MakeExecuteCall(TEXT("manage_asset"), TEXT("reimport"), Reimport));
+            }
             StrongThis->SendAutomationResponse(Socket, RequestId, false,
-                                               SetupError, nullptr, SetupCode);
+                                               SetupError, Way, SetupCode);
             return;
           }
           TArray<FString> ImporterLines;

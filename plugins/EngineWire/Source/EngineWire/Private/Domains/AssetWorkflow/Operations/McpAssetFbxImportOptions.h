@@ -161,18 +161,13 @@ inline bool McpClearImportTarget(const FString &DestPath,
       OutErrorCode = TEXT("SOURCE_NAME_TAKEN");
       return false;
     }
-    if (!bOverwrite) {
-      OutError = FString::Printf(
-          TEXT("%s/%s already exists. Choose an empty destination."),
-          *DestPath, *Name);
-      OutErrorCode = TEXT("DESTINATION_OCCUPIED");
-      return false;
-    }
-    if (!bExplicitFactory) {
+    if (bOverwrite && !bExplicitFactory) {
       continue;
     }
-    OutError = TEXT("An FBX factory cannot safely replace this existing asset. Import under a fresh name or use reimport.");
-    OutErrorCode = TEXT("REPLACE_FAILED");
+    OutError = FString::Printf(TEXT("%s/%s already exists. %s Nothing was changed."), *DestPath, *Name, bExplicitFactory
+        ? TEXT("An FBX with skeleton or animation options never replaces an asset: reimport puts the file into it, keeping its skeleton, its import options and what uses it. Or take a free name.")
+        : TEXT("Pass overwrite: true to replace it in place, keeping what points at it, or choose an empty destination."));
+    OutErrorCode = bOverwrite ? TEXT("REPLACE_FAILED") : TEXT("DESTINATION_OCCUPIED");
     return false;
   }
   return true;
