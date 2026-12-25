@@ -162,6 +162,7 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
       FText::FromString(TEXT("Set Actor Transform")),
       EMcpMutationDurability::EditorStateOnly, TArray<UObject*>{Found});
 
+  const FVector Was = Found->GetActorLocation();
   Found->SetActorLocation(Location, false, nullptr,
                           ETeleportType::TeleportPhysics);
   Found->SetActorRotation(Rotation, ETeleportType::TeleportPhysics);
@@ -174,7 +175,11 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
   const FRotator NewRot = Found->GetActorRotation();
   const FVector NewScale = Found->GetActorScale3D();
 
-  const bool bLocMatch = NewLoc.Equals(Location, 1.0f); // 1 unit tolerance
+  const bool bThere = NewLoc.Equals(Location, 1.0f); // 1 unit tolerance
+  // A running game answers a move at once: a checkpoint, a bounce, a push out of what stands there. It went, and is where the
+  // game has it now; a script that filmed a level from seventeen places was stopped at the thirteenth for 80 units.
+  const bool bMovedOn = !bThere && !NewLoc.Equals(Was, 1.0f) && Found->GetWorld() && Found->GetWorld()->IsGameWorld();
+  const bool bLocMatch = bThere || bMovedOn;
   // Compare orientations, not Euler triples: two different FRotators can name
   // the same orientation (wrap-around, and gimbal-equivalent pitch/yaw/roll),
   // so a component-wise test reports a false mismatch. The rotation used to be
@@ -202,14 +207,16 @@ bool UEngineWireSubsystem::HandleControlActorSetTransform(
         FString::Printf(
             TEXT("The actor did not end up at the requested %s (it may be "
                  "attached to a parent, simulating physics, or otherwise "
-                 "constrained, or - during play - game logic moved it in "
-                 "response to the move, such as an overlap it triggered); the "
-                 "receipt reports what it actually has."),
+                 "constrained); the receipt reports what it actually has."),
             *FString::Join(Rejected, TEXT(" and "))),
         Data);
     return true;
   }
 
+	if (bMovedOn) {
+		McpHandlerUtils::AppendWarning(Data, FString::Printf(TEXT("The running game moved %s on from there at once, by %.0f units (an overlap it met, a push out of what stands there): location is where it is now."),
+			*McpActorRef(Found), FVector::Dist(NewLoc, Location)));
+	}
 	McpHandlerUtils::AddVerification(Data, Found);
 	McpDescribeActorPlacement(RequestId, Found, Data);
 

@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Undo history**: `get_level_details` cleared it when it read a level that is not open.
 - **Long scripts** (`run_script`) are no longer stopped and undone once they have held the editor for 25 seconds in all: they let it go for a second between two calls and go on until `deadlineMs`. What a loop's steps warn of alike is one line.
 - **Lost assets**: an asset a script imported over counted as one the script had made. The clean-up offered after a failure would have deleted it, and a recipe's test run did.
+- **Moves in a running game** (`set_transform`) that the game answers at once (a checkpoint, a push) are a success that says where the actor is, not `TRANSFORM_MISMATCH`.
 - **Texts in scripts**: a list or an object joined to a text (`(+ "" row)`) was empty, and a filter that looked in it kept the wrong rows; it is its JSON.
 - **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone.
 - **Imports over a model** leave it the file's collision, or its own where the file has none: the old shape stayed around the new model, unseen.
