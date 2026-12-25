@@ -49,10 +49,15 @@ inline bool SwitchAwayFromFolderWorldsIfNeeded(const FString& FolderPath, const 
 
     for (const FAssetData& Map : WorldAssets)
     {
-        if (const UPackage* P = FindPackage(nullptr, *Map.PackageName.ToString()); P && P->IsDirty()) return false;
-        if (UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld())
-            for (const ULevelStreaming* Entry : Open->GetStreamingLevels())
-                if (Entry && Entry->GetWorldAssetPackageFName() == Map.PackageName) return false;
+        const UPackage* Package = FindPackage(nullptr, *Map.PackageName.ToString());
+        const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld();
+        const bool bUnsaved = Package && Package->IsDirty();
+        if (bUnsaved || (Open && Open->GetStreamingLevels().ContainsByPredicate([&Map](const ULevelStreaming* Entry) { return Entry && Entry->GetWorldAssetPackageFName() == Map.PackageName; })))
+        {
+            UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpSafeDeleteFolder: the level %s %s. Nothing was deleted."), *Map.PackageName.ToString(),
+                bUnsaved ? TEXT("has unsaved changes: save it, or open another level without saving it, first") : TEXT("is a sublevel of the open level: remove it there first"));
+            return false;
+        }
     }
     bool bCurrentWorldInFolder = false;
     FString CurrentWorldPath;
@@ -85,7 +90,12 @@ inline bool SwitchAwayFromFolderWorldsIfNeeded(const FString& FolderPath, const 
 
     TArray<UPackage*> DirtyWorlds;
     FEditorFileUtils::GetDirtyWorldPackages(DirtyWorlds);
-    if (!DirtyWorlds.IsEmpty() || McpHandlerUtils::IsPlaySessionRunning()) return false;
+    if (!DirtyWorlds.IsEmpty() || McpHandlerUtils::IsPlaySessionRunning())
+    {
+        UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpSafeDeleteFolder: '%s' holds the open level, which cannot be left while %s. Nothing was deleted."), *FolderPath,
+            DirtyWorlds.IsEmpty() ? TEXT("Play runs") : *FString::Printf(TEXT("%s has unsaved changes"), *DirtyWorlds[0]->GetName()));
+        return false;
+    }
     UWorld* SafeWorld = GEditor ? GEditor->NewMap(false) : nullptr;
     if (!SafeWorld)
     {

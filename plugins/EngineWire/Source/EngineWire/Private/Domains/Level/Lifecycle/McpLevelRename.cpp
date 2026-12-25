@@ -51,8 +51,14 @@ bool HandleRenameLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
       }
     }
 
-    if (FAssetRegistryModule::GetRegistry().IsLoadingAssets() || !McpOutsideReferencers(SourcePath, {SourcePath}).IsEmpty()) {
-      Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("Cannot prove that the source is unreferenced. Wait for discovery or migrate its references before renaming."), TEXT("LEVEL_IN_USE"));
+    // The rename copies the map and deletes the old one; what points at the old one is not changed with it.
+    const bool bScanning = FAssetRegistryModule::GetRegistry().IsLoadingAssets();
+    const TArray<FString> Users = McpOutsideReferencers(SourcePath, {SourcePath});
+    if (bScanning || Users.Num() > 0) {
+      Subsystem.SendAutomationError(RequestingSocket, RequestId,
+                             Users.Num() > 0 ? FString::Printf(TEXT("Level %s was not renamed: %s still use it. Point them at another level first."), *SourcePath, *FString::Join(Users, TEXT(", ")))
+                                             : FString(TEXT("The editor is still finding the project's assets, so what uses this level is not known yet. Call again in a few seconds.")),
+                             TEXT("LEVEL_IN_USE"));
       return true;
     }
     const bool bOverwrite = GetJsonBoolField(Payload, TEXT("overwrite"), false);

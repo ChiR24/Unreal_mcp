@@ -109,7 +109,7 @@ bool HandleDeleteLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
                              Result);
     } else if (bCurrentWorldMatchesTarget || bPackageStillLoaded) {
       Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,
-                             FString::Printf(TEXT("Level is still loaded and cannot be deleted safely: %s"), *LongPackageName),
+                             FString::Printf(TEXT("Level is still loaded and cannot be deleted safely: %s. Open another level, or remove it from the open level's sublevels, first."), *LongPackageName),
                              Result, TEXT("LEVEL_LOADED"));
     } else {
       Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,

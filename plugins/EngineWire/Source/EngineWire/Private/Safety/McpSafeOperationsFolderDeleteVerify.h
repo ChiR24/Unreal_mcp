@@ -23,14 +23,15 @@ inline bool OnlyRegisteredFiles(const FString& Folder, const TArray<FAssetData>&
     }
     TArray<FString> Files;
     IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*"), true, false, false);
-    bool bSafe = true;
+    Files.RemoveAll([&Expected](const FString& File) { return Expected.Contains(FPaths::ConvertRelativePathToFull(File)); });
+    if (Files.IsEmpty()) return true;
+    UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpSafeDeleteFolder: '%s' holds %d files that are no assets (%s), which no delete brings back: take them out first, or delete its assets by name. Nothing was deleted."),
+        *Folder, Files.Num(), *FPaths::GetCleanFilename(Files[0]));
     for (const FString& File : Files)
     {
-        if (Expected.Contains(FPaths::ConvertRelativePathToFull(File))) continue;
         if (Remaining) Remaining->Add(Folder / FPaths::GetCleanFilename(File));
-        bSafe = false;
     }
-    return bSafe;
+    return false;
 }
 
 inline void RemoveRegistryPathsAndDirectory(const FString& FolderPath, IAssetRegistry& AssetRegistry)

@@ -93,9 +93,13 @@ inline bool McpDeleteAssetAndFile(const FString& AssetPath)
     // new blank map, as a folder delete holding the open level does (SwitchAwayFromFolderWorldsIfNeeded).
     if (const UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld(); Open && Open->GetOutermost()->GetName().Equals(PackageName, ESearchCase::IgnoreCase))
     {
-        // NewMap drops every unsaved change in the open world without a prompt. The deleted level's own go with it; a
-        // sublevel's (its package, or its World Partition actors' packages) would be lost: then the delete is refused.
-        if (Open->GetOutermost()->IsDirty()) return false;
+        // NewMap drops every unsaved change in the open world without a prompt, its own and a sublevel's (its package, or its
+        // World Partition actors' packages): with any, the delete is refused.
+        if (Open->GetOutermost()->IsDirty())
+        {
+            UE_LOG(LogMcpSafeOperations, Warning, TEXT("McpDeleteAssetAndFile: %s is the level open in the editor and has unsaved changes: save it, or open another level without saving it, first. Nothing was deleted."), *AssetPath);
+            return false;
+        }
         TArray<FString> Sublevels;
         for (const ULevel* Level : Open->GetLevels())
         {
