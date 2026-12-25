@@ -168,6 +168,8 @@ bool UEngineWireSubsystem::HandleSequenceAddActors(
   Out->SetNumberField(TEXT("total"), Names.Num());
   Out->SetNumberField(TEXT("successful"), Successful);
   Out->SetNumberField(TEXT("failed"), Failed);
+  if (Results.Num() == 1 && Successful == 1) // of one actor also at the top: the track added next is bound with it
+    Out->SetStringField(TEXT("bindingGuid"), Results[0]->AsObject()->GetStringField(TEXT("bindingGuid")));
   // "Actors processed" was as true of three bindings as of none - two calls,
   // one real and one naming actors that do not exist, produced byte-identical
   // receipts. Say how many bound, and refuse when nothing did.
