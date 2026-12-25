@@ -138,7 +138,7 @@ bool FMcpPreserveSequenceBindings::RunTest(const FString&)
     Sequence->Initialize();
     UMovieScene* Scene = Sequence->GetMovieScene();
     const FGuid A = Scene->AddPossessable(TEXT("Same"), AActor::StaticClass());
-    const FGuid B = Scene->AddSpawnable(TEXT("Same"), *NewObject<UObject>(Scene));
+    const FGuid B = Scene->AddSpawnable(TEXT("Same"), *NewObject<AActor>(Scene));
     TestFalse(TEXT("ambiguous name does not pick a binding"), McpSequenceKeyframes::ResolveBindingGuid(Scene, FString(), TEXT("Same")).IsValid());
     TestTrue(TEXT("both remain"), Scene->FindBinding(A) && Scene->FindBinding(B));
     TestEqual(TEXT("spawnable removed"), RemovePossessableTree(Sequence, Scene, B), 0);
