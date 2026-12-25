@@ -1,6 +1,7 @@
 // McpDailyPlayTests.cpp — the daily calls (McpDailyCallsTests.cpp) of a Play: started, stepped, resumed, the player walked by a
 // key and followed, an actor of the running game moved and read, and stopped, all in one script.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -11,7 +12,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPlayTest, "EngineWire.Daily.Play", EAu
 
 bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     if (McpHandlerUtils::IsPlaySessionRunning())
     {
         AddInfo(TEXT("A Play runs already: nothing to test on."));

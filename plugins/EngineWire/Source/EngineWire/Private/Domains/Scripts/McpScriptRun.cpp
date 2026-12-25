@@ -28,6 +28,7 @@ FString FRunner::Late() const
 bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
 {
     // A pass after a wait starts again from the first form: its values are made again, and Memo answers what it met.
+    AssertionsRun = 0;
     Next = 0;
     bReturned = false;
     Returned.Reset();
@@ -116,7 +117,8 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
     }
     if (HeadIs(Form, TEXT("expect")))
     {
-        return Expect(Form, Names);
+        if (!Expect(Form, Names)) return false;
+        ++AssertionsRun; return true;
     }
     if (HeadIs(Form, TEXT("return")))
     {

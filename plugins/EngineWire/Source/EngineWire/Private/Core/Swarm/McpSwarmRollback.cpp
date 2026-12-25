@@ -4,6 +4,7 @@
 // alone, newest first, each object only where no one else modified it since (else a conflict, unless force).
 
 #include "Core/Swarm/McpSwarm.h"
+#include "Core/Swarm/McpSwarmShelf.h"
 
 #include "Editor.h"
 #include "Engine/Level.h"
@@ -117,6 +118,7 @@ TArray<TSharedPtr<FJsonValue>> WrittenSince(const FAgentLog& Log, const FString&
 TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUndone, int32& OutConflicts)
 {
 	OutUndone = 0;
+	int32 Failed = 0;
 	OutConflicts = 0;
 	TArray<FAgentLog> Segments = LogsOf(Agent); // a copy: what the rollback itself modifies is stamped as it goes
 	TArray<TSharedPtr<FJsonValue>> Conflicts;
@@ -132,14 +134,20 @@ TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUn
 				Kept.Insert(Log, 0); // already off the level: discard the branch to drop it
 				continue;
 			}
-			FAgentLog Left;
-			Left.Branch = Log.Branch;
+			if (!Log.Level.IsEmpty() && Log.Level != CurrentLevel()) { Kept.Insert(Log, 0); ++Failed; continue; }
+			FAgentLog Left; Left.Branch = Log.Branch; Left.Level = Log.Level; Left.ParentBefore = Log.ParentBefore;
+			Left.bIncomplete = Log.bIncomplete; Failed += Log.bIncomplete ? 1 : 0;
+            Log.Touched.RemoveAll([&Log](const FTouched& Each) {
+                UObject* Object = Each.Object.Get();
+                return Object && Log.Spawned.ContainsByPredicate([Object](const auto& S) { return S.Key.IsValid() && (S.Key.Get() == Object || Object->IsIn(S.Key.Get())); });
+            });
 			for (int32 At = Log.Spawned.Num() - 1; At >= 0; --At)
 			{
 				AActor* Actor = Log.Spawned[At].Key.Get();
 				const FString By = Actor ? ActorTouchedAfter(*Actor, Log.Spawned[At].Value, Agent) : FString();
 				if (!IsValid(Actor) || !World)
 				{
+					++Failed; Left.Spawned.Add(Log.Spawned[At]);
 					continue;
 				}
 				if (!By.IsEmpty() && !bForce)
@@ -148,17 +156,13 @@ TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUn
 					Left.Spawned.Add(Log.Spawned[At]);
 					continue;
 				}
-				World->EditorDestroyActor(Actor, true);
-				++OutUndone;
+				if (Actor->GetWorld() == World && World->EditorDestroyActor(Actor, true)) ++OutUndone;
+                else { ++Failed; Left.Spawned.Add(Log.Spawned[At]); }
 			}
 			for (int32 At = Log.Touched.Num() - 1; At >= 0; --At)
 			{
 				UObject* Object = Log.Touched[At].Object.Get();
-				AActor* Owner = Object ? (Object->IsA<AActor>() ? Cast<AActor>(Object) : Object->GetTypedOuter<AActor>()) : nullptr;
-				if (!IsValid(Object) || Log.Spawned.ContainsByPredicate([Owner](const TPair<TWeakObjectPtr<AActor>, uint64>& Each) { return Owner && Each.Key.Get() == Owner; }))
-				{
-					continue; // gone with an actor rolled back above, deleted since, or the agent's own spawn (its spawn decides)
-				}
+                if (!IsValid(Object)) { ++Failed; Left.Touched.Add(Log.Touched[At]); continue; }
 				const FString By = TouchedAfter(*Object, Log.Touched[At].Clock, Agent);
 				if (!By.IsEmpty() && !bForce)
 				{
@@ -167,13 +171,16 @@ TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUn
 					continue;
 				}
 				Object->Modify();
-				OutUndone += Restore(*Object, Log.Touched[At].Before) > 0 ? 1 : 0;
+				const int32 Changed = Restore(*Object, Log.Touched[At].Before);
+                if (!Matches(Log.Touched[At].Object.Get(), Log.Touched[At].Before)) { ++Failed; Left.Touched.Add(Log.Touched[At]); }
+                else OutUndone += Changed > 0 ? 1 : 0;
 			}
 			for (const FAgentLog::FDeleted& Gone : Log.Deleted)
 			{
-				OutUndone += Paste(Gone.CopyText).IsEmpty() ? 0 : 1;
+				if (!Gone.Level.IsEmpty() && Gone.Level == CurrentLevel() && PasteOne(Gone.CopyText)) ++OutUndone;
+                else { ++Failed; Left.Deleted.Add(Gone); }
 			}
-			if (!Left.Touched.IsEmpty() || !Left.Spawned.IsEmpty())
+			if (Left.bIncomplete || !Left.Deleted.IsEmpty() || !Left.Touched.IsEmpty() || !Left.Spawned.IsEmpty())
 			{
 				Kept.Insert(Left, 0);
 			}
@@ -185,6 +192,7 @@ TSharedPtr<FJsonObject> Rollback(const FString& Agent, bool bForce, int32& OutUn
 	Logs().Add(Agent, Kept);
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	Out->SetNumberField(TEXT("undone"), OutUndone);
+	Out->SetNumberField(TEXT("failed"), Failed);
 	Out->SetArrayField(TEXT("conflicts"), Conflicts);
 	return Out;
 }
@@ -259,7 +267,11 @@ bool HandleRollback(UEngineWireSubsystem& Subsystem, const FString& RequestId, c
 		Mine.Last() = FAgentLog();
 	}
 	Out->SetStringField(TEXT("agent"), Agent);
-	Subsystem.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Undid %d change(s) of %s as one undo step; %d object(s) another caller modified since were left%s."),
+	if (Out->GetNumberField(TEXT("failed")) > 0) {
+        Subsystem.SendAutomationResponse(Socket, RequestId, false, TEXT("Rollback incomplete; unresolved records retained."), Out, TEXT("ROLLBACK_INCOMPLETE"));
+        return true;
+    }
+    Subsystem.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Undid %d change(s) of %s as one undo step; %d object(s) another caller modified since were left%s."),
 		Undone, *Agent, Conflicts, Conflicts > 0 && !bForce ? TEXT(" (force rolls them back too)") : TEXT("")), Out);
 	return true;
 }

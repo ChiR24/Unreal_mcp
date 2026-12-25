@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -75,7 +76,7 @@ void Step(const FMcpCapabilityPrincipal* Caller, const FString& Title, UPhysical
 // known while the buffer holds it, however many steps of others come and go above it.
 bool FMcpPathGateRestorePointsTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	using namespace McpPathGateRestorePoints;
 	UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	if (!Subsystem || !GEditor->Trans)

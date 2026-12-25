@@ -4,6 +4,7 @@
 // lists the ones that ask. Here each kind of edit in place that asks for nothing is made on a real asset and undone
 // once, and what it changed is as it was. And none of them reaches engine content, which every project shares.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 
@@ -77,7 +78,7 @@ FMcpCapturedResponse Run(const TCHAR* Action, const FString& Fields, const UObje
 
 bool FMcpAssetFreeWritesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     using namespace McpAssetFreeWritesTest;
     // Under /Temp, which nothing saves: an action that always saves then answers that it could not, its edit made.
     const FString Folder = TEXT("/Temp/McpFreeWrites_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);

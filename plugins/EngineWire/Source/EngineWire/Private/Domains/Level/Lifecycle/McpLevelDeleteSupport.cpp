@@ -27,50 +27,6 @@ void FlushDeleteGarbage() {
 }
 } // namespace
 
-int32 RemoveStreamingReferencesForLevelDelete(const FString& LongPackageName,
-                                              const FString& ObjectPath,
-                                              bool& bCurrentWorldMatchesTarget) {
-  int32 RemovedStreamingRefs = 0;
-  bCurrentWorldMatchesTarget = false;
-  UWorld* EditorWorld = McpHandlerUtils::GetEditorWorld();
-  if (!EditorWorld) {
-    return RemovedStreamingRefs;
-  }
-
-  bCurrentWorldMatchesTarget = IsCurrentEditorWorldPackage(LongPackageName);
-  if (bCurrentWorldMatchesTarget) {
-    return RemovedStreamingRefs;
-  }
-
-  TArray<ULevelStreaming*> StreamingLevels = EditorWorld->GetStreamingLevels();
-  for (ULevelStreaming* StreamingLevel : StreamingLevels) {
-    if (!StreamingLevel) {
-      continue;
-    }
-
-    const FString StreamingPackage = StreamingLevel->GetWorldAssetPackageFName().ToString();
-    if (StreamingPackage != LongPackageName && StreamingPackage != ObjectPath) {
-      continue;
-    }
-
-    StreamingLevel->SetShouldBeLoaded(false);
-    StreamingLevel->SetShouldBeVisible(false);
-    if (ULevel* LoadedStreamingLevel = StreamingLevel->GetLoadedLevel()) {
-      if (UEditorLevelUtils::RemoveLevelFromWorld(LoadedStreamingLevel)) {
-        ++RemovedStreamingRefs;
-      }
-    } else {
-      EditorWorld->RemoveStreamingLevel(StreamingLevel);
-      ++RemovedStreamingRefs;
-    }
-  }
-
-  if (RemovedStreamingRefs > 0) {
-    FlushDeleteGarbage();
-  }
-  return RemovedStreamingRefs;
-}
-
 void TryUnloadLoadedLevelPackageForDelete(const FString& LongPackageName,
                                           bool bCurrentWorldMatchesTarget,
                                           UPackage*& LoadedPackage,
@@ -119,7 +75,8 @@ void DeleteLevelFiles(const FString& PackagePath, bool bDelete, FLevelFileDeleti
   if (!bDelete) {
     return;
   }
-  Out.bDeletedMap = Out.bMapExisted && FileManager.Delete(*Out.MapFilename, false, true, true);
+  if (!Out.bMapExisted) return;
+  Out.bDeletedMap = FileManager.Delete(*Out.MapFilename, false, true, true);
   if (Out.bMapExisted && !Out.bDeletedMap) {
     return; // a map that stayed keeps its lighting build and its external actors
   }

@@ -5,24 +5,13 @@
 
 namespace McpGeometryHandlers
 {
-bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
-                         const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+static bool BridgeLoops(UDynamicMesh& Mesh, int32& TrianglesCreated, FString& BridgeStatus)
 {
-    FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-
-    const TOptional<FMcpGeometryTarget> Target = ResolveGeometryTarget(Self, RequestId, ActorName, Socket);
-    if (!Target) return true;
-    auto [TargetActor, DMC, Mesh] = *Target;
-    int32 TrisBefore = Mesh->GetTriangleCount();
-
-    int32 TrianglesCreated = 0;
-    FString BridgeStatus;
-    bool bFillHolesInstead = false;
+    TrianglesCreated = 0;
     bool bBridgeFailed = false;
 
 #if MCP_HAS_GEOMETRY_CORE_BOUNDARY_LOOPS
-    // Get direct access to FDynamicMesh3 for low-level operations
-    UE::Geometry::FDynamicMesh3& EditMesh = Mesh->GetMeshRef();
+    UE::Geometry::FDynamicMesh3 EditMesh(Mesh.GetMeshRef());
 
     // Find boundary loops using GeometryCore's FMeshBoundaryLoops
     UE::Geometry::FMeshBoundaryLoops BoundaryLoops(&EditMesh, true);
@@ -32,11 +21,10 @@ bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
         BridgeStatus = TEXT("Boundary loop computation aborted (mesh topology issue)");
         bBridgeFailed = true;
     }
-    else if (BoundaryLoops.GetLoopCount() < 2)
+    else if (BoundaryLoops.GetLoopCount() != 2)
     {
-        // Not enough boundary loops for bridging - fall back to hole filling
-        BridgeStatus = FString::Printf(TEXT("Only %d boundary loop(s) found, need at least 2 for bridging. Filling holes instead."), BoundaryLoops.GetLoopCount());
-        bFillHolesInstead = true;
+        BridgeStatus = TEXT("Bridge requires exactly two boundary loops. Use fill_holes to cap a boundary.");
+        bBridgeFailed = true;
     }
     else
     {
@@ -53,7 +41,7 @@ bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
         int32 NumVertsA = VertsA.Num();
         int32 NumVertsB = VertsB.Num();
 
-        if (NumVertsA > 0 && NumVertsB > 0)
+        if (NumVertsA >= 3 && NumVertsA == NumVertsB)
         {
             // Find the closest starting vertex on LoopB to LoopA's first vertex
             FVector3d StartPosA = EditMesh.GetVertex(VertsA[0]);
@@ -71,7 +59,7 @@ bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
             }
 
             // Create triangle strips between the two loops
-            // Handle loops of different sizes by using modular indexing
+            // Traverse the second boundary in reverse so the new faces agree along the seam.
             int32 MaxVerts = FMath::Max(NumVertsA, NumVertsB);
 
             for (int32 i = 0; i < MaxVerts; ++i)
@@ -79,8 +67,8 @@ bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
                 // Map indices to actual loop vertices with modular wrap
                 int32 iA = i % NumVertsA;
                 int32 iA_Next = (i + 1) % NumVertsA;
-                int32 iB = (BestStartB + i) % NumVertsB;
-                int32 iB_Next = (BestStartB + i + 1) % NumVertsB;
+                int32 iB = (BestStartB + NumVertsB - i) % NumVertsB;
+                int32 iB_Next = (BestStartB + NumVertsB - i - 1) % NumVertsB;
 
                 int32 vA0 = VertsA[iA];
                 int32 vA1 = VertsA[iA_Next];
@@ -90,52 +78,60 @@ bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
                 // Create two triangles forming a quad between the loops
                 if (vA0 != vA1 && vA1 != vB0 && vB0 != vA0)
                 {
-                    int32 Result = EditMesh.AppendTriangle(vA0, vA1, vB0);
+                    int32 Result = EditMesh.AppendTriangle(vA1, vA0, vB0);
                     if (Result >= 0) TrianglesCreated++;
                 }
 
                 if (vB0 != vA1 && vA1 != vB1 && vB1 != vB0)
                 {
-                    int32 Result = EditMesh.AppendTriangle(vB0, vA1, vB1);
+                    int32 Result = EditMesh.AppendTriangle(vA1, vB0, vB1);
                     if (Result >= 0) TrianglesCreated++;
                 }
             }
 
             BridgeStatus = FString::Printf(TEXT("Bridged loop %d (%d verts) to loop %d (%d verts), created %d triangles"),
                 LoopIndexA, NumVertsA, LoopIndexB, NumVertsB, TrianglesCreated);
-            // Every triangle between the loops refused (each would have made an edge non-manifold): nothing was bridged.
-            if (TrianglesCreated == 0)
+            if (TrianglesCreated != 2 * MaxVerts)
             {
-                BridgeStatus = FString::Printf(TEXT("No triangle between loop %d and loop %d could be added (each would make an edge non-manifold). Nothing was changed."),
-                    LoopIndexA, LoopIndexB);
+                BridgeStatus = TEXT("The mesh refused part of the bridge. Nothing was changed.");
                 bBridgeFailed = true;
             }
         }
         else
         {
-            BridgeStatus = TEXT("One or both boundary loops have no vertices");
+            BridgeStatus = TEXT("Bridge needs matching loop vertex counts of at least three");
             bBridgeFailed = true;
         }
     }
 #else
-    BridgeStatus = TEXT("Bridging needs GeometryCore's boundary loops (FMeshBoundaryLoops), which this engine lacks. Filling holes instead.");
-    bFillHolesInstead = true;
+    BridgeStatus = TEXT("Bridging needs GeometryCore boundary loops, unavailable in this engine.");
+    bBridgeFailed = true;
 #endif
-    // Nothing changed here, under a reply that said "Bridge applied".
-    if (bBridgeFailed)
-    {
+    if (bBridgeFailed) return false;
+#if MCP_HAS_GEOMETRY_CORE_BOUNDARY_LOOPS
+    if (!EditMesh.IsClosed()) { BridgeStatus = TEXT("Bridge left an open edge. Nothing was changed."); return false; }
+    Mesh.Modify();
+    Mesh.SetMesh(MoveTemp(EditMesh));
+#endif
+    return true;
+}
+
+bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
+                         const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
+
+    const TOptional<FMcpGeometryTarget> Target = ResolveGeometryTarget(Self, RequestId, ActorName, Socket);
+    if (!Target) return true;
+    auto [TargetActor, DMC, Mesh] = *Target;
+    int32 TrisBefore = Mesh->GetTriangleCount();
+
+    int32 TrianglesCreated = 0;
+    FString BridgeStatus;
+    if (!BridgeLoops(*Mesh, TrianglesCreated, BridgeStatus)) {
         Self->SendAutomationError(Socket, RequestId, BridgeStatus, TEXT("BRIDGE_FAILED"));
         return true;
     }
-    if (bFillHolesInstead)
-    {
-        FGeometryScriptFillHolesOptions FillOptions;
-        FillOptions.FillMethod = EGeometryScriptFillHolesMethod::MinimalFill;
-        int32 NumFilledHoles = 0;
-        int32 NumFailedHoleFills = 0;
-        UGeometryScriptLibrary_MeshRepairFunctions::FillAllMeshHoles(Mesh, FillOptions, NumFilledHoles, NumFailedHoleFills, nullptr);
-    }
-
     int32 TrisAfter = Mesh->GetTriangleCount();
     DMC->NotifyMeshUpdated();
 
@@ -146,7 +142,7 @@ bool HandleBridge(UEngineWireSubsystem* Self, const FString& RequestId,
     Result->SetNumberField(TEXT("trianglesBefore"), TrisBefore);
     Result->SetNumberField(TEXT("trianglesAfter"), TrisAfter);
     Self->SendAutomationResponse(Socket, RequestId, true,
-        bFillHolesInstead ? TEXT("Fewer than two open boundaries to bridge: the holes were filled instead") : TEXT("Bridge applied"),
+        TEXT("Bridge applied"),
         Result);
     return true;
 }
@@ -211,3 +207,29 @@ bool HandleDuplicateAlongSpline(UEngineWireSubsystem* Self, const FString& Reque
 } // namespace McpGeometryHandlers
 
 #endif // MCP_HAS_FULL_GEOMETRY_SCRIPT
+
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_FULL_GEOMETRY_SCRIPT && MCP_HAS_GEOMETRY_CORE_BOUNDARY_LOOPS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveBridgeLoops, "EngineWire.Preservation.BridgeLoops", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveBridgeLoops::RunTest(const FString&)
+{
+    UDynamicMesh* Target = NewObject<UDynamicMesh>();
+    UE::Geometry::FDynamicMesh3 Mesh;
+    for (int32 Z : {0, 1}) {
+        Mesh.AppendVertex(FVector3d(0,0,Z)); Mesh.AppendVertex(FVector3d(1,0,Z)); Mesh.AppendVertex(FVector3d(0,1,Z));
+    }
+    Mesh.AppendTriangle(0,1,2);
+    Target->SetMesh(MoveTemp(Mesh));
+    FString Why;
+    int32 Made = 0;
+    TestFalse(TEXT("one loop is not filled"), McpGeometryHandlers::BridgeLoops(*Target, Made, Why));
+    TestEqual(TEXT("no partial edit"), Target->GetTriangleCount(), 1);
+    UE::Geometry::FDynamicMesh3 Pair(Target->GetMeshRef());
+    Pair.AppendTriangle(3,5,4);
+    Target->SetMesh(MoveTemp(Pair));
+    TestTrue(TEXT("matched loops close"), McpGeometryHandlers::BridgeLoops(*Target, Made, Why));
+    TestTrue(TEXT("entire strip committed"), Made == 6 && Target->GetMeshRef().IsClosed() && Target->GetTriangleCount() == 8);
+    return true;
+}
+#endif

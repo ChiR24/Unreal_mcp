@@ -8,12 +8,14 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
+#include "Testing/McpIsolatedTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpActorLabelsTest, "EngineWire.Foundation.ActorLabels",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpActorLabelsTest::RunTest(const FString&)
 {
+	if (!McpRequireIsolatedTest(*this)) return false;
 	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!TestNotNull(TEXT("an editor world"), World))
 	{
@@ -36,6 +38,10 @@ bool FMcpActorLabelsTest::RunTest(const FString&)
 	TestEqual(TEXT("an actor spawned with the label makes it shared"), McpActorRef(A), A->GetName());
 	World->EditorDestroyActor(C, false);
 	TestEqual(TEXT("deleting it frees the label"), McpActorRef(A), Label);
+	B->SetActorLabel(A->GetName());
+	TestNull(TEXT("a name shared with a label is ambiguous"), FindActorByNameInWorldForMcp(World, A->GetName(), true));
+	TestTrue(TEXT("the returned identity is unique"), FindActorByNameInWorldForMcp(World, McpActorRef(B), true) == B);
+	TestTrue(TEXT("the path is exact"), FindActorByNameInWorldForMcp(World, A->GetPathName(), true) == A);
 	World->EditorDestroyActor(A, false);
 	World->EditorDestroyActor(B, false);
 	return true;

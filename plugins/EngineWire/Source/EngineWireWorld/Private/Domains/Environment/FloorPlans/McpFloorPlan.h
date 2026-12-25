@@ -12,6 +12,7 @@ class FMcpBridgeWebSocket;
 class FJsonObject;
 class UStaticMesh;
 class UWorld;
+class ULevel;
 
 // A building shell from a floor plan (build_environment compile_floor_plan): storeys of rooms as rectangles, openings
 // (doors between rooms or out, windows), stairs or ramps joining a room to one on the storey above. The shell is laid
@@ -169,6 +170,7 @@ struct FPlanJob
     // As read on the game thread.
     TSharedPtr<FJsonObject> Payload;
     TWeakObjectPtr<UWorld> World;      // read only in hops
+    TWeakObjectPtr<ULevel> Level;
     UStaticMesh* Mesh = nullptr; // held by Keep
     double Door = 0.0, Flight = 0.0, Passage = 0.0;
     double Began = 0.0, ReadMs = 0.0, SolvedAt = 0.0;

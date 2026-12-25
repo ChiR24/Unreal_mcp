@@ -2,6 +2,7 @@
 // transition's settings, a timeline's keys, a sense's settings and a skeleton's slot groups are in objects of their own: a
 // step that did not record those left them as the call had set them, while undo named the call as undone.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 
@@ -76,7 +77,7 @@ float SightOf(const UBlueprint& Blueprint)
 
 bool FMcpUndoReachTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     using namespace McpUndoReachTest;
     const FString Folder = TEXT("/Temp/McpUndoReach_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const auto Make = [&Folder](const TCHAR* Name, UClass* Parent, UClass* Class, UClass* Generated)

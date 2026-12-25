@@ -149,20 +149,10 @@ std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh,
     parallelFor(n, [&](size_t t) {
         CheckStop(stop);
         if (found.load(std::memory_order_relaxed) >= maxPairs) return;
-        const int32_t* ti = &mesh.indices[t * 3];
         tree.Overlapping(boxes[t], [&](int32_t o) {
             if (static_cast<size_t>(o) <= t) return;
-            const int32_t* oi = &mesh.indices[static_cast<size_t>(o) * 3];
-            // Neighbours share a corner, by index or by position (a vertex split where two fans meet): their contact
-            // is the mesh's own.
-            for (int a = 0; a < 3; ++a)
-                for (int b = 0; b < 3; ++b)
-                {
-                    if (ti[a] == oi[b]) return;
-                    const Vec3& pa = mesh.positions[static_cast<size_t>(ti[a])];
-                    const Vec3& pb = mesh.positions[static_cast<size_t>(oi[b])];
-                    if (pa.x == pb.x && pa.y == pb.y && pa.z == pb.z) return;
-                }
+            // A shared corner is not proof of adjacency: their interiors can still cross.
+            // CrossBeyond erodes both faces, excluding a mere shared edge or point.
             if (TrianglesIntersect(mesh.V(t, 0), mesh.V(t, 1), mesh.V(t, 2), mesh.V(o, 0), mesh.V(o, 1), mesh.V(o, 2)) &&
                 CrossBeyond(mesh, t, o, epsilon))
             {

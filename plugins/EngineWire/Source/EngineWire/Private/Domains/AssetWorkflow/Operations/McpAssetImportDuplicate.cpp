@@ -125,7 +125,8 @@ bool UEngineWireSubsystem::HandleImportAsset(
           ImportData->Filenames = {ResolvedSourcePath};
           FString SetupError, SetupCode;
           ImportData->Factory = McpMakeFbxFactory(ImportData, FbxOptions, SetupError, SetupCode);
-          // Every import: an asset at the destination is replaced only with overwrite.
+          // A factory may write additional assets under source-derived names. Do not overwrite those either.
+          if (ImportData->Factory) ImportData->bReplaceExisting = false;
           if (SetupError.IsEmpty()) {
             McpClearImportTarget(DestPath, DestName, ResolvedSourcePath,
                                  bOverwrite, SetupError, SetupCode, ImportData->Factory != nullptr);
@@ -182,7 +183,12 @@ bool UEngineWireSubsystem::HandleImportAsset(
             // After McpDescribeImport, which sets the warnings: a mesh wound inside out is added to them.
             McpMeshCheck::AppendInsideOutWarnings(ImportedAssets, Resp);
             McpAppendClashWarnings(Clashes, MadePackages, PrimaryWas, PrimaryIs, Resp);
-            Resp->SetBoolField(TEXT("saved"), bSave && McpSaveImports(ImportedAsset, Asset, ImportedAssets));
+            const bool bSaved = Problem.IsEmpty() && bSave && McpSaveImports(ImportedAsset, Asset, ImportedAssets);
+            Resp->SetBoolField(TEXT("saved"), bSaved);
+            if (Problem.IsEmpty() && (!ImportedAsset || (bSave && !bSaved))) {
+              Problem = TEXT("The import did not resolve or persist every requested asset. Inspect the imported assets before retrying.");
+              Code = TEXT("IMPORT_INCOMPLETE");
+            }
             StrongThis->SendAutomationResponse(Socket, RequestId, Problem.IsEmpty(),
                                                Problem.IsEmpty() ? FString(TEXT("Asset imported")) : Problem, Resp, Code);
           } else {

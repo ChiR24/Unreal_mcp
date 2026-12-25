@@ -1,6 +1,7 @@
 // McpDailyUndoBatchTests.cpp — the daily edits McpDailyUndoTests.cpp leaves out, each one step for Undo as well: batches of a
 // Blueprint graph, a placed copy, shader code, a sound graph, a sequence and a modelled shape.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyUndo.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -20,7 +21,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyUndoShapesTest, "EngineWire.Daily.Undo
 
 bool FMcpDailyUndoBatchesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"(
 (let made (blueprint.create :name "BP_DAILY" :savePath "/Game/DAILY" :parentClass "Actor"))
@@ -73,7 +74,7 @@ bool FMcpDailyUndoBatchesTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyUndoSoundsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"(
 (manage_audio.edit_metasound :edit "create" :assetPath "/Game/DAILY/MS_DAILY")
@@ -99,7 +100,7 @@ bool FMcpDailyUndoSoundsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyUndoSequencesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000))
@@ -154,7 +155,7 @@ bool FMcpDailyUndoSequencesTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyUndoShapesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"((manage_geometry.create_primitive :primitive "sphere" :name "DAILY_A" :radius 100 :location (obj :x 0 :y 0 :z 300000)))"));
     if (Daily.bOff || !TestNotNull(TEXT("a shape"), Daily.Actor<AActor>(TEXT("_A"))))

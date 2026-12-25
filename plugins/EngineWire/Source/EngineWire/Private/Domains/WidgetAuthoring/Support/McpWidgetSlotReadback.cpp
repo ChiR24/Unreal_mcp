@@ -145,12 +145,12 @@ void ReplyWidgetLayout(UEngineWireSubsystem& Subsystem, const FString& RequestId
     // Compiled before the save: Play draws the generated class's copy of the tree, which only a compile updates, and
     // Play does not compile a Widget Blueprint without logic of its own, so a layout write kept the old look there.
     FBlueprintEditorUtils::MarkBlueprintAsModified(WidgetBP);
-    CompileAndSaveWidgetBlueprint(WidgetBP, ResultJson);
     ResultJson->SetStringField(TEXT("widgetPath"), WidgetBlueprintPackagePath(WidgetBP));
     ResultJson->SetStringField(TEXT("slotName"), Widget->GetName());
     ResultJson->SetObjectField(TEXT("applied"), McpDescribeWidgetLayout(Widget));
-    ResultJson->SetStringField(TEXT("message"), Message);
     McpHandlerUtils::AddVerification(ResultJson, WidgetBP);
+    if (!SaveWidgetOrReply(Subsystem, RequestId, Socket, WidgetBP, ResultJson)) return;
+    ResultJson->SetStringField(TEXT("message"), Message);
     Subsystem.SendAutomationResponse(Socket, RequestId, true, Message, ResultJson);
 }
 }

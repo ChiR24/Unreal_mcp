@@ -74,6 +74,11 @@ FString FindGameExecutable(const FString& ArchiveDir)
 // recording) and the run ends once it has, or when ShutdownSeconds pass.
 constexpr double ShutdownSeconds = 60.0;
 
+FString SmokeLogPath(const FString& JobId)
+{
+    return FPaths::ConvertRelativePathToFull(FPaths::ProjectLogDir() / (TEXT("McpBuildRun-") + JobId + TEXT(".log")));
+}
+
 bool TickLaunch(const FString& JobId)
 {
 	McpPackageJobs::FJob* Job = McpPackageJobs::Registry().Find(JobId);
@@ -164,9 +169,9 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 	bool bWindowed = false;
 	Payload->TryGetBoolField(TEXT("windowed"), bWindowed);
 
-	const FString GameLog = FPaths::ConvertRelativePathToFull(
-		FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Logs"), TEXT("McpBuildRun.log")));
-	IFileManager::Get().Delete(*GameLog, false, true, true);
+	const FString JobId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
+	const FString GameLog = SmokeLogPath(JobId);
+
 	// Offscreen by default: no window appears and nobody's focus is taken.
 	// No -FORCELOGFLUSH: a flush per line slowed startup several-fold, and an idle
 	// title screen simply logs nothing more, which is not a truncated log.
@@ -212,7 +217,6 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 			FString::Printf(TEXT("Could not start %s."), *Exe), TEXT("LAUNCH_FAILED"));
 		return true;
 	}
-	const FString JobId = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphens);
 	McpPackageJobs::Registry().Add(JobId, Job);
 	// ponytail: a run still going when the editor closes keeps running; it is capped at 120 s.
 	FTSTicker::GetCoreTicker().AddTicker(
@@ -303,3 +307,18 @@ void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonO
 	Result->SetArrayField(TEXT("logTail"), Tail);
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveSmokeRunLogs, "EngineWire.Preservation.SmokeRunLogs", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveSmokeRunLogs::RunTest(const FString&)
+{
+    using McpSystemControlHandlers::SmokeLogPath;
+    const FString A = FGuid::NewGuid().ToString();
+    const FString B = FGuid::NewGuid().ToString();
+    TestTrue(TEXT("independent jobs cannot truncate one another's log"), SmokeLogPath(A) != SmokeLogPath(B));
+    TestTrue(TEXT("the log follows the job"), FPaths::GetBaseFilename(SmokeLogPath(A)).EndsWith(A));
+    return true;
+}
+#endif

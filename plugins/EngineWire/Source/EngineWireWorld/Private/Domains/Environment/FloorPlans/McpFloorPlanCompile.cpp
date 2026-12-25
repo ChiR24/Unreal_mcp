@@ -46,6 +46,11 @@ TArray<TSharedPtr<FJsonValue>> Numbers(const FVector& V)
 }
 } // namespace
 
+static bool CompleteSpawn(bool bSolid, bool bHolds, int32 Expected, int32 Made)
+{
+    return bSolid ? bHolds && Made == 1 : Made > 0 && Made == Expected;
+}
+
 void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FPlanJob& Job)
 {
     const double Committing = FPlatformTime::Seconds();
@@ -88,24 +93,38 @@ void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedP
     if (!bDry)
     {
         FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Floor Plan")), EMcpMutationDurability::EditorStateOnly, TArray<UObject*>());
+        if (!Transaction.IsRecordingUndo()) { Bridge.SendAutomationError(Socket, RequestId, Transaction.GetRefusalDetail(), Transaction.GetRefusalCode()); return; }
         // The old pieces go only once the new ones stand: a solid whose write or spawn failed left the level with neither.
         // Those in a level the caller may not change (another team's shell of the same name) are not its own to replace.
         TArray<AActor*> Old;
         for (TActorIterator<AActor> It(World); It; ++It)
         {
-            if (It->Tags.Contains(Tag) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) Old.Add(*It);
+            if (It->GetLevel() == World->GetCurrentLevel() && It->Tags.Contains(Tag) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) Old.Add(*It);
         }
         if (bSolid)
         {
             Solid = LaySolid(World, Plan, Pieces, *Mesh, {true, Name, Folder, AssetFolder, Tag}, Spawned);
             if (!Solid.bOk)
             {
-                Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The solid shell was not written, and the level is unchanged: %s."), *Solid.Why), TEXT("SOLID_FAILED"));
+                Transaction.TakeBack();
+                Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Solid shell failed; the previous shell was retained: %s."), *Solid.Why), TEXT("SOLID_FAILED"));
                 return;
             }
         }
         else LayBoxes(World, Pieces, *Mesh, Folder, Tag, Spawned);
-        for (AActor* Actor : Old) World->EditorDestroyActor(Actor, true);
+        if (!CompleteSpawn(bSolid, Solid.bHolds, Pieces.Num(), Spawned.Num())) {
+            Transaction.TakeBack();
+            Bridge.SendAutomationError(Socket, RequestId, TEXT("Incomplete floor plan. Previous shell retained; inspect for partial spawns."), TEXT("SPAWN_FAILED"));
+            return;
+        }
+        for (AActor* Actor : Old) {
+            if (!World->EditorDestroyActor(Actor, true)) {
+                Transaction.TakeBack();
+                const FString Extra = Solid.Asset.IsEmpty() ? FString() : TEXT(" New mesh retained at ") + Solid.Asset;
+                Bridge.SendAutomationError(Socket, RequestId, TEXT("Could not retire every old piece; inspect the level after rollback.") + Extra, TEXT("REPLACE_FAILED"));
+                return;
+            }
+        }
         // The level's own navigation made to cover the shell and stack its layers, so what the proof walks is what the
         // level builds (with navigation false only checked).
         LevelNav = FitLevelNav(World, Pieces, Reach, Name, Tag, bNav);
@@ -257,3 +276,16 @@ void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedP
                                   bDry ? TEXT("Planned") : TEXT("Built"), Pieces.Num(), Plan.Rooms.Num(), Plan.Heights.Num(), Reached, Plan.Rooms.Num(), *Verdict), Result);
 }
 } // namespace McpFloorPlan
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveShellRetirement, "EngineWire.Preservation.ShellRetirement", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveShellRetirement::RunTest(const FString&)
+{
+    TestFalse(TEXT("skipped spawn retains old shell"), McpFloorPlan::CompleteSpawn(false, false, 3, 2));
+    TestFalse(TEXT("a failed proof retains old solid"), McpFloorPlan::CompleteSpawn(true, false, 3, 1));
+    TestTrue(TEXT("complete shell may replace"), McpFloorPlan::CompleteSpawn(false, false, 3, 3));
+    return true;
+}
+#endif

@@ -80,7 +80,7 @@ bool SeatWidgetInTree(UWidgetBlueprint* WidgetBP, UWidget* NewWidget, const FStr
         }
         else if (UPanelWidget* RootPanel = Cast<UPanelWidget>(WidgetTree->RootWidget))
         {
-            RootPanel->AddChild(NewWidget);
+            if (!RootPanel->AddChild(NewWidget)) return false;
             UE_LOG(LogEngineWireSubsystem, Verbose, TEXT("SafeAddWidgetToTree: Added '%s' as child of root panel '%s'"),
                 *NewWidget->GetName(), *RootPanel->GetName());
         }
@@ -129,7 +129,7 @@ bool SeatWidgetInTree(UWidgetBlueprint* WidgetBP, UWidget* NewWidget, const FStr
             return false;
         }
     }
-    ParentPanel->AddChild(NewWidget);
+    if (!ParentPanel->AddChild(NewWidget)) return false;
     UE_LOG(LogEngineWireSubsystem, Verbose, TEXT("SafeAddWidgetToTree: Added '%s' as child of '%s'"),
         *NewWidget->GetName(), *ParentSlot);
     return true;
@@ -208,6 +208,16 @@ void CarrySlotLayout(const UPanelSlot* From, UPanelSlot* To)
 bool SafeAddWidgetToTree(UWidgetBlueprint* WidgetBP, UWidget* NewWidget, const FString& ParentSlot,
     const TSharedPtr<FJsonObject>& Payload)
 {
+    if (!WidgetBP || !WidgetBP->WidgetTree || !NewWidget) return false;
+    UWidgetTree* Tree = WidgetBP->WidgetTree;
+    UWidget* Destination = ParentSlot.IsEmpty() ? static_cast<UWidget*>(Tree->RootWidget) : Tree->FindWidget(FName(*ParentSlot));
+    UPanelWidget* Panel = Cast<UPanelWidget>(Destination);
+    if (!ParentSlot.IsEmpty() && (!Panel || NewWidget == Tree->RootWidget)) return false;
+    if (Panel && Panel != NewWidget && Panel->GetChildIndex(NewWidget) == INDEX_NONE && !Panel->CanAddMoreChildren()) return false;
+    for (UWidget* Ancestor = Panel; !ParentSlot.IsEmpty() && Ancestor; Ancestor = Ancestor->GetParent())
+    {
+        if (Ancestor == NewWidget) return false;
+    }
     UPanelSlot* OldSlot = nullptr;
     UPanelWidget* OldParent = nullptr;
     int32 OldIndex = INDEX_NONE;
@@ -218,8 +228,8 @@ bool SafeAddWidgetToTree(UWidgetBlueprint* WidgetBP, UWidget* NewWidget, const F
         // A widget that already sat somewhere goes back where it was instead of dropping out of the tree.
         if (OldParent)
         {
-            OldParent->InsertChildAt(OldIndex, NewWidget);
-            CarrySlotLayout(OldSlot, NewWidget->Slot);
+            if (UPanelSlot* Restored = OldParent->InsertChildAt(OldIndex, NewWidget)) CarrySlotLayout(OldSlot, Restored);
+            else UE_LOG(LogEngineWireSubsystem, Error, TEXT("Unable to restore the original widget slot"));
         }
         return false;
     }
@@ -241,3 +251,31 @@ void McpDiscardNewWidget(UWidgetBlueprint* WidgetBP, UWidget* Widget)
     Widget->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanelSlot.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveOccupiedPanel, "EngineWire.Preservation.OccupiedPanel", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveOccupiedPanel::RunTest(const FString&)
+{
+    UWidgetBlueprint* BP = NewObject<UWidgetBlueprint>();
+    if (!BP->WidgetTree) BP->WidgetTree = NewObject<UWidgetTree>(BP);
+    UWidgetTree* Tree = BP->WidgetTree;
+    UCanvasPanel* Root = Tree->ConstructWidget<UCanvasPanel>();
+    Tree->RootWidget = Root;
+    UBorder* Full = Tree->ConstructWidget<UBorder>();
+    UBorder* Child = Tree->ConstructWidget<UBorder>();
+    UBorder* Kept = Tree->ConstructWidget<UBorder>();
+    Root->AddChild(Full);
+    Full->AddChild(Kept);
+    UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Child);
+    if (!TestNotNull(TEXT("original slot"), Slot)) return false;
+    Slot->SetPosition(FVector2D(7, 19));
+    TestFalse(TEXT("full border refused"), WidgetAuthoringHelpers::SafeAddWidgetToTree(BP, Child, Full->GetName()));
+    TestTrue(TEXT("child, index and slot intact"), Child->GetParent() == Root && Root->GetChildIndex(Child) == 1 && Child->Slot == Slot);
+    TestTrue(TEXT("layout and destination intact"), Slot->GetPosition() == FVector2D(7, 19) && Full->GetChildAt(0) == Kept);
+    return true;
+}
+#endif

@@ -13,15 +13,13 @@
 
 #include "EditorAssetLibrary.h"
 
-// The name a reply gives an actor, so that sending it back reaches that actor:
-// its label, unless another actor in the world shares it (every unnamed spawn is
-// labelled "Cube", and the resolver takes the first match), then its unique
-// object name. Replies that said "Cube" x200 left nothing to address.
-// Whether another actor in Actor's world has its label, in any case (McpActorLabels.cpp).
-ENGINEWIRE_API bool McpActorLabelShared(const AActor *Actor);
-
+// Prefer the short label, then the object name. Neither is necessarily unique across streaming levels.
+ENGINEWIRE_API bool McpActorAliasShared(const AActor *Actor, const FString& Alias);
 inline FString McpActorRef(const AActor *Actor) {
-  return McpActorLabelShared(Actor) ? Actor->GetName() : Actor->GetActorLabel();
+  const FString Label = Actor->GetActorLabel();
+  if (!Label.IsEmpty() && !Label.StartsWith(TEXT("/")) && !McpActorAliasShared(Actor, Label)) return Label;
+  const FString Name = Actor->GetName();
+  return McpActorAliasShared(Actor, Name) ? Actor->GetPathName() : Name;
 }
 
 // Whether a nameFilter keeps Actor: its label or its object name holds Filter, in any case; an empty filter keeps

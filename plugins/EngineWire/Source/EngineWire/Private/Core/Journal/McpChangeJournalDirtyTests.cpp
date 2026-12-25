@@ -6,6 +6,7 @@
 #include "Dom/JsonObject.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/AutomationTest.h"
+#include "Testing/McpIsolatedTest.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "ScopedTransaction.h"
 #include "UObject/Package.h"
@@ -18,8 +19,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalDirtyTest, "EngineWire.Core.Ch
 bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     using namespace McpChangeJournal;
-    static const TCHAR* const Path = TEXT("/Game/_McpScratch/McpJournalDirtyTest");
+    const FString Path = TEXT("/Game/_McpScratch/") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT("/McpJournalDirtyTest");
     FJournalState& State = JournalState();
     const int32 Depth = State.RequestDepth;
     const FString RequestId = State.RequestId;
@@ -28,9 +30,9 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     State.RequestId.Reset();
     State.Action.Reset();
 
-    UPackage* Package = CreatePackage(Path);
+    UPackage* Package = CreatePackage(*Path);
     UPhysicalMaterial* Material = NewObject<UPhysicalMaterial>(Package, TEXT("McpJournalDirtyTest"), RF_Public);
-    const auto HasRow = [&State]() { return State.Entries.ContainsByPredicate([](const FJournalEntry& Row) { return Row.Path == Path; }); };
+    const auto HasRow = [&State, &Path]() { return State.Entries.ContainsByPredicate([&Path](const FJournalEntry& Row) { return Row.Path == Path; }); };
     Package->SetDirtyFlag(false);
     Material->MarkPackageDirty();
     TestFalse(TEXT("marked dirty outside a request it is no row"), HasRow());
@@ -41,12 +43,12 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     AssetsChangedBy(TEXT("journal-dirty-test"), Changed);
     TestTrue(TEXT("marked dirty inside a request it is an asset the call changed"), Changed.Contains(Path));
     // The reply names it once while it stays unsaved, and again when it is changed after a save.
-    const auto Told = [](const TSharedRef<FJsonObject>& Reply)
+    const auto Told = [&Path](const TSharedRef<FJsonObject>& Reply)
     {
         McpValidateDelta::AddWarnings(TEXT("journal-dirty-test"), Reply);
         TArray<FString> Said;
         Reply->TryGetStringArrayField(TEXT("warnings"), Said);
-        return Said.ContainsByPredicate([](const FString& Each) { return Each.Contains(TEXT("unsaved")) && Each.Contains(Path); });
+        return Said.ContainsByPredicate([&Path](const FString& Each) { return Each.Contains(TEXT("unsaved")) && Each.Contains(Path); });
     };
     const TSharedRef<FJsonObject> Unsaved = MakeShared<FJsonObject>();
     Unsaved->SetBoolField(TEXT("saved"), false);
@@ -89,7 +91,7 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("an object no step can hold is changed outside undo"), Outside(true, false, true));
     TestTrue(TEXT("and so is one changed with no step open"), Outside(false, true, true));
 
-    State.Entries.RemoveAll([](const FJournalEntry& Kept) { return Kept.Path == Path; });
+    State.Entries.RemoveAll([&Path](const FJournalEntry& Kept) { return Kept.Path == Path; });
     Reindex(State);
     Package->SetDirtyFlag(false);
     Material->MarkAsGarbage();

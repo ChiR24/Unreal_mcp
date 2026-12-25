@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -54,7 +55,7 @@ FString Since(const FString& Handle)
 // Team B's edits, and the editor's own revisions (an owner's) move with both teams'.
 bool FMcpPathGateLiveRevisionsTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	using namespace McpPathGateLiveRevisions;
 	if (!GEditor)
 	{

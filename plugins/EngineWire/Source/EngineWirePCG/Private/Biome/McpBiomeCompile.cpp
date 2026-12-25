@@ -8,8 +8,12 @@
 
 #if MCP_HAS_PCG
 #include "Components/BoxComponent.h"
+#include "UObject/StrongObjectPtr.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMesh.h"
 #include "Async/Async.h"
 #include "Containers/Ticker.h"
+#include "Decompile/McpPcgGeneration.h"
 #include "Editor.h"
 #include "Editor/Transactor.h"
 #include "Safety/McpSafeOperations.h"
@@ -17,6 +21,14 @@
 
 namespace McpBiome
 {
+TArray<TStrongObjectPtr<UObject>> KeepBiomeMeshes(const FSpec& Spec)
+{
+    TArray<TStrongObjectPtr<UObject>> Kept;
+    for (const TArray<UStaticMesh*>* Meshes : {&Spec.Meshes, &Spec.LandmarkMeshes})
+        for (UStaticMesh* Mesh : *Meshes) if (Mesh) Kept.Emplace(Mesh);
+    return Kept;
+}
+
 namespace
 {
 TSharedPtr<FJsonObject> BiomeSpeciesReport(const FSpec& Spec, const FResult& Solved)
@@ -83,7 +95,9 @@ struct FPendingBiome
     int32 ObstacleSamples = 0;
     double Start = 0.0;
     TWeakObjectPtr<UWorld> World;
-    TArray<TWeakObjectPtr<UObject>> Rooted; // the meshes kept from garbage collection while the solve runs (game thread)
+    TArray<TStrongObjectPtr<UObject>> KeptMeshes;
+    TWeakObjectPtr<AActor> Target;
+    TWeakObjectPtr<ULevel> Level;
 };
 
 // The rest of compile_biome on the game thread once the plants are solved: the graph written and generated, then proved.
@@ -95,7 +109,7 @@ void BuildBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, const TS
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     AActor* Actor = World == P.World.Get() ? FindActorByNameInWorldForMcp(World, P.Name, true) : nullptr;
     UPCGComponent* Component = Actor ? Actor->FindComponentByClass<UPCGComponent>() : nullptr;
-    if (!World || World != P.World.Get() || (Actor && (!Component || !Actor->GetRootComponent() || Actor->GetRootComponent()->GetFName() != TEXT("BiomeBounds"))))
+    if (!World || World != P.World.Get() || (Actor && (!Component || Component->IsGenerating() || !Actor->GetRootComponent() || Actor->GetRootComponent()->GetFName() != TEXT("BiomeBounds"))))
     {
         Bridge->SendAutomationError(Socket, RequestId, World != P.World.Get() ? FString(TEXT("The editor's level changed while the biome was solved: compile again."))
             : FString::Printf(TEXT("'%s' is in the level and is no biome compile_biome made: pick another actorName."), *P.Name), World != P.World.Get() ? TEXT("WORLD_CHANGED") : TEXT("ACTOR_NAME_TAKEN"));
@@ -167,35 +181,31 @@ void BuildBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, const TS
     Result->SetStringField(TEXT("graphPath"), Graph->GetPathName());
     Result->SetBoolField(TEXT("graphSaved"), bSaved);
     Result->SetStringField(TEXT("actorName"), Actor->GetActorLabel());
-    Component->GenerateLocal(true);
+    const auto Generation = MakeShared<McpPCGHandlers::FGeneration>(*Component, true);
     // The generation runs over the next frames; the proof is read once it ends, or after 20 s with the verdict not_run.
     TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
-    TWeakObjectPtr<UPCGComponent> WeakComponent(Component);
+    const TWeakObjectPtr<UWorld> TargetWorld(World);
     const TSharedRef<FSpec> Kept = MakeShared<FSpec>(P.Spec);
     const double GiveUp = FPlatformTime::Seconds() + 20.0, Start = P.Start;
-    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge, WeakComponent, Kept, Result, RequestId, Socket, Start, GiveUp](float) -> bool {
-        UPCGComponent* Live = WeakComponent.Get();
-        const bool bDone = Live && !Live->IsGenerating() && Live->bGenerated;
-        if (!bDone && Live && WeakBridge.IsValid() && FPlatformTime::Seconds() < GiveUp)
-        {
-            return true;
-        }
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakBridge, Generation, TargetWorld, Kept, Result, RequestId, Socket, Start, GiveUp](float) -> bool {
+        UPCGComponent* Live = Generation->Component.Get();
+        const bool bDone = Generation->Complete(TargetWorld.Get()) && FPlatformTime::Seconds() <= GiveUp;
+        if (!bDone && Generation->Current(TargetWorld.Get()) && Live->IsGenerating() && WeakBridge.IsValid() && FPlatformTime::Seconds() < GiveUp) return true;
         UEngineWireSubsystem* Self = WeakBridge.Get();
-        if (!Self)
-        {
-            return false;
+        if (!Self) return false;
+        Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [=]() {
+        if (!bDone || !Generation->Complete(McpHandlerUtils::GetEditorWorld()) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Generation->Owner.Get())) {
+            Self->SendAutomationError(Socket, RequestId, TEXT("Biome generation incomplete or superseded."), TEXT("GENERATION_INCOMPLETE")); return;
         }
         FString Verdict = TEXT("not_run"), Summary = TEXT("the PCG generation did not finish within 20 s; run verify_biome once it has");
-        if (bDone)
-        {
-            Result->SetObjectField(TEXT("proof"), Verify(Live->GetWorld(), *Kept, Live->GetOwner(), Verdict, Summary));
-        }
+        Result->SetObjectField(TEXT("proof"), Verify(Live->GetWorld(), *Kept, Live->GetOwner(), Verdict, Summary));
         Result->SetBoolField(TEXT("generated"), bDone);
         Result->SetStringField(TEXT("verdict"), Verdict);
         Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Start) * 1000.0));
         const FString Message = FString::Printf(TEXT("Compiled %.0f instance(s) into %s; proof: %s, %s."), Result->GetNumberField(TEXT("instances")),
                                                 *Result->GetStringField(TEXT("graphPath")), *Verdict, *Summary);
-        Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [Self, Socket, RequestId, Message, Result]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
+        Self->SendAutomationResponse(Socket, RequestId, true, Message, Result);
+        });
         return false;
     }), 0.0f);
 }
@@ -241,19 +251,9 @@ bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, 
     }
     // The plants are solved on a worker (up to 12 s), so the editor keeps drawing; the rest goes on on the game thread.
     const TSharedRef<FPendingBiome> Pending = MakeShared<FPendingBiome>();
-    *Pending = FPendingBiome{MoveTemp(Spec), MoveTemp(Request), FResult(), MoveTemp(Laid), Layout, Name, GraphPath, ObstacleSamples, Start, World, {}};
+    *Pending = FPendingBiome{MoveTemp(Spec), MoveTemp(Request), FResult(), MoveTemp(Laid), Layout, Name, GraphPath, ObstacleSamples, Start, World, {}, Actor, World->GetCurrentLevel()};
     Pending->Request.Deadline = FPlatformTime::Seconds() + 12.0;
-    for (const TArray<UStaticMesh*>* Meshes : {&Pending->Spec.Meshes, &Pending->Spec.LandmarkMeshes})
-    {
-        for (UStaticMesh* Mesh : *Meshes)
-        {
-            if (Mesh && !Mesh->IsRooted())
-            {
-                Mesh->AddToRoot();
-                Pending->Rooted.Add(Mesh);
-            }
-        }
-    }
+    Pending->KeptMeshes = KeepBiomeMeshes(Pending->Spec);
     const TWeakObjectPtr<UEngineWireSubsystem> Owner(Bridge);
     Async(EAsyncExecution::ThreadPool, [Pending, Owner, RequestId, Payload, Socket]()
     {
@@ -261,18 +261,20 @@ bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, 
         AsyncTask(ENamedThreads::GameThread, [Pending, Owner, RequestId, Payload, Socket]()
         {
             // The graph written holds the meshes from the build on; until it has run they stay rooted.
-            const auto Release = [Pending]() { for (const TWeakObjectPtr<UObject>& Mesh : Pending->Rooted) { if (UObject* Held = Mesh.Get()) Held->RemoveFromRoot(); } };
             UEngineWireSubsystem* Self = Owner.Get();
-            if (!Self)
-            {
-                Release();
-                return;
-            }
+            if (!Self) return;
             // Built as the request: the caller's paths, save checks, undo and change journal hold for what it writes. That
             // may be on the editor's next tick, so the build holds what it uses.
-            Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [Self, RequestId, Payload, Socket, Pending, Release]()
-                                 { KeepOnGround(Pending->World.Get(), Pending->Spec, Pending->Name, Pending->Solved);
-                                   BuildBiome(Self, RequestId, Payload, Socket, *Pending); Release(); });
+            Self->RunLatentReply(RequestId, TEXT("manage_pcg compile_biome"), [Self, RequestId, Payload, Socket, Pending]()
+                                 {
+                                     UWorld* Current = McpHandlerUtils::GetEditorWorld();
+                                     if (!Current || Pending->World.Get() != Current || Pending->Level.Get() != Current->GetCurrentLevel() ||
+                                         Pending->Target.IsStale() || Pending->Target.Get() != FindActorByNameInWorldForMcp(Current, Pending->Name, true)) {
+                                         Self->SendAutomationError(Socket, RequestId, TEXT("Biome target changed; solve discarded."), TEXT("CONFLICT")); return;
+                                     }
+                                     KeepOnGround(Current, Pending->Spec, Pending->Name, Pending->Solved);
+                                     BuildBiome(Self, RequestId, Payload, Socket, *Pending);
+                                 });
         });
     });
     return true;

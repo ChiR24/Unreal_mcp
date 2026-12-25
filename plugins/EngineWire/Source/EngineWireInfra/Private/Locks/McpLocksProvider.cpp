@@ -191,7 +191,7 @@ bool ReadStates(TArray<FFile>& Files, FString& OutProvider)
 	{
 		TSharedRef<FUpdateStatus, ESPMode::ThreadSafe> Update = ISourceControlOperation::Create<FUpdateStatus>();
 		Update->SetUpdateModifiedState(true);
-		Provider.Execute(Update, Paths, EConcurrency::Synchronous);
+		if (Provider.Execute(Update, Paths, EConcurrency::Synchronous) != ECommandResult::Succeeded) return false;
 	}
 	ReadCachedStates(Files);
 	return true;

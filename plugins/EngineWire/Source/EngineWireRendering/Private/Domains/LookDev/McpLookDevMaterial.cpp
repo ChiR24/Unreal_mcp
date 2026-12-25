@@ -115,6 +115,7 @@ UMaterial *SlabParent(FString &OutWhy) {
   UMaterial *M = LoadObject<UMaterial>(nullptr, *(PackageName + TEXT(".") + ParentName), nullptr, LOAD_NoWarn | LOAD_Quiet);
   float Version = -1;
   if (M) {
+    if (M->GetOutermost()->IsDirty()) { OutWhy = TEXT("The existing material has unsaved changes."); return nullptr; }
     for (UMaterialExpression *E : MCP_GET_MATERIAL_EXPRESSIONS(M)) {
       const UMaterialExpressionScalarParameter *P = Cast<UMaterialExpressionScalarParameter>(E);
       Version = P && P->ParameterName == TEXT("GraphVersion") ? P->DefaultValue : Version;
@@ -128,6 +129,7 @@ UMaterial *SlabParent(FString &OutWhy) {
     M = NewObject<UMaterial>(Package, FName(ParentName), RF_Public | RF_Standalone | RF_Transactional);
     FAssetRegistryModule::AssetCreated(M);
   }
+  if (Version < 0 && FPackageName::DoesPackageExist(PackageName)) { OutWhy = TEXT("Existing material has no generator version."); return nullptr; }
   if (Version != GraphVersion) {
     M->Modify();
     MCP_GET_MATERIAL_EXPRESSIONS(M).Empty();
@@ -136,16 +138,19 @@ UMaterial *SlabParent(FString &OutWhy) {
     M->PostEditChange();
   }
   // A rebuild whose save failed is current in memory alone: the next compile saves it, before an instance of it is.
-  if (M->GetOutermost()->IsDirty() && !McpSafeAssetSave(M)) {
-    OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
-    return nullptr;
-  }
   if (GShaderCompilingManager) {
     GShaderCompilingManager->FinishAllCompilation();
   }
   const FMaterialResource *Resource = MCP_GET_MATERIAL_RESOURCE(M);
-  if (Resource && Resource->GetCompileErrors().Num() > 0) {
+  if (!Resource || !Resource->IsCompilationFinished() || !Resource->GetGameThreadShaderMap()) {
+    OutWhy = FString::Printf(TEXT("%s has no completed shader map; not saved."), *PackageName); return nullptr;
+  }
+  if (Resource->GetCompileErrors().Num() > 0) {
     OutWhy = FString::Printf(TEXT("%s did not compile: %s"), *PackageName, *Resource->GetCompileErrors()[0]);
+    return nullptr;
+  }
+  if (M->GetOutermost()->IsDirty() && !McpSafeAssetSave(M)) {
+    OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
     return nullptr;
   }
   return M;

@@ -145,7 +145,7 @@ bool HandleWidgetAuthoringGenericComponent(
         }
 
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(WidgetBP);
-        CompileAndSaveWidgetBlueprint(WidgetBP, ResultJson); // the new widget is a variable: the class gets its property
+        if (!SaveWidgetOrReply(Subsystem, RequestId, RequestingSocket, WidgetBP, ResultJson)) return true;
 
         ResultJson->SetStringField(TEXT("widgetPath"), WidgetAuthoringHelpers::WidgetBlueprintPackagePath(WidgetBP));
         ResultJson->SetStringField(TEXT("componentName"), ComponentName);

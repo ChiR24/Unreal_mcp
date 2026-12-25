@@ -85,18 +85,16 @@ TSharedPtr<FJsonObject> Measured(const FGroup& Group, const TArray<FRead>& Reads
 	return Out;
 }
 
-void SaveMade(UMaterial& Parent, const TArray<TSharedPtr<FJsonValue>>& Instances)
+bool SaveMade(UMaterial& Parent, const TArray<TSharedPtr<FJsonValue>>& Instances)
 {
-	McpSafeOperations::McpSafeAssetSave(&Parent);
+	if (!McpSafeOperations::McpSafeAssetSave(&Parent)) return false;
 	for (const TSharedPtr<FJsonValue>& Made : Instances)
 	{
 		FString Path;
 		UObject* Instance = Made->AsObject()->TryGetStringField(TEXT("instance"), Path) ? FindObject<UObject>(nullptr, *Path) : nullptr;
-		if (Instance)
-		{
-			McpSafeOperations::McpSafeAssetSave(Instance);
-		}
-	}
+		if (!Instance || !McpSafeOperations::McpSafeAssetSave(Instance)) return false;
+    }
+    return true;
 }
 // A group that failed after its parent was made: its instances and parent deleted again; what could not be is named.
 void TakeBackMade(UMaterial* Parent, const TArray<TSharedPtr<FJsonValue>>& Instances, FJsonObject& Row)
@@ -243,7 +241,7 @@ void ShareGroup(const FGroup& Group, const TArray<FRead>& Reads, const FMcpEGrap
 	}
 	if (Options.bSave)
 	{
-		SaveMade(*Parent, Instances);
+		if (!SaveMade(*Parent, Instances)) Row.SetStringField(TEXT("error"), TEXT("Some generated assets could not be saved; inspect the listed assets."));
 	}
 }
 } // namespace McpMaterialEGraph

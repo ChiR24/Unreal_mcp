@@ -104,7 +104,7 @@ bool ReadActor(AActor* Actor, McpSpatial::FMesh& Out, TArray<UMaterialInterface*
             for (int32 C = 0; C < Placed.NumTriangles() * 3; ++C)
             {
                 double* Props = &Placed.CornerProps[C * Placed.NumCornerProps];
-                const FVector3d N = WorldNormal(T, FVector3d(Props[0], Props[1], Props[2])) * (bMirror ? -1.0 : 1.0);
+                const FVector3d N = WorldNormal(T, FVector3d(Props[0], Props[1], Props[2]));
                 Props[0] = N.X;
                 Props[1] = N.Y;
                 Props[2] = N.Z;

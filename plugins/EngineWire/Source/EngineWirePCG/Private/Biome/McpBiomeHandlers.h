@@ -3,10 +3,14 @@
 
 #include "Biome/McpBiomeVerify.h"
 #include "McpPCGPrivate.h"
+#include "UObject/StrongObjectPtr.h"
 
 #if MCP_HAS_PCG
 namespace McpBiome
 {
+/** Each pending job holds its own references, even when another job uses the same mesh. */
+TArray<TStrongObjectPtr<UObject>> KeepBiomeMeshes(const FSpec& Spec);
+
 // manage_pcg verify_biome and compile_biome (McpBiomeHandlers.cpp, McpBiomeCompile.cpp).
 bool HandleVerifyBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleCompileBiome(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

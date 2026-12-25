@@ -7,6 +7,7 @@
 #include "Domains/Blueprint/Twin/McpTwin.h"
 
 #include "Components/ActorComponent.h"
+#include "Foundation/Blueprint/McpAuditPreview.h"
 #include "Components/SceneComponent.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Dom/JsonObject.h"
@@ -167,8 +168,18 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Twin
   }
   // The samples, through the class's own handlers, with everything they could change kept first and put back after each
   // binding, so each binding starts from the level as it was.
-  UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
-  const bool bWasDirty = Package && Package->IsDirty();
+  FMcpAuditPreview Preview;
+  const FString OriginalLabel = Twin ? Twin->GetActorLabel() : FString();
+  if (Twin) {
+    Twin = Preview.Actor(Twin);
+    if (!Twin) { OutWhy = TEXT("Could not isolate the twin."); OutCode = TEXT("PREVIEW_FAILED"); return nullptr; }
+    for (int32 I = 0; I < Resolved.Num(); ++I) {
+      FResolved& R = Resolved[I];
+      if (!R.Object) continue;
+      R.Object = Preview.Bind(Twin, FString::Printf(TEXT("Target%d"), I), R.Object);
+      if (!R.Object) { OutWhy = TEXT("Could not isolate a target."); OutCode = TEXT("PREVIEW_FAILED"); return nullptr; }
+    }
+  }
   TArray<UObject *> Touched;
   if (Twin) {
     AddWithActor(Twin, Touched);
@@ -179,14 +190,6 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Twin
   TArray<FSnapshot> Kept;
   for (UObject *Object : Touched) {
     Kept.Add(TakeSnapshot(*Object));
-  }
-  // The samples run inside an undo step that records every object they could change: dropped when the snapshots put
-  // everything back, undone when they could not, so a sample never leaves the level changed.
-  const bool bOutermost = GEditor && GEditor->Trans && !GEditor->IsTransactionActive();
-  const FText Title = NSLOCTEXT("EngineWire", "AuditDigitalTwin", "Audit digital twin");
-  TUniquePtr<FScopedTransaction> Transaction = bOutermost ? MakeUnique<FScopedTransaction>(Title) : nullptr;
-  for (UObject *Object : Touched) {
-    Object->Modify();
   }
   int32 Driven = 0, Unreadable = 0;
   for (int32 I = 0; I < Bindings.Num() && Twin; ++I) {
@@ -233,22 +236,10 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Twin
     return Count;
   };
   TArray<TArray<FString>> Differs;
-  int32 NotRestored = PutBack(Differs);
-  if (Transaction && NotRestored == 0) {
-    Transaction->Cancel();
-  }
-  Transaction.Reset();
-  const FTransaction *Top = bOutermost && GEditor->Trans->GetQueueLength() > 0 ? GEditor->Trans->GetTransaction(GEditor->Trans->GetQueueLength() - 1) : nullptr;
-  if (NotRestored > 0 && Top && Top->GetTitle().EqualTo(Title) && GEditor->Trans->GetUndoCount() == 0 && GEditor->UndoTransaction(false)) {
-    NotRestored = PutBack(Differs);
-  }
+  PutBack(Differs);
   for (int32 Index = 0; Index < Kept.Num(); ++Index) {
     Judge(TEXT("restored"), Differs[Index].Num() == 0,
           FString::Printf(TEXT("%s not put back: %s"), *GetNameSafe(Kept[Index].Object.Get()), *FString::Join(Differs[Index], TEXT("; "))));
-  }
-  // Clean again only when everything was put back: a level the audit could not restore says so by staying dirty.
-  if (Package && NotRestored == 0) {
-    Package->SetDirtyFlag(bWasDirty);
   }
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   const TSharedPtr<FJsonObject> RuleObject = MakeShared<FJsonObject>();
@@ -265,7 +256,8 @@ TSharedPtr<FJsonObject> Audit(UWorld &World, UBlueprint &Blueprint, AActor *Twin
   Out->SetNumberField(TEXT("failed"), Failed);
   Out->SetNumberField(TEXT("bindings"), Bindings.Num());
   Out->SetNumberField(TEXT("samples"), Driven);
-  Out->SetStringField(TEXT("twin"), Twin ? Twin->GetActorLabel() : FString());
+  Out->SetStringField(TEXT("twin"), OriginalLabel);
+  Out->SetBoolField(TEXT("isolated"), true);
   Out->SetObjectField(TEXT("rules"), RuleObject);
   Out->SetArrayField(TEXT("bindingResults"), Rows);
   Out->SetArrayField(TEXT("violations"), Violations);

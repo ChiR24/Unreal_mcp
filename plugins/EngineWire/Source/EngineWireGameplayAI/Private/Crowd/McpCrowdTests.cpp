@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Testing/McpIsolatedTest.h"
 #include "Crowd/McpCrowd.h"
 #include "Crowd/McpSmartObjects.h"
 
@@ -141,6 +142,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdDefinitionUndoTest, "EngineWire.Gamepl
 // call was then refused, and the next undo ended the editor on the component that named it.
 bool FMcpCrowdDefinitionUndoTest::RunTest(const FString& Parameters)
 {
+	if (!McpRequireIsolatedTest(*this)) return false;
 	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	if (!FindObject<UClass>(nullptr, McpSmartObjects::DefinitionClassPath) || !World)
 	{

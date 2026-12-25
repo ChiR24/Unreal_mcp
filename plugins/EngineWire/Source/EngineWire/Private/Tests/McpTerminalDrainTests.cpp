@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "EngineWireSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -224,7 +225,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpDrainSessionTeardownTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	// The per-session half of the same criterion: sockets and the ledger. Every
 	// setup is asserted before the drain is judged, so a drain proof never runs
 	// over a container that was never populated.

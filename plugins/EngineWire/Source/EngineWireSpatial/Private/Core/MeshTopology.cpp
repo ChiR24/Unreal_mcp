@@ -203,7 +203,7 @@ TopologyReport AnalyzeTopology(const Mesh& input, double weldTolerance, bool che
         if (fans > 1) ++r.nonManifoldVertices;
     }
 
-    r.closed = r.boundaryEdges == 0 && r.nonManifoldEdges == 0 && r.triangles > 0;
+    r.closed = r.boundaryEdges == 0 && r.nonManifoldEdges == 0 && r.components > 0 && r.area > 0.0;
     r.oriented = r.inconsistentEdges == 0;
     if (r.closed)
     {

@@ -25,10 +25,11 @@ struct FMcpRenameTarget
 struct FMcpSettingsFollow
 {
     TMap<FName, FMcpRenameTarget> ByPackage;
-    TArray<TFunction<void(bool)>> Swaps; // true points at the new path, false back at the old one
+    TArray<TFunction<bool(bool)>> Swaps; // true points at the new path, false back at the old one
     TSet<UObject*> Touched;
     TArray<FString> Moved;
     TArray<FString> Blocking;
+    bool bCollision = false;
 
     bool Remap(const FSoftObjectPath& Path, FSoftObjectPath& OutNew) const
     {
@@ -73,9 +74,8 @@ struct FMcpSettingsFollow
         return !OutNew.IsEmpty() && OutNew != Folder;
     }
 
-    void Note(UObject* Owner, const FString& Label, TFunction<void(bool)> Swap)
+    void Note(UObject* Owner, const FString& Label, TFunction<bool(bool)> Swap)
     {
-        Swap(true);
         Swaps.Add(MoveTemp(Swap));
         Touched.Add(Owner);
         Moved.AddUnique(Label);
@@ -87,6 +87,7 @@ struct FMcpSettingsFollow
         {
             return;
         }
+        TSet<FSoftObjectPath> Targets;
         TArray<TPair<FSoftObjectPath, FSoftObjectPath>> Rekeys;
         FScriptMapHelper Helper(Map, Data);
         for (int32 Index = 0; Index < Helper.GetMaxIndex(); ++Index)
@@ -104,9 +105,11 @@ struct FMcpSettingsFollow
         {
             const FSoftObjectPath OldPath = Rekey.Key;
             const FSoftObjectPath NewPath = Rekey.Value;
+            FSoftObjectPtr To(NewPath);
+            if (!CanRekey(NewPath, Targets, Helper.FindMapIndexWithKey(&To) != INDEX_NONE)) { bCollision = true; return; }
             Note(Owner, Label + TEXT(" entry ") + OldPath.GetAssetName(), [Map, Data, OldPath, NewPath](bool bNew)
             {
-                RekeySoftMapEntry(Map, Data, bNew ? OldPath : NewPath, bNew ? NewPath : OldPath);
+                return RekeySoftMapEntry(Map, Data, bNew ? OldPath : NewPath, bNew ? NewPath : OldPath);
             });
         }
     }
@@ -126,7 +129,7 @@ struct FMcpSettingsFollow
                 if (Remap(*Path, NewPath))
                 {
                     const FSoftObjectPath OldPath = *Path;
-                    Note(Owner, Label, [Path, OldPath, NewPath](bool bNew) { *Path = bNew ? NewPath : OldPath; });
+                    Note(Owner, Label, [Path, OldPath, NewPath](bool bNew) { *Path = bNew ? NewPath : OldPath; return true; });
                 }
                 return;
             }
@@ -141,7 +144,7 @@ struct FMcpSettingsFollow
                 if (Value && Value->StartsWith(TEXT("/")) && (bFile ? RemapFile(*Value, NewValue) : RemapFolder(*Value, NewValue)))
                 {
                     const FString OldValue = *Value;
-                    Note(Owner, Label, [Value, OldValue, NewValue](bool bNew) { *Value = bNew ? NewValue : OldValue; });
+                    Note(Owner, Label, [Value, OldValue, NewValue](bool bNew) { *Value = bNew ? NewValue : OldValue; return true; });
                 }
                 return;
             }
@@ -160,7 +163,7 @@ struct FMcpSettingsFollow
             if (Remap(Ptr->ToSoftObjectPath(), NewPath))
             {
                 const FSoftObjectPath OldPath = Ptr->ToSoftObjectPath();
-                Note(Owner, Label, [Ptr, OldPath, NewPath](bool bNew) { *Ptr = FSoftObjectPtr(bNew ? NewPath : OldPath); });
+                Note(Owner, Label, [Ptr, OldPath, NewPath](bool bNew) { *Ptr = FSoftObjectPtr(bNew ? NewPath : OldPath); return true; });
             }
         }
         else if (const FArrayProperty* Array = CastField<FArrayProperty>(Property))
@@ -210,6 +213,11 @@ bool RenameWithSettingsFollow(const TArray<FAssetRenameData>& RenameData, const 
         }
     }
     // The same set AssetRenameManager's FindCDOReferences checks: native class defaults only.
+    TGuardValue<bool> NoSlowTaskWindows(GIsSilent, true);
+    TGuardValue<bool> NoModals(GIsRunningUnattendedScript, true);
+    // RenameAssets refuses outright while the registry is still discovering assets (just after startup).
+    IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+    if (Registry.IsLoadingAssets()) Registry.WaitForCompletion();
     for (TObjectIterator<UClass> It; It; ++It)
     {
         UClass* Class = *It;
@@ -226,29 +234,26 @@ bool RenameWithSettingsFollow(const TArray<FAssetRenameData>& RenameData, const 
     }
 
     // Nobody can answer a modal or watch a progress window during an MCP call.
-    TGuardValue<bool> NoSlowTaskWindows(GIsSilent, true);
-    TGuardValue<bool> NoModals(GIsRunningUnattendedScript, true);
-    // RenameAssets refuses outright while the registry is still discovering assets (just after startup).
-    IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-    if (Registry.IsLoadingAssets())
-    {
-        Registry.WaitForCompletion();
+    if (Follow.bCollision) {
+        OutFailure = TEXT("A settings map already has the destination key. Nothing was renamed.");
+        return false;
     }
-    const bool bRenamed = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().RenameAssets(RenameData);
-    for (int32 Index = Follow.Swaps.Num() - 1; Index >= 0 && !bRenamed; --Index)
-    {
-        Follow.Swaps[Index](false);
+    int32 Applied = 0;
+    while (Applied < Follow.Swaps.Num() && Follow.Swaps[Applied](true)) ++Applied;
+    const bool bRenamed = Applied == Follow.Swaps.Num() && FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get().RenameAssets(RenameData);
+    if (!bRenamed) {
+        bool bRestored = true;
+        while (Applied > 0) bRestored &= Follow.Swaps[--Applied](false);
+        if (!bRestored) { OutFailure = TEXT("Rename failed and settings could not be fully restored. Inspect the affected settings."); return false; }
     }
+    bool bPersisted = true;
     for (UObject* Defaults : Follow.Touched)
     {
         const UClass* Class = Defaults->GetClass();
-        if (!bRenamed)
-        {
-            continue;
-        }
+        if (!bRenamed) continue;
         if (Class->HasAnyClassFlags(CLASS_DefaultConfig))
         {
-            Defaults->TryUpdateDefaultConfigFile(FString(), false);
+            bPersisted &= Defaults->TryUpdateDefaultConfigFile(FString(), false);
         }
         else if (Class->HasAnyClassFlags(CLASS_Config))
         {
@@ -267,7 +272,8 @@ bool RenameWithSettingsFollow(const TArray<FAssetRenameData>& RenameData, const 
                               *FString::Join(Follow.Blocking, TEXT(", ")))
             : TEXT("Nothing was renamed: a destination is taken, a file is read-only, or a package is checked out elsewhere.");
     }
-    return bRenamed;
+    if (!bPersisted) OutFailure = TEXT("Assets were renamed but default settings could not be saved. Check settingsUpdated before retrying.");
+    return bRenamed && bPersisted;
 }
 
 } // namespace McpAssetRename

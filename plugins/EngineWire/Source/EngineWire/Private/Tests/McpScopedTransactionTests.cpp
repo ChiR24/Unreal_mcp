@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Foundation/McpCompensationReceipt.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 
@@ -59,7 +60,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpScopedTransactionUndoTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	if (!GEditor || !GEditor->Trans)
 	{
 		AddError(TEXT("No editor transaction buffer; undo cannot be proven here."));
@@ -115,7 +116,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpScopedTransactionRefusalTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 
 	// Each case is work no transaction can revert. The gate must open nothing,
 	// so the mutation must survive an undo attempt afterwards.
@@ -200,7 +201,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpScopedTransactionDurableEscapeTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	ClearUndoBuffer();
 	USceneComponent* Probe = MakeTransactionalProbe();
 

@@ -78,8 +78,14 @@ bool CopyLevelMapPackageFile(const FString& SourcePackagePath,
     ErrorMessage = FString::Printf(TEXT("Failed to copy level file from %s to %s"),
                                    *SourcePackagePath, *DestinationPackagePath);
     ErrorCode = TEXT("COPY_FAILED");
+    FString Why;
+    if (!RollbackCopiedDestinationArtifacts(Context, Result, Why)) {
+      ErrorMessage += TEXT(" Rollback incomplete: ") + Why;
+      ErrorCode = TEXT("ROLLBACK_FAILED");
+    }
     return false;
   }
+  DeleteLevelCopyDestinationBackups(Context);
   return true;
 }
 } // namespace McpLevelHandlers

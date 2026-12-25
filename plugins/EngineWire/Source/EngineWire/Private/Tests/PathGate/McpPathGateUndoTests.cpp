@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -74,7 +75,7 @@ void Step(const FMcpCapabilityPrincipal* Caller, const FString& Title, UPhysical
 // once only its own steps lie since. A caller not held to paths undoes any step.
 bool FMcpPathGateUndoTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	if (!Subsystem || !GEditor->Trans)
 	{

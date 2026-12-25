@@ -31,6 +31,27 @@
 #include "Containers/Ticker.h"
 #include "Safety/McpSafeOperationsRenderGuard.h"
 #include "UnrealEdMisc.h"
+#include "Core/Journal/McpChangeJournal.h"
+
+namespace McpDelayedExit
+{
+struct FApproval
+{
+  TSet<TWeakObjectPtr<UPackage>> Packages;
+  uint64 Revision = McpChangeJournal::LatestSeq();
+  TSharedRef<bool> Edited = MakeShared<bool>(false);
+  FDelegateHandle Watch() const {
+    return UPackage::PackageMarkedDirtyEvent.AddLambda([Flag = Edited, Approved = Packages](UPackage* Package, bool) {
+      if (Approved.Contains(Package)) *Flag = true;
+    });
+  }
+  bool Current(const TArray<UPackage*>& Dirty) const {
+    if (*Edited || McpMovieRenderRunning() || Revision != McpChangeJournal::LatestSeq()) return false;
+    for (UPackage* Package : Dirty) if (!Package || !Packages.Contains(Package)) return false;
+    return true;
+  }
+};
+}
 
 bool UEngineWireSubsystem::HandleControlEditorRestart(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -110,11 +131,18 @@ bool UEngineWireSubsystem::HandleControlEditorRestart(
     return true;
   }
 
+  McpDelayedExit::FApproval Approval;
+  if (bDiscardUnsaved) {
+    for (UPackage* Package : DirtyWorldPackages) Approval.Packages.Add(Package);
+    for (UPackage* Package : DirtyContentPackages) Approval.Packages.Add(Package);
+  }
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetBoolField(TEXT("restarting"), bRelaunch);
   Resp->SetBoolField(TEXT("closing"), !bRelaunch);
   Resp->SetNumberField(TEXT("delaySeconds"), DelaySeconds);
-  Resp->SetNumberField(TEXT("discardedPackageCount"), DirtyNames.Num());
+  Resp->SetBoolField(TEXT("scheduled"), true);
+  Resp->SetNumberField(TEXT("pendingDiscardCount"), bRelaunch ? 0 : Approval.Packages.Num());
+  const FDelegateHandle Watch = Approval.Watch();
   Resp->SetStringField(TEXT("projectPath"), FPaths::GetProjectFilePath());
   SendAutomationResponse(
       Socket, RequestId, true,
@@ -129,23 +157,21 @@ bool UEngineWireSubsystem::HandleControlEditorRestart(
   // already made that decision explicitly -- leaving it true would raise a
   // modal dialog that no remote caller can answer.
   FTSTicker::GetCoreTicker().AddTicker(
-      FTickerDelegate::CreateLambda([bRelaunch, bDiscardUnsaved](float) {
+      FTickerDelegate::CreateLambda([bRelaunch, bDiscardUnsaved, Approval, Watch](float) {
+        UPackage::PackageMarkedDirtyEvent.Remove(Watch);
+        TArray<UPackage *> Dirty, Content;
+        FEditorFileUtils::GetDirtyWorldPackages(Dirty);
+        FEditorFileUtils::GetDirtyContentPackages(Content);
+        Dirty.Append(Content);
+        if (!GEditor || !Approval.Current(Dirty)) {
+          UE_LOG(LogEngineWireSubsystem, Warning, TEXT("Cancelled scheduled editor exit: editor state changed."));
+          return false;
+        }
         if (bRelaunch) {
           FUnrealEdMisc::Get().RestartEditor(/*bWarn=*/false);
-        } else if (GEditor) {
-          // CloseEditor has no bWarn: the main frame asks to save anything dirty,
-          // so packages the caller chose to discard are marked clean first.
+        } else {
           if (bDiscardUnsaved) {
-            TArray<UPackage *> Dirty;
-            TArray<UPackage *> DirtyContent;
-            FEditorFileUtils::GetDirtyWorldPackages(Dirty);
-            FEditorFileUtils::GetDirtyContentPackages(DirtyContent);
-            Dirty.Append(DirtyContent);
-            for (UPackage *Package : Dirty) {
-              if (Package) {
-                Package->SetDirtyFlag(false);
-              }
-            }
+            for (UPackage *Package : Dirty) Package->SetDirtyFlag(false);
           }
           GEditor->CloseEditor(); // ends PIE first, then requests engine exit
         }
@@ -154,3 +180,29 @@ bool UEngineWireSubsystem::HandleControlEditorRestart(
       static_cast<float>(DelaySeconds));
   return true;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveDelayedExit, "EngineWire.Preservation.DelayedExit", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveDelayedExit::RunTest(const FString&)
+{
+    McpDelayedExit::FApproval Scope;
+    UPackage* Package = McpCreatePackageOrNull(TEXT("/Temp/McpExit_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    if (!TestNotNull(TEXT("temporary package"), Package)) return false;
+    Scope.Packages.Add(Package);
+    TestFalse(TEXT("a new package cancels exit"), Scope.Current({Package, GetTransientPackage()}));
+    const FDelegateHandle Watch = Scope.Watch();
+    Package->SetDirtyFlag(true);
+    Package->MarkPackageDirty();
+    UPackage::PackageMarkedDirtyEvent.Remove(Watch);
+    TestTrue(TEXT("subsequent marks invalidate prior approval"), *Scope.Edited);
+    *Scope.Edited = false;
+    ++Scope.Revision;
+    TestFalse(TEXT("a new edit of the same package cancels exit"), Scope.Current({Package}));
+    Package->SetDirtyFlag(false);
+    Package->MarkAsGarbage();
+    return true;
+}
+#endif

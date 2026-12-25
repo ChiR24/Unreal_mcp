@@ -5,6 +5,7 @@
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Safety/McpSafeOperationsMapLoad.h"
 #include "Safety/McpSafeOperationsWorldDelete.h"
+#include "Engine/LevelStreaming.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace McpSafeOperations
@@ -46,6 +47,13 @@ inline bool SwitchAwayFromFolderWorldsIfNeeded(const FString& FolderPath, const 
         return true;
     }
 
+    for (const FAssetData& Map : WorldAssets)
+    {
+        if (const UPackage* P = FindPackage(nullptr, *Map.PackageName.ToString()); P && P->IsDirty()) return false;
+        if (UWorld* Open = McpHandlerUtils::GetEditorWorldUnheld())
+            for (const ULevelStreaming* Entry : Open->GetStreamingLevels())
+                if (Entry && Entry->GetWorldAssetPackageFName() == Map.PackageName) return false;
+    }
     bool bCurrentWorldInFolder = false;
     FString CurrentWorldPath;
     if (GEditor)
@@ -53,7 +61,7 @@ inline bool SwitchAwayFromFolderWorldsIfNeeded(const FString& FolderPath, const 
         if (UWorld* CurrentEditorWorld = McpHandlerUtils::GetEditorWorldUnheld())
         {
             CurrentWorldPath = CurrentEditorWorld->GetOutermost()->GetName();
-            bCurrentWorldInFolder = CurrentWorldPath.StartsWith(FolderPath, ESearchCase::IgnoreCase);
+            bCurrentWorldInFolder = CurrentWorldPath.StartsWith(FolderPath + TEXT("/"), ESearchCase::IgnoreCase);
         }
     }
 
@@ -75,6 +83,9 @@ inline bool SwitchAwayFromFolderWorldsIfNeeded(const FString& FolderPath, const 
         bTargetWorldLoaded ? 1 : 0,
         bCurrentWorldInFolder ? 1 : 0);
 
+    TArray<UPackage*> DirtyWorlds;
+    FEditorFileUtils::GetDirtyWorldPackages(DirtyWorlds);
+    if (!DirtyWorlds.IsEmpty() || McpHandlerUtils::IsPlaySessionRunning()) return false;
     UWorld* SafeWorld = GEditor ? GEditor->NewMap(false) : nullptr;
     if (!SafeWorld)
     {
@@ -89,7 +100,7 @@ inline bool SwitchAwayFromFolderWorldsIfNeeded(const FString& FolderPath, const 
     const FString SafeWorldPackage = CurrentEditorWorld
         ? CurrentEditorWorld->GetOutermost()->GetName()
         : FString();
-    if (!CurrentEditorWorld || SafeWorldPackage.StartsWith(FolderPath, ESearchCase::IgnoreCase))
+    if (!CurrentEditorWorld || SafeWorldPackage.StartsWith(FolderPath + TEXT("/"), ESearchCase::IgnoreCase))
     {
         UE_LOG(LogMcpSafeOperations, Error,
             TEXT("McpSafeDeleteFolder: Transient world switch did not leave target folder (currentWorld=%s targetFolder=%s)"),
@@ -192,7 +203,7 @@ inline bool DeleteRiskySpecialAssets(
 
     UE_LOG(LogMcpSafeOperations, Log,
         TEXT("McpSafeDeleteFolder: Deleted %d total risky special-delete assets"), DeletedRisky);
-    return true;
+    return DeletedRisky == RiskyAnimationAssets.Num();
 }
 
 inline bool DeleteSafeAssets(const TArray<FAssetData>& SafeAssets, const FMcpDeleteProgress& Progress)

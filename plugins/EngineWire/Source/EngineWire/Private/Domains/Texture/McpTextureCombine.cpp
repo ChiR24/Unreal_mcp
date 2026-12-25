@@ -125,21 +125,13 @@ TSharedPtr<FJsonObject> HandleCombineTextures(const TSharedPtr<FJsonObject>& Par
     {
         TEXTURE_ERROR_RESPONSE(Error);
     }
-    UTexture2D* OutputTexture = CreateEmptyTexture(Path, Name, Width, Height, false);
-    if (!OutputTexture)
-    {
-        TEXTURE_ERROR_RESPONSE(TEXT("Failed to create output texture"));
-    }
-    OutputTexture->SRGB = BaseTex->SRGB;
-
+    if (!CanWriteDerived(Path, Name, BaseTex) || !CanWriteDerived(Path, Name, OverlayTex)) { TEXTURE_ERROR_RESPONSE(TEXT("Choose an output distinct from every source texture")); }
     const TArray<uint8> BasePixels = ReadSourceBGRA(BaseTex);
     const TArray<uint8> OverlayPixels = ReadSourceBGRA(OverlayTex);
-    uint8* OutData = OutputTexture->Source.LockMip(0);
-    if (BasePixels.IsEmpty() || OverlayPixels.IsEmpty() || !OutData)
-    {
-        if (OutData) OutputTexture->Source.UnlockMip(0);
-        TEXTURE_ERROR_RESPONSE(TEXT("Failed to lock texture data"));
-    }
+    if (BasePixels.IsEmpty() || OverlayPixels.IsEmpty()) { TEXTURE_ERROR_RESPONSE(TEXT("Cannot read source pixels")); }
+    TArray<uint8> Derived;
+    Derived.SetNumUninitialized(Width * Height * 4);
+    uint8* OutData = Derived.GetData();
     const uint8* BaseData = BasePixels.GetData();
     const uint8* OverlayData = OverlayPixels.GetData();
 
@@ -200,10 +192,12 @@ TSharedPtr<FJsonObject> HandleCombineTextures(const TSharedPtr<FJsonObject>& Par
         OutData[Idx + 3] = static_cast<uint8>(FMath::Clamp(OutAlpha * 255.0f + 0.5f, 0.0f, 255.0f));
     }
 
-    OutputTexture->Source.UnlockMip(0);
-    OutputTexture->UpdateResource();
-    FAssetRegistryModule::AssetCreated(OutputTexture);
-    Response->SetBoolField(TEXT("saved"), McpSafeAssetSave(OutputTexture));
+    UTexture2D* OutputTexture = CreateEmptyTexture(Path, Name, Width, Height, false, Derived.GetData());
+    if (!OutputTexture) { TEXTURE_ERROR_RESPONSE(TEXT("Cannot create output; choose a clean, single-image target")); }
+    OutputTexture->SRGB = BaseTex->SRGB;
+    const bool bSaved = SaveTextureAsset(OutputTexture);
+    Response->SetBoolField(TEXT("saved"), bSaved);
+    if (!bSaved) { TEXTURE_ERROR_RESPONSE(TEXT("Texture changed in memory but could not be saved")); }
     Response->SetBoolField(TEXT("success"), true);
     Response->SetStringField(TEXT("message"), FString::Printf(TEXT("Textures combined (mode: %s)"), *BlendMode));
     Response->SetStringField(TEXT("assetPath"), Path / Name);

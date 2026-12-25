@@ -100,6 +100,8 @@ bool HandleDeleteLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
                              Deletion.SidecarErrorCode.IsEmpty()
                                  ? TEXT("SOURCE_EXTERNAL_DELETE_FAILED")
                                  : Deletion.SidecarErrorCode);
+    } else if (!References.FailedLevels.IsEmpty() || !References.UnsavedLevels.IsEmpty()) {
+      Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, TEXT("Level removed but some referencing maps still need attention."), Result, TEXT("PARTIAL_FAILURE"));
     } else if (bDeletedWithSidecars) {
       Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true,
                              bNowhere ? FString::Printf(TEXT("No level at %s; nothing was deleted"), *LongPackageName)

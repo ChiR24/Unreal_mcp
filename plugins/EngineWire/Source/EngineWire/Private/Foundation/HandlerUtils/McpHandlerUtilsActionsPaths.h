@@ -93,18 +93,7 @@ T* FindActorOfClassForMcp(UWorld* World, const FString& Target)
 	{
 		return nullptr;
 	}
-	for (TActorIterator<T> It(World); It; ++It)
-	{
-		// A path-restricted caller finds only actors in a level inside its prefixes.
-		if ((It->GetActorLabel().Equals(Target, ESearchCase::IgnoreCase) ||
-			It->GetName().Equals(Target, ESearchCase::IgnoreCase) ||
-			It->GetPathName().Equals(Target, ESearchCase::IgnoreCase)) &&
-			McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
-		{
-			return *It;
-		}
-	}
-	return nullptr;
+	return Cast<T>(FindActorByNameInWorldForMcp(World, Target, true));
 }
 
 // A name compared loosely: lower case, spaces and underscores dropped ("Path Tracing", "path_tracing" and

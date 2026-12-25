@@ -1,5 +1,6 @@
 // McpDailyAssetsTests.cpp — the daily calls (McpDailyCallsTests.cpp) for a sound, a widget and a sequence.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -17,7 +18,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailySequencesTest, "EngineWire.Daily.Seque
 
 bool FMcpDailySoundsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"(
 (manage_audio.edit_metasound :edit "create" :assetPath "/Game/DAILY/MS_DAILY")
@@ -46,7 +47,7 @@ bool FMcpDailySoundsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyWidgetsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"(
 (blueprint.edit_widget_blueprint :edit "create" :widgetPath "/Game/DAILY/WBP_DAILY")
@@ -74,7 +75,7 @@ bool FMcpDailyWidgetsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailySequencesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000))

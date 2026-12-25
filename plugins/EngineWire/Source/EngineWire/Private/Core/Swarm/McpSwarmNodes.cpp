@@ -99,7 +99,7 @@ AActor* FindNode(const FString& Node)
 	{
 		return nullptr;
 	}
-	if (const TWeakObjectPtr<AActor>* Alias = Pasted().Find(Node); Alias && Alias->IsValid())
+	if (const TWeakObjectPtr<AActor>* Alias = Pasted().Find(Node); Alias && Alias->IsValid() && Alias->Get()->GetWorld() == EditorWorld())
 	{
 		return Alias->Get();
 	}

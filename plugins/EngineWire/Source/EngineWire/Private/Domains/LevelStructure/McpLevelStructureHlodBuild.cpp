@@ -1,6 +1,7 @@
 #include "Domains/LevelStructure/McpLevelStructureActions.h"
 #include "Domains/SystemControl/McpSystemProcessRun.h"
 #include "Safety/McpSafeOperationsMapLoad.h"
+#include "Core/Journal/McpChangeJournal.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
@@ -81,11 +82,13 @@ TArray<FString> UnsavedPackages()
 {
     TArray<UPackage*> Dirty;
     FEditorFileUtils::GetDirtyWorldPackages(Dirty);
-    FEditorFileUtils::GetDirtyContentPackages(Dirty);
+    TArray<UPackage*> Content;
+    FEditorFileUtils::GetDirtyContentPackages(Content);
+    Dirty.Append(Content);
     TArray<FString> Names;
     for (const UPackage* Package : Dirty)
     {
-        if (Package && !Package->GetName().StartsWith(TEXT("/Temp/")) && !IsEngineContent(Package->GetName()))
+        if (Package && Package->IsDirty() && !IsEngineContent(Package->GetName()))
         {
             Names.Add(Package->GetName());
         }
@@ -94,6 +97,12 @@ TArray<FString> UnsavedPackages()
 }
 
 // After the builder: the asset registry learns the HLOD actors it wrote, then the level opens again.
+bool CanReopen(TWeakObjectPtr<UWorld> Waiting, uint64 Before)
+{
+    return Waiting.IsValid() && Waiting.Get() == McpHandlerUtils::GetEditorWorld() && !McpHandlerUtils::IsPlaySessionRunning()
+        && !Waiting->GetOutermost()->IsDirty() && Before == McpChangeJournal::LatestSeq() && UnsavedPackages().IsEmpty();
+}
+
 bool ReopenLevel(const FString& MapPackageName)
 {
     IAssetRegistry& AssetRegistry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
@@ -154,7 +163,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
     }
 
     const FString MapPackageName = World->GetPackage()->GetLoadedPath().GetPackageName();
-    const FString Stamp = FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));
+    const FString Stamp = FGuid::NewGuid().ToString(EGuidFormats::Digits);
     const FString RunLogPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectLogDir() / TEXT("WorldPartition") / (TEXT("MCP-HLODs-") + Stamp + TEXT(".log")));
     const FString ProjectPath = FPaths::IsProjectFilePathSet() ? FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()) : FString(FApp::GetProjectName());
     // The arguments FWorldPartitionEditorModule::BuildHLODs and RunCommandletAsExternalProcess pass.
@@ -164,24 +173,27 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
 
     // The builder writes this level's packages: the editor lets go of them first, as its own build does.
     GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->CloseAllAssetEditors();
-    if (!UEditorLoadingAndSavingUtils::NewBlankMap(false))
+    UWorld* WaitingWorld = UEditorLoadingAndSavingUtils::NewBlankMap(false);
+    if (!WaitingWorld)
     {
         return Refuse(TEXT("The level could not be closed for the build."), TEXT("LEVEL_CLOSE_FAILED"));
     }
+    const TWeakObjectPtr<UWorld> Waiting(WaitingWorld);
+    const uint64 Before = McpChangeJournal::LatestSeq();
     const TWeakObjectPtr<UEngineWireSubsystem> WeakSubsystem(Subsystem);
     FString StartError;
     const TSharedPtr<FMonitoredProcess> Process = McpProcessRun::Start(FPlatformProcess::ExecutablePath(), Params, FString(),
-        [WeakSubsystem, RequestId, Socket, MapPackageName, RunLogPath, bDelete](const McpProcessRun::FEnded& Ended)
+        [WeakSubsystem, RequestId, Socket, MapPackageName, RunLogPath, bDelete, Waiting, Before](const McpProcessRun::FEnded& Ended)
         {
             GHlodBuildRunning = false;
-            const bool bReopened = ReopenLevel(MapPackageName);
             UEngineWireSubsystem* Self = WeakSubsystem.Get();
             if (!Self)
             {
                 return;
             }
-            Self->RunLatentReply(RequestId, TEXT("manage_level_structure build_hlods"), [Self, RequestId, Socket, MapPackageName, RunLogPath, bDelete, bReopened, Ended]()
+            Self->RunLatentReply(RequestId, TEXT("manage_level_structure build_hlods"), [Self, RequestId, Socket, MapPackageName, RunLogPath, bDelete, Waiting, Before, Ended]()
             {
+                const bool bReopened = CanReopen(Waiting, Before) && ReopenLevel(MapPackageName);
                 TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
                 Resp->SetStringField(TEXT("levelPath"), MapPackageName);
                 Resp->SetStringField(TEXT("mode"), bDelete ? TEXT("delete") : TEXT("build"));
@@ -208,7 +220,7 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
         }, StartError);
     if (!Process.IsValid())
     {
-        const bool bReopened = ReopenLevel(MapPackageName);
+        const bool bReopened = CanReopen(Waiting, Before) && ReopenLevel(MapPackageName);
         Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s %s"), *StartError,
             bReopened ? TEXT("The level is open again.") : TEXT("The level could not be opened again.")), TEXT("PROCESS_LAUNCH_FAILED"));
         return true;
@@ -221,3 +233,16 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
     return true;
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveHlodOwnership, "EngineWire.Preservation.HlodOwnership", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveHlodOwnership::RunTest(const FString&)
+{
+    UWorld* World = McpHandlerUtils::GetEditorWorld();
+    TestFalse(TEXT("lost blank map never reopens an old map"), McpLevelStructure::CanReopen({}, McpChangeJournal::LatestSeq()));
+    TestFalse(TEXT("changed world is kept"), McpLevelStructure::CanReopen(World, McpChangeJournal::LatestSeq() + 1));
+    return true;
+}
+#endif

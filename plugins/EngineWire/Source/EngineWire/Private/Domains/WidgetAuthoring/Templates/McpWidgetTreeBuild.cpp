@@ -250,7 +250,7 @@ bool HandleWidgetAuthoringTreeBuild(UEngineWireSubsystem& Subsystem, const FStri
         Subsystem.SendAutomationError(Socket, RequestId, ValidationError + TEXT(" The tree was removed again."), TEXT("ENGINE_ERROR"));
         return true;
     }
-    CompileAndSaveWidgetBlueprint(WidgetBP, ResultJson); // every widget is a variable: give the generated class their properties
+    if (!SaveWidgetOrReply(Subsystem, RequestId, Socket, WidgetBP, ResultJson)) return true;
     TArray<TSharedPtr<FJsonValue>> Names;
     for (const UWidget* Widget : Created)
     {

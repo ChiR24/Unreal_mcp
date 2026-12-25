@@ -1,6 +1,7 @@
 // McpDailyReadsTests.cpp — the daily reads (McpDailyCallsTests.cpp) against known answers, and the two compilers most props are
 // made with, which answer once they have worked in the background.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -17,7 +18,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPicturesTest, "EngineWire.Daily.Pictur
 
 bool FMcpDailyReadsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Cube = Daily.Run(TEXT(R"(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000) :tags (list "DAILY"))
@@ -57,7 +58,7 @@ bool FMcpDailyReadsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyCompilersTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     // A block with two holes through it (genus 2), and a capsule 20 cm thick and 60 long between its ends (108,909 cm3).
     Daily->Start(TEXT(R"(
@@ -92,7 +93,7 @@ bool FMcpDailyCompilersTest::RunTest(const FString& Parameters)
 // mesh of a component that is none); one no row has is a slip.
 bool FMcpDailyLeftOutTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000))
@@ -116,7 +117,7 @@ bool FMcpDailyLeftOutTest::RunTest(const FString& Parameters)
 // A mesh as a file: what its material works out is baked into textures of the size asked for, and with 0 into none.
 bool FMcpDailyExportsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     Daily->Start(TEXT(R"ew(
 (material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
@@ -164,7 +165,7 @@ bool FMcpDailyExportsTest::RunTest(const FString& Parameters)
 // A picture of one asset as a file, at the size asked for; an editor that draws nothing says so and leaves no file.
 bool FMcpDailyPicturesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString File = FPaths::ProjectSavedDir() / Daily.Name + TEXT(".png");
     const FString Read = Daily.Run(TEXT(R"((let shot (try (asset.process_asset :process "thumbnail" :assetPath "/Engine/BasicShapes/Cube" :width 64 :height 48 :outputPath "Saved/DAILY.png") (obj :width 0 :height 0)))

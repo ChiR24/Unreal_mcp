@@ -15,6 +15,8 @@
 #include "Domains/Geometry/McpGeometryScriptGuard.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "Engine/StaticMesh.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 
@@ -73,6 +75,7 @@ void LayBoxes(UWorld* World, const TArray<FPiece>& Pieces, UStaticMesh& Mesh, co
         Actor->Modify();
         Actor->GetStaticMeshComponent()->SetStaticMesh(&Mesh);
         Actor->SetActorTransform(FitMesh(Mesh, P));
+        if (Actor->GetStaticMeshComponent()->GetStaticMesh() != &Mesh || !Actor->GetActorTransform().Equals(FitMesh(Mesh, P))) return;
         Actor->SetActorLabel(P.Label);
         Actor->SetFolderPath(FName(*Folder));
         Actor->Tags.AddUnique(Tag);
@@ -135,21 +138,30 @@ FSolid LaySolid(UWorld* World, const FPlan& Plan, const TArray<FPiece>& Pieces, 
         Out.Why = FString::Printf(TEXT("it has %.0f cm3 the boxes lack and lacks %.0f cm3 they have"), Out.Extra, Out.Missing);
     }
     Out.bOk = true;
-    if (!Target.bApply) return Out;
+    if (!Target.bApply || !Out.bHolds) return Out;
     Out.Asset = FString::Printf(TEXT("%s/SM_%s_Shell"), *Target.AssetFolder, *Target.Name);
     FString Code, Error;
+    if (!McpCheckNewAssetPath(Out.Asset, Error, Code)) {
+        if (Code != TEXT("ASSET_ALREADY_EXISTS")) { Out.bOk = Out.bHolds = false; Out.Why = Error; return Out; }
+        Out.Asset += TEXT("_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+        if (!McpCheckNewAssetPath(Out.Asset, Error, Code)) { Out.bOk = Out.bHolds = false; Out.Why = Error; return Out; }
+    }
     UStaticMesh* Written = McpWriteStaticMesh(Solid.Boolean.Mesh, Solid.Materials, Out.Asset, Bounds.Min, TEXT("complex"), Code, Error);
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     AStaticMeshActor* Actor = Written ? World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), FTransform(Bounds.Min), Params) : nullptr;
-    if (!Actor)
+    if (Actor) {
+        Actor->Modify();
+        Actor->GetStaticMeshComponent()->SetStaticMesh(Written);
+    }
+    if (!Actor || Actor->GetStaticMeshComponent()->GetStaticMesh() != Written)
     {
+        const bool bRemoved = !Actor || World->EditorDestroyActor(Actor, true);
         Out.bOk = Out.bHolds = false;
         Out.Why = Written ? TEXT("the shell's actor could not be spawned") : FString::Printf(TEXT("%s: %s"), *Code, *Error);
+        if (Written && (!bRemoved || !McpSafeOperations::McpDeleteAssetAndFile(Out.Asset))) Out.Why += TEXT("; cleanup incomplete: ") + Out.Asset;
         return Out;
     }
-    Actor->Modify();
-    Actor->GetStaticMeshComponent()->SetStaticMesh(Written);
     Actor->SetActorLabel(Target.Name + TEXT("_Shell"));
     Actor->SetFolderPath(FName(*Target.Folder));
     Actor->Tags.AddUnique(Target.Tag);

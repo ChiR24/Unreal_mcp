@@ -113,7 +113,7 @@ void EndTrials(const TSharedRef<FSaveTrials>& Trials, const bool bPassed, const 
     Result->SetBoolField(TEXT("restored"), Trials->bAllRestored);
     const FString Restored = Trials->bAllRestored ? TEXT(" Every test run was undone.")
                            : TEXT(" A test run could not all be undone: tests[].rollback and assetsLeft say what stays.");
-    if (!bPassed)
+    if (!bPassed || !Trials->bAllRestored)
     {
         Bridge.SendAutomationResponse(Trials->Socket, Trials->RequestId, false,
             Failure + TEXT(" Nothing was saved.") + Restored, Result, TEXT("RECIPE_TEST_FAILED"));
@@ -196,7 +196,7 @@ void NextTrial(const TSharedRef<FSaveTrials>& Trials)
     {
         TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
         Row->SetNumberField(TEXT("test"), Index);
-        Row->SetBoolField(TEXT("passed"), Outcome.bPassed);
+        Row->SetBoolField(TEXT("passed"), Outcome.CanAdvance());
         Row->SetArrayField(TEXT("steps"), McpHandlerUtils::ToJsonStringArray(Outcome.Steps));
         Row->SetArrayField(TEXT("verdicts"), Outcome.Verdicts);
         if (!Outcome.bRan)
@@ -212,7 +212,11 @@ void NextTrial(const TSharedRef<FSaveTrials>& Trials)
         }
         Trials->Rows.Add(MakeShared<FJsonValueObject>(Row));
         Trials->bAllRestored &= Outcome.bRestored;
-        if (Outcome.bPassed)
+        if (!Outcome.bRestored) {
+            EndTrials(Trials, false, TEXT("Trial restoration incomplete. No further trials ran."));
+            return;
+        }
+        if (Outcome.CanAdvance())
         {
             NextTrial(Trials);
             return;
@@ -236,7 +240,7 @@ void NextTrial(const TSharedRef<FSaveTrials>& Trials)
                                                *GetJsonStringField(V, TEXT("verdict")), *GetJsonStringField(V, TEXT("actual"))));
                 }
             }
-            Failure = FString::Printf(TEXT("Test %d ran, but %s."), Index, *FString::Join(Failed, TEXT("; ")));
+            Failure = Failed.IsEmpty() ? TEXT("The trial did not execute an assertion.") : FString::Printf(TEXT("Test %d ran, but %s."), Index, *FString::Join(Failed, TEXT("; ")));
         }
         EndTrials(Trials, false, Failure);
     };
@@ -244,3 +248,34 @@ void NextTrial(const TSharedRef<FSaveTrials>& Trials)
 }
 } // namespace RecipeParts
 } // namespace McpRecipes
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Editor.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveTrialEvidence, "EngineWire.Preservation.TrialEvidence", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveTrialEvidence::RunTest(const FString&)
+{
+    using namespace McpScript;
+    auto* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+    if (!TestNotNull(TEXT("subsystem"), Bridge)) return false;
+    FRunLimits Limits;
+    Limits.DeadlineSeconds = FPlatformTime::Seconds() + 5;
+    const TSet<FString> None;
+    FMcpCapabilityPrincipal Principal;
+    for (const bool bRun : {false, true}) {
+        TArray<McpGraphCode::FSExpr> Forms;
+        FString Why;
+        FRunner Runner(*Bridge, TEXT("preserve-trial"), nullptr, Principal, None, Limits);
+        if (!TestTrue(TEXT("parse"), McpGraphCode::ParseSExpr(bRun ? TEXT("(if true (expect true))") : TEXT("(if false (expect true))"), Forms, Why))) return false;
+        TestTrue(TEXT("script runs"), Runner.Run(Forms));
+        TestEqual(TEXT("only executed assertions count"), Runner.AssertionsRun, bRun ? 1 : 0);
+    }
+    FTrialOutcome Trial;
+    Trial.bRan = Trial.bPassed = true;
+    TestFalse(TEXT("restoration failure stops the trials"), Trial.CanAdvance());
+    Trial.bRestored = true;
+    TestTrue(TEXT("clean run may advance"), Trial.CanAdvance());
+    return true;
+}
+#endif

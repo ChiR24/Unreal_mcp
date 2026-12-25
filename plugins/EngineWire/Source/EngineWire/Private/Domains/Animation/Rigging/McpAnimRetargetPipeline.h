@@ -115,6 +115,10 @@ inline UIKRigDefinition *McpBuildIKRig(USkeletalMesh *Mesh,
                                *PackagePath, *AssetName);
     return nullptr;
   }
+  if (bSave && Rig->GetOutermost()->IsDirty() && FPackageName::DoesPackageExist(Rig->GetOutermost()->GetName())) {
+    OutError = TEXT("The IK Rig has unsaved changes. Save it or use another path.");
+    return nullptr;
+  }
   UIKRigController *Controller = UIKRigController::GetController(Rig);
   if (Controller == nullptr) {
     OutError = TEXT("IK Rig has no controller");
@@ -132,6 +136,7 @@ inline UIKRigDefinition *McpBuildIKRig(USkeletalMesh *Mesh,
   if (bOutSaved) {
     *bOutSaved = bSaved;
   }
+  if (bSave && !bSaved) { OutError = TEXT("Could not save the IK Rig"); return nullptr; }
   return Rig;
 }
 
@@ -148,6 +153,10 @@ inline UIKRetargeter *McpBuildRetargeter(UIKRigDefinition *SourceRig,
   if (bExisting) {
     if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Retargeter) || McpSafeOperations::IsEngineContentPackage(Full)) {
       OutError = FString::Printf(TEXT("The IK Retargeter %s is engine content or outside this caller's paths, so it is not rebuilt."), *Full);
+      return nullptr;
+    }
+    if (Retargeter->GetOutermost()->IsDirty()) {
+      OutError = TEXT("The retargeter has unsaved changes. Save it or use another path.");
       return nullptr;
     }
     Retargeter->Modify();
@@ -189,7 +198,7 @@ inline UIKRetargeter *McpBuildRetargeter(UIKRigDefinition *SourceRig,
     FAssetRegistryModule::AssetCreated(Retargeter);
   }
   Retargeter->MarkPackageDirty();
-  McpSafeOperations::McpSafeAssetSave(Retargeter);
+  if (!McpSafeOperations::McpSafeAssetSave(Retargeter)) { OutError = TEXT("Could not save the retargeter"); return nullptr; }
   return Retargeter;
 }
 

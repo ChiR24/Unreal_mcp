@@ -37,7 +37,7 @@ McpSpatial::FMesh FromDynamicMesh(const UE::Geometry::FDynamicMesh3& Mesh, const
     {
         const FIndex3i Tri = Mesh.GetTriangle(Tid);
         const int32 Order[3] = {0, bMirror ? 1 : 2, bMirror ? 2 : 1};
-        const FVector3d FaceNormal = WorldNormal(ToWorld, Mesh.GetTriNormal(Tid)) * (bMirror ? -1.0 : 1.0);
+        const FVector3d FaceNormal = WorldNormal(ToWorld, Mesh.GetTriNormal(Tid));
         const bool bHasNormals = Normals && Normals->IsSetTriangle(Tid);
         const bool bHasColors = Colors && Colors->IsSetTriangle(Tid);
         const FIndex3i NormalTri = bHasNormals ? Normals->GetTriangle(Tid) : FIndex3i::Invalid();
@@ -46,7 +46,7 @@ McpSpatial::FMesh FromDynamicMesh(const UE::Geometry::FDynamicMesh3& Mesh, const
         {
             const int32 C = Order[K];
             Out.Indices.Add(VertexMap[Tri[C]]);
-            const FVector3d N = bHasNormals ? WorldNormal(ToWorld, FVector3d(Normals->GetElement(NormalTri[C]))) * (bMirror ? -1.0 : 1.0) : FaceNormal;
+            const FVector3d N = bHasNormals ? WorldNormal(ToWorld, FVector3d(Normals->GetElement(NormalTri[C]))) : FaceNormal;
             // The colour overlay, else the per-vertex colours (what set_vertex_color writes), else white.
             const FVector4f Color = bHasColors ? Colors->GetElement(ColorTri[C])
                                   : Mesh.HasVertexColors() ? FVector4f(Mesh.GetVertexColor(Tri[C]), 1.0f) : FVector4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -137,7 +137,7 @@ void ToDynamicMesh(const McpSpatial::FMesh& Mesh, const FTransform& ToWorld, UE:
         {
             const double* Props = &Mesh.CornerProps[(T * 3 + Order[K]) * Mesh.NumCornerProps];
             const int32 Vid = Tri[K];
-            const FVector3f N(LocalNormal(ToWorld, FVector3d(Props[NormalProp], Props[NormalProp + 1], Props[NormalProp + 2])) * (bMirror ? -1.0 : 1.0));
+            const FVector3f N(LocalNormal(ToWorld, FVector3d(Props[NormalProp], Props[NormalProp + 1], Props[NormalProp + 2])));
             int32& NormalElement = NormalElements.FindOrAdd(TPair<int32, FVector3f>(Vid, N), INDEX_NONE);
             if (NormalElement == INDEX_NONE) NormalElement = Normals->AppendElement(N);
             NormalTri[K] = NormalElement;
@@ -229,3 +229,22 @@ TSharedPtr<FJsonObject> RepairReportJson(const McpSpatial::FRepairReport& Report
     return Result;
 }
 } // namespace McpSpatialMeshes
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveMirroredNormals, "EngineWire.Preservation.MirroredNormals", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveMirroredNormals::RunTest(const FString&)
+{
+    UE::Geometry::FDynamicMesh3 Mesh;
+    Mesh.AppendVertex(FVector3d(0,0,0)); Mesh.AppendVertex(FVector3d(1,0,0)); Mesh.AppendVertex(FVector3d(0,1,0));
+    Mesh.AppendTriangle(0,1,2);
+    FTransform Mirror = FTransform::Identity;
+    Mirror.SetScale3D(FVector(-2,3,1));
+    const auto A = McpSpatialMeshes::FromDynamicMesh(Mesh, FTransform::Identity);
+    const auto B = McpSpatialMeshes::FromDynamicMesh(Mesh, Mirror);
+    TestTrue(TEXT("mirroring X does not invert a Z normal"), A.CornerProps.Num() >= 3 && B.CornerProps.Num() >= 3 &&
+        FMath::Abs(A.CornerProps[2]) > 0.99 && FMath::IsNearlyEqual(A.CornerProps[2], B.CornerProps[2]));
+    return true;
+}
+#endif

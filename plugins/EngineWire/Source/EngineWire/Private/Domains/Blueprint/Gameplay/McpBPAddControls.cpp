@@ -1,3 +1,4 @@
+#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 // add_controls (blueprint.add_behaviour behaviour=controls): a Character the player can steer, in one call. It makes
 // IA_Move and IA_Look (Axis2D) next to the Blueprint, writes the Jump, Move and Look recipes (Resources/Recipes/
 // Character) against them, and maps WASD and the left stick (Swizzle and Negate shape the keys into one 2D value),
@@ -102,11 +103,12 @@ bool HandleBlueprintAddControls(const FBlueprintActionContext &Context) {
     }
     const TSharedPtr<FJsonObject> Recipe = McpBlueprintBehaviour::LoadRecipe(TEXT("Character"), Part.Recipe, Values, Error);
     if (!Recipe) {
+      if (Report && !McpBlueprintBehaviour::RestoreSnapshot(Blueprint, Before, false)) Error += TEXT(" Blueprint rollback incomplete.");
       Bridge.SendAutomationError(RequestingSocket, RequestId, Error, TEXT("INVALID_RECIPE"));
       return true;
     }
     const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(
-        Bridge, RequestId, RequestingSocket, Normalized.IsEmpty() ? Path : Normalized, Recipe, &Before);
+        Bridge, RequestId, RequestingSocket, Normalized.IsEmpty() ? Path : Normalized, Recipe, &Before, false);
     if (!Result.bApplied) {
       Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Result.Message, Result.Report, Result.ErrorCode);
       return true;
@@ -135,6 +137,18 @@ bool HandleBlueprintAddControls(const FBlueprintActionContext &Context) {
       (!bLook || (MapKey(Bridge, Id + TEXT("M"), ContextPath, LookAction, TEXT("Mouse2D"), {}) &&
                   MapKey(Bridge, Id + TEXT("R"), ContextPath, LookAction, TEXT("Gamepad_Right2D"), {})));
   // The last part's own fields (its tag, input, step counts) would describe Look alone.
+  if (!bMapped) {
+    Report->SetBoolField(TEXT("rolledBack"), McpBlueprintBehaviour::RestoreSnapshot(Blueprint, Before, false));
+    Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, TEXT("Key mapping failed. Check the mapping context for partial changes."), Report, TEXT("KEY_MAPPING_FAILED"));
+    return true;
+  }
+  const bool bPersisted = SaveLoadedAssetThrottled(Blueprint, true);
+  Report->SetBoolField(TEXT("saved"), bPersisted);
+  if (!bPersisted) {
+    Report->SetBoolField(TEXT("rolledBack"), McpBlueprintBehaviour::RestoreSnapshot(Blueprint, Before, false));
+    Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, TEXT("Blueprint save failed. Check rollback status."), Report, TEXT("SAVE_FAILED"));
+    return true;
+  }
   for (const TCHAR *Field : {TEXT("results"), TEXT("nodeIds"), TEXT("tag"), TEXT("input"), TEXT("stepCount"), TEXT("succeeded")}) {
     Report->RemoveField(Field);
   }

@@ -186,3 +186,30 @@ bool FMcpBiomeSolveTest::RunTest(const FString& Parameters)
     return true;
 }
 #endif
+
+#include "Biome/McpBiomeHandlers.h"
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_PCG
+#include "Engine/StaticMesh.h"
+#include "Testing/McpIsolatedTest.h"
+#include "UObject/UObjectGlobals.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBiomeMeshLifetimeTest, "EngineWire.Preservation.BiomeMeshLifetime",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpBiomeMeshLifetimeTest::RunTest(const FString&)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    McpBiome::FSpec Species, Landmark;
+    TWeakObjectPtr<UStaticMesh> Mesh = NewObject<UStaticMesh>(GetTransientPackage(), NAME_None, RF_Transient);
+    Species.Meshes.Add(Mesh.Get());
+    Landmark.LandmarkMeshes.Add(Mesh.Get());
+    auto First = McpBiome::KeepBiomeMeshes(Species);
+    auto Second = McpBiome::KeepBiomeMeshes(Landmark);
+    First.Reset();
+    CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+    TestTrue(TEXT("one completed solve cannot release another job's mesh"), Mesh.IsValid() && Second.Num() == 1 && Second[0].Get() == Mesh.Get());
+    Second.Reset();
+    CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+    TestFalse(TEXT("the last completed solve releases its mesh"), Mesh.IsValid());
+    return true;
+}
+#endif

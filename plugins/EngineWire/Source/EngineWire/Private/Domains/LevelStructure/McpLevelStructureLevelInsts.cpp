@@ -94,6 +94,11 @@ int32 CountPackedBlueprintInstances(const UBlueprint* BP, int32& OutIsmComponent
 // never paints). Null with OutError and OutCode when the path is refused or the factory makes nothing.
 UBlueprint* NewPackedBlueprint(const TSoftObjectPtr<UBlueprint>& BPAsset, const TSoftObjectPtr<UWorld>& WorldAsset, FString& OutError, FString& OutCode)
 {
+    if (FPackageName::DoesPackageExist(BPAsset.GetLongPackageName()) || StaticFindObject(UObject::StaticClass(), nullptr, *BPAsset.ToString())) {
+        OutCode = TEXT("ASSET_EXISTS");
+        OutError = TEXT("Use a fresh blueprintPath. Repacking an existing Blueprint in place cannot be rolled back safely.");
+        return nullptr;
+    }
     UPackage* Package = McpCreatePackageForNewAsset(BPAsset.GetLongPackageName(), OutError, OutCode);
     UBlueprint* BP = Package ? McpNewBlueprint(Package, FName(*BPAsset.GetAssetName()), APackedLevelActor::StaticClass()) : nullptr;
     if (!BP)
@@ -108,33 +113,6 @@ UBlueprint* NewPackedBlueprint(const TSoftObjectPtr<UBlueprint>& BPAsset, const 
     return BP;
 }
 
-// Packs the level into a throwaway Blueprint and counts what it holds, so an existing Blueprint is only rewritten when
-// the pack will really fill it (the builder empties and saves the target before it knows). The throwaway lives in the
-// transient package, never as an asset: it needs no path the caller may write (a caller allowed only the level and the
-// Blueprint repacks too), nothing of it reaches a folder, and it goes when the count is read. Unset, with OutError,
-// when the probe could not pack: a failed probe is never taken for a level with nothing to pack.
-TOptional<int32> ProbePackedInstanceCount(FPackedLevelActorBuilder& Builder, const TSoftObjectPtr<UWorld>& WorldAsset, FString& OutError)
-{
-    UPackage* Transient = GetTransientPackage();
-    const TStrongObjectPtr<UBlueprint> Probe(McpNewBlueprint(Transient, MakeUniqueObjectName(Transient, UBlueprint::StaticClass(), TEXT("McpPackProbe")),
-                                                             APackedLevelActor::StaticClass()));
-    if (!Probe || !Probe->GeneratedClass)
-    {
-        OutError = TEXT("the Blueprint factory made no probe Blueprint");
-        return {};
-    }
-    Probe->ClearFlags(RF_Standalone | RF_Transactional);
-    Probe->SetFlags(RF_Transient);
-    CastChecked<APackedLevelActor>(Probe->GeneratedClass->GetDefaultObject())->SetWorldAsset(WorldAsset);
-    // Counted on the Blueprint the update leaves (read back by its path, as the real call does).
-    const TSoftObjectPtr<UBlueprint> ProbeAsset(Probe.Get());
-    int32 IsmComponents = 0;
-    const bool bPacked = Builder.CreateOrUpdateBlueprint(WorldAsset, ProbeAsset, false, false);
-    const TOptional<int32> Instances = bPacked ? TOptional<int32>(CountPackedBlueprintInstances(ProbeAsset.Get(), IsmComponents)) : TOptional<int32>();
-    OutError = bPacked ? FString() : FString(TEXT("the engine's packer did not pack the level"));
-    McpLetGoBlueprint(Probe.Get());
-    return Instances;
-}
 #endif
 }
 
@@ -234,50 +212,31 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
     }
     const FString BPObjectPath = McpToObjectPath(BPPackage);
     TSoftObjectPtr<UBlueprint> BPAsset{FSoftObjectPath(BPObjectPath)};
-    // An unsaved Blueprint counts too: creating over it would open the editor's modal overwrite dialog.
-    const bool bExisted = StaticFindObject(UObject::StaticClass(), nullptr, *BPObjectPath) != nullptr || FPackageName::DoesPackageExist(BPPackage);
-    UBlueprint* BP = bExisted ? BPAsset.LoadSynchronous() : nullptr;
-    if (bExisted && (!BP || !BP->GeneratedClass || !BP->GeneratedClass->IsChildOf(APackedLevelActor::StaticClass())))
-    {
-        Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(
-            TEXT("'%s' exists and is not a Packed Level Blueprint; pass another blueprintPath."), *BPPackage), TEXT("ASSET_EXISTS"));
-        return true;
-    }
     const TSharedPtr<FPackedLevelActorBuilder> Builder = FPackedLevelActorBuilder::CreateDefaultBuilder();
-    FString ProbeError;
-    const TOptional<int32> Probed = bExisted ? ProbePackedInstanceCount(*Builder, WorldAsset, ProbeError) : TOptional<int32>();
-    if (bExisted && Probed.Get(0) == 0)
-    {
-        Subsystem->SendAutomationError(Socket, RequestId, Probed.IsSet()
-            ? FString::Printf(TEXT("%s has nothing to pack (no static meshes would reach the Blueprint), so the existing Blueprint '%s' was left unchanged."), *Package, *BPPackage)
-            : FString::Printf(TEXT("%s could not be packed to count what it holds (%s), so the existing Blueprint '%s' was left unchanged."), *Package, *ProbeError, *BPPackage),
-            Probed.IsSet() ? TEXT("NOTHING_TO_PACK") : TEXT("PACK_FAILED"));
-        return true;
-    }
-    // Created here so the builder never opens its save-as dialog for a missing Blueprint.
     FString CreateError, CreateCode;
-    if (!BP && !NewPackedBlueprint(BPAsset, WorldAsset, CreateError, CreateCode))
+    UBlueprint* BP = NewPackedBlueprint(BPAsset, WorldAsset, CreateError, CreateCode);
+    if (!BP)
     {
         Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not create the Blueprint '%s': %s"), *BPPackage, *CreateError), CreateCode);
         return true;
     }
     const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
-    const bool bPacked = Builder->CreateOrUpdateBlueprint(WorldAsset, BPAsset, bSave, false);
+    const bool bPacked = Builder->CreateOrUpdateBlueprint(WorldAsset, BPAsset, false, false);
     BP = BPAsset.LoadSynchronous();
     int32 IsmComponents = 0;
     const int32 Instances = CountPackedBlueprintInstances(BP, IsmComponents);
-    if (!bPacked || Instances == 0)
+    const bool bValid = bPacked && BP && BP->GeneratedClass && Instances > 0;
+    if (!bValid || (bSave && !McpSafeAssetSave(BP)))
     {
-        const bool bRemoved = !bExisted && McpSafeOperations::McpDeleteAssetAndFile(BPObjectPath);
-        Subsystem->SendAutomationError(Socket, RequestId, FString::Printf(
-            TEXT("%s %s%s."), *Package, bPacked ? TEXT("had nothing to pack (no static meshes reached the Blueprint)") : TEXT("could not be packed by the engine's packer"),
-            bExisted ? TEXT("; the existing Blueprint now holds no instances") : (bRemoved ? TEXT("; the new Blueprint was removed") : TEXT("; the new Blueprint could not be removed"))),
-            bPacked ? TEXT("NOTHING_TO_PACK") : TEXT("PACK_FAILED"));
+        const bool bRemoved = McpSafeOperations::McpDeleteAssetAndFile(BPObjectPath);
+        const FString Why = bValid ? TEXT("Failed to save the packed Blueprint.") : bPacked && !Instances ? TEXT("No instances were packed.") : TEXT("Packing failed.");
+        Subsystem->SendAutomationError(Socket, RequestId, Why + (bRemoved ? TEXT(" New Blueprint removed.") : TEXT(" New Blueprint could not be removed.")),
+            !bRemoved ? TEXT("ROLLBACK_FAILED") : bValid ? TEXT("SAVE_FAILED") : bPacked && !Instances ? TEXT("NOTHING_TO_PACK") : TEXT("PACK_FAILED"));
         return true;
     }
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("blueprintPath"), BPObjectPath);
-    Result->SetBoolField(TEXT("blueprintCreated"), !bExisted);
+    Result->SetBoolField(TEXT("blueprintCreated"), true);
     Result->SetNumberField(TEXT("ismComponentCount"), IsmComponents);
     Result->SetNumberField(TEXT("instanceCount"), Instances);
     // The level's meshes now draw as instances: their materials need the instanced mesh usage, saved
@@ -314,3 +273,24 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
     return true;
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_PACKED_LEVEL_BUILDER
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreservePackedDestination, "EngineWire.Preservation.PackedDestination", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreservePackedDestination::RunTest(const FString&)
+{
+    const FString Name = TEXT("BPP_Keep_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    UPackage* Package = McpCreatePackageOrNull(TEXT("/Temp/") + Name);
+    if (!TestNotNull(TEXT("own package"), Package)) return false;
+    UBlueprint* Prior = NewObject<UBlueprint>(Package, FName(*Name), RF_Public);
+    const TSoftObjectPtr<UBlueprint> Path(Prior);
+    FString Why, Code;
+    TestNull(TEXT("prior output refused before packing"), McpLevelStructure::NewPackedBlueprint(Path, TSoftObjectPtr<UWorld>(), Why, Code));
+    TestTrue(TEXT("same object untouched"), Code == TEXT("ASSET_EXISTS") && Path.Get() == Prior && Prior->GetOuter() == Package);
+    Prior->ClearFlags(RF_Public);
+    Package->SetDirtyFlag(false);
+    Package->MarkAsGarbage();
+    return true;
+}
+#endif

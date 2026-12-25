@@ -84,7 +84,7 @@ bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Before, bool bSave)
     {
         return false;
     }
-    Detail::Restore(Blueprint, Before, MakeShared<FJsonObject>());
+    if (Detail::Restore(Blueprint, Before, MakeShared<FJsonObject>()) != 0) return false;
     return !bSave || Before.bPackageDirty || SaveLoadedAssetThrottled(Blueprint, true);
 }
 
@@ -107,6 +107,7 @@ FSnapshot TakeSnapshot(UBlueprint* Blueprint)
         Out.Timelines.Add(Template);
     }
     Out.Graphs.Append(SnapshotMemberGraphs(Blueprint));
+    Detail::KeepGraphs(Blueprint, Out);
     if (Blueprint->SimpleConstructionScript)
     {
         Out.ScsNodes.Append(Blueprint->SimpleConstructionScript->GetAllNodes());
@@ -142,6 +143,7 @@ int32 Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<F
             FBlueprintEditorUtils::RemoveGraph(Blueprint, Graph, EGraphRemoveFlags::MarkTransient);
         }
     }
+    Detail::ReinstateGraphs(Blueprint, Before);
     TMap<FGuid, UEdGraphNode*> Live;
     TArray<UEdGraph*> Graphs;
     Blueprint->GetAllGraphs(Graphs);
@@ -185,20 +187,25 @@ int32 Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<F
     }
     // Links first: linking a ghost event makes it a real node and clears its
     // comment, and the node states below put that back.
+    bool bPinsRestored = true;
     for (const FPinState& State : Before.Pins)
     {
         UEdGraphPin* Pin = SnapshotPin(Live, State.NodeGuid, State.PinId);
-        if (!Pin)
-        {
-            continue;
-        }
+        if (!Pin) { bPinsRestored = false; continue; }
         Pin->BreakAllPinLinks();
+    }
+    // A node copied back from the recovery graph may still point at the recovery graph's pins.
+    // Clear all endpoints first so a later pin cannot erase an already restored link.
+    for (const FPinState& State : Before.Pins)
+    {
+        UEdGraphPin* Pin = SnapshotPin(Live, State.NodeGuid, State.PinId);
+        if (!Pin) continue;
         for (const TPair<FGuid, FGuid>& Link : State.Links)
         {
             if (UEdGraphPin* Other = SnapshotPin(Live, Link.Key, Link.Value))
             {
-                Pin->MakeLinkTo(Other);
-            }
+                if (!Pin->LinkedTo.Contains(Other)) Pin->MakeLinkTo(Other);
+            } else bPinsRestored = false;
         }
         Pin->DefaultValue = State.DefaultValue;
         Pin->DefaultObject = State.DefaultObject.Get();
@@ -243,7 +250,7 @@ int32 Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<F
     TSharedPtr<FJsonObject> After = MakeShared<FJsonObject>();
     After->SetObjectField(TEXT("undo"), MakeShared<FJsonObject>()); // the compile fills it when it clears the history
     FString FirstError;
-    McpCompileBlueprintWithDiagnostics(Blueprint, After, FirstError, 6);
+    const bool bCompiled = McpCompileBlueprintWithDiagnostics(Blueprint, After, FirstError, 6);
     // That compile clears the editor's undo history when it holds an object of a class the compile replaced (McpBPDiag.h):
     // the reply says so, as a write's own compile does.
     if (After->HasField(TEXT("undoBufferReset")))
@@ -253,8 +260,10 @@ int32 Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<F
     }
     After->RemoveField(TEXT("undo"));
     Report->SetObjectField(TEXT("afterRollback"), After);
-    Report->SetBoolField(TEXT("rolledBack"), true);
-    return Before.NodeGuids.Num() - Live.Num();
+    const int32 Lost = Before.NodeGuids.Num() - Live.Num();
+    const bool bRestored = RestoreDefaults(Before) && (!Before.bCompiled || bCompiled) && Lost == 0 && bPinsRestored;
+    Report->SetBoolField(TEXT("rolledBack"), bRestored);
+    return bRestored ? 0 : FMath::Max(1, Lost);
 }
 } // namespace Detail
 
@@ -264,29 +273,11 @@ FString UndoBatch(UBlueprint* Blueprint, const FSnapshot& Before, const TArray<T
     const int32 FailedIndex = FMath::Max(Results.Num() - 1, 0);
     // the rows before the failing one are the steps that ran (every other step when a literal set after the last one
     // failed: McpBPGraphBatchSteps.h FailStep), each naming its operations index
-    TArray<FString> Kept;
-    for (int32 Row = 0; Row < FailedIndex; ++Row)
-    {
-        const int32 Index = static_cast<int32>(GetJsonNumberField(Results[Row]->AsObject(), TEXT("index"), Row));
-        const TSharedPtr<FJsonObject> Step = Steps.IsValidIndex(Index) && Steps[Index].IsValid() ? Steps[Index]->AsObject() : nullptr;
-        if (GetJsonStringField(Step, TEXT("edit")) == TEXT("set_node_property") &&
-            !McpGetFirstStringField(Step, {TEXT("nodeId"), TEXT("nodeGuid")}).StartsWith(TEXT("$")))
-        {
-            Kept.Add(FString::Printf(TEXT("operations[%d]"), Index));
-        }
-    }
-    Results.RemoveAt(0, FailedIndex); // success rows naming nodes the undo removed
-    Detail::Restore(Blueprint, Before, Report.IsValid() ? Report : TSharedPtr<FJsonObject>(MakeShared<FJsonObject>()));
-    if (!Before.bPackageDirty)
-    {
-        SaveLoadedAssetThrottled(Blueprint, true); // a package that was already dirty keeps its unsaved work unsaved
-    }
-    // ponytail: a property set on a node that was already there (an Expression) stays, since putting it back rebuilds
-    // the node's pins; setting it again is harmless, so the reply names it. Snapshot node properties if that matters.
-    const FString Except = Kept.Num() == 0 ? FString()
-        : FString::Printf(TEXT(", except the node property %s set on a node that was already there (setting it again "
-                               "is harmless)"), *FString::Join(Kept, TEXT(", ")));
-    return FString::Printf(TEXT("Nothing was applied: the %d other step(s) that ran were undone%s. Fix that step and send "
-                                "the whole batch again."), FailedIndex, *Except);
+    (void)Steps;
+    Results.RemoveAt(0, FailedIndex);
+    const auto Status = Report.IsValid() ? Report : TSharedPtr<FJsonObject>(MakeShared<FJsonObject>());
+    if (Detail::Restore(Blueprint, Before, Status) != 0)
+        return TEXT("Rollback incomplete; inspect the Blueprint before saving. The prior disk copy was not overwritten.");
+    return FString::Printf(TEXT("Nothing was applied: the %d other step(s) that ran were undone. Fix that step and send the whole batch again."), FailedIndex);
 }
 } // namespace McpBlueprintBehaviour

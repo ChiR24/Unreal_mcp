@@ -203,6 +203,7 @@ bool RunGraphBatch(FActionContext& Context, int32 MaxSteps, bool bCompile)
     // Author (bCompile false) takes its own snapshot and puts the Blueprint back itself.
     const McpBlueprintBehaviour::FSnapshot Before =
         bCompile ? McpBlueprintBehaviour::TakeSnapshot(Context.Blueprint) : McpBlueprintBehaviour::FSnapshot();
+    if (!Before.bRecoveryReady) { Context.SendError(TEXT("Could not preserve the prior graph. No steps ran."), TEXT("BACKUP_FAILED")); return true; }
     FBatchState State;
     State.Steps = Steps;
     for (UEdGraphNode* Existing : Context.TargetGraph->Nodes)
@@ -214,10 +215,7 @@ bool RunGraphBatch(FActionContext& Context, int32 MaxSteps, bool bCompile)
             State.OriginX = FMath::Max(State.OriginX, Existing->NodePosX + Width + 240.0f);
             // "$entry" is the graph's own entry node (a Construction Script's
             // exec start), which used to need an inspect_graph call to find.
-            if (Existing->IsA<UK2Node_FunctionEntry>())
-            {
-                State.Aliases.Add(TEXT("entry"), Existing->NodeGuid.ToString());
-            }
+            if (Existing->IsA<UK2Node_FunctionEntry>()) State.Aliases.Add(TEXT("entry"), Existing->NodeGuid.ToString());
         }
     }
 
@@ -236,17 +234,14 @@ bool RunGraphBatch(FActionContext& Context, int32 MaxSteps, bool bCompile)
         }
         Entry->SetBoolField(TEXT("success"), Error.IsEmpty());
         Results.Add(MakeShared<FJsonValueObject>(Entry));
-        if (Error.IsEmpty())
-        {
-            continue;
-        }
+        if (Error.IsEmpty()) continue;
         const int32 Failed = FailStep(State, Index, Error, Results);
         // Author (bCompile false) puts the Blueprint back itself and reads every step's result.
-        const FString Outcome = bCompile ? McpBlueprintBehaviour::UndoBatch(Context.Blueprint, Before, *Steps, Results)
-                                         : FString(TEXT("Its caller undoes the steps before it."));
         TSharedPtr<FJsonObject> Details = McpHandlerUtils::CreateResultObject();
+        const FString Outcome = bCompile ? McpBlueprintBehaviour::UndoBatch(Context.Blueprint, Before, *Steps, Results, Details)
+                                         : FString(TEXT("Its caller undoes the steps before it."));
         Details->SetArrayField(TEXT("results"), Results);
-        Details->SetNumberField(TEXT("succeeded"), 0);
+        if (bCompile && !Details->GetBoolField(TEXT("rolledBack"))) ErrorCode = TEXT("ROLLBACK_INCOMPLETE"); else Details->SetNumberField(TEXT("succeeded"), 0);
         Details->SetNumberField(TEXT("failedIndex"), Failed);
         // The outcome first: the message is cut at 512 characters, and the step's own error is in results.
         Context.SendErrorWithDetails(FString::Printf(TEXT("build_graph stopped at operations[%d]. %s %s"), Failed,
@@ -272,10 +267,7 @@ bool RunGraphBatch(FActionContext& Context, int32 MaxSteps, bool bCompile)
             }
         }
     }
-    if (Warnings.Num() > 0)
-    {
-        Result->SetArrayField(TEXT("warnings"), Warnings);
-    }
+    if (!Warnings.IsEmpty()) Result->SetArrayField(TEXT("warnings"), Warnings);
     // Every step ran, so the Blueprint changed. The compile below leaves it clean, which the reply funnel
     // reads as "unchanged", so the batch says it itself: the receipt then names and lists the Blueprint.
     Context.NameBlueprint(Result, /*bChanged=*/true);
@@ -288,8 +280,17 @@ bool RunGraphBatch(FActionContext& Context, int32 MaxSteps, bool bCompile)
     }
     FString FirstError;
     const bool bCompiled = McpCompileBlueprintWithDiagnostics(Context.Blueprint, Result, FirstError, 12);
-    Result->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Context.Blueprint));
-    McpMaterialUsage::EnsureRunTimeUses(Context.Blueprint, true, *Result);  // a Set Material given a skeletal mesh at run time
+    if (!bCompiled && Before.bCompiled) {
+        const bool bRestored = McpBlueprintBehaviour::Detail::Restore(Context.Blueprint, Before, Result) == 0;
+        Result->SetBoolField(TEXT("saved"), false);
+        if (bRestored) Result->SetNumberField(TEXT("succeeded"), 0);
+        Context.SendErrorWithDetails(TEXT("Compilation failed; the batch was not saved. ") + FirstError,
+            bRestored ? TEXT("COMPILE_FAILED") : TEXT("ROLLBACK_INCOMPLETE"), Result);
+        return true;
+    }
+    Context.bDeferCompile = true;
+    Result->SetBoolField(TEXT("saved"), bCompiled && SaveLoadedAssetThrottled(Context.Blueprint));
+    if (bCompiled) McpMaterialUsage::EnsureRunTimeUses(Context.Blueprint, true, *Result);  // a Set Material given a skeletal mesh at run time
     // A compile with warnings said only "the blueprint compiles" over a node the compiler pruned, which never runs.
     const FString Warned = Result->HasField(TEXT("warnings")) ? FString(TEXT(", with warnings (see the receipt's warnings)"))
                                                               : FString();

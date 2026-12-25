@@ -252,10 +252,10 @@ void AuditActor(AActor* Actor, const TSet<FString>& Focus, double Tolerance, FPa
 }
 } // namespace
 
-FPartAudit AuditBlueprintParts(UBlueprint* Blueprint, const TSet<FString>& Focus, double Tolerance)
+FPartAudit AuditBlueprintParts(UBlueprint* Blueprint, const TSet<FString>& Focus, double Tolerance, bool bSaveUsage)
 {
     FPartAudit Audit;
-    const FMcpPreviewMaterialSaver Saver(Blueprint); // declared before the scene, so it runs once the scene is gone
+    const FMcpPreviewMaterialSaver Saver(bSaveUsage ? Blueprint : nullptr); // declared before the scene, so it runs once the scene is gone
     FPreviewScene Scene;
     if (AActor* Actor = SpawnPreview(Scene, Blueprint, Audit.Error))
     {

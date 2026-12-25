@@ -191,7 +191,7 @@ bool FMcpLedgerConcurrentDuplicateTest::RunTest(const FString& Parameters)
 	// by sequential calls. Sequential Begin/Begin proves the map works; only
 	// concurrent Begin proves the claim under the condition the ledger exists
 	// for - two clients (or one retrying client) arriving at the same instant.
-	FMcpIdempotencyLedger& Ledger = FMcpIdempotencyLedger::Get();
+	FMcpIdempotencyLedger Ledger;
 	Ledger.Reset();
 	constexpr int32 ThreadNum = 8;
 	std::atomic<int32> FirstCount{0};

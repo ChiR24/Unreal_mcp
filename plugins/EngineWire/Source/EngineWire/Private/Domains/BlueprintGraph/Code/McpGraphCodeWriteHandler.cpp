@@ -54,7 +54,12 @@ TSharedPtr<FJsonObject> Rollback(UBlueprint* Blueprint, const McpBlueprintBehavi
     TArray<TSharedPtr<FJsonValue>> Results;
     const TSharedPtr<FJsonObject> Report = MakeShared<FJsonObject>();
     McpBlueprintBehaviour::UndoBatch(Blueprint, Before, TArray<TSharedPtr<FJsonValue>>(), Results, Report);
-    McpChangeJournal::NotePutBack(*Blueprint);
+    if (Report->GetBoolField(TEXT("rolledBack"))) McpChangeJournal::NotePutBack(*Blueprint);
+    else {
+        if (!Details) Details = MakeShared<FJsonObject>();
+        Details->SetBoolField(TEXT("rolledBack"), false);
+        Details->SetObjectField(TEXT("afterRollback"), Report->GetObjectField(TEXT("afterRollback")));
+    }
     if (Report->HasField(TEXT("undoBufferReset")))
     {
         Details = Details.IsValid() ? Details : TSharedPtr<FJsonObject>(MakeShared<FJsonObject>());
@@ -65,15 +70,18 @@ TSharedPtr<FJsonObject> Rollback(UBlueprint* Blueprint, const McpBlueprintBehavi
 }
 
 // A refusal after Rollback, with its details when it has any.
-void RefuseRolledBack(const McpBlueprintGraphHandlers::FActionContext& Context, const FString& Message, const FString& Code,
+bool RefuseRolledBack(const McpBlueprintGraphHandlers::FActionContext& Context, const FString& Message, const FString& Code,
                       const TSharedPtr<FJsonObject>& Details)
 {
-    if (Details.IsValid())
-    {
-        Context.SendErrorWithDetails(Message, Code, Details);
-        return;
+    bool bRestored = true;
+    if (Details && Details->TryGetBoolField(TEXT("rolledBack"), bRestored) && !bRestored) {
+        Context.SendErrorWithDetails(TEXT("Rollback incomplete. Inspect the Blueprint before saving or retrying."), TEXT("ROLLBACK_INCOMPLETE"), Details);
+        return true;
     }
-    Context.SendError(Message, Code);
+    if (Details) Context.SendErrorWithDetails(Message, Code, Details);
+    else Context.SendError(Message, Code);
+    McpPrequeueGate::RefundUnchangedConsent(Context.RequestId);
+    return true;
 }
 
 } // namespace WriteHandlerParts
@@ -119,12 +127,15 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     }
     if (!bPlanned)
     {
-        RefuseRolledBack(Context, Error, ErrorCode, Early.IsSet() ? Rollback(Blueprint, *Early) : nullptr);
-        return Unchanged();
+        return RefuseRolledBack(Context, Error, ErrorCode, Early.IsSet() ? Rollback(Blueprint, *Early) : nullptr);
     }
     const TSet<FString> Titles = CodeTitles(Forms);
     LoadBlueprintsNamedIn(Forms);
     const McpBlueprintBehaviour::FSnapshot Before = Early.IsSet() ? *Early : McpBlueprintBehaviour::TakeSnapshot(Blueprint);
+    if (!Before.bRecoveryReady) {
+        Context.SendError(TEXT("Could not preserve the prior Blueprint. No code was written."), TEXT("BACKUP_FAILED"));
+        return Unchanged();
+    }
     // After the snapshot: a dirty Blueprint compiles there, and spawners gathered before name its old skeleton's members
     // (FollowMenu reads the Blueprint's own again for the same reason).
     TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
@@ -134,8 +145,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     {
         if (!BuildForms(Blueprint, Forms, Candidates, Titles, Plan, Made, FormRows, Error))
         {
-            RefuseRolledBack(Context, Error + TEXT(" Nothing was written."), TEXT("CODE_INVALID"), Rollback(Blueprint, Before));
-            return Unchanged();
+            return RefuseRolledBack(Context, Error + TEXT(" Nothing was written."), TEXT("CODE_INVALID"), Rollback(Blueprint, Before));
         }
         // A function keeps its old return nodes when the code makes none: they hold its return values.
         bool bReturns = false;
@@ -152,8 +162,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     if (McpCodeRunningCalls::RefuseMade(MadeNodes, Why, WhyCode, Brought))
     {
         const int32 Line = Made.FindRef(const_cast<UEdGraphNode*>(Brought));
-        RefuseRolledBack(Context, FString::Printf(TEXT("Line %d: %s"), Line, *Why), WhyCode, Rollback(Blueprint, Before));
-        return Unchanged();
+        return RefuseRolledBack(Context, FString::Printf(TEXT("Line %d: %s"), Line, *Why), WhyCode, Rollback(Blueprint, Before));
     }
     // A value node wired to nothing never runs, and no later rewrite of its event reaches it to take it out: a bound name
     // no statement read ((bind c (pure call)) with c unused) left one behind in the graph. Only nodes without an exec pin
@@ -165,9 +174,8 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
         const bool bValue = !Each.Key->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Exec; });
         if (!bWired && bValue)
         {
-            RefuseRolledBack(Context, FString::Printf(TEXT("Line %d: this makes a value no statement reads, a node that would never run "
+            return RefuseRolledBack(Context, FString::Printf(TEXT("Line %d: this makes a value no statement reads, a node that would never run "
                 "(bind a name only where it is used). Nothing was written."), Each.Value), TEXT("CODE_INVALID"), Rollback(Blueprint, Before));
-            return Unchanged();
         }
     }
     // Removing nodes is a delete (replace, destructive scope and its consent); keeping every one is an edit, so the code
@@ -179,12 +187,11 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     {
         const TSharedPtr<FJsonObject> Details = Rollback(Blueprint, Before, MakeShared<FJsonObject>());
         Details->SetArrayField(TEXT("wouldRemove"), Doomed);
-        Context.SendErrorWithDetails(FString::Printf(TEXT("Nothing was written: this code would remove %d node(s) of the bodies it rewrites (wouldRemove). "
+        return RefuseRolledBack(Context, FString::Printf(TEXT("Nothing was written: this code would remove %d node(s) of the bodies it rewrites (wouldRemove). "
                                                           "Keep a node by its id in the ; comment of the statement that stands for it, as read_graph_as_code "
                                                           "prints it, or send replace true to remove them (destructive scope and an explicit consent grant)."),
                                                      Doomed.Num()),
                                      TEXT("REMOVES_NODES"), Details);
-        return Unchanged();
     }
     // The old bodies sit out the compile (out of their graphs, links cut) and go only once the new code compiles, so a
     // refusal can put every node back.
@@ -211,6 +218,8 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     {
         Rollback(Blueprint, Before, Result);
         Result->SetArrayField(TEXT("compileMessages"), Messages);
+        if (Result->HasField(TEXT("rolledBack")) && !Result->GetBoolField(TEXT("rolledBack")))
+            return RefuseRolledBack(Context, FirstError, TEXT("CODE_BREAKS_COMPILE"), Result);
         Context.SendErrorWithDetails(FString::Printf(TEXT("Nothing was written: the Blueprint compiled before and would not with this code: %s"),
                                                      FirstError.IsEmpty() ? TEXT("no compiler message") : *FirstError),
                                      TEXT("CODE_BREAKS_COMPILE"), Result);

@@ -69,6 +69,9 @@ bool RefreshWidgetBlueprintClass(UWidgetBlueprint* WidgetBP);
 // (RefreshWidgetBlueprintClass), so the saved asset holds the generated class with the edit, then saved once; Result
 // answers saved. Saved first, the file held the class from before the edit. Returns whether the save landed.
 bool CompileAndSaveWidgetBlueprint(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObject>& Result);
+// On failure sends the compile/save result; the caller must not send a success as well.
+bool SaveWidgetOrReply(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket,
+                       UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObject>& Result);
 
 // The animation of that name, case ignored; nullptr when absent. A widget by name is UWidgetTree::FindWidget(FName).
 UWidgetAnimation* FindWidgetAnimation(UWidgetBlueprint* WidgetBP, const FString& AnimationName);

@@ -100,10 +100,17 @@ void Remember(FName Module, bool bLoadedNow)
 
 // A reload is seen when its re-instancing completes (every reload: Live Coding, a hot reload from the editor or the
 // console) and again when the reload says it is complete, which not every hot reload does; the two in one frame are one.
+FReload& BeginRow(TArray<FReload>& Rows, bool bSame)
+{
+	if (bSame) return Rows.Last();
+	if (Rows.Num() >= 32) Rows.RemoveAt(0);
+	return Rows.AddDefaulted_GetRef();
+}
+
 void OnReload(const TCHAR* Reason)
 {
 	const bool bSame = !Seen().IsEmpty() && Seen().Last().Frame == GFrameCounter;
-	FReload& Row = bSame ? Seen().Last() : Seen().AddDefaulted_GetRef();
+	FReload& Row = BeginRow(Seen(), bSame);
 	Row.At = FDateTime::UtcNow();
 	Row.Frame = GFrameCounter;
 	if (!bSame || FCString::Strcmp(Reason, TEXT("reload")) != 0)
@@ -120,10 +127,6 @@ void OnReload(const TCHAR* Reason)
 		{
 			Loaded().Add(FName(*Module.Name), IFileManager::Get().GetTimeStamp(*Module.FilePath));
 		}
-	}
-	if (Seen().Num() > 32)
-	{
-		Seen().RemoveAt(0);
 	}
 	UE_LOG(LogEngineWireSubsystem, Log, TEXT("EngineWire: a code reload (%s) left %d stale object(s)."), *Row.Reason, Row.Stale.Num());
 }
@@ -252,3 +255,18 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 	return true;
 }
 } // namespace McpReloadOracle
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveReloadHistory, "EngineWire.Preservation.ReloadHistory", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveReloadHistory::RunTest(const FString&)
+{
+    using namespace McpReloadOracle;
+    TArray<FReload> Rows;
+    for (int32 I = 0; I < 40; ++I) BeginRow(Rows, false).Frame = I;
+    TestEqual(TEXT("only 32 retained"), Rows.Num(), 32);
+    TestTrue(TEXT("newest is stable"), Rows.Num() == 32 && Rows[0].Frame == 8 && BeginRow(Rows, true).Frame == 39);
+    return true;
+}
+#endif

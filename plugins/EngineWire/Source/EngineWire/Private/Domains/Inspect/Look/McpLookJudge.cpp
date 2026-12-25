@@ -253,9 +253,10 @@ bool JudgeFrame(UWorld* World, const FView& View, const TArray<FLinearColor>& Re
     const FSettledCapture Settled = CaptureSettled(World, View, DefaultWarmupFrames, Ppd);
     const TArray<FLinearColor>& Test = Settled.Pixels;
     McpFlip::FResult Result;
-    if (Test.Num() == 0 || !Compare(Reference, Test, View.Size, View.Source, Ppd, McpFlip::ETone::Aces, Result, Error))
+    if (!Settled.Complete(View.Size)) { OutActual = TEXT("capture incomplete"); return false; }
+    if (!Compare(Reference, Test, View.Size, View.Source, Ppd, McpFlip::ETone::Aces, Result, Error))
     {
-        OutActual = Test.Num() == 0 ? FString(TEXT("the capture came back empty")) : Error;
+        OutActual = Error;
         return false;
     }
     bOutUnknown = false;
@@ -272,7 +273,6 @@ bool JudgeFrame(UWorld* World, const FView& View, const TArray<FLinearColor>& Re
     FString Area;
     const bool bChanged = LookChanged(Result, Threshold, RegionShare, &Area);
     OutActual += Area.IsEmpty() ? FString() : TEXT("; ") + Area;
-    OutActual += Settled.NotSettledWhy.IsEmpty() ? FString() : TEXT("; the frame may be incomplete: ") + Settled.NotSettledWhy;
     return !bChanged;
 }
 } // namespace McpLook

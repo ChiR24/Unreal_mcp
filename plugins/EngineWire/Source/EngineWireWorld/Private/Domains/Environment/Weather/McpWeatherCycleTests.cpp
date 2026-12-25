@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Environment/Weather/McpWeatherCycle.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -86,7 +87,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWeatherCycleUndoTest, "EngineWire.Environme
 // and the step was described after that save: an agent then kept a day it did not want, or undid the call before instead.
 bool FMcpWeatherCycleUndoTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     if (!TestNotNull(TEXT("the subsystem"), Bridge) || !TestNotNull(TEXT("an editor level"), World)) return false;
@@ -115,6 +116,33 @@ bool FMcpWeatherCycleUndoTest::RunTest(const FString& Parameters)
     GEditor->ResetTransaction(FText::FromString(TEXT("weather cycle undo test")));
     McpSafeOperations::McpDeleteAssetAndFile(Path);
     World->GetOutermost()->SetDirtyFlag(bWasDirty);
+    return true;
+}
+#endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Domains/Environment/Weather/McpWeatherTrackOwner.h"
+#include "Tracks/MovieScene3DTransformTrack.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveWeatherOwnership, "EngineWire.Preservation.WeatherOwnership", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveWeatherOwnership::RunTest(const FString&)
+{
+    ULevelSequence* Sequence = NewObject<ULevelSequence>();
+    Sequence->Initialize();
+    UMovieScene* Scene = Sequence->GetMovieScene();
+    const FGuid Sun = Scene->AddPossessable(TEXT("Sun"), ADirectionalLight::StaticClass());
+    auto* Track = Scene->AddTrack<UMovieScene3DTransformTrack>(Sun);
+    if (!TestNotNull(TEXT("sun transform"), Track)) return false;
+    auto* Section = CastChecked<UMovieScene3DTransformSection>(Track->CreateNewSection());
+    Track->AddSection(*Section);
+    TestFalse(TEXT("manual track is not disposable"), McpWeatherCycle::CanReplaceCycle(*Scene));
+    Section->SetMask(FMovieSceneTransformMask(EMovieSceneTransformChannel::Rotation));
+    McpWeatherCycle::MarkCycle(*Scene);
+    TestTrue(TEXT("owned rotation can be refreshed"), McpWeatherCycle::CanReplaceCycle(*Scene));
+    Section->GetChannelProxy().GetChannels<FMovieSceneDoubleChannel>()[0]->AddLinearKey(FFrameNumber(2), 57.0);
+    TestFalse(TEXT("authored translation protects even a tagged track"), McpWeatherCycle::CanReplaceCycle(*Scene));
+    TestTrue(TEXT("untouched"), Track->GetAllSections().Contains(Section));
     return true;
 }
 #endif

@@ -365,7 +365,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'build',
     family: 'build',
     topics: ['automation tests', 'run tests', 'test suite', 'functional tests', 'test results'],
-    summary: 'Run automation tests in the editor, one after another, and answer with each one\'s result: passed or not, its duration, and the errors and warnings it reported.',
+    summary: 'Run automation tests in the editor, one after another, and answer with each one\'s result: passed or not, its duration, and the errors and warnings it reported. EngineWire tests require a disposable editor started with -unattended -EngineWireIsolatedTests.',
     whenToUse: ['The project automation tests must be executed and their results read.'],
     whenNotToUse: ['A single ad-hoc console command is needed.', 'Play In Editor is running: the automation framework starts no test while a game runs (stop it first).'],
     inputProps: {

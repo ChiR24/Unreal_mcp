@@ -6,6 +6,7 @@
 #include "EdGraph/EdGraphNode.h"
 #include "Engine/Blueprint.h"
 #include "Engine/MemberReference.h"
+#include "UObject/StrongObjectPtr.h"
 
 #include <initializer_list>
 
@@ -60,6 +61,11 @@ struct FNodeState
 /** What Restore puts back. Pointers are only compared, never kept past the request. */
 struct FSnapshot
 {
+    struct FGraphCopy { TWeakObjectPtr<UEdGraph> Original; FName Name; TSharedPtr<TStrongObjectPtr<UEdGraph>> Copy; bool bFunction; };
+    struct FDefault { FString Path; FName Name; FString Text; };
+    TArray<FGraphCopy> Copies;
+    mutable TArray<FDefault> Defaults;
+    bool bRecoveryReady = true;
     TSet<FGuid> NodeGuids;
     TArray<FNodeState> Nodes;
     TArray<FPinState> Pins;
@@ -79,11 +85,10 @@ ENGINEWIRE_API FSnapshot TakeSnapshot(UBlueprint* Blueprint);
 
 /** Puts the Blueprint back to Before (a TakeSnapshot taken before a caller's edits and Author calls, which a later
  *  step of the caller's own then failed) and, with bSave, saves it, unless its package was already dirty at Before.
- *  It takes out what was added since Before; what a replace removed since then is not brought back. */
+ *  Restores removed graph nodes and recorded defaults. False means recovery or the requested save was incomplete. */
 ENGINEWIRE_API bool RestoreSnapshot(UBlueprint* Blueprint, const FSnapshot& Before, bool bSave = true);
 
-/** Puts a Blueprint back after a build_graph batch failed (Before taken before step 0), and saves it when its package
- *  was clean before, so the disk matches too. Results holds a row per step that ran, the failed one last (each row's
+/** Puts a Blueprint back after a build_graph batch failed (Before taken before step 0), without writing a partial rollback. Results holds a row per step that ran, the failed one last (each row's
  *  index names its step), which it cuts to that row (the others name undone nodes). Report, when given, gets what Restore reports. Returns the reply's sentence on
  *  what remains. */
 FString UndoBatch(UBlueprint* Blueprint, const FSnapshot& Before, const TArray<TSharedPtr<FJsonValue>>& Steps,
@@ -119,7 +124,7 @@ ENGINEWIRE_API TSharedPtr<FJsonObject> LoadRecipe(const FString& Domain, const F
  *  Before: a TakeSnapshot the caller made before its own edits; any failure undoes them too. */
 ENGINEWIRE_API FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
                      const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& BlueprintPath,
-                     const TSharedPtr<FJsonObject>& Recipe, const FSnapshot* Before = nullptr);
+                     const TSharedPtr<FJsonObject>& Recipe, const FSnapshot* Before = nullptr, bool bSave = true);
 
 /** LoadRecipe + Author for a handler whose own reply carries the behaviour as one part (a created door that also
  *  opens): on failure it sends the refusal (INVALID_RECIPE, or Author's reply) and returns false; on success it sets
@@ -241,6 +246,10 @@ int32 RemoveOwned(UBlueprint* Blueprint, const FString& Tag);
 /** Puts the Blueprint back as Before and compiles it: the undo step handed over for the call first, then what is left from
  *  the snapshot. Report gets afterRollback and rolledBack, and undoBufferReset with an undo block when that compile
  *  cleared the editor's undo history. Returns how many nodes of Before are gone for good (a snapshot rebuilds none). */
+void KeepGraphs(UBlueprint* Blueprint, FSnapshot& Before);
+void ReinstateGraphs(UBlueprint* Blueprint, const FSnapshot& Before);
+void KeepDefaults(UBlueprint* Blueprint, FName Name, const FSnapshot& Before);
+bool RestoreDefaults(const FSnapshot& Before);
 int32 Restore(UBlueprint* Blueprint, const FSnapshot& Before, const TSharedPtr<FJsonObject>& Report);
 // NodeShape.cpp: a node's pins whose ids Known lacks (a write grew them) taken off by the node's own remover, and a
 // variable node's reference as State had it.

@@ -135,6 +135,11 @@ TArray<FString> MergeReattaches(const FShelf& Shelf)
 TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, int32& OutSet, int32& OutConflicts)
 {
 	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	if (!LevelGraph().bReadable || !Shelf.bReadable) return nullptr;
+	// A path-restricted principal can merge its own assets without being given the open level.
+	if (!World && Shelf.Graph.Log().ContainsByPredicate([](const McpSceneCrdt::FOp& Op) {
+		return !Op.Node.StartsWith(TEXT("object:")) || Op.Kind == McpSceneCrdt::EOp::Move;
+	})) return nullptr;
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "MergeBranch", "Merge an agent's branch"));
 	const FReplaying Replaying(Shelf.Agent);
 	FPlan Merged = Plan(Shelf);
@@ -162,6 +167,7 @@ TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, i
 	}
 	// The level set to the merged state: existence first, then attachment (detaching before attaching, so no step
 	// holds a cycle), then properties, a component's relative ones against the parent it now has.
+	bool bComplete = true;
 	int32 Made = 0, Removed = 0;
 	OutSet = 0;
 	for (const FString& Node : Nodes)
@@ -172,10 +178,14 @@ TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, i
 			Actor = PasteOne(Shelf.Copies[Node]);
 			Alias(Node, Actor);
 			Made += Actor ? 1 : 0;
+			bComplete &= IsValid(Actor);
 		}
-		if (Node.StartsWith(TEXT("actor:")) && !Graph.Alive(Node) && Actor && World && World->EditorDestroyActor(Actor, true))
+		if (Node.StartsWith(TEXT("actor:")) && Graph.Alive(Node) && !Actor) bComplete = false;
+		if (!Actor && !Graph.Alive(Node) && Shelf.RemovedCopies.Contains(Node)) bComplete = false;
+		if (Node.StartsWith(TEXT("actor:")) && !Graph.Alive(Node) && Actor && World)
 		{
-			++Removed;
+			if (World->EditorDestroyActor(Actor, true)) ++Removed;
+			else bComplete = false;
 		}
 	}
 	for (const bool bAttach : {false, true})
@@ -184,9 +194,11 @@ TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, i
 		{
 			AActor* Actor = Graph.Alive(Node) ? FindNode(Node) : nullptr;
 			const FString Parent = Graph.ParentOf(Node);
+			if (Graph.Alive(Node) && (!Actor || (!Parent.IsEmpty() && !FindNode(Parent)))) { bComplete = false; continue; }
 			if (Actor && (bAttach ? !Parent.IsEmpty() : ParentNodeOf(*Actor) != Parent))
 			{
 				AttachTo(*Actor, bAttach ? Parent : FString());
+				bComplete &= ParentNodeOf(*Actor) == (bAttach ? Parent : FString());
 			}
 		}
 	}
@@ -204,13 +216,17 @@ TSharedPtr<FJsonObject> MergeShelf(const FShelf& Shelf, const FString& Prefer, i
 			if (Object && Value)
 			{
 				Object->Modify();
-				OutSet += Restore(*Object, FValues{{Property, *Value}});
+				const FValues Wanted{{Property, *Value}};
+				OutSet += Restore(*Object, Wanted);
+				bComplete &= Matches(Resolve(Node, Branch.Key, Property), Wanted);
 			}
+			else bComplete = false;
 		}
 	}
 	Witness(Graph.Time());
-	LevelGraph().Graph = MoveTemp(Graph);
-	SaveLevelGraph();
+	if (!bComplete) return nullptr;
+	Swap(LevelGraph().Graph, Graph);
+	if (!SaveLevelGraph()) { Swap(LevelGraph().Graph, Graph); return nullptr; }
 	OutConflicts = Conflicts.Num();
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	Out->SetNumberField(TEXT("propertiesSet"), OutSet);

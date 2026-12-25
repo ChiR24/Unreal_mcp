@@ -68,14 +68,16 @@ describe('a path-restricted caller never deletes what content outside its paths 
     expect(heldLevel).toBeGreaterThan(-1);
     expect(level.slice(heldLevel, heldLevel + 200)).toMatch(/return;/u);
     expect(heldLevel).toBeLessThan(level.indexOf('DeleteLevelFiles('));
-    expect(heldLevel).toBeLessThan(level.indexOf('RemoveStreamingReferencesForLevelDelete('));
+    expect(level).not.toContain('RemoveStreamingReferencesForLevelDelete(');
+    expect(heldLevel).toBeLessThan(level.indexOf('TryUnloadLoadedLevelPackageForDelete('));
     expect(code('Domains/Level/Lifecycle/McpLevelDelete.cpp')).toMatch(/if \(\w+\.bUsedOutsideCaller\)\s*\{[\s\S]*?McpAuthorizationCodes::PathNotPermitted\);\s*return true;/u);
 
     const replace = sliceBetween(code('Domains/AssetWorkflow/ImportCleanup/McpImportClean.cpp'), 'bool Replace(', '\n}\n');
-    const heldReplace = replace.search(USED_OUTSIDE);
+    // Cleanup now preserves every referenced duplicate, not just those used outside the caller's paths.
+    const heldReplace = replace.search(/if \(!McpOutsideReferencers\(\w+, \{\w+\}\)\.IsEmpty\(\)\) return false;/u);
     expect(heldReplace).toBeGreaterThan(-1);
-    expect(heldReplace).toBeLessThan(replace.indexOf('ObjectTools::ForceReplaceReferences('));
-    expect(heldReplace).toBeLessThan(replace.indexOf('ObjectTools::ForceDeleteObjects('));
+    expect(heldReplace).toBeLessThan(replace.indexOf('McpSafeOperations::McpDeleteAssetAndFile('));
+    expect(replace).not.toMatch(/ObjectTools::Force(?:ReplaceReferences|DeleteObjects)\(/u);
   });
 
   it('keeps, force or not, what content outside the caller uses in every delete action', () => {

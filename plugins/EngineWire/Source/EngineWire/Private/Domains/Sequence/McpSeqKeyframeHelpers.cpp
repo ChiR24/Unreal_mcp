@@ -19,8 +19,8 @@ FGuid ResolveBindingGuid(UMovieScene *MovieScene, const FString &BindingIdStr,
       FString BindingName = GetBindingName(MovieScene, Binding.GetObjectGuid());
 
       if (BindingName.Equals(ActorName, ESearchCase::IgnoreCase)) {
+        if (BindingGuid.IsValid()) return FGuid();
         BindingGuid = Binding.GetObjectGuid();
-        break;
       }
     }
   }

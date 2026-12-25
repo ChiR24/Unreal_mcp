@@ -2,6 +2,7 @@
 // compile or a save and opens again after it with everything recorded anew, a step that changed nothing leaves none in
 // the history, and a handler whose change failed takes back the steps it left.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Foundation/McpOwnTransaction.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -16,7 +17,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpHandedStepTest, "EngineWire.Foundation.OwnT
 
 bool FMcpHandedStepTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     if (!GEditor || !GEditor->Trans)
     {
         AddError(TEXT("No editor transaction buffer; the handed step cannot be proven here."));

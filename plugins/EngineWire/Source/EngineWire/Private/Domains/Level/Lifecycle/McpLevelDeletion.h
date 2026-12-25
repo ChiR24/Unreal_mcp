@@ -5,7 +5,6 @@
 class UPackage;
 
 namespace McpLevelHandlers {
-int32 RemoveStreamingReferencesForLevelDelete(const FString& LongPackageName, const FString& ObjectPath, bool& bCurrentWorldMatchesTarget);
 void TryUnloadLoadedLevelPackageForDelete(const FString& LongPackageName, bool bCurrentWorldMatchesTarget, UPackage*& LoadedPackage, bool& bPackageUnloadAttempted, bool& bPackageUnloadSucceeded);
 
 // What DeleteLevelFiles found on disk and removed.

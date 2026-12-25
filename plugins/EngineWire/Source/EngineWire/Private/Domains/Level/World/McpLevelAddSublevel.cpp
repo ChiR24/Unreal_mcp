@@ -12,6 +12,13 @@
 #include "Misc/Paths.h"
 
 namespace McpLevelHandlers {
+static ULevelStreaming* ExistingSublevel(UWorld& World, const FString& Package)
+{
+    for (ULevelStreaming* Entry : World.GetStreamingLevels())
+        if (Entry && Entry->GetWorldAssetPackageName().Equals(Package, ESearchCase::IgnoreCase)) return Entry;
+    return nullptr;
+}
+
 bool HandleAddSublevelAction(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
     FString SubLevelPath = McpGetFirstStringField(Payload, {TEXT("subLevelPath"), TEXT("levelPath")});
 
@@ -104,37 +111,18 @@ bool HandleAddSublevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
     // Check if the sublevel is already in the world BEFORE trying to add it
     // This prevents "A level with that name already exists in the world" modal dialog
     // which blocks execution and causes test timeouts
-    // BUT: Also check if the existing level is actually loaded/valid
-    for (ULevelStreaming* ExistingStreamingLevel : World->GetStreamingLevels()) {
-      if (ExistingStreamingLevel) {
-        if (ExistingStreamingLevel->GetWorldAssetPackageName().Equals(SubLevelPath, ESearchCase::IgnoreCase)) {
-          // Check if the existing streaming level is actually valid/loaded
-          // If it failed to load (file doesn't exist), it's a broken reference
-          ULevel* ExistingLevel = ExistingStreamingLevel->GetLoadedLevel();
-          bool bIsValidStreaming = ExistingLevel != nullptr ||
-                                   ExistingStreamingLevel->IsStreamingStatePending();
-
-          if (bIsValidStreaming) {
-            // Already there: the reply names the method it streams with, which may not be the one asked for.
-            TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-            Result->SetStringField(TEXT("subLevelPath"), SubLevelPath);
-            Result->SetStringField(TEXT("world"), World->GetName());
-            Result->SetStringField(TEXT("streamingMethod"),
-                ExistingStreamingLevel->IsA<ULevelStreamingAlwaysLoaded>() ? TEXT("AlwaysLoaded") : TEXT("Blueprint"));
-            Result->SetBoolField(TEXT("alreadyExists"), true);
-            Result->SetStringField(TEXT("currentLevel"), CurrentLevelPath());
-            Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true,
-                                   FString::Printf(TEXT("Sublevel already in world: %s"), *SubLevelPath), Result);
-            return true;
-          } else {
-            // Existing streaming level is broken (failed to load)
-            // Remove it and continue to add the new one
-            UE_LOG(LogEngineWireSubsystem, Warning, TEXT("add_sublevel: Removing broken streaming level reference: %s"), *SubLevelPath);
-            World->RemoveStreamingLevel(ExistingStreamingLevel);
-            break;  // Exit the loop to continue adding
-          }
-        }
-      }
+    // An unloaded entry still owns its transform and streaming configuration.
+    if (ULevelStreaming* ExistingStreamingLevel = ExistingSublevel(*World, SubLevelPath)) {
+        TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+        Result->SetStringField(TEXT("subLevelPath"), SubLevelPath);
+        Result->SetStringField(TEXT("world"), World->GetName());
+        Result->SetStringField(TEXT("streamingMethod"),
+            ExistingStreamingLevel->IsA<ULevelStreamingAlwaysLoaded>() ? TEXT("AlwaysLoaded") : TEXT("Blueprint"));
+        Result->SetBoolField(TEXT("alreadyExists"), true);
+        Result->SetStringField(TEXT("currentLevel"), CurrentLevelPath());
+        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true,
+                               FString::Printf(TEXT("Sublevel already in world: %s"), *SubLevelPath), Result);
+        return true;
     }
 
     UClass *StreamingClass = bAlwaysLoaded ? ULevelStreamingAlwaysLoaded::StaticClass()
@@ -185,3 +173,25 @@ bool HandleAddSublevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
     return true;
 }
 } // namespace McpLevelHandlers
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "PreviewScene.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveUnloadedStreamingEntry, "EngineWire.Preservation.UnloadedStreamingEntry", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveUnloadedStreamingEntry::RunTest(const FString&)
+{
+    FPreviewScene Scene;
+    auto* World = Scene.GetWorld();
+    ULevelStreamingDynamic* Entry = NewObject<ULevelStreamingDynamic>(World, NAME_None, RF_Transient);
+    const FString Path = TEXT("/Game/Maps/") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    Entry->SetWorldAssetByPackageName(FName(*Path));
+    Entry->LevelTransform = FTransform(FVector(4, 5, 6));
+    Entry->SetShouldBeLoaded(false);
+    World->AddStreamingLevel(Entry);
+    TestTrue(TEXT("unloaded membership retained"), !Entry->GetLoadedLevel() && McpLevelHandlers::ExistingSublevel(*World, Path) == Entry);
+    TestTrue(TEXT("retained authored transform"), Entry->LevelTransform.GetLocation() == FVector(4, 5, 6));
+    World->RemoveStreamingLevel(Entry);
+    return true;
+}
+#endif

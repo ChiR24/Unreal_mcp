@@ -30,12 +30,17 @@ int32 CameraNumber(const FString& Label, const FString& Prefix)
 }
 } // namespace
 
+FName CameraOwner(const ULevelSequence& Sequence, const AActor& Camera)
+{
+    return FName(*(TEXT("EngineWire.Coverage.") + Sequence.GetPathName() + TEXT(".") + Camera.GetActorGuid().ToString()));
+}
+
 TArray<AActor*> Earlier(ULevelSequence& Sequence, UWorld& World, const FString& Prefix)
 {
     TArray<AActor*> Out;
     for (TActorIterator<ACineCameraActor> It(&World); It; ++It)
     {
-        if (CameraNumber(It->GetActorLabel(), Prefix) > 0 && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) &&
+        if (CameraNumber(It->GetActorLabel(), Prefix) > 0 && It->Tags.Contains(CameraOwner(Sequence, **It)) && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) &&
             McpSequenceCinematics::FindExistingBinding(&Sequence, *It, &World).IsValid())
         {
             Out.Add(*It);
@@ -65,7 +70,7 @@ bool MaySpawnCamera(const UWorld& World)
     return McpCapabilityPrincipal::ActiveRequestPermitsObject(World.GetCurrentLevel());
 }
 
-void Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera)
+bool Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera)
 {
     const FGuid Binding = McpSequenceCinematics::FindExistingBinding(&Sequence, &Camera, Camera.GetWorld());
     TArray<FGuid> Gone = {Binding};
@@ -79,8 +84,32 @@ void Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera)
     for (int32 Index = Gone.Num() - 1; Index >= 0; --Index)
     {
         Sequence.UnbindPossessableObjects(Gone[Index]);
-        MovieScene.RemovePossessable(Gone[Index]);
+        if (!MovieScene.RemovePossessable(Gone[Index])) return false;
     }
-    Camera.GetWorld()->EditorDestroyActor(&Camera, true);
+    return Camera.GetWorld()->EditorDestroyActor(&Camera, true);
 }
 } // namespace McpCoverage::CoverageReplace
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "PreviewScene.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveCameraOwnership, "EngineWire.Preservation.CameraOwnership", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveCameraOwnership::RunTest(const FString&)
+{
+    using namespace McpCoverage::CoverageReplace;
+    FPreviewScene Preview;
+    UWorld* World = Preview.GetWorld();
+    ACineCameraActor* Camera = World->SpawnActor<ACineCameraActor>();
+    if (!TestNotNull(TEXT("camera"), Camera)) return false;
+    Camera->SetActorLabel(TEXT("Audit_1"));
+    ULevelSequence* Sequence = NewObject<ULevelSequence>();
+    Sequence->Initialize();
+    const FGuid Binding = McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Camera);
+    TestTrue(TEXT("camera bound"), Binding.IsValid());
+    TestTrue(TEXT("numbered manual camera protected"), Earlier(*Sequence, *World, TEXT("Audit")).IsEmpty());
+    Camera->Tags.Add(CameraOwner(*Sequence, *Camera));
+    TestTrue(TEXT("generated binding recognized"), Earlier(*Sequence, *World, TEXT("Audit")).Contains(Camera));
+    return true;
+}
+#endif

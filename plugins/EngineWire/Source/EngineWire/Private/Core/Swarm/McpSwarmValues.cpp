@@ -27,6 +27,18 @@ FValues Snapshot(const UObject& Object)
 	return Out;
 }
 
+bool Matches(const UObject* Object, const FValues& Values)
+{
+    if (!IsValid(Object)) return false;
+    const FValues Now = Snapshot(*Object);
+    for (const auto& Pair : Values)
+    {
+        const FString* Value = Now.Find(Pair.Key);
+        if (!Value || *Value != Pair.Value) return false;
+    }
+    return true;
+}
+
 int32 Restore(UObject& Object, const FValues& Values, const TSet<FName>* Only)
 {
 	const FValues Now = Snapshot(Object);

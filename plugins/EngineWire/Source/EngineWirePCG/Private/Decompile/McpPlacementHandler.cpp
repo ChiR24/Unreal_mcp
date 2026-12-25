@@ -9,6 +9,8 @@
 
 #if MCP_HAS_PCG
 #include "Containers/Ticker.h"
+#include "Decompile/McpPcgGeneration.h"
+#include "Decompile/McpPlacementBefore.h"
 #include "Engine/StaticMeshActor.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpOwnTransaction.h"
@@ -82,6 +84,8 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
         Bridge->SendAutomationError(Socket, RequestId, TEXT("positionToleranceCm, angleToleranceDeg and scaleTolerance must be 0 or more. Nothing was changed."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
+    TArray<FOriginalPlacement> Originals;
+    for (AStaticMeshActor* Original : Actors) Originals.Emplace(Original);
     TArray<FMcpCadInstance> Instances;
     TMap<FName, TArray<FTransform>> Placed;
     FBox Bounds(ForceInit);
@@ -121,6 +125,9 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
         return true;
     }
     // The graph is emptied and rewritten: only the one this name's rules actor already runs, or a new one.
+    if (!bDry && Component && Component->IsGenerating()) {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("The rules component is already generating."), TEXT("GENERATION_BUSY")); return true;
+    }
     const UPCGGraph* Own = Component ? Component->GetGraph() : nullptr;
     const FString GraphPackage = FPackageName::ObjectPathToPackageName(GraphPath);
     const bool bOwnGraph = Own && Own->GetOutermost()->GetName() == GraphPackage;
@@ -186,19 +193,27 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
         Bridge->SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Decompiled %d actor(s) into %d part(s); dryRun built nothing."), Actors.Num(), Parts.Num()), Result);
         return true;
     }
-    Component->GenerateLocal(true);
+    const auto Generation = MakeShared<McpPCGHandlers::FGeneration>(*Component, true);
+    if (Generation->Task == InvalidPCGTaskId) {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("Generation not scheduled; originals retained."), TEXT("GENERATION_NOT_SCHEDULED")); return true;
+    }
     // The generation runs over the next frames; the proof is read once it ends, or after 20 s with the verdict not_run.
     TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
     TWeakObjectPtr<UPCGComponent> WeakComponent(Component);
-    TArray<TWeakObjectPtr<AStaticMeshActor>> Originals(Actors);
+    TWeakObjectPtr<UWorld> ExpectedWorld(World);
     const bool bReplace = GetJsonBoolField(Payload, TEXT("replace"), false);
     const double GiveUp = FPlatformTime::Seconds() + 20.0;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([=](float) -> bool {
         UPCGComponent* Live = WeakComponent.Get();
-        const bool bDone = Live && !Live->IsGenerating() && Live->bGenerated;
-        if (!bDone && Live && WeakBridge.IsValid() && FPlatformTime::Seconds() < GiveUp) return true;
+        const bool bDone = Generation->Complete(ExpectedWorld.Get()) && FPlatformTime::Seconds() <= GiveUp;
+        if (!bDone && Generation->Current(ExpectedWorld.Get()) && Live->IsGenerating() && WeakBridge.IsValid() && FPlatformTime::Seconds() < GiveUp) return true;
         UEngineWireSubsystem* Self = WeakBridge.Get();
         if (!Self) return false;
+        Self->RunLatentReply(RequestId, TEXT("manage_pcg decompile_placement"), [=]() {
+        UWorld* Current = McpHandlerUtils::GetEditorWorld();
+        if (!bDone || !Generation->Complete(Current) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Generation->Owner.Get())) {
+            Self->SendAutomationResponse(Socket, RequestId, false, TEXT("Generation did not complete on the original target. Originals retained."), Result, TEXT("GENERATION_INCOMPLETE")); return;
+        }
         FString Verdict = TEXT("not_run");
         if (bDone)
         {
@@ -230,21 +245,27 @@ bool HandleDecompilePlacement(UEngineWireSubsystem* Bridge, const FString& Reque
                 Out->SetObjectField(TEXT("worst"), Worst);
             }
             Result->SetObjectField(TEXT("proof"), Out);
-            int32 Removed = 0;
-            if (bPass && bReplace)
-            {
-                const FScopedTransaction Transaction(FText::FromString(TEXT("Replace placement by its rules")));
-                for (const TWeakObjectPtr<AStaticMeshActor>& Each : Originals)
-                {
-                    if (AStaticMeshActor* Original = Each.Get()) Removed += Original->GetWorld()->EditorDestroyActor(Original, true) ? 1 : 0;
-                }
-            }
-            Result->SetNumberField(TEXT("replaced"), Removed);
         }
         Result->SetStringField(TEXT("verdict"), Verdict);
         Result->SetNumberField(TEXT("ms"), FMath::RoundToDouble((FPlatformTime::Seconds() - Began) * 1000.0));
         const FString Message = FString::Printf(TEXT("Decompiled %d actor(s) into %d part(s) in %s; proof: %s."), Originals.Num(), Rows.Num(), *Result->GetStringField(TEXT("graphPath")), *Verdict);
-        Self->RunLatentReply(RequestId, TEXT("manage_pcg decompile_placement"), [Self, Socket, RequestId, Message, Result]() { Self->SendAutomationResponse(Socket, RequestId, true, Message, Result); });
+            if (bReplace && (Verdict != TEXT("pass") || !Generation->Complete(Current) ||
+                Originals.ContainsByPredicate([&](const FOriginalPlacement& O) { return !O.Current(Current); }))) {
+                Self->SendAutomationResponse(Socket, RequestId, false, TEXT("Originals retained: proof incomplete or placement changed."), Result, TEXT("CONFLICT")); return;
+            }
+            int32 Removed = 0;
+            if (bReplace) {
+                FMcpOwnTransaction Transaction(FText::FromString(TEXT("Replace placement by its rules")));
+                for (const FOriginalPlacement& O : Originals) {
+                    if (!O.Current(Current) || !Current->EditorDestroyActor(O.Actor.Get(), true)) break;
+                    ++Removed;
+                }
+                if (Removed != Originals.Num() && Transaction.Undo()) { Removed = 0; Result->SetBoolField(TEXT("rolledBack"), true); }
+            }
+            Result->SetNumberField(TEXT("replaced"), Removed);
+            const bool bOk = Generation->Complete(Current) && (!bReplace || Removed == Originals.Num());
+            Self->SendAutomationResponse(Socket, RequestId, bOk, bOk ? Message : TEXT("Generation or retirement incomplete; inspect replaced count."), Result, bOk ? TEXT("") : TEXT("PARTIAL_FAILURE"));
+        });
         return false;
     }), 0.0f);
     return true;

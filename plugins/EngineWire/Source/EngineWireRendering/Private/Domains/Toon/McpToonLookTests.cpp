@@ -21,6 +21,7 @@
 #include "Materials/MaterialInstanceConstant.h"
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
+#include "Testing/McpIsolatedTest.h"
 #include "Misc/Guid.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperations.h"
@@ -188,6 +189,7 @@ bool FMcpToonRequestTest::RunTest(const FString &) {
 // is kept as, made and saved by the call, stays: recorded in the step, undo left it dead over its file, and the next compile
 // of that name was refused.
 bool FMcpToonUndoTest::RunTest(const FString &) {
+  if (!McpRequireIsolatedTest(*this)) return false;
   using namespace McpToonLook;
   if (!FApp::CanEverRender()) {
     AddInfo(TEXT("This editor does not render (-nullrhi): a look is solved from a frame, so nothing is checked."));

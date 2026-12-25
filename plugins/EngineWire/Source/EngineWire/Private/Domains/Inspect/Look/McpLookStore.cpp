@@ -4,6 +4,7 @@
 // files read for comparison, and the error maps and frames a diff writes.
 
 #include "Domains/Inspect/Look/McpLook.h"
+#include "Domains/Inspect/Look/McpLookPair.h"
 
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
@@ -17,6 +18,7 @@
 #include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/SecureHash.h"
 #include "Modules/ModuleManager.h"
 #include "Policies/PrettyJsonPrintPolicy.h"
 #include "RHI.h"
@@ -123,7 +125,9 @@ bool Save(const FString& Name, const FView& View, const TArray<FLinearColor>& Pi
         return false;
     }
     const TArray64<uint8>& Bytes = Exr->GetCompressed();
+    if (Bytes.IsEmpty() || Bytes.Num() > MAX_int32) { OutCode = TEXT("CAPTURE_FAILED"); OutError = TEXT("Invalid EXR size."); return false; }
     TSharedPtr<FJsonObject> Meta = ViewToJson(View);
+    Meta->SetStringField(TEXT("imageDigest"), FSHA1::HashBuffer(Bytes.GetData(), Bytes.Num()).ToString());
     Meta->SetStringField(TEXT("name"), Name);
     Meta->SetStringField(TEXT("level"), WorldPackage(World));
     Meta->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
@@ -134,11 +138,7 @@ bool Save(const FString& Name, const FView& View, const TArray<FLinearColor>& Pi
     const TSharedRef<TJsonWriter<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&Json);
     FJsonSerializer::Serialize(Meta.ToSharedRef(), Writer);
     OutCode = TEXT("WRITE_FAILED");
-    if (!McpWriteProjectFile(Base + TEXT(".exr"), TArrayView<const uint8>(Bytes.GetData(), int32(Bytes.Num())), OutError) ||
-        !McpWriteProjectText(Base + TEXT(".json"), Json, OutError))
-    {
-        return false;
-    }
+    if (!PublishPair(Base, TArrayView<const uint8>(Bytes.GetData(), int32(Bytes.Num())), Json, bReplace, OutError)) return false;
     OutPath = Base + TEXT(".exr");
     return true;
 }
@@ -153,7 +153,7 @@ bool ImageSizeAllowed(int64 Width, int64 Height, FString& OutError)
     return true;
 }
 
-bool ReadImage(const FString& AbsolutePath, TArray<FLinearColor>& OutPixels, FIntPoint& OutSize, bool& bOutFloat, FString& OutCode, FString& OutError)
+bool ReadImage(const FString& AbsolutePath, TArray<FLinearColor>& OutPixels, FIntPoint& OutSize, bool& bOutFloat, FString& OutCode, FString& OutError, const FString& Digest)
 {
     OutCode = TEXT("SOURCE_NOT_FOUND");
     TArray<uint8> Bytes;
@@ -161,6 +161,9 @@ bool ReadImage(const FString& AbsolutePath, TArray<FLinearColor>& OutPixels, FIn
     {
         OutError = FString::Printf(TEXT("cannot read '%s'"), *AbsolutePath);
         return false;
+    }
+    if (!Digest.IsEmpty() && FSHA1::HashBuffer(Bytes.GetData(), Bytes.Num()).ToString() != Digest) {
+        OutCode = TEXT("LOOK_CORRUPT"); OutError = TEXT("The image and view belong to different captures."); return false;
     }
     const EImageFormat Format = Images().DetectImageFormat(Bytes.GetData(), Bytes.Num());
     TSharedPtr<IImageWrapper> Wrapper = Format == EImageFormat::Invalid ? nullptr : Images().CreateImageWrapper(Format);
@@ -236,7 +239,7 @@ bool Load(const FString& Name, FView& OutView, TArray<FLinearColor>& OutPixels, 
     FIntPoint Size;
     bool bFloat = false;
     FString ImageCode;
-    if (!ReadImage(Base + TEXT(".exr"), OutPixels, Size, bFloat, ImageCode, OutError) || Size != OutView.Size)
+    if (!ReadImage(Base + TEXT(".exr"), OutPixels, Size, bFloat, ImageCode, OutError, GetJsonStringField(OutMeta, TEXT("imageDigest"))) || Size != OutView.Size)
     {
         OutCode = TEXT("LOOK_CORRUPT");
         OutError = OutError.IsEmpty() ? FString::Printf(TEXT("%s.exr is %dx%d but its record says %dx%d"), *Base, Size.X, Size.Y,

@@ -229,7 +229,7 @@ int32 ApplyProceduralBoneTracks(UAnimSequence *NewSequence,
     }
 
     bool bHadTrack = false;
-    McpEnsureBoneTrack(NewSequence, BoneFName, bHadTrack);
+    if (!McpEnsureBoneTrack(NewSequence, BoneFName, bHadTrack)) return INDEX_NONE;
 
     TArray<FVector> PositionKeys;
     TArray<FQuat> RotationKeys;
@@ -347,7 +347,7 @@ int32 ApplyProceduralBoneTracks(UAnimSequence *NewSequence,
     FillBetweenKeys(PositionKeys, PositionKeyed, [](const FVector &A, const FVector &B, float T) { return FMath::Lerp(A, B, T); });
     FillBetweenKeys(RotationKeys, RotationKeyed, [](const FQuat &A, const FQuat &B, float T) { return FQuat::Slerp(A, B, T); });
     FillBetweenKeys(ScaleKeys, ScaleKeyed, [](const FVector &A, const FVector &B, float T) { return FMath::Lerp(A, B, T); });
-    Controller.SetBoneTrackKeys(BoneFName, PositionKeys, RotationKeys, ScaleKeys);
+    if (!Controller.SetBoneTrackKeys(BoneFName, PositionKeys, RotationKeys, ScaleKeys)) return INDEX_NONE;
     ++AppliedTrackCount;
   }
 

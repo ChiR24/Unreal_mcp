@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -64,7 +65,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpEditorCheckpointTest, "EngineWire.ControlEd
 
 bool FMcpEditorCheckpointTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     if (!Subsystem || !GEditor->Trans)
     {
@@ -107,7 +108,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpEditorCheckpointRunTest, "EngineWire.Contro
 // its request and that request's steps left, and a step another call made meanwhile is in the way as a user's is.
 bool FMcpEditorCheckpointRunTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     if (!Subsystem || !GEditor->Trans)
     {

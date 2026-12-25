@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -93,7 +94,7 @@ FRefusals Refusals(FAutomationTestBase& Test, UEngineWireSubsystem& Bridge, cons
 // step that changes only its own undoes.
 bool FMcpPathGateUndoOutsideTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	using namespace McpPathGateUndoOutside;
 	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	if (!Bridge || !GEditor->Trans)

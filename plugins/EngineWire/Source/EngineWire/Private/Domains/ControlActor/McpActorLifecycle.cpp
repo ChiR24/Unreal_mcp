@@ -44,6 +44,7 @@ bool UEngineWireSubsystem::HandleControlActorDelete(
     // fuzzy matching from deleting wrong actors (e.g., "TestActor_Copy" when
     // searching for "TestActor")
     if (AActor *Found = FindActorByName(Name, true)) {
+      if (FoundActors.Contains(Found)) continue;
       FoundActors.Add(Found);
       FoundNames.Add(Name);
     } else {

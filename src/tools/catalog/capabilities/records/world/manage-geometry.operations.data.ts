@@ -137,7 +137,7 @@ export const GEOMETRY_OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'bridge', plugins: PLUGIN,
-    family: F, summary: 'Bridge two edge loops of a dynamic mesh.', whenToUse: ['Two edge loops must be bridged.'], whenNotToUse: ['A loft between profiles is needed; use loft.'],
+    family: F, summary: 'Bridge exactly two matching boundary loops of a dynamic mesh. Unequal loop sizes or a partial strip leave the mesh unchanged.', whenToUse: ['Two edge loops must be bridged.'], whenNotToUse: ['A loft between profiles is needed; use loft.'],
     inputProps: { actorName: P.actorName, targetActor: P.targetActor }, required: [], requiredOneOf: ['actorName', 'targetActor'], effect: 'write', costLatency: 'interactive', costResources: 'low',
     exampleInput: { action: 'bridge', targetActor: 'DM_A' },
   }),

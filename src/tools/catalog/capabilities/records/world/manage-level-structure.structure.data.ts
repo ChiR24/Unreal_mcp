@@ -141,18 +141,18 @@ export const LEVEL_STRUCTURE_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
     parentTool: 'manage_level_structure', action: 'create_packed_level_actor', dispatchAction: 'create_packed_level_actor',
     topics: ['packed level actor', 'packed level blueprint', 'bake level into instanced meshes'],
-    family: F, summary: 'Bake the static meshes of a level into a Packed Level Blueprint (instanced static mesh components) and optionally place it (UE 5.3 or later; earlier engines answer ENGINE_VERSION_UNSUPPORTED). The materials its instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it). A level none of whose static meshes would reach the Blueprint is refused NOTHING_TO_PACK (an existing Blueprint is left as it was; a new one is deleted again, and the reply says when that delete failed), and a pack the engine\'s packer could not do is PACK_FAILED.',
+    family: F, summary: 'Bake the static meshes of a level into a Packed Level Blueprint (instanced static mesh components) and optionally place it (UE 5.3 or later; earlier engines answer ENGINE_VERSION_UNSUPPORTED). The materials its instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it). A level none of whose static meshes would reach the Blueprint is refused NOTHING_TO_PACK (the new Blueprint is removed; ROLLBACK_FAILED if cleanup fails), and a pack the engine\'s packer could not do is PACK_FAILED.',
     whenToUse: ['A level of repeated static meshes must become one cheap, reusable Blueprint actor.'], whenNotToUse: ['The level has gameplay actors that must stay live; use create_level_instance.'],
     inputProps: {
       levelAssetPath: LEVEL_ASSET,
-      blueprintPath: { type: 'string', description: 'Packed Level Blueprint to create or update (default <level folder>/BPP_<LevelName>). Another kind of asset there is refused (ASSET_EXISTS), and a path that is no asset path is INVALID_ASSET_PATH.' },
+      blueprintPath: { type: 'string', description: 'New Packed Level Blueprint (default <level folder>/BPP_<LevelName>). Any existing asset there is kept and refused (ASSET_EXISTS), and a path that is no asset path is INVALID_ASSET_PATH.' },
       spawn: { type: 'boolean', description: 'Place the Blueprint in the open level (default true).' },
       location: P.location,
       save: { type: 'boolean', description: 'Save the Blueprint (default true) and, when it is placed, the open level (default true unless the level was never saved).' },
     },
     required: ['levelAssetPath'], effect: 'write', costLatency: 'interactive', costResources: 'medium',
     outputProps: {
-      blueprintPath: { type: 'string', description: 'The Packed Level Blueprint that was created or updated.' },
+      blueprintPath: { type: 'string', description: 'The new Packed Level Blueprint.' },
       blueprintCreated: { type: 'boolean', description: 'True when the Blueprint was new.' },
       ismComponentCount: { type: 'number', description: 'Instanced static mesh components on the Blueprint.' },
       instanceCount: { type: 'number', description: 'Mesh instances across those components.' },

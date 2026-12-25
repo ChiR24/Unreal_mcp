@@ -72,6 +72,12 @@ FString CheckRemovable(UBlueprint* Blueprint, const FString& Tag, const TSet<FNa
     TSet<FName> Going;
     for (UEdGraph* Graph : Blueprint->FunctionGraphs)
     {
+        if (IsFunctionOwnedBy(Graph, Tag))
+        {
+            for (const UEdGraphNode* Node : Graph->Nodes)
+                if (Node && !IsOwnedBy(*Node, Tag))
+                    return FString::Printf(TEXT("Function %s contains a node this behaviour does not own; nothing removed."), *Graph->GetName());
+        }
         if (IsFunctionOwnedBy(Graph, Tag) && !Rebuilt.Contains(Graph->GetFName()))
         {
             Going.Add(Graph->GetFName());

@@ -13,13 +13,14 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 
-AActor* FindActorByNameInWorldForMcp(UWorld* World, const FString& Target, bool bExactMatchOnly)
+static AActor* McpUniqueActor(UWorld* World, const FString& Target, bool bExactMatchOnly, bool& bAmbiguous)
 {
     if (!World || Target.IsEmpty())
     {
         return nullptr;
     }
 
+    AActor* Exact = nullptr;
     TArray<AActor*> FuzzyMatches;
     // In the editor a hidden sublevel is still loaded and its actors still exist (manage_level unload hides it, and
     // move_actors_to_level can move actors into it): the default iterator skips levels that are not visible, so an
@@ -35,20 +36,26 @@ AActor* FindActorByNameInWorldForMcp(UWorld* World, const FString& Target, bool 
             continue;
         }
 
-        if (Actor->GetActorLabel().Equals(Target, ESearchCase::IgnoreCase) ||
-            Actor->GetName().Equals(Target, ESearchCase::IgnoreCase) ||
-            Actor->GetPathName().Equals(Target, ESearchCase::IgnoreCase))
+        if (Actor->GetPathName().Equals(Target, ESearchCase::IgnoreCase)) return Actor;
+        if (Target.StartsWith(TEXT("/"))) continue;
+        if (Actor->GetActorLabel().Equals(Target, ESearchCase::IgnoreCase) || Actor->GetName().Equals(Target, ESearchCase::IgnoreCase))
         {
-            return Actor;
+            if (Exact) { bAmbiguous = true; return nullptr; }
+            Exact = Actor;
         }
-
         if (!bExactMatchOnly && Actor->GetActorLabel().Contains(Target, ESearchCase::IgnoreCase))
         {
             FuzzyMatches.Add(Actor);
         }
     }
 
-    return FuzzyMatches.Num() == 1 ? FuzzyMatches[0] : nullptr;
+    return Exact ? Exact : FuzzyMatches.Num() == 1 ? FuzzyMatches[0] : nullptr;
+}
+
+AActor* FindActorByNameInWorldForMcp(UWorld* World, const FString& Target, bool bExactMatchOnly)
+{
+    bool bAmbiguous = false;
+    return McpUniqueActor(World, Target, bExactMatchOnly, bAmbiguous);
 }
 
 namespace McpHandlerUtils
@@ -62,13 +69,14 @@ int32 CountValidActors(const ULevel* Level)
 AActor* FindActorByName(const FString& ActorName)
 {
     UWorld* World = GetPlayOrEditorWorld();
-    if (AActor* Actor = FindActorByNameInWorldForMcp(World, ActorName, true))
+    bool bAmbiguous = false;
+    if (AActor* Actor = McpUniqueActor(World, ActorName, true, bAmbiguous))
     {
         return Actor;
     }
     // While PIE runs, PlayerPawn, PlayerController, GameMode ... name the running game's actors by role, as control_actor
     // takes them: raycast_world ignoreActors refused PlayerPawn.
-    return Cast<AActor>(ResolveRuntimeRole(ActorName));
+    return bAmbiguous ? nullptr : Cast<AActor>(ResolveRuntimeRole(ActorName));
 }
 
 void AddMeshAssetFields(const UActorComponent* Component, const TSharedPtr<FJsonObject>& Entry)

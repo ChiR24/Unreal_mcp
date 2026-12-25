@@ -1,6 +1,7 @@
 // McpDailyLookupsTests.cpp — the lookups of a working day the other daily tests leave out: a Blueprint compiled and searched for
 // who sets a variable, a node, an actor's parts, place and text, a material's graph, a sequence's tracks and a save game.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -16,7 +17,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyAcceptedTest, "EngineWire.Daily.Accept
 
 bool FMcpDailyLookupsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (let made (blueprint.create :name "BP_DAILY" :savePath "/Game/DAILY" :parentClass "Actor"))
@@ -66,7 +67,7 @@ bool FMcpDailyLookupsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyShaderTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
@@ -93,7 +94,7 @@ bool FMcpDailyShaderTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (control_actor.spawn :spawnKind "batch" :actors (list
@@ -147,7 +148,7 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 
 bool FMcpDailySavesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (let made (blueprint.create :name "BS_DAILY" :savePath "/Game/DAILY" :parentClass "SaveGame"))

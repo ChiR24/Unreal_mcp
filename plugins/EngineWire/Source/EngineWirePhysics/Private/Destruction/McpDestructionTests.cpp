@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Testing/McpIsolatedTest.h"
 #include "Destruction/McpDestruction.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_DESTRUCTION
@@ -93,6 +94,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDestructionUndoTest, "EngineWire.Physics.De
 // step, it was left dead over its file.
 bool FMcpDestructionUndoTest::RunTest(const FString& Parameters)
 {
+	if (!McpRequireIsolatedTest(*this)) return false;
 	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));

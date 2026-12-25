@@ -189,3 +189,21 @@ bool FMcpSpatialCoreTest::RunTest(const FString& Parameters)
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveSharedCorner, "EngineWire.Preservation.SharedCorner", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveSharedCorner::RunTest(const FString&)
+{
+    McpSpatial::FMesh Mesh;
+    Mesh.Positions = {FVector3d(0,0,0), FVector3d(4,0,0), FVector3d(0,4,0), FVector3d(1,1,-2), FVector3d(1,1,2)};
+    Mesh.Indices = {0,1,2,0,3,4};
+    TestTrue(TEXT("interiors cross away from shared corner"), McpSpatial::Analyze(Mesh, 1e-6, true).SelfIntersections == 1);
+    Mesh.Positions[3].X = Mesh.Positions[4].X = -1;
+    TestTrue(TEXT("corner contact alone is legal"), McpSpatial::Analyze(Mesh, 1e-6, true).SelfIntersections == 0);
+    Mesh.Indices = {0,1,1};
+    TestFalse(TEXT("no usable faces is not closed"), McpSpatial::Analyze(Mesh, 1e-6, false).bClosed);
+    return true;
+}
+#endif

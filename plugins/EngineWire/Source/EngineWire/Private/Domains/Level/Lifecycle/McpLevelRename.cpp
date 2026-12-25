@@ -6,6 +6,7 @@
 #include "Domains/Level/Lifecycle/McpLevelPathSafety.h"
 
 #include "HAL/FileManager.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 
 namespace McpLevelHandlers {
 bool HandleRenameLevelAction(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
@@ -50,8 +51,11 @@ bool HandleRenameLevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
       }
     }
 
+    if (FAssetRegistryModule::GetRegistry().IsLoadingAssets() || !McpOutsideReferencers(SourcePath, {SourcePath}).IsEmpty()) {
+      Subsystem.SendAutomationError(RequestingSocket, RequestId, TEXT("Cannot prove that the source is unreferenced. Wait for discovery or migrate its references before renaming."), TEXT("LEVEL_IN_USE"));
+      return true;
+    }
     const bool bOverwrite = GetJsonBoolField(Payload, TEXT("overwrite"), false);
-
     TSharedPtr<FJsonObject> Result;
     FString ErrorMessage;
     FString ErrorCode;

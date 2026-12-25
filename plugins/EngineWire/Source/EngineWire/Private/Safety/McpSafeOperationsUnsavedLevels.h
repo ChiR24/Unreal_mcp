@@ -9,13 +9,14 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Editor.h"
-#include "Editor/Transactor.h"
 #include "Engine/World.h"
 #include "FileHelpers.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "UObject/Package.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+
+namespace McpChangeJournal { bool IsPristineTemplate(const UPackage* Package); }
 
 namespace McpSafeOperations
 {
@@ -39,35 +40,11 @@ inline bool ResolveExpectedMapPackageName(const FString& MapPath, FString& OutPa
         OutPackageName);
 }
 
-// Whether an untitled level (/Temp) holds work: a step of the undo history, done and not undone, changed something in
-// it. Its dirty flag cannot tell: the level the editor opens from a template at startup is dirty before anyone edits it,
-// and loading a map clears the undo history, so the steps there are the ones made in this level.
+// A dirty untitled world may have no undo entries (nontransactional edits, reset or pruning).
+// A template observed at open stays pristine only until the next dirty mark or state change.
 inline bool McpUntitledLevelHasEdits(const UPackage* Package)
 {
-    const UTransactor* Trans = GEditor ? static_cast<const UTransactor*>(GEditor->Trans) : nullptr;
-    if (!Package || !Trans)
-    {
-        return false;
-    }
-    TArray<UObject*> Objects;
-    for (int32 Index = 0; Index < Trans->GetQueueLength() - Trans->GetUndoCount(); ++Index)
-    {
-        const FTransaction* Step = Trans->GetTransaction(Index);
-        if (!Step)
-        {
-            continue;
-        }
-        Objects.Reset();
-        Step->GetTransactionObjects(Objects);
-        for (const UObject* Object : Objects)
-        {
-            if (Object && Object->GetOutermost() == Package)
-            {
-                return true;
-            }
-        }
-    }
-    return false;
+    return Package && Package->IsDirty() && !McpChangeJournal::IsPristineTemplate(Package);
 }
 
 // Loading another map over levels with unsaved changes drops that work without a word: FEditorFileUtils::LoadMap never

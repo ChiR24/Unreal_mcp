@@ -79,7 +79,16 @@ bool UEngineWireSubsystem::HandleAnalyzeGraph(
 
   TArray<FAssetData> PackageAssets;
   AssetRegistry.GetAssetsByPackageName(FName(*PackageName), PackageAssets);
-  if (PackageAssets.Num() == 0) {
+  if (DotIndex != INDEX_NONE) {
+    PackageAssets.RemoveAll([&](const FAssetData &Data) {
+      return !AssetPath.Equals(MCP_ASSET_DATA_GET_SOFT_PATH(Data), ESearchCase::IgnoreCase);
+    });
+  }
+  if (PackageAssets.Num() > 1) {
+    SendAutomationError(Socket, RequestId, TEXT("This package holds several assets. Specify the exact object path."), TEXT("AMBIGUOUS_ASSET"));
+    return true;
+  }
+  if (PackageAssets.IsEmpty()) {
     SendAutomationError(Socket, RequestId,
                         FString::Printf(TEXT("Asset not found: %s"), *AssetPath),
                         TEXT("ASSET_NOT_FOUND"));

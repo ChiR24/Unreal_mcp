@@ -37,12 +37,13 @@ struct FTouched
 /** An agent's changes since a mark: its whole run, or one branch of it (Branch names it). */
 struct FAgentLog
 {
-	FString Branch;
+	FString Branch, Level;
+	bool bIncomplete = false;
 	TArray<FTouched> Touched;
 	/** Actors the agent spawned, and when. */
 	TArray<TPair<TWeakObjectPtr<AActor>, uint64>> Spawned;
 	/** Actors the agent deleted: their node (McpSwarmShelf.h), label and copy text, and when. */
-	struct FDeleted { FString Node; FString Label; FString CopyText; uint64 Clock = 0; };
+	struct FDeleted { FString Node; FString Label; FString CopyText; uint64 Clock = 0; FString Level; };
 	TArray<FDeleted> Deleted;
 	/** Each actor's parent node when the agent first modified it or one of its components. */
 	TMap<FString, FString> ParentBefore;
@@ -62,6 +63,7 @@ void Stop();
 
 /** The editable properties of Object as text, and setting them back (only those that differ; Only limits which). */
 FValues Snapshot(const UObject& Object);
+bool Matches(const UObject* Object, const FValues& Values);
 int32 Restore(UObject& Object, const FValues& Values, const TSet<FName>* Only = nullptr);
 
 /** Each agent's logs, oldest first; new changes go to the last (made on first use). */

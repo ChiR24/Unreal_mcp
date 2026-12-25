@@ -63,7 +63,7 @@ bool HandleWidgetAuthoringManipulation(
         }
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(WidgetBP);
         // The class still carried the removed widgets' variables, which kept their names taken too.
-        WidgetAuthoringHelpers::CompileAndSaveWidgetBlueprint(WidgetBP, ResultJson);
+        if (!SaveWidgetOrReply(Subsystem, RequestId, RequestingSocket, WidgetBP, ResultJson)) return true;
 
         ResultJson->SetStringField(TEXT("widgetPath"), WidgetAuthoringHelpers::WidgetBlueprintPackagePath(WidgetBP));
         ResultJson->SetStringField(TEXT("removedWidget"), SlotName);
@@ -131,7 +131,7 @@ bool HandleWidgetAuthoringManipulation(
         const int32 AnimationBindings = WidgetAuthoringHelpers::McpRenameWidgetReferences(WidgetBP, OldFName, NewFName);
         FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(WidgetBP);
         // The renamed variable widget has no property under its new name until a compile.
-        WidgetAuthoringHelpers::CompileAndSaveWidgetBlueprint(WidgetBP, ResultJson);
+        if (!SaveWidgetOrReply(Subsystem, RequestId, RequestingSocket, WidgetBP, ResultJson)) return true;
 
         ResultJson->SetStringField(TEXT("widgetPath"), WidgetAuthoringHelpers::WidgetBlueprintPackagePath(WidgetBP));
         ResultJson->SetStringField(TEXT("oldName"), OldName);
@@ -173,7 +173,7 @@ bool HandleWidgetAuthoringManipulation(
         if (!SafeAddWidgetToTree(WidgetBP, TargetWidget, NewParentWidget->GetName()))
         {
             Subsystem.SendAutomationError(RequestingSocket, RequestId, FString::Printf(
-                TEXT("'%s' cannot move under '%s', which sits inside it. Nothing was changed."), *SlotName, *NewParent), TEXT("INVALID_PARENT"));
+                TEXT("'%s' cannot move under '%s': check panel capacity, root and ancestry."), *SlotName, *NewParent), TEXT("INVALID_PARENT"));
             return true;
         }
         // index: where it lands among the new parent's children (0 = first); the same parent reorders.

@@ -1,4 +1,5 @@
 // Copyright (c) 2025 EngineWire Contributors
+#include "Testing/McpIsolatedTest.h"
 #include "Rig/McpRig.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_RIGLOGIC
@@ -112,9 +113,10 @@ struct FCompile
 // written nothing.
 bool FMcpRigCompileRecordTest::RunTest(const FString&)
 {
+	if (!McpRequireIsolatedTest(*this)) return false;
 	using namespace McpRigRecordTest;
-	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigRecord"));
-	McpRig::PutBackUnfinishedCompiles(); // what an earlier editor left, so only this test's records are found below
+	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/Tests/RigRecord") / FGuid::NewGuid().ToString(EGuidFormats::Digits));
+	if (!RecordFolders().IsEmpty()) { AddError(TEXT("Use an empty recovery store; prior compiles were left alone.")); return false; }
 	FString Why, Note;
 	{
 		const FString Dir = Root / TEXT("Whole"), Made = Dir / TEXT("Made.dna"), Over = Dir / TEXT("Over.dna"), Twice = Dir / TEXT("Twice.uasset");

@@ -79,7 +79,7 @@ bool HandleWidgetAuthoringHudElements(
         Subsystem.SendAutomationError(RequestingSocket, RequestId, ValidationError + TEXT(" The HUD piece was removed again."), TEXT("ENGINE_ERROR"));
         return true;
     }
-    CompileAndSaveWidgetBlueprint(WidgetBP, ResultJson); // the HUD piece's widgets are variables: give the generated class their properties
+    if (!SaveWidgetOrReply(Subsystem, RequestId, RequestingSocket, WidgetBP, ResultJson)) return true;
     TArray<TSharedPtr<FJsonValue>> Names;
     for (const UWidget* Widget : Created)
     {

@@ -20,6 +20,7 @@ struct FActionContext {
 
   // A refusal sets Message, ErrorCode and the reply's error field together.
   void Fail(const TCHAR *Code, const FString &InMessage) {
+    bSuccess = false;
     Message = InMessage;
     ErrorCode = Code;
     Resp->SetStringField(TEXT("error"), Message);

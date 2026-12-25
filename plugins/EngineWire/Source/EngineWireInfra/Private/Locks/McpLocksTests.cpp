@@ -75,7 +75,17 @@ bool FMcpLocksTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("unblocked"), bBlocked);
 
 	// Two asked; the provider gave the first only: the first is handed back, the other never taken.
-	TestEqual(TEXT("rollback of a partial acquire"), McpLocks::RollbackPlan({Lockable, Lockable}, {Held, Other}, {0, 1}), TArray<int32>({0}));
+    FFile Acquired = Held;
+    Acquired.File = Lockable.File;
+    TestTrue(TEXT("same clean file may be returned"), McpLocks::MayRevertCheckout(Lockable, Acquired));
+    FFile ModifiedBefore = Lockable;
+    ModifiedBefore.State.bModified = true;
+    TestFalse(TEXT("local changes before checkout survive"), McpLocks::MayRevertCheckout(ModifiedBefore, Acquired));
+    Acquired.State.bModified = true;
+    TestFalse(TEXT("edited checkout is never reverted"), McpLocks::MayRevertCheckout(Lockable, Acquired));
+    TestFalse(TEXT("different file refused"), McpLocks::MayRevertCheckout(Lockable, Held));
+    TestFalse(TEXT("unknown status is never reverted"), McpLocks::MayRevertCheckout(Lockable, FFile()));
+    TestEqual(TEXT("rollback of a partial acquire"), McpLocks::RollbackPlan({Lockable, Lockable}, {Held, Other}, {0, 1}), TArray<int32>({0}));
 	TestTrue(TEXT("no rollback when all came out held"), McpLocks::RollbackPlan({Lockable, Lockable}, {Held, Held}, {0, 1}).IsEmpty());
 	TestTrue(TEXT("a file held before the call is never handed back"), McpLocks::RollbackPlan({Held, Lockable}, {Held, Other}, {0, 1}).IsEmpty());
 	TArray<int32> Kept;

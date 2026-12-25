@@ -2,7 +2,7 @@
 
 namespace McpTextureHandlers
 {
-UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& TextureName, int32 Width, int32 Height, bool bHDR)
+UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& TextureName, int32 Width, int32 Height, bool bHDR, const uint8* InitialBGRA)
 {
     int32 SafeWidth = 0;
     int32 SafeHeight = 0;
@@ -31,6 +31,8 @@ UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& Textur
     // overwrite of every session; anything else at the path is never replaced.
     const FString ObjectPath = FullPath + TEXT(".") + TextureName;
     UTexture2D* NewTexture = LoadObject<UTexture2D>(nullptr, *ObjectPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+    if (NewTexture && InitialBGRA && (NewTexture->GetOutermost()->IsDirty() || NewTexture->GetOutermost()->GetName() != FullPath ||
+        NewTexture->Source.GetNumMips() > 1 || NewTexture->Source.GetNumLayers() != 1 || NewTexture->Source.GetNumSlices() != 1 || NewTexture->Source.GetNumBlocks() != 1)) return nullptr;
     if (!NewTexture && (FPackageName::DoesPackageExist(FullPath) || FindObject<UObject>(nullptr, *ObjectPath)))
     {
         UE_LOG(LogEngineWireSubsystem, Warning, TEXT("CreateEmptyTexture: %s holds an asset that is not a Texture2D; it is not replaced."), *FullPath);
@@ -84,10 +86,11 @@ UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& Textur
     const int32 DataSize = Width * Height * BytesPerPixel;
     Mip->BulkData.Lock(LOCK_READ_WRITE);
     void* TextureData = Mip->BulkData.Realloc(DataSize);
-    FMemory::Memzero(TextureData, DataSize);
+    if (InitialBGRA && !bHDR) FMemory::Memcpy(TextureData, InitialBGRA, DataSize);
+    else FMemory::Memzero(TextureData, DataSize);
     Mip->BulkData.Unlock();
 
-    NewTexture->Source.Init(Width, Height, 1, 1, bHDR ? TSF_RGBA16F : TSF_BGRA8);
+    NewTexture->Source.Init(Width, Height, 1, 1, bHDR ? TSF_RGBA16F : TSF_BGRA8, bHDR ? nullptr : InitialBGRA);
     NewTexture->SRGB = !bHDR;
     NewTexture->CompressionSettings = bHDR ? TC_HDR : TC_Default;
     NewTexture->CompressionNone = true;

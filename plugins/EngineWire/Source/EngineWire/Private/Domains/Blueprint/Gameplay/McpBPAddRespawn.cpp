@@ -1,3 +1,4 @@
+#include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 // add_respawn (blueprint.add_behaviour behaviour=respawn): a pawn that comes back. The Respawn recipe (Resources/Recipes/
 // Gameplay) keeps a respawn point, its start and then where it touched an actor tagged checkpointTag, and teleports it
 // there when it falls fallHeight below that point; on a pawn with the Health behaviour, RespawnOnDeath also brings it
@@ -53,11 +54,12 @@ bool HandleBlueprintAddRespawn(const FBlueprintActionContext &Context) {
     }
     const TSharedPtr<FJsonObject> Recipe = McpBlueprintBehaviour::LoadRecipe(TEXT("Gameplay"), Name, Values, Error);
     if (!Recipe) {
+      if (Report && !McpBlueprintBehaviour::RestoreSnapshot(Blueprint, Before, false)) Error += TEXT(" Blueprint rollback incomplete.");
       Bridge.SendAutomationError(RequestingSocket, RequestId, Error, TEXT("INVALID_RECIPE"));
       return true;
     }
     const McpBlueprintBehaviour::FAuthorResult Result = McpBlueprintBehaviour::Author(
-        Bridge, RequestId, RequestingSocket, Normalized.IsEmpty() ? Path : Normalized, Recipe, &Before);
+        Bridge, RequestId, RequestingSocket, Normalized.IsEmpty() ? Path : Normalized, Recipe, &Before, false);
     if (!Result.bApplied) {
       Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Result.Message, Result.Report, Result.ErrorCode);
       return true;
@@ -73,6 +75,13 @@ bool HandleBlueprintAddRespawn(const FBlueprintActionContext &Context) {
   }
   for (const TPair<FString, TArray<TSharedPtr<FJsonValue>>> &Made : Members) {
     Report->SetArrayField(Made.Key, Made.Value);
+  }
+  const bool bPersisted = SaveLoadedAssetThrottled(Blueprint, true);
+  Report->SetBoolField(TEXT("saved"), bPersisted);
+  if (!bPersisted) {
+    Report->SetBoolField(TEXT("rolledBack"), McpBlueprintBehaviour::RestoreSnapshot(Blueprint, Before, false));
+    Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, TEXT("Blueprint save failed. Check rollback status."), Report, TEXT("SAVE_FAILED"));
+    return true;
   }
   for (const TCHAR *Field : {TEXT("results"), TEXT("nodeIds"), TEXT("tag"), TEXT("stepCount"), TEXT("succeeded")}) {
     Report->RemoveField(Field);

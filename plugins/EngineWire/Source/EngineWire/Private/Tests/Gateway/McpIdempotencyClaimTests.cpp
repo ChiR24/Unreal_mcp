@@ -2,6 +2,7 @@
 // editor's state is judged (McpNativeGatewayIdempotency.cpp): the state refusal validation put off reaches only a call
 // that would run now, and leaves its key free.
 
+#include "Testing/McpIsolatedTest.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeGatewayValidation.h"
 #include "Foundation/McpIdempotencyLedger.h"
@@ -16,7 +17,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpIdempotencyClaimEditorStateTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	FMcpIdempotencyLedger& Ledger = FMcpIdempotencyLedger::Get();
 	Ledger.Reset();
 	const FString Principal = TEXT("scoped:claimtest");

@@ -57,27 +57,14 @@ TSharedPtr<FJsonObject> HandleResizeTexture(const TSharedPtr<FJsonObject>& Param
     {
         TEXTURE_ERROR_RESPONSE(Error);
     }
-    UTexture2D* NewTexture = CreateEmptyTexture(Path, Name, NewWidth, NewHeight, false);
-    if (NewTexture)
-    {
-        // The same texture at another size: keep its colour space and compression (a mask stays linear).
-        NewTexture->SRGB = SourceTexture->SRGB;
-        NewTexture->CompressionSettings = SourceTexture->CompressionSettings;
-    }
-    if (!NewTexture)
-    {
-        TEXTURE_ERROR_RESPONSE(TEXT("Failed to create resized texture"));
-    }
-
+    if (!CanWriteDerived(Path, Name, SourceTexture)) { TEXTURE_ERROR_RESPONSE(TEXT("Choose an output distinct from every source texture")); }
     const int32 SrcWidth = SourceTexture->Source.GetSizeX();
     const int32 SrcHeight = SourceTexture->Source.GetSizeY();
     const TArray<uint8> SrcPixels = ReadSourceBGRA(SourceTexture);
-    uint8* DstMipData = NewTexture->Source.LockMip(0);
-    if (SrcPixels.IsEmpty() || !DstMipData)
-    {
-        if (DstMipData) NewTexture->Source.UnlockMip(0);
-        TEXTURE_ERROR_RESPONSE(TEXT("Failed to lock texture data"));
-    }
+    if (SrcPixels.IsEmpty()) { TEXTURE_ERROR_RESPONSE(TEXT("Cannot read source pixels")); }
+    TArray<uint8> Derived;
+    Derived.SetNumUninitialized(NewWidth * NewHeight * 4);
+    uint8* DstMipData = Derived.GetData();
     const uint8* SrcData = SrcPixels.GetData();
 
     auto GetPixelBGRA = [&](int32 PX, int32 PY) -> FColor
@@ -147,10 +134,13 @@ TSharedPtr<FJsonObject> HandleResizeTexture(const TSharedPtr<FJsonObject>& Param
         }
     }
 
-    NewTexture->Source.UnlockMip(0);
-    NewTexture->UpdateResource();
-    FAssetRegistryModule::AssetCreated(NewTexture);
-    Response->SetBoolField(TEXT("saved"), McpSafeAssetSave(NewTexture));
+    UTexture2D* NewTexture = CreateEmptyTexture(Path, Name, NewWidth, NewHeight, false, Derived.GetData());
+    if (!NewTexture) { TEXTURE_ERROR_RESPONSE(TEXT("Cannot create output; choose a clean, single-image target")); }
+    NewTexture->SRGB = SourceTexture->SRGB;
+    NewTexture->CompressionSettings = SourceTexture->CompressionSettings;
+    const bool bSaved = SaveTextureAsset(NewTexture);
+    Response->SetBoolField(TEXT("saved"), bSaved);
+    if (!bSaved) { TEXTURE_ERROR_RESPONSE(TEXT("Texture changed in memory but could not be saved")); }
     Response->SetBoolField(TEXT("success"), true);
     Response->SetStringField(TEXT("message"), FString::Printf(TEXT("Texture resized to %dx%d"), NewWidth, NewHeight));
     Response->SetStringField(TEXT("assetPath"), Path / Name);

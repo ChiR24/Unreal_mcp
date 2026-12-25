@@ -60,6 +60,15 @@ TSharedPtr<FJsonObject> Report(TArray<FFile>& Files, const FString& Provider, co
 TArray<int32> AcquirePlan(const TArray<FFile>& Files, bool bRequireLocks, bool& OutBlocked);
 
 /** After the checkout was read back: the files this call checked out that must be reverted because not all came out held. */
+inline bool MayRevertCheckout(const FFile& Before, const FFile& After)
+{
+    const auto Clean = [](const FState& S) {
+        return S.bKnown && S.bControlled && S.bOnDisk && S.bCurrent && !S.bModified && !S.bAdded && !S.bDeleted &&
+            !S.bConflicted && !S.bOtherBranch && !S.bCheckedOutOther;
+    };
+    return Clean(Before.State) && Clean(After.State) && !Before.State.bCheckedOut && Before.State.bCanCheckout &&
+        After.State.bCheckedOut && !Before.File.IsEmpty() && Before.File == After.File;
+}
 TArray<int32> RollbackPlan(const TArray<FFile>& Before, const TArray<FFile>& After, const TArray<int32>& Asked);
 
 /** The files a release reverts: held with no changes; OutKept the held ones with changes, which stay held. */

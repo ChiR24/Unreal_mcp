@@ -8,6 +8,7 @@
 #include "EngineWireSubsystem.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "Testing/McpIsolatedTest.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Tests/McpTestFixtures.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
@@ -57,6 +58,7 @@ void Opened(const FMcpCapabilityPrincipal& Caller, const FString& Name, const TA
 bool FMcpPathGateShelveReachTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	using namespace McpPathGateShelveReach;
 	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	if (!TestNotNull(TEXT("subsystem"), Bridge))
@@ -64,6 +66,7 @@ bool FMcpPathGateShelveReachTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	FMcpPathGateFixture Fixture;
+	Fixture.A.Identity += FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	UPhysicalMaterial* Mine = Fixture.Make<UPhysicalMaterial>(Fixture.TeamA, TEXT("PM_ShelveMine"));
 	UPhysicalMaterial* Theirs = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_ShelveTheirs"));
 	const TMap<FString, TArray<McpSwarm::FAgentLog>> Before = McpSwarm::Logs();

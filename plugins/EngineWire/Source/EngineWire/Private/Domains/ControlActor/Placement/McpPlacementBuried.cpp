@@ -40,6 +40,9 @@ uint32 PartsSignature(AActor *Actor) {
     Hash = HashCombine(Hash, GetTypeHash(Part->GetComponentTransform().ToMatrixWithScale().ComputeHash()));
     Hash = HashCombine(Hash, GetTypeHash(Part->Bounds.Origin));
     Hash = HashCombine(Hash, GetTypeHash(Part->Bounds.BoxExtent));
+    if (const UStaticMeshComponent *Static = Cast<UStaticMeshComponent>(Part)) {
+      Hash = HashCombine(Hash, GetTypeHash(Static->GetStaticMesh()));
+    }
     if (const UInstancedStaticMeshComponent *Instanced = Cast<UInstancedStaticMeshComponent>(Part)) {
       Hash = HashCombine(Hash, GetTypeHash(Instanced->GetInstanceCount()));
     }
@@ -49,17 +52,17 @@ uint32 PartsSignature(AActor *Actor) {
 }
 
 /** The actor's tree and samples, built once and kept until its parts change (game thread only). */
-const FMeasured *Measure(AActor *Actor) {
-  static TMap<TObjectKey<AActor>, TSharedPtr<FMeasured>> Cache;
+using FMeasureCache = TMap<TObjectKey<AActor>, TSharedPtr<FMeasured>>;
+TSharedPtr<const FMeasured> Measure(AActor *Actor, FMeasureCache &Cache, int32 Capacity) {
   const uint32 Signature = PartsSignature(Actor);
   if (const TSharedPtr<FMeasured> *Found = Cache.Find(Actor)) {
-    if ((*Found)->Signature == Signature) return Found->Get();
+    if ((*Found)->Signature == Signature) return *Found;
   }
-  if (Cache.Num() >= MaxCached) {
+  if (Cache.Num() >= Capacity) {
     for (auto It = Cache.CreateIterator(); It; ++It) {
       if (!It->Key.ResolveObjectPtr()) It.RemoveCurrent();
     }
-    if (Cache.Num() >= MaxCached) Cache.Reset();
+    if (Cache.Num() >= Capacity) Cache.Reset();
   }
   TSharedPtr<FMeasured> Entry = MakeShared<FMeasured>();
   Entry->Signature = Signature;
@@ -72,7 +75,7 @@ const FMeasured *Measure(AActor *Actor) {
     for (const FVector3d &P : Mesh.Positions) Entry->Box += FVector(P);
   }
   Cache.Add(Actor, Entry);
-  return Entry.Get();
+  return Entry;
 }
 } // namespace
 
@@ -81,8 +84,9 @@ double McpBuriedShare(AActor *Actor, AActor *Other, const FBox &SelfBox, const F
   const FBox Common = SelfBox.Overlap(OtherBox);
   const double SelfVolume = SelfBox.GetVolume();
   if (!Common.IsValid || !(SelfVolume > 0.0) || Common.GetVolume() < 0.25 * SelfVolume) return 0.0;
-  const FMeasured *Self = Measure(Actor);
-  const FMeasured *Holder = Measure(Other);
+  static FMeasureCache Cache;
+  const auto Self = Measure(Actor, Cache, MaxCached);
+  const auto Holder = Measure(Other, Cache, MaxCached);
   if (!Self->bHasMesh || !Holder->bHasMesh || Self->Samples.Num() == 0) return -1.0;
   if (!Self->Box.Intersect(Holder->Box)) return 0.0;
   TArray<double> W;
@@ -101,3 +105,25 @@ double McpBuriedShare(AActor *, AActor *, const FBox &, const FBox &) { return -
 } // namespace McpPlacement
 
 #endif // MCP_HAS_FULL_GEOMETRY_SCRIPT
+
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_FULL_GEOMETRY_SCRIPT
+#include "Misc/AutomationTest.h"
+#include "PreviewScene.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreservePlacementLifetime, "EngineWire.Preservation.PlacementLifetime", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreservePlacementLifetime::RunTest(const FString&)
+{
+    using namespace McpPlacement;
+    FPreviewScene Preview;
+    UWorld* World = Preview.GetWorld();
+    AActor* A = World->SpawnActor<AActor>();
+    AActor* B = World->SpawnActor<AActor>();
+    if (!TestTrue(TEXT("preview actors"), A && B)) return false;
+    FMeasureCache Cache;
+    const auto First = Measure(A, Cache, 1);
+    const auto Second = Measure(B, Cache, 1);
+    TestTrue(TEXT("both measurements survive a one-entry cache"), First.IsValid() && Second.IsValid() && First.Get() != Second.Get() && Cache.Num() == 1);
+    TestEqual(TEXT("first measurement still readable"), First->Signature, PartsSignature(A));
+    return true;
+}
+#endif

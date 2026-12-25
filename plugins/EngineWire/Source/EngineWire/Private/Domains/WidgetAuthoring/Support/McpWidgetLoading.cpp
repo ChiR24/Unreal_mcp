@@ -92,10 +92,21 @@ bool MarkWidgetBlueprintModifiedAndSave(UWidgetBlueprint* WidgetBP)
 
 bool CompileAndSaveWidgetBlueprint(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObject>& Result)
 {
-    RefreshWidgetBlueprintClass(WidgetBP);
-    const bool bSaved = McpSafeOperations::McpSafeAssetSave(WidgetBP);
+    const bool bCompiled = RefreshWidgetBlueprintClass(WidgetBP);
+    Result->SetBoolField(TEXT("compiled"), bCompiled);
+    const bool bSaved = bCompiled && McpSafeOperations::McpSafeAssetSave(WidgetBP);
     Result->SetBoolField(TEXT("saved"), bSaved);
     return bSaved;
+}
+
+bool SaveWidgetOrReply(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket,
+                       UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObject>& Result)
+{
+    if (CompileAndSaveWidgetBlueprint(WidgetBP, Result)) return true;
+    Result->SetStringField(TEXT("widgetPath"), WidgetBlueprintPackagePath(WidgetBP));
+    Subsystem.SendAutomationResponse(Socket, RequestId, false, TEXT("Widget changed in memory but was not compiled and saved."), Result,
+        Result->GetBoolField(TEXT("compiled")) ? TEXT("SAVE_FAILED") : TEXT("COMPILE_FAILED"));
+    return false;
 }
 
 UWidgetAnimation* FindWidgetAnimation(UWidgetBlueprint* WidgetBP, const FString& AnimationName)
@@ -137,3 +148,36 @@ UWidgetAnimation* ResolveWidgetAnimation(UEngineWireSubsystem& Subsystem, const 
     return Animation;
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Testing/McpIsolatedTest.h"
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetBlueprintGeneratedClass.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveWidgetSave, "EngineWire.Preservation.WidgetSave", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveWidgetSave::RunTest(const FString&)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    UPackage* Package = McpCreatePackageOrNull(TEXT("/Temp/McpWidgetSave_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    if (!TestNotNull(TEXT("private package"), Package)) return false;
+    UWidgetBlueprint* BP = Cast<UWidgetBlueprint>(FKismetEditorUtilities::CreateBlueprint(UUserWidget::StaticClass(), Package,
+        TEXT("WBP_Unsaved"), BPTYPE_Normal, UWidgetBlueprint::StaticClass(), UWidgetBlueprintGeneratedClass::StaticClass()));
+    ON_SCOPE_EXIT { McpLetGoBlueprint(BP); Package->SetDirtyFlag(false); Package->MarkAsGarbage(); };
+    if (!TestNotNull(TEXT("widget blueprint"), BP)) return false;
+    auto* Bridge = GEditor->GetEditorSubsystem<UEngineWireSubsystem>();
+    const FString Id = FGuid::NewGuid().ToString();
+    const auto Result = MakeShared<FJsonObject>();
+    const auto Reply = McpCaptureResponse(Id, [&] {
+        TestFalse(TEXT("no second success reply"), WidgetAuthoringHelpers::SaveWidgetOrReply(*Bridge, Id, nullptr, BP, Result));
+    }, false);
+    TestTrue(TEXT("compiled, not saved"), Result->GetBoolField(TEXT("compiled")) && !Result->GetBoolField(TEXT("saved")));
+    TestEqual(TEXT("save refused by the real sink"), Reply.ErrorCode, FString(TEXT("SAVE_FAILED")));
+    return true;
+}
+#endif

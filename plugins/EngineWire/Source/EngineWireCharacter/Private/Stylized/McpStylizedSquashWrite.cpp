@@ -36,12 +36,7 @@ bool FinishSquashStretch(UEngineWireSubsystem& Self, const FString& RequestId, c
 	// A sequence there is replaced; anything else there, the clip itself included, is refused.
 	FString CopyError, CopyCode;
 	bool bReplaced = false;
-	if (!McpFreeOwnOutputPath(OutputPath, UAnimSequence::StaticClass(), Sequence, bReplaced, CopyError, CopyCode))
-	{
-		Self.SendAutomationError(Socket, RequestId, CopyError, CopyCode);
-		return true;
-	}
-	UAnimSequence* Baked = Cast<UAnimSequence>(McpDuplicateAssetChecked(FPaths::GetBaseFilename(OutputPath), FPaths::GetPath(OutputPath), Sequence, CopyError, CopyCode));
+    UAnimSequence* Baked = McpLocomotion::StageSequence(Sequence);
 	if (!Baked)
 	{
 		Self.SendAutomationError(Socket, RequestId, CopyError.IsEmpty() ? FString::Printf(TEXT("The sequence %s could not be made"), *OutputPath) : CopyError, CopyCode.IsEmpty() ? FString(TEXT("BUILD_FAILED")) : CopyCode);
@@ -59,11 +54,9 @@ bool FinishSquashStretch(UEngineWireSubsystem& Self, const FString& RequestId, c
 			ScaleError = FMath::Max(ScaleError, (Back[K][B].GetScale3D() - Comp[K][B].GetScale3D()).GetAbsMax());
 		}
 	}
-	const bool bSaved = McpCharJson::Flag(Payload, TEXT("save"), true) && McpSafeOperations::McpSafeAssetSave(Baked);
+	const bool bSaved = McpCharJson::Flag(Payload, TEXT("save"), true);
 	const double MaxChange = McpCharJson::Number(Payload, TEXT("maxVolumeChange"), 0.03, 0.0, 1.0);
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
-	Result->SetStringField(TEXT("animationPath"), Baked->GetPathName());
-	Result->SetBoolField(TEXT("saved"), bSaved);
 	Result->SetNumberField(TEXT("keys"), Local.Num());
 	Result->SetNumberField(TEXT("rate"), Rate);
 	TArray<TSharedPtr<FJsonValue>> Rows;
@@ -84,7 +77,20 @@ bool FinishSquashStretch(UEngineWireSubsystem& Self, const FString& RequestId, c
 	Result->SetObjectField(TEXT("rules"), Rules);
 	const bool bPass = !Failed && bWritten;
 	Result->SetStringField(TEXT("verdict"), bPass ? TEXT("pass") : TEXT("fail"));
-	Self.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Squash and stretch of %s on %d chains: %s"), *Sequence->GetName(), Chains, bPass ? TEXT("pass") : TEXT("fail")), Result);
+    if (!bPass) {
+        McpDiscardStaged(Baked);
+        Result->SetBoolField(TEXT("saved"), false);
+        Self.SendAutomationResponse(Socket, RequestId, false, TEXT("The staged clip failed verification; output unchanged."), Result, TEXT("VERIFICATION_FAILED"));
+        return true;
+    }
+    if (!McpMoveStagedToOutput(Baked, OutputPath, UAnimSequence::StaticClass(), Sequence, bReplaced, CopyError, CopyCode, bSaved)) {
+        McpDiscardStaged(Baked);
+        Self.SendAutomationError(Socket, RequestId, CopyError, CopyCode);
+        return true;
+    }
+    Result->SetStringField(TEXT("animationPath"), Baked->GetPathName());
+    Result->SetBoolField(TEXT("saved"), bSaved);
+    Self.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Squash and stretch of %s on %d chains: %s"), *Sequence->GetName(), Chains, bPass ? TEXT("pass") : TEXT("fail")), Result);
 	return true;
 }
 } // namespace McpStylized

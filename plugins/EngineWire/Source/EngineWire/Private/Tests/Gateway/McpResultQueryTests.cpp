@@ -1,5 +1,6 @@
 // McpResultQueryTests.cpp — big results kept as typed tables and queried on the Datalog engine (MCP/Execute/Results).
 
+#include "Testing/McpIsolatedTest.h"
 #include "MCP/Execute/Results/McpResultQuery.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -175,6 +176,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultTablesKeepTest, "EngineWire.Gateway.R
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpResultTablesKeepTest::RunTest(const FString& Parameters)
 {
+    if (!McpRequireIsolatedTest(*this)) return false;
     McpResultTables::Reset();
     const McpResultTables::FTable Table = QueryTestTable(false);
     McpResultTables::Keep(TEXT("h1"), TEXT("alice"), TEXT("control_actor.list"), TEXT("actors"), nullptr, Table.Rows, 400);
@@ -194,6 +196,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryOwnerTest, "EngineWire.Gateway.R
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpResultQueryOwnerTest::RunTest(const FString& Parameters)
 {
+    if (!McpRequireIsolatedTest(*this)) return false;
     UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     if (!Subsystem)
     {

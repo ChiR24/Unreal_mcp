@@ -92,8 +92,13 @@ FString NormalizeTexturePath(const FString& Path)
 TArray<uint8> ReadSourceBGRA(UTexture2D* Texture)
 {
     TArray<uint8> Pixels;
-    const int32 NumPixels = Texture->Source.GetSizeX() * Texture->Source.GetSizeY();
+    if (!Texture || !Texture->Source.IsValid() || Texture->Source.GetNumSlices() != 1 || Texture->Source.GetNumLayers() != 1 ||
+        Texture->Source.GetNumBlocks() != 1 || (Texture->Source.GetFormat() != TSF_BGRA8 && Texture->Source.GetFormat() != TSF_G8)) return Pixels;
+    const int64 Count = int64(Texture->Source.GetSizeX()) * Texture->Source.GetSizeY();
+    if (Count <= 0 || Count > MAX_int32 / 4) return Pixels;
+    const int32 NumPixels = int32(Count);
     const bool bGray = Texture->Source.GetFormat() == TSF_G8;
+    if (Texture->Source.CalcMipSize(0) != Count * (bGray ? 1 : 4)) return Pixels;
     const uint8* Mip = Texture->Source.LockMipReadOnly(0);
     if (!Mip)
     {
@@ -135,6 +140,11 @@ UTexture2D* LoadSourceTexture(const FString& RawPath, const TCHAR* Field, FStrin
     UTexture2D* Texture = LoadTextureAt(RawPath, Field, OutPath, OutError);
     if (!Texture)
     {
+        return nullptr;
+    }
+    if (!Texture->Source.IsValid() || Texture->Source.GetNumSlices() != 1 || Texture->Source.GetNumLayers() != 1 ||
+        Texture->Source.GetNumBlocks() != 1 || (bConvertToBGRA8 && Texture->Source.GetNumMips() != 1)) {
+        OutError = TEXT("This edit needs a single source image; authored mips, layers and slices were left unchanged.");
         return nullptr;
     }
     const ETextureSourceFormat Format = Texture->Source.GetFormat();
@@ -183,6 +193,13 @@ bool ResolveOutputTarget(const TSharedPtr<FJsonObject>& Params, const FString& D
         return false;
     }
     return true;
+}
+
+bool CanWriteDerived(const FString& Path, const FString& Name, const UTexture2D* Input)
+{
+    const FString Package = NormalizeTexturePath(Path / Name);
+    return Input && !Input->GetOutermost()->GetName().Equals(Package, ESearchCase::IgnoreCase) &&
+        LoadObject<UTexture2D>(nullptr, *McpToObjectPath(Package), nullptr, LOAD_NoWarn | LOAD_Quiet) != Input;
 }
 
 TArray<int32> ChannelOffsets(const FString& Channel)

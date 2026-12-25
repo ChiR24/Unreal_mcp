@@ -8,6 +8,7 @@
 #include "EngineWireSubsystem.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "Testing/McpIsolatedTest.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Tests/McpTestFixtures.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
@@ -55,6 +56,7 @@ void Shelved(const FMcpCapabilityPrincipal& Caller, const FString& Name, const T
 bool FMcpPathGateBranchMergeTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	using namespace McpPathGateBranchMerge;
 	UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	if (!TestNotNull(TEXT("subsystem"), Bridge))
@@ -62,6 +64,7 @@ bool FMcpPathGateBranchMergeTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	FMcpPathGateFixture Fixture;
+	Fixture.A.Identity += FGuid::NewGuid().ToString(EGuidFormats::Digits);
 	UPhysicalMaterial* First = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_BranchMergeFirst"));
 	UPhysicalMaterial* Second = Fixture.Make<UPhysicalMaterial>(Fixture.TeamB, TEXT("PM_BranchMergeSecond"));
 	const TMap<FString, TArray<McpSwarm::FAgentLog>> Before = McpSwarm::Logs();
@@ -81,6 +84,23 @@ bool FMcpPathGateBranchMergeTest::RunTest(const FString& Parameters)
 
 	// Positive control: the refused branch is still Team A's to discard.
 	TestTrue(TEXT("Team A discards its branch"), BranchCall(*Bridge, Fixture.A, TEXT("discard"), Name, TEXT("pg-branch-merge-discard")).bSuccess);
+	// A missing object fails after the disk shelf has been read. Retry from disk, not the in-memory branch.
+	McpSwarm::FShelf Saved;
+	Saved.Agent = Fixture.A.Identity;
+	Saved.Name = Name;
+	Saved.Graph = McpSceneCrdt::FReplica(Saved.Agent);
+	const FString Absent = TEXT("object:") + Fixture.TeamA + TEXT("/Gone.Gone");
+	Saved.Graph.Apply(McpSwarm::BaseAdd(Absent));
+	Saved.Graph.Set(Absent, TEXT("Friction"), TEXT("0.5"));
+	ON_SCOPE_EXIT { McpSwarm::DropShelf(Saved.Agent, Name); };
+	if (!TestTrue(TEXT("shelf persisted"), McpSwarm::SaveShelf(Saved))) return false;
+	McpSwarm::Logs().Remove(Saved.Agent);
+	const auto Incomplete = BranchCall(*Bridge, Fixture.A, TEXT("merge"), Name, TEXT("pg-merge-unresolved"));
+	TestEqual(TEXT("merge refused, not discarded"), Incomplete.ErrorCode, FString(TEXT("MERGE_INCOMPLETE")));
+	McpSwarm::Logs().Remove(Saved.Agent);
+	McpSwarm::FShelf Reloaded;
+	TestTrue(TEXT("all operations survive failed merge"), McpSwarm::LoadShelf(Saved.Agent, Name, Reloaded) &&
+		Reloaded.Graph.Log().Num() == Saved.Graph.Log().Num() && Reloaded.Graph.ValueOf(Absent, TEXT("Friction")));
 	return true;
 }
 #endif

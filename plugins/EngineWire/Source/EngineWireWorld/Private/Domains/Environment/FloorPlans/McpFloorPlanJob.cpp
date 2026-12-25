@@ -12,6 +12,7 @@
 #include "Domains/Navigation/McpNavProbe.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Engine/Level.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -54,7 +55,11 @@ void Commit(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<F
     double Passage = 0.0, Door = 0.0, Flight = 0.0;
     UWorld* Read = Job.World.Get();
     if (Now == Read && Now) Passes(Now, Passage, Door, Flight);
-    if (Now != Read || Door != Job.Door || Flight != Job.Flight)
+    if (!Now || Now != Read || !Job.Level.IsValid() || Job.Level.Get() != Now->GetCurrentLevel()) {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("The target level changed; no replacement was applied."), TEXT("CONFLICT"));
+        return;
+    }
+    if (Passage != Job.Passage || Door != Job.Door || Flight != Job.Flight)
     {
         if (Now && Job.Redone < MaxRedone)
         {
@@ -88,6 +93,7 @@ bool StartPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSh
         Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("meshPath '%s' is not a static mesh."), *MeshPath), TEXT("MESH_NOT_FOUND"));
         return true;
     }
+    Job->Level = Job->World->GetCurrentLevel();
     Job->Payload = Payload;
     Job->Redone = Redone;
     Passes(Job->World.Get(), Job->Passage, Job->Door, Job->Flight);

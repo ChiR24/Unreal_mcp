@@ -150,9 +150,17 @@ bool UEngineWireSubsystem::HandleControlEditorSaveAll(
   // someone has open elsewhere in the editor) as it is.
   TSet<FString> OnlyPackages;
   const TArray<TSharedPtr<FJsonValue>> *AssetPaths = nullptr;
-  if (Payload.IsValid() && Payload->TryGetArrayField(TEXT("assetPaths"), AssetPaths) && AssetPaths) {
+  if (Payload.IsValid() && Payload->HasField(TEXT("assetPaths"))) {
+    if (!Payload->TryGetArrayField(TEXT("assetPaths"), AssetPaths) || !AssetPaths || AssetPaths->IsEmpty()) {
+      SendAutomationError(Socket, RequestId, TEXT("assetPaths must be non-empty; omit it to save all dirty packages."), TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
     for (const TSharedPtr<FJsonValue> &Path : *AssetPaths) {
-      OnlyPackages.Add(FPackageName::ObjectPathToPackageName(Path.IsValid() ? Path->AsString() : FString()));
+      if (!Path || Path->Type != EJson::String || Path->AsString().TrimStartAndEnd().IsEmpty()) {
+        SendAutomationError(Socket, RequestId, TEXT("Each assetPaths entry must name a package."), TEXT("INVALID_ARGUMENT"));
+        return true;
+      }
+      OnlyPackages.Add(FPackageName::ObjectPathToPackageName(Path->AsString()));
     }
   }
   int32 LeftDirty = 0;

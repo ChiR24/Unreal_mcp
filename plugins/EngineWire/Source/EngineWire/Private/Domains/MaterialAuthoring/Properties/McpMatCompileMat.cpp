@@ -11,7 +11,7 @@ static TArray<FString> FinishedCompileErrors(UMaterial* Material)
 {
   FMaterialResource *Resource = Material ? MCP_GET_MATERIAL_RESOURCE(Material) : nullptr;
   if (!Resource) {
-    return {};
+    return Material ? TArray<FString>{TEXT("No material resource was available to verify compilation.")} : TArray<FString>();
   }
   Resource->FinishCompilation(); // returns at once when nothing is left to compile
   TArray<FString> Errors = Resource->GetCompileErrors();
@@ -45,18 +45,27 @@ void McpWhenMaterialCompiled(UEngineWireSubsystem* Bridge, const FString& Reques
   }
   const TWeakObjectPtr<UEngineWireSubsystem> WeakBridge(Bridge);
   const TWeakObjectPtr<UMaterial> Compiling(Material);
+  const FString Path = Material->GetPathName();
+  const TSharedRef<bool> Changed = MakeShared<bool>(false);
+  const FDelegateHandle Watch = FCoreUObjectDelegates::OnObjectModified.AddLambda([Compiling, Changed](UObject* Object) {
+    if (Object && Compiling.IsValid() && (Object == Compiling.Get() || Object->IsIn(Compiling.Get()))) *Changed = true;
+  });
   FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
-      [WeakBridge, RequestId, Socket, Compiling, IsCompiling, Then = MoveTemp(Then), Told = FPlatformTime::Seconds()](float) mutable {
+      [WeakBridge, RequestId, Socket, Compiling, IsCompiling, Watch, Path, Changed, Then = MoveTemp(Then), Told = FPlatformTime::Seconds()](float) mutable {
         UEngineWireSubsystem *Self = WeakBridge.Get();
-        if (Self && IsCompiling(Compiling.Get())) {
+        if (Self && !*Changed && IsCompiling(Compiling.Get())) {
           if (FPlatformTime::Seconds() - Told >= 5.0) {
             Told = FPlatformTime::Seconds();
             Self->SendProgressUpdate(RequestId, 0.0f, FString::Printf(TEXT("%d shader job(s) left."), McpShaderJobsRemaining()), true);
           }
           return true;
         }
+        FCoreUObjectDelegates::OnObjectModified.Remove(Watch);
         if (Self) {
-          Self->RunLatentReply(RequestId, TEXT("manage_asset compile_material"), [Self, RequestId, Socket, Compiling, Then]() {
+          Self->RunLatentReply(RequestId, TEXT("manage_asset compile_material"), [Self, RequestId, Socket, Compiling, Then, Path, Changed]() {
+            if (*Changed || (Compiling.IsValid() && Compiling->GetPathName() != Path)) {
+              Self->SendAutomationError(Socket, RequestId, TEXT("Material changed during compilation; not saved."), TEXT("CONFLICT")); return;
+            }
             if (UMaterial *Compiled = Compiling.Get()) {
               Then(*Self, *Compiled, FinishedCompileErrors(Compiled));
             } else {
@@ -101,11 +110,14 @@ bool HandleCompileMaterial(UEngineWireSubsystem* Bridge, const FString& RequestI
         Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
       }
       // saved echoed the request; it reports whether the save went through.
-      Result->SetBoolField(TEXT("saved"), bSave && McpSafeAssetSave(&Host));
-      Self.SendAutomationResponse(Socket, RequestId, true,
+      const bool bSaved = bSave && Errors.IsEmpty() && McpSafeAssetSave(&Host);
+      Result->SetBoolField(TEXT("saved"), bSaved);
+      const bool bOk = Errors.IsEmpty() && (!bSave || bSaved);
+      Self.SendAutomationResponse(Socket, RequestId, bOk,
+                                  Errors.IsEmpty() && bSave && !bSaved ? FString(TEXT("Material not saved.")) :
                                   !bMaterial ? FString(TEXT("Material function updated."))
                                   : Errors.Num() == 0 ? FString(TEXT("Material compiled.")) : McpDoesNotCompile(Errors),
-                                  Result);
+                                  Result, bOk ? TEXT("") : Errors.IsEmpty() ? TEXT("SAVE_FAILED") : TEXT("COMPILE_FAILED"));
     });
     return true;
   }

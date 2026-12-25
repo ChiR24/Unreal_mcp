@@ -2,6 +2,7 @@
 // Domains/SystemControl/Results): a query past the record's bounds, a caller no longer allowed the call that made the
 // result, a rule that reaches the program's own relations, and a result too large to keep at all.
 
+#include "Testing/McpIsolatedTest.h"
 #include "MCP/Execute/Results/McpResultQuery.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -90,6 +91,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryNarrowedTest, "EngineWire.Gatewa
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpResultQueryNarrowedTest::RunTest(const FString& Parameters)
 {
+    if (!McpRequireIsolatedTest(*this)) return false;
     UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     if (!Subsystem)
     {
@@ -120,6 +122,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryRuleScopeTest, "EngineWire.Gatew
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpResultQueryRuleScopeTest::RunTest(const FString& Parameters)
 {
+    if (!McpRequireIsolatedTest(*this)) return false;
     UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     if (!Subsystem)
     {
@@ -148,6 +151,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultTablesOversizeTest, "EngineWire.Gatew
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpResultTablesOversizeTest::RunTest(const FString& Parameters)
 {
+    if (!McpRequireIsolatedTest(*this)) return false;
     McpResultTables::Reset();
     TestTrue(TEXT("a table in budget is kept"), McpResultTables::Keep(TEXT("small"), TEXT("alice"), TEXT("asset.list"), TEXT("assets"), nullptr, BoundsTestRows(), 100));
     TestFalse(TEXT("one larger than the whole budget is not"),

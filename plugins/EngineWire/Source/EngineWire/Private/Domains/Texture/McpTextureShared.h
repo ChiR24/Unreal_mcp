@@ -43,6 +43,7 @@ UTexture2D* LoadSourceTexture(const FString& RawPath, const TCHAR* Field, FStrin
                               bool bConvertToBGRA8 = false, FString* OutErrorCode = nullptr);
 // Source mip 0 of a LoadSourceTexture result as a BGRA8 copy (G8 becomes gray in B, G and R,
 // alpha 255); empty when the mip cannot be locked.
+bool CanWriteDerived(const FString& Path, const FString& Name, const UTexture2D* Input);
 TArray<uint8> ReadSourceBGRA(UTexture2D* Texture);
 // Where a generated texture goes: outputPath (a full asset path) when given, else path/name.
 bool ResolveOutputTarget(const TSharedPtr<FJsonObject>& Params, const FString& DefaultPath, const FString& DefaultName,
@@ -52,7 +53,7 @@ bool ResolveOutputTarget(const TSharedPtr<FJsonObject>& Params, const FString& D
 TArray<int32> ChannelOffsets(const FString& Channel);
 FString ChannelRefusal(const FString& Channel);
 FAssetData GetTextureAssetDataByObjectPath(const FString& ObjectPath);
-ENGINEWIRE_API UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& TextureName, int32 Width, int32 Height, bool bHDR);
+ENGINEWIRE_API UTexture2D* CreateEmptyTexture(const FString& PackagePath, const FString& TextureName, int32 Width, int32 Height, bool bHDR, const uint8* InitialBGRA = nullptr);
 ENGINEWIRE_API bool UpdateTextureBGRA8(UTexture2D* Texture, int32 Width, int32 Height, const TArray<uint8>& Pixels);
 ENGINEWIRE_API bool SaveTextureAsset(UTexture2D* Texture);
 // What every generated texture reads first: its target (path and name, the folder /Game/Textures by default) and its

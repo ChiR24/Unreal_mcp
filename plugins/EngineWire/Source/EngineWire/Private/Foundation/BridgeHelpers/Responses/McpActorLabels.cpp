@@ -60,13 +60,18 @@ void Take(UWorld* World)
 {
 	FLabels& L = Labels();
 	L.ByLabel.Reset();
-	for (TActorIterator<AActor> It(World); It; ++It)
+	const auto Add = [&L](const FString& Key, AActor* Actor)
 	{
-		FLabel& Entry = L.ByLabel.FindOrAdd(It->GetActorLabel().ToLower());
-		if (Entry.Count++ == 0)
-		{
-			Entry.First = TObjectKey<AActor>(*It);
-		}
+		FLabel& Entry = L.ByLabel.FindOrAdd(Key);
+		if (Entry.Count++ == 0) Entry.First = TObjectKey<AActor>(Actor);
+	};
+	const EActorIteratorFlags Flags = World->WorldType == EWorldType::Editor ? EActorIteratorFlags::SkipPendingKill
+		: EActorIteratorFlags::OnlyActiveLevels | EActorIteratorFlags::SkipPendingKill;
+	for (TActorIterator<AActor> It(World, AActor::StaticClass(), Flags); It; ++It)
+	{
+		const FString Label = It->GetActorLabel().ToLower(), Name = It->GetName().ToLower();
+		Add(Name, *It);
+		if (Label != Name) Add(Label, *It);
 	}
 	L.World = World;
 	L.Frame = GFrameCounter;
@@ -74,7 +79,7 @@ void Take(UWorld* World)
 }
 } // namespace
 
-bool McpActorLabelShared(const AActor* Actor)
+bool McpActorAliasShared(const AActor* Actor, const FString& Alias)
 {
 	UWorld* World = Actor ? Actor->GetWorld() : nullptr;
 	if (!World)
@@ -83,7 +88,7 @@ bool McpActorLabelShared(const AActor* Actor)
 	}
 	Follow();
 	FLabels& L = Labels();
-	const FString Key = Actor->GetActorLabel().ToLower();
+	const FString Key = Alias.ToLower();
 	if (L.World.Get() != World || L.Frame != GFrameCounter || L.TakenAt != L.Changes || !L.ByLabel.Contains(Key))
 	{
 		Take(World);

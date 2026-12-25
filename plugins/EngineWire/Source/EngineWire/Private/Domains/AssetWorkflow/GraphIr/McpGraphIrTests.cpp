@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 
@@ -235,6 +236,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphIrMaterialUndoTest, "EngineWire.AssetW
 // a set_prop whose text does not read leaves the setting as it was, none of it half written.
 bool FMcpGraphIrMaterialUndoTest::RunTest(const FString&)
 {
+	if (!McpRequireIsolatedTest(*this)) return false;
 	if (!GEditor || !GEditor->Trans)
 	{
 		AddError(TEXT("No editor transaction buffer; undo cannot be checked here."));

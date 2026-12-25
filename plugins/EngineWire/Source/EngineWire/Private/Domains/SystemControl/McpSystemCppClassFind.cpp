@@ -28,7 +28,12 @@ bool McpFindClassFiles(const TSharedPtr<FJsonObject>& Payload, FMcpClassFiles& O
   // /Script/<Module>.<Name> names both.
   FString PathModule, PathName;
   if (Name.StartsWith(TEXT("/Script/")) && Name.Mid(8).Split(TEXT("."), &PathModule, &PathName)) {
-    ModuleName = ModuleName.IsEmpty() ? PathModule : ModuleName;
+    if (!ModuleName.IsEmpty() && !ModuleName.Equals(PathModule, ESearchCase::IgnoreCase)) {
+      OutError = TEXT("moduleName conflicts with the module named by className.");
+      OutCode = TEXT("INVALID_ARGUMENT");
+      return false;
+    }
+    ModuleName = PathModule;
     Name = PathName;
   }
   if (!McpIsCppIdentifier(Name)) {

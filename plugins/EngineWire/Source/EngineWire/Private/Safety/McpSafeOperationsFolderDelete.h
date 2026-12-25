@@ -72,7 +72,7 @@ inline void DeleteUnloadedAssetFiles(const FString& FolderPath, const TArray<FSt
 
 
 inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutRemaining = nullptr,
-    const FMcpDeleteProgress& OnProgress = nullptr, const TArray<FString>& AlsoDeleted = TArray<FString>())
+    const FMcpDeleteProgress& OnProgress = nullptr, const TArray<FString>& AlsoDeleted = TArray<FString>(), bool bForce = false)
 {
     UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: Starting deletion of '%s'"), *FolderPath);
     // A caller held to paths never deletes a folder holding an asset that content outside them still uses, whatever route
@@ -96,6 +96,7 @@ inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutR
     AssetRegistry.GetAssets(Filter, AllAssets);
     FolderDeleteInternal::LeaveOutStaleEntries(AllAssets, AssetRegistry);
 
+    if (!FolderDeleteInternal::OnlyRegisteredFiles(FolderPath, AllAssets, OutRemaining)) return false;
     if (AllAssets.Num() == 0)
     {
         UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: No assets found in '%s'"), *FolderPath);
@@ -116,47 +117,78 @@ inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutR
 
     McpQuiesceAllState();
     UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: Global quiesce completed before deletions"));
-    FolderDeleteInternal::DeleteUnloadedAssetFiles(FolderPath, AlsoDeleted, OtherAssets, Progress);
-
-    TArray<FAssetData> RiskyAnimationAssets;
-    TArray<FAssetData> SafeAssets;
-    FolderDeleteInternal::PartitionRiskyAssets(OtherAssets, RiskyAnimationAssets, SafeAssets);
-
-    UE_LOG(LogMcpSafeOperations, Log,
-        TEXT("McpSafeDeleteFolder: Partitioned: %d risky special-delete, %d safe, %d world"),
-        RiskyAnimationAssets.Num(), SafeAssets.Num(), WorldAssets.Num());
-
-    if (RiskyAnimationAssets.Num() > 0)
+    // A folder is not an atomic delete. Each pass contains only independent packages; no target
+    // becomes eligible until all its referring packages have actually disappeared.
+    while (!AllAssets.IsEmpty())
     {
-        Progress(FString::Printf(TEXT("deleting %d loaded Blueprint and animation assets in order"), RiskyAnimationAssets.Num()), 40.0f);
-    }
-    if (!FolderDeleteInternal::DeleteRiskySpecialAssets(FolderPath, RiskyAnimationAssets))
-    {
-        return false;
-    }
+        TArray<FAssetData> Ready;
+        for (const FAssetData& Asset : AllAssets)
+        {
+            const FString Package = Asset.PackageName.ToString();
+            if (Package.EndsWith(TEXT("_BuiltData")) && WorldAssets.ContainsByPredicate([&](const FAssetData& Map) {
+                return Map.PackageName.ToString() + TEXT("_BuiltData") == Package;
+            })) continue;
+            if (bForce || McpOutsideReferencers(Package, {Package}).IsEmpty()) Ready.Add(Asset);
+        }
+        if (Ready.IsEmpty())
+        {
+            if (OutRemaining) for (const auto& Asset : AllAssets) OutRemaining->AddUnique(Asset.PackageName.ToString());
+            return false;
+        }
+        WorldAssets.Reset();
+        OtherAssets.Reset();
+        FolderDeleteInternal::PartitionWorldAssets(Ready, WorldAssets, OtherAssets);
+        FolderDeleteInternal::DeleteUnloadedAssetFiles(FolderPath, AlsoDeleted, OtherAssets, Progress);
 
-    if (!FolderDeleteInternal::DeleteSafeAssets(SafeAssets, Progress))
-    {
-        return false;
-    }
-    Progress(TEXT("collecting garbage and checking the folder is gone"), 90.0f);
+        TArray<FAssetData> RiskyAnimationAssets;
+        TArray<FAssetData> SafeAssets;
+        FolderDeleteInternal::PartitionRiskyAssets(OtherAssets, RiskyAnimationAssets, SafeAssets);
 
-    if (WorldAssets.Num() > 0)
-    {
         UE_LOG(LogMcpSafeOperations, Log,
-            TEXT("McpSafeDeleteFolder: Deleting %d world assets via package/file path"),
-            WorldAssets.Num());
+            TEXT("McpSafeDeleteFolder: Partitioned: %d risky special-delete, %d safe, %d world"),
+            RiskyAnimationAssets.Num(), SafeAssets.Num(), WorldAssets.Num());
 
-        const int32 DeletedWorlds = DeleteWorldPackagesByPath(WorldAssets);
-        if (DeletedWorlds == INDEX_NONE)
+        if (RiskyAnimationAssets.Num() > 0)
+        {
+            Progress(FString::Printf(TEXT("deleting %d loaded Blueprint and animation assets in order"), RiskyAnimationAssets.Num()), 40.0f);
+        }
+        if (!FolderDeleteInternal::DeleteRiskySpecialAssets(FolderPath, RiskyAnimationAssets))
         {
             return false;
         }
-        UE_LOG(LogMcpSafeOperations, Log,
-            TEXT("McpSafeDeleteFolder: Deleted %d/%d world assets via package/file path"),
-            DeletedWorlds, WorldAssets.Num());
-    }
 
+        if (!FolderDeleteInternal::DeleteSafeAssets(SafeAssets, Progress))
+        {
+            return false;
+        }
+        if (WorldAssets.Num() > 0)
+        {
+            UE_LOG(LogMcpSafeOperations, Log,
+                TEXT("McpSafeDeleteFolder: Deleting %d world assets via package/file path"),
+                WorldAssets.Num());
+
+            const int32 DeletedWorlds = DeleteWorldPackagesByPath(WorldAssets);
+            if (DeletedWorlds != WorldAssets.Num())
+            {
+                return false;
+            }
+            UE_LOG(LogMcpSafeOperations, Log,
+                TEXT("McpSafeDeleteFolder: Deleted %d/%d world assets via package/file path"),
+                DeletedWorlds, WorldAssets.Num());
+        }
+
+        TSet<FName> Gone;
+        for (const FAssetData& Asset : Ready)
+        {
+            if (FolderDeleteInternal::IsLeftInFolder(Asset)) return false;
+            Gone.Add(Asset.PackageName);
+        }
+        AllAssets.RemoveAll([&](const FAssetData& Asset) { return Gone.Contains(Asset.PackageName) || !FolderDeleteInternal::IsLeftInFolder(Asset); });
+        WorldAssets.Reset();
+        OtherAssets.Reset();
+        FolderDeleteInternal::PartitionWorldAssets(AllAssets, WorldAssets, OtherAssets);
+    }
+    Progress(TEXT("collecting garbage and checking the folder is gone"), 90.0f);
     McpSafePostDeleteGC();
 
     const FString ParentFolderPath = FPaths::GetPath(FolderPath);

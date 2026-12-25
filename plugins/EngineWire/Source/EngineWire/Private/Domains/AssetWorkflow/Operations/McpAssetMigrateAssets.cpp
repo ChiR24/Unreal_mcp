@@ -7,6 +7,7 @@
 
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
+#include "Domains/AssetWorkflow/Operations/Delete/McpMigrateGroup.h"
 #include "Misc/Paths.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -149,33 +150,25 @@ bool UEngineWireSubsystem::HandleMigrateAssets(
   int32 Copied = 0, Skipped = 0, Failed = 0;
   TArray<TSharedPtr<FJsonValue>> Sample;
   TArray<TSharedPtr<FJsonValue>> Failures;
-  for (const FString &Relative : RelativeFiles) {
-    const FString Destination = FPaths::Combine(DestContentDir, Relative);
-    const bool bExists = IFileManager::Get().FileExists(*Destination);
-    if (bExists && !bOverwrite) {
-      ++Skipped;
+  TMap<FString, TArray<FString>> Groups;
+  for (const FString& Relative : RelativeFiles) Groups.FindOrAdd(FPaths::GetBaseFilename(Relative, false)).Add(Relative);
+  for (const auto& Group : Groups) {
+    FString Why;
+    bool bSkipped = false;
+    const FString TargetPackage = DestinationPath / Group.Key;
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsPath(TargetPackage) || (bOverwrite && FindPackage(nullptr, *TargetPackage))) {
+      Failed += Group.Value.Num();
+      if (Failures.Num() < 20) Failures.Add(MakeShared<FJsonValueString>(TEXT("Destination is loaded or outside the permitted paths.")));
       continue;
     }
-    if (Sample.Num() < 40) {
-      FString Package = FPaths::Combine(DestinationPath, Relative);
-      Package = FPaths::SetExtension(Package, TEXT(""));
-      Package.ReplaceInline(TEXT("\\"), TEXT("/"));
-      Sample.Add(MakeShared<FJsonValueString>(Package));
-    }
-    if (bDryRun) {
-      ++Copied;
+    if (!McpMigrate::CopyGroup(ContentDir, DestContentDir, Group.Value, bOverwrite, bDryRun, bSkipped, Why)) {
+      Failed += Group.Value.Num();
+      if (Failures.Num() < 20) Failures.Add(MakeShared<FJsonValueString>(Group.Key + TEXT(": ") + Why));
       continue;
     }
-    const uint32 Result = IFileManager::Get().Copy(
-        *Destination, *FPaths::Combine(ContentDir, Relative), bOverwrite, true, false);
-    if (Result == COPY_OK) {
-      ++Copied;
-    } else {
-      ++Failed;
-      if (Failures.Num() < 20) {
-        Failures.Add(MakeShared<FJsonValueString>(Relative));
-      }
-    }
+    if (bSkipped) { Skipped += Group.Value.Num(); continue; }
+    Copied += Group.Value.Num();
+    if (Sample.Num() < 40) Sample.Add(MakeShared<FJsonValueString>(DestinationPath / Group.Key));
   }
 
   if (!bDryRun && Copied > 0) {

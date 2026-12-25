@@ -26,6 +26,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/McpScopedEditorTransaction.h"
 #include "LevelSequence.h"
+#include "Domains/Environment/Weather/McpWeatherTrackOwner.h"
 #include "LevelSequenceActor.h"
 #include "MovieScene.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
@@ -178,13 +179,14 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     if (!Sequence) Sequence = McpSequence::CreateSequenceAsset(FPackageName::GetShortName(Path), FPackageName::GetLongPackagePath(Path), CreateError, CreateCode);
     UMovieScene* Scene = Sequence ? Sequence->GetMovieScene() : nullptr;
     if (!Scene) return Fail(CreateError.IsEmpty() ? FString::Printf(TEXT("No level sequence could be made at '%s'."), *Path) : CreateError, CreateCode.IsEmpty() ? TEXT("CREATE_ASSET_FAILED") : *CreateCode);
+    if (!CanReplaceCycle(*Scene)) return Fail(TEXT("Sequence contains tracks or marks not owned by weather. Choose a new sequencePath."), TEXT("SEQUENCE_IN_USE"));
     TArray<UObject*> Touched = {Sequence, Scene, Sun};
     for (AActor* Actor : TArray<AActor*>{Sky, Fog, Rain, Snow}) if (Actor) Touched.Add(Actor);
     // The light components themselves change (mobility, temperature, real-time capture): recorded with their actors, so
     // the undo step puts those back too.
     Touched.Add(SunLight);
     if (Sky && Sky->GetLightComponent()) Touched.Add(Sky->GetLightComponent());
-    const FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Weather Cycle")), EMcpMutationDurability::EditorStateOnly, Touched);
+    FMcpScopedEditorTransaction Transaction(FText::FromString(TEXT("Compile Weather Cycle")), EMcpMutationDurability::EditorStateOnly, Touched);
     if (!Transaction.IsRecordingUndo()) return Fail(Transaction.GetRefusalDetail(), Transaction.GetRefusalCode());
 
     // The day at 30 frames a second of play, its length the day's.
@@ -208,7 +210,7 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     if (UMovieScene3DTransformTrack* Old = Scene->FindTrack<UMovieScene3DTransformTrack>(SunId)) Scene->RemoveTrack(*Old);
     UMovieScene3DTransformTrack* Turn = Scene->AddTrack<UMovieScene3DTransformTrack>(SunId);
     UMovieScene3DTransformSection* Turned = Turn ? Cast<UMovieScene3DTransformSection>(Turn->CreateNewSection()) : nullptr;
-    if (!Turned) return Fail(TEXT("The sun could not be bound to the sequence."), TEXT("BIND_FAILED"));
+    if (!Turned) { Transaction.TakeBack(); return Fail(TEXT("The sun could not be bound to the sequence."), TEXT("BIND_FAILED")); }
     Turned->SetRange(TRange<FFrameNumber>(0, End + 1));
     Turned->SetMask(FMovieSceneTransformMask(EMovieSceneTransformChannel::Rotation));
     Turn->AddSection(*Turned);
@@ -220,6 +222,9 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     FMovieSceneFloatChannel* FogDensity = Fog ? FreshFloat(*Sequence, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Fog), TEXT("FogDensity"), End) : nullptr;
     FMovieSceneBoolChannel* RainShown = Rain ? FreshVisibility(*Scene, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Rain), End) : nullptr;
     FMovieSceneBoolChannel* SnowShown = Snow ? FreshVisibility(*Scene, McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Snow), End) : nullptr;
+    if (Rotation.Num() < 6 || !SunPower || !SunWarmth || (Sky && !SkyPower) || (Fog && !FogDensity) || (Rain && !RainShown) || (Snow && !SnowShown)) {
+        Transaction.TakeBack(); return Fail(TEXT("A weather channel could not be bound."), TEXT("BIND_FAILED"));
+    }
     double Yaw = 0.0;
     for (int32 Index = 0; Index < Hours.Num(); ++Index)
     {
@@ -267,10 +272,12 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     {
         const FString Label = FPackageName::GetShortName(Path) + TEXT("_Player");
         ALevelSequenceActor* Player = Cast<ALevelSequenceActor>(FindActorByNameInWorldForMcp(World, Label, true));
+        if (Player && !Player->Tags.Contains(WeatherPlayerKey(*Sequence))) { Transaction.TakeBack(); return Fail(TEXT("The player name is already in use."), TEXT("ACTOR_NAME_TAKEN")); }
         Player = Player ? Player : World->SpawnActor<ALevelSequenceActor>(ALevelSequenceActor::StaticClass(), FTransform::Identity);
-        if (Player)
+        if (!Player) { Transaction.TakeBack(); return Fail(TEXT("Weather player spawn failed."), TEXT("SPAWN_FAILED")); }
         {
             Player->Modify();
+            Player->Tags.AddUnique(WeatherPlayerKey(*Sequence));
             Player->SetActorLabel(Label);
             Player->SetSequence(Sequence);
             Player->PlaybackSettings.bAutoPlay = true;
@@ -282,7 +289,8 @@ bool HandleCompileWeatherCycle(UEngineWireSubsystem& Bridge, const FString& Requ
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     // Written before the save, which no undo takes back: the step holds the level and the sequence, and only its file keeps the day.
     Transaction.DescribeInto(Result);
-    McpSafeAssetSave(Sequence);
+    MarkCycle(*Scene);
+    if (!CanReplaceCycle(*Scene) || !McpSafeAssetSave(Sequence)) { Transaction.TakeBack(); return Fail(TEXT("Weather sequence could not be committed. Check the level and sequence before retrying."), TEXT("SAVE_FAILED")); }
     Result->SetStringField(TEXT("sequencePath"), Sequence->GetPathName());
     Result->SetArrayField(TEXT("segments"), Segments);
     Result->SetNumberField(TEXT("keys"), Hours.Num());

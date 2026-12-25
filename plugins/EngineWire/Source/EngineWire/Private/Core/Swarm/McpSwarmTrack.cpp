@@ -94,6 +94,7 @@ void OnModified(UObject* Object)
 	}
 	FAgentLog& Log = LogsOf(Who).Last();
 	const bool bKnown = Log.Touched.ContainsByPredicate([Object](const FTouched& Each) { return Each.Object.Get() == Object; });
+	if (!bKnown && Log.Touched.Num() >= MaxTouchedPerAgent) Log.bIncomplete = true;
 	if (!bKnown && Log.Touched.Num() < MaxTouchedPerAgent)
 	{
 		FTouched& First = Log.Touched.AddDefaulted_GetRef();
@@ -131,6 +132,15 @@ void OnActorDeleted(AActor* Actor)
 	}
 	// An actor spawned in the same log and deleted again is neither.
 	FAgentLog& Log = LogsOf(Who).Last();
+	const bool bWasSpawned = Log.Spawned.ContainsByPredicate([Actor](const auto& Each) { return Each.Key.Get() == Actor; });
+	Log.Touched.RemoveAll([Actor, bWasSpawned, &Log](const FTouched& Each) {
+        UObject* Object = Each.Object.Get();
+        const bool bBelongs = Object == Actor || (Object && Object->IsIn(Actor));
+        if (!bBelongs) return false;
+        if (bWasSpawned || Matches(Object, Each.Before)) return true;
+        Log.bIncomplete = true;
+        return false;
+    });
 	if (Log.Spawned.RemoveAll([Actor](const TPair<TWeakObjectPtr<AActor>, uint64>& Each) { return Each.Key.Get() == Actor; }) > 0)
 	{
 		return;
@@ -140,6 +150,8 @@ void OnActorDeleted(AActor* Actor)
 	Gone.Node = NodeOf(*Actor, Subpath);
 	Gone.Label = Actor->GetActorLabel();
 	Gone.CopyText = CopyText(*Actor);
+	if (const ULevel* Level = Actor->GetLevel()) Gone.Level = Level->GetOutermost()->GetName();
+	else Log.bIncomplete = true;
 	Gone.Clock = ++Track().Clock;
 	Log.Deleted.Add(MoveTemp(Gone));
 }

@@ -57,3 +57,29 @@ bool FMcpPhysicsDirectorFilesTest::RunTest(const FString& Parameters)
     return true;
 }
 #endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveRecoveryCopy, "EngineWire.Preservation.RecoveryCopy", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveRecoveryCopy::RunTest(const FString&)
+{
+    const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/RecipeBefore") / FGuid::NewGuid().ToString());
+    if (!TestTrue(TEXT("own recovery directory"), IFileManager::Get().MakeDirectory(*Dir, true))) return false;
+    ON_SCOPE_EXIT { IFileManager::Get().DeleteDirectory(*Dir, false, true); };
+    FString Kept;
+    {
+        McpPhysicsDirector::FRecipeBefore::FSavedFile Copy;
+        Copy.Aside = Dir / TEXT("before.uasset");
+        if (!TestTrue(TEXT("saved contents"), FFileHelper::SaveStringToFile(TEXT("unmodified"), *Copy.Aside))) return false;
+        Kept = Copy.Retain();
+    }
+    FString Text;
+    TestTrue(TEXT("destruction does not remove failed rollback evidence"), FFileHelper::LoadFileToString(Text, *Kept) && Text == TEXT("unmodified"));
+    return true;
+}
+#endif

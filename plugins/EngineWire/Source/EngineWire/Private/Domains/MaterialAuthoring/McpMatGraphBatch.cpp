@@ -159,7 +159,7 @@ bool HandleBuildMaterialGraph(UEngineWireSubsystem* Bridge, const FString& Reque
   McpRecompileEdited(HostOuter);
   McpWhenMaterialCompiled(Bridge, RequestId, Socket, HostOuter, [RequestId, Socket, AssetPath, Results, NodeIds](UEngineWireSubsystem& Self, UObject& Host, const TArray<FString>& Errors) {
     const bool bMaterial = Host.IsA<UMaterial>();
-    const bool bSaved = McpSafeAssetSave(&Host);
+    const bool bSaved = Errors.IsEmpty() && McpSafeAssetSave(&Host);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     // Named so the receipt carries the material as its handle and change; it listed neither.
     Result->SetStringField(TEXT("assetPath"), AssetPath);
@@ -170,12 +170,12 @@ bool HandleBuildMaterialGraph(UEngineWireSubsystem* Bridge, const FString& Reque
       Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
     }
     Result->SetBoolField(TEXT("saved"), bSaved);
-    Self.SendAutomationResponse(Socket, RequestId, true, Errors.Num() == 0
+    Self.SendAutomationResponse(Socket, RequestId, bSaved, Errors.Num() == 0
         ? FString::Printf(TEXT("Ran %d material graph operations; %s %s%s."), Results.Num(), *AssetPath,
                           bMaterial ? TEXT("compiles") : TEXT("was updated"),
                           bSaved ? TEXT(" and was saved") : TEXT(", but it was NOT saved"))
         : FString::Printf(TEXT("Ran %d material graph operations. %s"), Results.Num(), *McpDoesNotCompile(Errors)),
-        Result);
+        Result, bSaved ? FString() : Errors.IsEmpty() ? TEXT("SAVE_FAILED") : TEXT("COMPILE_FAILED"));
   });
   return true;
 }

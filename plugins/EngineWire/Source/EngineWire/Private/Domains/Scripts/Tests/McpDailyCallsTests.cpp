@@ -3,6 +3,7 @@
 // December 2026 went to actions no other test runs. Each test compares what the tool reads back with what it wrote, and
 // looks at the engine's own objects beside it.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -26,7 +27,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyMeshesTest, "EngineWire.Daily.Meshes",
 
 bool FMcpDailyActorsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000) :tags (list "DAILY"))
@@ -72,7 +73,7 @@ bool FMcpDailyActorsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyMaterialsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"(
 (let made (material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY" :shadingModel "Unlit"))
@@ -108,7 +109,7 @@ bool FMcpDailyMaterialsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyBlueprintsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"(
 (let made (blueprint.create :name "BP_DAILY" :savePath "/Game/DAILY" :parentClass "Actor"))
@@ -154,7 +155,7 @@ bool FMcpDailyBlueprintsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyMeshesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"(
 (manage_geometry.create_primitive :primitive "sdf" :name "DAILY_S" :location (obj :x 0 :y 0 :z 360000) :resolution 40 :shapes (list

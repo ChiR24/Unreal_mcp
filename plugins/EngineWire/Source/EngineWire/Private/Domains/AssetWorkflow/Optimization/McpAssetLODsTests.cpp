@@ -3,6 +3,7 @@
 // generate_lods asks for no consent, so what it takes away must come back: the LODs it replaces with one undo, and an LOD
 // with geometry of its own (the artist's work) is replaced only when the call says so, which asks.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -71,7 +72,7 @@ FMcpCapturedResponse Generate(const UObject& Mesh, const bool bReplace)
 
 bool FMcpAssetLodsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     using namespace McpAssetLodsTest;
     // Under /Temp, which nothing saves: the reply then counts a generated mesh as failed, so the mesh itself is read.
     const FString Folder = TEXT("/Temp/McpLods_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);

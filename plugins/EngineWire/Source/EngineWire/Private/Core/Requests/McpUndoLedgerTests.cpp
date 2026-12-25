@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Core/Requests/McpUndoLedger.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -40,7 +41,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpUndoLedgerTest, "EngineWire.Core.UndoLedger
 
 bool FMcpUndoLedgerTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     if (!GEditor || !GEditor->Trans)
     {
         AddError(TEXT("No editor transaction buffer; the ledger cannot be proven here."));

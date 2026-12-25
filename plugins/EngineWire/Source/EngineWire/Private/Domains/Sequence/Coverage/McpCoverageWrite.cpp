@@ -5,6 +5,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "CineCameraActor.h"
+#include "Domains/Sequence/Metadata/McpSequenceOwnership.h"
 #include "CineCameraComponent.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Foundation/BridgeHelpers/Actors/McpActorMove.h"
@@ -72,6 +73,12 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
         OutCode = TEXT("ACTOR_NAME_TAKEN");
         return false;
     }
+    const FName Owner(TEXT("EngineWire.Coverage"));
+    if (Cuts) for (UMovieSceneSection* Section : Cuts->GetAllSections()) {
+        if (!Section || McpSequenceOwnership::Get(Section, Owner) != Prefix + TEXT(":") + Section->GetPathName()) {
+            OutCode = TEXT("CUT_TRACK_IN_USE"); OutError = TEXT("The sequence has cuts not made by this coverage run."); return false;
+        }
+    }
     TArray<UObject*> Touched = {&Sequence, MovieScene};
     Touched.Append(Replaced);
     if (Cuts)
@@ -90,7 +97,9 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
     for (AActor* Camera : Replaced)
     {
         ReplacedLabels.Add(Camera->GetActorLabel());
-        Retire(Sequence, *MovieScene, *Camera);
+        if (!Retire(Sequence, *MovieScene, *Camera)) {
+            Transaction.TakeBack(); OutCode = TEXT("REPLACE_FAILED"); OutError = TEXT("Camera retirement failed; check the level after rollback."); return false;
+        }
     }
     for (int32 I = 0; I < Plan.Used.Num(); ++I)
     {
@@ -105,6 +114,7 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
             OutError = FString::Printf(TEXT("The camera %s could not be spawned; nothing changed."), *Label);
             return false;
         }
+        Camera->Tags.AddUnique(CameraOwner(Sequence, *Camera));
         Cine->SetCurrentFocalLength(static_cast<float>(Setup.FocalLength));
         Cine->FocusSettings.FocusMethod = ECameraFocusMethod::Manual;
         Cine->FocusSettings.ManualFocusDistance = static_cast<float>(Setup.FocusDistance);
@@ -139,6 +149,7 @@ bool WriteCoverage(ULevelSequence& Sequence, const TArray<FSetup>& Setups, const
             return false;
         }
         Cut->SetRange(TRange<FFrameNumber>(Run.Start, Run.End));
+        McpSequenceOwnership::Put(Cut, Owner, Prefix + TEXT(":") + Cut->GetPathName());
     }
     MovieScene->Modify();
     Sequence.MarkPackageDirty();

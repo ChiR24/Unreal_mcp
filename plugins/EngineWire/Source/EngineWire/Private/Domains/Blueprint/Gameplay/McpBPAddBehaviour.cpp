@@ -89,7 +89,7 @@ bool HandleBlueprintAddBehaviour(const FBlueprintActionContext &Context) {
     const TSharedPtr<FJsonObject> Removal = MakeShared<FJsonObject>();
     Removal->SetStringField(TEXT("tag"), Tag);
     const McpBlueprintBehaviour::FAuthorResult Gone =
-        McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Target, Removal, &Before);
+        McpBlueprintBehaviour::Author(Bridge, RequestId, RequestingSocket, Target, Removal, &Before, false);
     if (!Gone.bApplied) {
       Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, Gone.Message, Gone.Report, Gone.ErrorCode);
       return true;

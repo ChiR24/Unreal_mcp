@@ -32,7 +32,7 @@ struct TopologyReport
     size_t duplicateTriangles = 0;  // the same three corners as an earlier triangle, either winding
     size_t nonManifoldVertices = 0; // the triangles round a vertex form more than one fan
     size_t components = 0;          // edge-connected shells
-    size_t selfIntersections = 0;   // pairs of triangles not sharing a corner that cross (only when asked)
+    size_t selfIntersections = 0;   // pairs of triangles whose interiors cross (only when asked)
     bool selfIntersectionsChecked = false;
     size_t boundaryLoops = 0;
     double volume = 0.0;  // signed: positive for an outward-facing closed mesh
@@ -60,7 +60,7 @@ std::vector<int32_t> WeldPositions(const std::vector<Vec3>& positions, double to
                                    StopFlag stop = nullptr);
 
 /**
- * Pairs of triangles (sharing no corner) that cross by more than depth, and by more than Manifold's precision, at most
+ * Pairs of triangles whose interiors cross by more than depth, and by more than Manifold's precision, at most
  * maxPairs. depth is the caller's weld tolerance: corners that close count as one place, so a crossing no deeper is a touch.
  * An asset keeps its corners as floats, and that rounding alone pushes a corner lying on a face through it.
  */

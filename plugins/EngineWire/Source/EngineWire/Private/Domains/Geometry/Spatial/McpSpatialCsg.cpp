@@ -137,6 +137,9 @@ UStaticMesh* McpWriteStaticMesh(const McpSpatial::FMesh& Mesh, TArrayView<UMater
     UDynamicMesh* Dyn = NewObject<UDynamicMesh>(GetTransientPackage());
     Dyn->EditMesh([&](UE::Geometry::FDynamicMesh3& Out) { McpSpatialMeshes::ToDynamicMesh(Mesh, FTransform(PivotWorld), Out); });
     const bool bReplacing = McpAssetExists(AssetPath);
+    if (const UPackage* Existing = FindPackage(nullptr, *AssetPath); Existing && Existing->IsDirty()) {
+        OutCode = TEXT("UNSAVED_CHANGES"); OutError = TEXT("Save or move the existing mesh before replacing it."); return nullptr;
+    }
     FGeometryScriptCreateNewStaticMeshAssetOptions CreateOptions;
     // The normals carried through the boolean keep each cut face hard against its neighbours; recomputing them would
     // smooth across the cut edges.
@@ -162,12 +165,16 @@ UStaticMesh* McpWriteStaticMesh(const McpSpatial::FMesh& Mesh, TArrayView<UMater
         if (bReplacing)
         {
             FText ReloadError;
-            UPackageTools::ReloadPackages(TArray<UPackage*>{Created->GetPackage()}, ReloadError, EReloadPackagesInteractionMode::AssumePositive);
+            if (!UPackageTools::ReloadPackages(TArray<UPackage*>{Created->GetPackage()}, ReloadError, EReloadPackagesInteractionMode::AssumePositive)) {
+                OutCode = TEXT("ROLLBACK_FAILED"); OutError = TEXT("Save and reload failed: ") + ReloadError.ToString(); return nullptr;
+            }
             OutError = FString::Printf(TEXT("%s could not be saved; the mesh there was put back as saved"), *AssetPath);
         }
         else
         {
-            McpSafeOperations::McpDeleteAssetAndFile(Created->GetPathName());
+            if (!McpSafeOperations::McpDeleteAssetAndFile(Created->GetPathName())) {
+                OutCode = TEXT("ROLLBACK_FAILED"); OutError = TEXT("Save failed and the new asset remains: ") + AssetPath; return nullptr;
+            }
             OutError = FString::Printf(TEXT("%s could not be saved; nothing was created"), *AssetPath);
         }
         return nullptr;

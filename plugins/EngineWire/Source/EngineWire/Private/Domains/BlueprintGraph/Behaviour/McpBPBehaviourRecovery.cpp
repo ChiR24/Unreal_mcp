@@ -1,0 +1,85 @@
+#include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
+#include "Domains/Property/McpPropCdoPropagation.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include "EdGraph/EdGraph.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "UObject/UnrealType.h"
+
+namespace McpBlueprintBehaviour::Detail
+{
+// A compile can discard undo. Copy the editable graphs before a replacement removes anything.
+void KeepGraphs(UBlueprint* BP, FSnapshot& Before)
+{
+    for (UEdGraph* Graph : Before.Graphs) {
+        if (!Graph || (!BP->FunctionGraphs.Contains(Graph) && !BP->UbergraphPages.Contains(Graph))) continue;
+        UEdGraph* Copy = DuplicateObject<UEdGraph>(Graph, GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), Graph->GetClass()));
+        if (!Copy) { Before.bRecoveryReady = false; return; }
+        Copy->ClearFlags(RF_Standalone | RF_Public);
+        Copy->SetFlags(RF_Transient);
+        Before.Copies.Add(FSnapshot::FGraphCopy{Graph, Graph->GetFName(), MakeShared<TStrongObjectPtr<UEdGraph>>(Copy), BP->FunctionGraphs.Contains(Graph)});
+    }
+}
+
+void ReinstateGraphs(UBlueprint* BP, const FSnapshot& Before)
+{
+    for (const auto& Saved : Before.Copies) {
+        UEdGraph* Original = Saved.Original.Get();
+        UEdGraph* Copy = Saved.Copy->Get();
+        if (!Copy) continue;
+        if (Saved.bFunction && (!Original || !BP->FunctionGraphs.Contains(Original))) {
+            if (FindObject<UObject>(BP, *Saved.Name.ToString())) continue;
+            if (UEdGraph* Restored = DuplicateObject<UEdGraph>(Copy, BP, Saved.Name)) {
+                Restored->ClearFlags(RF_Transient);
+                BP->FunctionGraphs.Add(Restored);
+            }
+            continue;
+        }
+        if (!Original || Original->GetOuter() != BP) continue;
+        for (UEdGraphNode* Old : Copy->Nodes) {
+            if (!Old || !Before.NodeGuids.Contains(Old->NodeGuid) || FBlueprintEditorUtils::GetNodeByGUID(BP, Old->NodeGuid)) continue;
+            UEdGraphNode* Node = DuplicateObject<UEdGraphNode>(Old, Original, MakeUniqueObjectName(Original, Old->GetClass()));
+            if (!Node) continue;
+            Node->NodeGuid = Old->NodeGuid;
+            Original->AddNode(Node, false, false);
+        }
+    }
+}
+
+// Reacquire properties and instances by identity after reinstancing: an FProperty cannot survive the compile.
+void KeepDefaults(UBlueprint* BP, FName Name, const FSnapshot& Before)
+{
+    UObject* CDO = BP->GeneratedClass ? BP->GeneratedClass->GetDefaultObject() : nullptr;
+    if (!CDO) return;
+    TArray<UObject*> Objects = McpPropertyCdoPropagation::CollectFollowers(CDO, Name.ToString());
+    Objects.Add(CDO);
+    for (UObject* Object : Objects) {
+        const FString Path = Object->GetPathName();
+        if (Before.Defaults.ContainsByPredicate([&](const auto& Row) { return Row.Path == Path && Row.Name == Name; })) continue;
+        FProperty* Prop = Object->GetClass()->FindPropertyByName(Name);
+        if (!Prop) continue;
+        FString Text;
+        MCP_PROPERTY_EXPORT_TEXT(Prop, Text, Prop->ContainerPtrToValuePtr<void>(Object), nullptr, Object, PPF_None);
+        Before.Defaults.Add(FSnapshot::FDefault{Path, Name, Text});
+    }
+}
+
+bool RestoreDefaults(const FSnapshot& Before)
+{
+    bool bComplete = Before.bRecoveryReady;
+    for (const auto& Row : Before.Defaults) {
+        UObject* Object = FindObject<UObject>(nullptr, *Row.Path);
+        FProperty* Prop = IsValid(Object) ? Object->GetClass()->FindPropertyByName(Row.Name) : nullptr;
+        if (!Prop) { bComplete = false; continue; }
+        FString Text;
+        MCP_PROPERTY_EXPORT_TEXT(Prop, Text, Prop->ContainerPtrToValuePtr<void>(Object), nullptr, Object, PPF_None);
+        if (Text == Row.Text) continue;
+        Object->Modify();
+        if (!MCP_PROPERTY_IMPORT_TEXT_IN_CONTAINER(Prop, *Row.Text, Object, Object, PPF_None)) { bComplete = false; continue; }
+        Text.Reset();
+        MCP_PROPERTY_EXPORT_TEXT(Prop, Text, Prop->ContainerPtrToValuePtr<void>(Object), nullptr, Object, PPF_None);
+        bComplete &= Text == Row.Text;
+        Object->PostEditChange();
+    }
+    return bComplete;
+}
+} // namespace McpBlueprintBehaviour::Detail

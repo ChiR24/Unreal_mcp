@@ -27,14 +27,32 @@ namespace McpAnimationHandlers {
 
 namespace {
 #if MCP_HAS_IKRIG_BATCH_RETARGET
+bool RetargetSources(const TArray<TSharedPtr<FJsonValue>>& Assets, USkeleton* Source, FIKRetargetBatchOperationInputs& Out, FString& Error) {
+  IAssetRegistry& Registry = FAssetRegistryModule::GetRegistry();
+  TArray<FAssetData> Valid;
+  TSet<FName> Seen;
+  for (const auto& Value : Assets) {
+    if (!Value || Value->Type != EJson::String || Value->AsString().IsEmpty()) { Error = TEXT("Every animation must name an asset."); return false; }
+    const FString ObjectPath = McpToObjectPath(Value->AsString());
+    const FAssetData Data = Registry.GetAssetByObjectPath(FSoftObjectPath(ObjectPath), false);
+    UAnimationAsset* Clip = Data.IsValid() ? Cast<UAnimationAsset>(Data.GetAsset()) : nullptr;
+    if (!Clip || Clip->GetSkeleton() != Source || Seen.Contains(Data.PackageName)) {
+      Error = TEXT("Missing, repeated or incompatible animation: ") + ObjectPath;
+      return false;
+    }
+    Seen.Add(Data.PackageName);
+    Valid.Add(Data);
+  }
+  Out.AssetsToRetarget.Append(Valid);
+  return !Valid.IsEmpty();
+}
+
 USkeletalMesh *ResolveMesh(const TSharedPtr<FJsonObject> &Payload,
                            const TCHAR *Field, USkeleton *Skeleton) {
   FString MeshPath;
   Payload->TryGetStringField(Field, MeshPath);
   if (!MeshPath.IsEmpty()) {
-    if (USkeletalMesh *Named = LoadObject<USkeletalMesh>(nullptr, *MeshPath)) {
-      return Named;
-    }
+    return LoadObject<USkeletalMesh>(nullptr, *MeshPath);
   }
   return McpFindMeshForSkeleton(Skeleton);
 }
@@ -85,6 +103,9 @@ bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
   // The batch bake converts each retargeted frame to local space from the bone after the root
   // (FRetargetSkeleton::UpdateLocalTransformsBelowBone(0, ...)), which asserts and takes the editor
   // down on a target with a single bone: such a target has nothing below its root to retarget onto.
+  if (SourceMesh->GetSkeleton() != SourceSkeleton || TargetMesh->GetSkeleton() != TargetSkeleton) {
+    Context.Fail(TEXT("SKELETON_MISMATCH"), TEXT("Each mesh must use its requested skeleton.")); return false;
+  }
   if (TargetMesh->GetRefSkeleton().GetNum() < 2) {
     Context.Fail(TEXT("TARGET_MESH_TOO_SIMPLE"), FString::Printf(
              TEXT("%s has only its root bone, so there is nothing to retarget onto; pass a "
@@ -121,10 +142,12 @@ bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
     Context.Fail(TEXT("INVALID_PATH"), McpPathRefusalMessage(TEXT("savePath"), SavePathAsGiven));
     return false;
   }
-  if (!UEditorAssetLibrary::DoesDirectoryExist(SavePath)) {
-    UEditorAssetLibrary::MakeDirectory(SavePath);
+  FIKRetargetBatchOperationInputs Inputs;
+  FString InputError;
+  if (!RetargetSources(*AssetsArray, SourceSkeleton, Inputs, InputError)) {
+    Context.Fail(TEXT("ASSET_NOT_FOUND"), InputError); return false;
   }
-
+  const int32 Requested = Inputs.AssetsToRetarget.Num();
   FString Suffix;
   Payload->TryGetStringField(TEXT("suffix"), Suffix);
   if (Suffix.IsEmpty()) {
@@ -140,7 +163,11 @@ bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
       RetargeterPath.IsEmpty()
           ? nullptr
           : LoadObject<UIKRetargeter>(nullptr, *RetargeterPath);
+  if (!RetargeterPath.IsEmpty() && !Retargeter) { Context.Fail(TEXT("ASSET_NOT_FOUND"), TEXT("The requested retargeter did not load.")); return false; }
   FString BuildError;
+  if (!UEditorAssetLibrary::DoesDirectoryExist(SavePath) && !UEditorAssetLibrary::MakeDirectory(SavePath)) {
+    Context.Fail(TEXT("CREATE_FAILED"), TEXT("The output folder could not be created.")); return false;
+  }
   if (Retargeter == nullptr) {
     const FString RigPath = SavePath / TEXT("Rigs");
     UIKRigDefinition *SourceRig = McpBuildIKRig(
@@ -167,32 +194,6 @@ bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
     return false;
   }
 
-  IAssetRegistry &Registry =
-      FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry")
-          .Get();
-  FIKRetargetBatchOperationInputs Inputs;
-  TArray<TSharedPtr<FJsonValue>> Warnings;
-  for (const TSharedPtr<FJsonValue> &Value : *AssetsArray) {
-    if (!Value.IsValid() || Value->Type != EJson::String) {
-      continue;
-    }
-    const FString AssetPath = Value->AsString();
-    // The registry takes only an object path: a caller naming /Game/Anims/A_Run the way every other action accepts
-    // it was told its animation does not exist.
-    const FAssetData Data =
-        Registry.GetAssetByObjectPath(FSoftObjectPath(McpToObjectPath(AssetPath)), false);
-    if (!Data.IsValid()) {
-      Warnings.Add(MakeShared<FJsonValueString>(
-          FString::Printf(TEXT("Not found, skipped: %s"), *AssetPath)));
-      continue;
-    }
-    Inputs.AssetsToRetarget.Add(Data);
-  }
-  if (Inputs.AssetsToRetarget.Num() == 0) {
-    Context.Fail(TEXT("ASSET_NOT_FOUND"), TEXT("None of the named animation assets exist"));
-    return false;
-  }
-
   Inputs.SourceMesh = SourceMesh;
   Inputs.TargetMesh = TargetMesh;
   Inputs.IKRetargetAsset = Retargeter;
@@ -204,33 +205,24 @@ bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
   const TArray<FAssetData> Created =
       UIKRetargetBatchOperation::RunBatchRetarget(Inputs);
 
+  if (Created.Num() != Requested) {
+    Context.Fail(TEXT("NO_ASSETS_RETARGETED"), TEXT("Retargeting did not produce every requested asset; check the output folder.")); return false;
+  }
   TArray<TSharedPtr<FJsonValue>> RetargetedArray;
   for (const FAssetData &Data : Created) {
     // The batch operation only marks the results dirty; without a save every
     // path reported below exists until the editor closes and not a moment
     // longer.
-    if (UObject *Asset = Data.GetAsset()) {
-      McpSafeOperations::McpSafeAssetSave(Asset);
-    }
+    UAnimationAsset* Asset = Cast<UAnimationAsset>(Data.GetAsset());
+    if (!Asset || Asset->GetSkeleton() != TargetSkeleton) { Context.Fail(TEXT("INVALID_OUTPUT"), TEXT("A requested retarget did not produce a compatible clip.")); return false; }
+    if (!McpSafeOperations::McpSafeAssetSave(Asset)) { Context.Fail(TEXT("SAVE_FAILED"), TEXT("Retargeted asset not saved: ") + Asset->GetPathName()); return false; }
     RetargetedArray.Add(
         MakeShared<FJsonValueString>(Data.GetObjectPathString()));
   }
-  Context.bSuccess = RetargetedArray.Num() > 0;
-  Context.Message = Context.bSuccess
-                        ? TEXT("Retargeting completed")
-                        : TEXT("Retargeting produced no assets");
-  if (!Context.bSuccess) {
-    Context.ErrorCode = TEXT("NO_ASSETS_RETARGETED");
-    Context.Resp->SetStringField(TEXT("error"), Context.Message);
-  } else {
-    Context.Resp->SetArrayField(TEXT("retargetedAssets"), RetargetedArray);
-    if (UObject *First = Created[0].GetAsset()) {
-      McpHandlerUtils::AddVerification(Context.Resp, First);
-    }
-  }
-  if (Warnings.Num() > 0) {
-    Context.Resp->SetArrayField(TEXT("warnings"), Warnings);
-  }
+  Context.bSuccess = true;
+  Context.Message = TEXT("Retargeting completed");
+  Context.Resp->SetArrayField(TEXT("retargetedAssets"), RetargetedArray);
+  if (UObject* First = Created[0].GetAsset()) McpHandlerUtils::AddVerification(Context.Resp, First);
   Context.Resp->SetStringField(TEXT("retargeter"), Retargeter->GetPathName());
   Context.Resp->SetStringField(TEXT("sourceSkeleton"),
                                SourceSkeleton->GetPathName());
@@ -240,3 +232,20 @@ bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
 #endif
 }
 } // namespace McpAnimationHandlers
+
+#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_IKRIG_BATCH_RETARGET
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveRetargetInputs, "EngineWire.Preservation.RetargetInputs", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveRetargetInputs::RunTest(const FString&)
+{
+    using namespace McpAnimationHandlers;
+    FIKRetargetBatchOperationInputs Inputs;
+    FString Why;
+    const FString Missing = TEXT("/Game/Missing_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    const TArray<TSharedPtr<FJsonValue>> Paths{MakeShared<FJsonValueString>(Missing)};
+    TestFalse(TEXT("a missing clip refuses the batch"), RetargetSources(Paths, NewObject<USkeleton>(), Inputs, Why));
+    TestTrue(TEXT("no partial inputs carried into rig creation"), Inputs.AssetsToRetarget.IsEmpty() && Why.Contains(Missing));
+    return true;
+}
+#endif

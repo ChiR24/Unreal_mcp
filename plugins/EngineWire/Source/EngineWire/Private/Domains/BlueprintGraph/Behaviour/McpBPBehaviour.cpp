@@ -175,7 +175,7 @@ void ListChangedAssets(const TSharedPtr<FJsonObject>& Report, const Detail::FPla
 
 FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
                      const TSharedPtr<FMcpBridgeWebSocket>& Socket, const FString& BlueprintPath,
-                     const TSharedPtr<FJsonObject>& Recipe, const FSnapshot* Before)
+                     const TSharedPtr<FJsonObject>& Recipe, const FSnapshot* Before, bool bSave)
 {
     FAuthorResult R;
     R.Report = McpHandlerUtils::CreateResultObject();
@@ -202,6 +202,7 @@ FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
     {
         McpSafeCompileBlueprint(Blueprint); // the caller's own edits (Before) must be on the class the checks read
     }
+    if (!Snapshot.bRecoveryReady) { R.ErrorCode = TEXT("BACKUP_FAILED"); R.Message = TEXT("Could not back up the original Blueprint."); return R; }
     Detail::FPlan Plan;
     bool bApplied = Blueprint && Recipe.IsValid() && Detail::BuildPlan(Bridge, RequestId, Blueprint, Recipe, Plan, Report, Error, Code);
     bool bChanged = Before != nullptr;
@@ -222,31 +223,25 @@ FAuthorResult Author(UEngineWireSubsystem& Bridge, const FString& RequestId,
             // Put the disk back too, whatever a step may have written; a package that was
             // already dirty keeps the caller's unsaved work unsaved. When a replace removed the
             // previous version for good, the disk copy is the only one that still has it: no save.
-            Report->SetBoolField(TEXT("saved"), !Snapshot.bPackageDirty && PreviousRemoved == 0 &&
-                                                    SaveLoadedAssetThrottled(Blueprint, true));
+            Report->SetBoolField(TEXT("saved"), false);
         }
         const FString FailedStep = GetJsonStringField(Report, TEXT("failedStep"));
         R.ErrorCode = Code;
         R.Message = FString::Printf(TEXT("Behaviour '%s' was not applied: "), *Plan.Tag);
         R.Message += FailedStep.IsEmpty() ? Error : FailedStep + TEXT(" failed: ") + Error;
-        R.Message += !bChanged    ? TEXT(" The Blueprint was not changed.")
-                     : !bRestored ? TEXT(" The edits made before this call were NOT undone: the Blueprint could not be "
-                                         "loaded (Play In Editor is running, or the load failed).")
-                                  : TEXT(" The Blueprint was put back as it was");
-        // A replace removes the previous version before the rebuild. The undo step brings it back; after a compile has
-        // reset the history only the disk copy keeps it.
-        R.Message += !bRestored ? FString()
-                     : PreviousRemoved > 0
-                         ? FString::Printf(TEXT(", except the %d nodes of this behaviour's previous version, which were "
-                                                "removed first. It was NOT saved, so the copy on disk still has that "
-                                                "version: revert the asset (reload it without saving) to get it back, "
-                                                "or run the action again to rebuild it."), PreviousRemoved)
-                         : FString(TEXT("."));
+        if (!bChanged) R.Message += TEXT(" The Blueprint was not changed.");
+        else if (!bRestored || PreviousRemoved != 0) {
+            R.ErrorCode = TEXT("ROLLBACK_INCOMPLETE");
+            R.Message += TEXT(" Rollback incomplete; inspect the Blueprint before saving. No rollback was saved.");
+        } else R.Message += TEXT(" The Blueprint was restored.");
         return R;
     }
-    Report->SetBoolField(TEXT("saved"), SaveLoadedAssetThrottled(Blueprint, true));
+    Report->SetBoolField(TEXT("saved"), bSave && SaveLoadedAssetThrottled(Blueprint, true));
     ListMembers(Report, Plan);
     ListChangedAssets(Report, Plan, Blueprint);
+    if (bSave && !Report->GetBoolField(TEXT("saved")) && !Blueprint->GetOutermost()->GetName().StartsWith(TEXT("/Temp/"))) {
+        R.ErrorCode = TEXT("SAVE_FAILED"); R.Message = TEXT("Behaviour not saved; inspect rollback status."); Detail::Restore(Blueprint, Snapshot, Report); return R;
+    }
     R.bApplied = true;
     R.Message = FString::Printf(TEXT("Behaviour '%s' applied to %s: %d steps, %d hooks"), *Plan.Tag, *Blueprint->GetName(),
                                 Plan.Ops.Num(), Plan.Hooks.Num());

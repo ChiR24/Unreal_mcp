@@ -10,6 +10,7 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Misc/ITransaction.h"
 #include "Misc/PackageName.h"
@@ -42,7 +43,13 @@ FDelegateHandle GAssetRemovedHandle;
 FDelegateHandle GAssetRenamedHandle;
 FDelegateHandle GSavedHandle;
 FDelegateHandle GMarkedDirtyHandle;
-FDelegateHandle GMapOpenedHandle;
+FDelegateHandle GMapOpenedHandle, GDirtyStateHandle;
+// Only a template actually observed opening dirty can start untouched. Resetting undo never renews this evidence.
+TWeakObjectPtr<UPackage> PristineTemplate;
+void InvalidateTemplate(UPackage* Package)
+{
+    if (IsInGameThread() && PristineTemplate.Get() == Package) PristineTemplate.Reset();
+}
 FDelegateHandle GReplacedHandle;
 
 // The registry reports every asset it finds while it scans at startup: only what it hears after that is a change.
@@ -104,6 +111,7 @@ void OnSaved(const FString& Filename, UPackage* Package, FObjectPostSaveContext 
 // already get; undo and redo set dirty flags their own way, as for Modify.
 void OnMarkedDirty(UPackage* Package, bool /*bWasDirty*/)
 {
+    InvalidateTemplate(Package);
     if (!IsInGameThread() || !Package || CurrentBy() != JournalByMcp || GIsTransacting ||
         Package->HasAnyPackageFlags(PKG_PlayInEditor | PKG_ContainsMap))
     {
@@ -151,9 +159,16 @@ void OnObjectsReplaced(const TMap<UObject*, UObject*>& Replaced)
 
 // Opening a level loads, fixes up and labels its actors, inside the request that opened it or none: no change of theirs
 // is one yet. The event comes last in the editor's LoadMap, after every fix-up.
+void RememberTemplate(UPackage* Package)
+{
+    PristineTemplate = Package && Package->IsDirty() && Package->GetName().StartsWith(TEXT("/Temp/")) ? Package : nullptr;
+}
+
 void OnMapOpened(const FString& Filename, bool bAsTemplate)
 {
-    ForgetActorsOf(McpHandlerUtils::GetEditorWorldUnheld());
+    UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
+    ForgetActorsOf(World);
+    RememberTemplate(bAsTemplate && World ? World->GetOutermost() : nullptr);
     FString PackageName;
     if (!bAsTemplate && FPackageName::TryConvertFilenameToLongPackageName(Filename, PackageName) &&
         IsJournalledPackage(PackageName))
@@ -163,6 +178,11 @@ void OnMapOpened(const FString& Filename, bool bAsTemplate)
     }
 }
 } // namespace
+
+bool IsPristineTemplate(const UPackage* Package)
+{
+    return Package && IsInGameThread() && PristineTemplate.Get() == Package;
+}
 
 bool InRequest()
 {
@@ -222,6 +242,7 @@ void Start()
     BindValueEvents();
     GSavedHandle = UPackage::PackageSavedWithContextEvent.AddStatic(&OnSaved);
     GMarkedDirtyHandle = UPackage::PackageMarkedDirtyEvent.AddStatic(&OnMarkedDirty);
+    GDirtyStateHandle = UPackage::PackageDirtyStateChangedEvent.AddStatic(&InvalidateTemplate);
     GMapOpenedHandle = FEditorDelegates::OnMapOpened.AddStatic(&OnMapOpened);
     GReplacedHandle = FCoreUObjectDelegates::OnObjectsReplaced.AddStatic(&OnObjectsReplaced);
     IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
@@ -238,6 +259,8 @@ void Stop()
     UnbindValueEvents();
     UPackage::PackageSavedWithContextEvent.Remove(GSavedHandle);
     UPackage::PackageMarkedDirtyEvent.Remove(GMarkedDirtyHandle);
+    UPackage::PackageDirtyStateChangedEvent.Remove(GDirtyStateHandle);
+    PristineTemplate.Reset();
     FEditorDelegates::OnMapOpened.Remove(GMapOpenedHandle);
     FCoreUObjectDelegates::OnObjectsReplaced.Remove(GReplacedHandle);
     if (FAssetRegistryModule* Module = FModuleManager::GetModulePtr<FAssetRegistryModule>(TEXT("AssetRegistry")))
@@ -251,3 +274,31 @@ void Stop()
     PublishSession(FString());
 }
 } // namespace McpChangeJournal
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Testing/McpIsolatedTest.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveUntitledTemplate, "EngineWire.Preservation.UntitledTemplate", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveUntitledTemplate::RunTest(const FString&)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    using namespace McpChangeJournal;
+    const TGuardValue<TWeakObjectPtr<UPackage>> Guard(PristineTemplate, TWeakObjectPtr<UPackage>());
+    UPackage* Template = McpCreatePackageOrNull(TEXT("/Temp/McpTemplate_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    if (!TestNotNull(TEXT("template package"), Template)) return false;
+    Template->SetDirtyFlag(true);
+    TestFalse(TEXT("unknown dirty package is not pristine"), IsPristineTemplate(Template));
+    RememberTemplate(Template);
+    TestTrue(TEXT("template observed at load"), IsPristineTemplate(Template));
+    Template->MarkPackageDirty();
+    TestFalse(TEXT("nontransactional edit invalidates it while already dirty"), IsPristineTemplate(Template));
+    Template->SetDirtyFlag(false);
+    Template->SetDirtyFlag(true);
+    TestFalse(TEXT("changing dirtiness cannot recover template status"), IsPristineTemplate(Template));
+    Template->SetDirtyFlag(false);
+    Template->MarkAsGarbage();
+    return true;
+}
+#endif

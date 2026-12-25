@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/McpScript.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -29,7 +30,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptRollbackTest, "EngineWire.Scripts.Rol
 // first step, does not make it an asset the script made.
 bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     // Under /Game: the journal, which tells what a step changed, keeps nothing of /Temp.
     const FString Path = TEXT("/Game/McpScriptRollback_") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT("/BP_Rollback");

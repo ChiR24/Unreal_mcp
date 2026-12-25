@@ -6,6 +6,7 @@
 // back with it. An output made inside an undo step is no part of it: undo leaves it whole, and a refused compile takes
 // back its own step and no earlier one.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Audio/Acoustics/McpAcousticPlace.h"
 #include "Domains/Audio/Modal/McpModalGraph.h"
 #include "Domains/Audio/Outputs/McpAudioOutputs.h"
@@ -190,7 +191,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAudioOutputsUndoTest, "EngineWire.Audio.Aud
 // Compiled again, the step holds the graph too, and undo gives the earlier one back.
 bool FMcpAudioOutputsUndoTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
     if (!TestNotNull(TEXT("an editor level"), World))
     {
@@ -264,7 +265,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAudioOutputsTakeBackTest, "EngineWire.Audio
 // is an earlier compile's, of the same title. It was undone in its place.
 bool FMcpAudioOutputsTakeBackTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     USceneComponent* Earlier = NewObject<USceneComponent>(GetTransientPackage(), NAME_None, RF_Transactional);
     const FText Title = FText::FromString(TEXT("Outputs Test Compile"));
     {

@@ -133,7 +133,7 @@ bool WriteBake(const FBakeInput& In, const FBakeOutput& Out, int32 Rate, const F
 	// Read back at the keys: the written clip is the simulated pose.
 	OutWriteError = McpLocomotion::ReadBackError(Baked, Ref, In.Dt, Out.Pose);
 	bool bReplaced = false;
-	if (!McpMoveStagedToOutput(Baked, OutputPath, UAnimSequence::StaticClass(), In.Sequence, bReplaced, OutError, OutCode))
+	if (!McpMoveStagedToOutput(Baked, OutputPath, UAnimSequence::StaticClass(), In.Sequence, bReplaced, OutError, OutCode, bSave))
 	{
 		McpDiscardStaged(Baked);
 		return false;
@@ -141,7 +141,7 @@ bool WriteBake(const FBakeInput& In, const FBakeOutput& Out, int32 Rate, const F
 	Result->SetStringField(TEXT("animationPath"), Baked->GetPathName());
 	Result->SetNumberField(TEXT("seconds"), McpCharJson::RoundTo(Baked->GetPlayLength(), 0.001));
 	Result->SetBoolField(TEXT("replaced"), bReplaced);
-	Result->SetBoolField(TEXT("saved"), bSave && McpSafeOperations::McpSafeAssetSave(Baked));
+	Result->SetBoolField(TEXT("saved"), bSave);
 	return true;
 }
 } // namespace McpPhysAnim

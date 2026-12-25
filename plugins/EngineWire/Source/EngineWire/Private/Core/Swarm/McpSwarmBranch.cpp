@@ -79,92 +79,12 @@ TArray<FString> OutsideCaller(const FShelf& Shelf)
 	return Out;
 }
 
-// The branch's changes as graph operations, then off the level: objects back to their values before, attachments back
-// to their parents before, spawned actors copied and removed, deleted ones pasted back.
-TSharedPtr<FShelf> Shelve(const FString& Agent, FAgentLog& Branch)
-{
-	UWorld* World = McpHandlerUtils::GetEditorWorld();
-	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "ShelveBranch", "Shelve an agent's branch"));
-	const FReplaying Replaying(Agent);
-	TSharedPtr<FShelf> Shelf = MakeShared<FShelf>();
-	Shelf->Agent = Agent;
-	Shelf->Name = Branch.Branch;
-	Shelf->Graph = McpSceneCrdt::FReplica(Agent + TEXT("/") + Branch.Branch);
-	Shelf->Graph.Witness(Now());
-	McpSceneCrdt::FReplica& Graph = Shelf->Graph;
-	const auto Existing = [&](const FString& Node) { if (!Shelf->Copies.Contains(Node)) Graph.Apply(BaseAdd(Node)); };
-	for (TPair<TWeakObjectPtr<AActor>, uint64>& Spawned : Branch.Spawned)
-	{
-		if (AActor* Actor = Spawned.Key.Get(); IsValid(Actor) && World)
-		{
-			FString Subpath;
-			const FString Node = NodeOf(*Actor, Subpath);
-			Graph.Add(Node);
-			Shelf->Copies.Add(Node, CopyText(*Actor));
-			const FString Parent = ParentNodeOf(*Actor);
-			if (!Parent.IsEmpty()) Graph.Move(Node, Parent);
-			World->EditorDestroyActor(Actor, true);
-		}
-	}
-	// Attachments first: a component's relative location is restored against the parent it had.
-	for (const TPair<FString, FString>& Before : Branch.ParentBefore)
-	{
-		AActor* Actor = Shelf->Copies.Contains(Before.Key) ? nullptr : FindNode(Before.Key);
-		if (IsValid(Actor) && ParentNodeOf(*Actor) != Before.Value)
-		{
-			Existing(Before.Key);
-			Graph.Move(Before.Key, ParentNodeOf(*Actor));
-			Shelf->ParentBefore.Add(Before.Key, Before.Value);
-			AttachTo(*Actor, Before.Value);
-		}
-	}
-	for (const FTouched& Each : Branch.Touched)
-	{
-		UObject* Object = Each.Object.Get();
-		if (!IsValid(Object))
-		{
-			continue;
-		}
-		FString Subpath;
-		const FString Node = NodeOf(*Object, Subpath);
-		Existing(Node);
-		for (const TPair<FName, FString>& After : Snapshot(*Object))
-		{
-			const FString* Before = Each.Before.Find(After.Key);
-			if (Before && *Before != After.Value)
-			{
-				const FString Key = KeyOf(Subpath, After.Key);
-				Graph.Set(Node, Key, After.Value);
-				Shelf->Base.FindOrAdd(Node).Add(Key, *Before);
-			}
-		}
-		Object->Modify();
-		Restore(*Object, Each.Before);
-	}
-	for (const FAgentLog::FDeleted& Gone : Branch.Deleted)
-	{
-		Existing(Gone.Node);
-		Graph.Remove(Gone.Node);
-		Alias(Gone.Node, PasteOne(Gone.CopyText));
-	}
-	Witness(Graph.Time());
-	Branch.Spawned.Reset();
-	Branch.Deleted.Reset();
-	Branch.Touched.Reset();
-	Branch.bShelved = true;
-	Branch.ShelvedAt = Now();
-	Shelf->ShelvedAt = Branch.ShelvedAt;
-	Branch.Shelf = Shelf;
-	SaveShelf(*Shelf);
-	SaveLevelGraph(); // the aliases of actors pasted back
-	return Shelf;
-}
 } // namespace
 
 AActor* PasteOne(const FString& CopyText)
 {
 	const TArray<AActor*> Pasted = CopyText.IsEmpty() ? TArray<AActor*>() : Paste(CopyText);
-	return Pasted.IsEmpty() ? nullptr : Pasted[0];
+	return Pasted.Num() == 1 && IsValid(Pasted[0]) ? Pasted[0] : nullptr;
 }
 
 bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
@@ -186,7 +106,11 @@ bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, con
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
 	Out->SetStringField(TEXT("branch"), Name);
 	Out->SetStringField(TEXT("agent"), Agent);
-	if (Op == TEXT("begin"))
+    if (!Branch && ShelfExists(Agent, Name)) {
+        Subsystem.SendAutomationError(Socket, RequestId, TEXT("Shelf is incomplete or unreadable. Recovery files retained; choose another branch name."), TEXT("SHELF_UNREADABLE"));
+        return true;
+    }
+    if (Op == TEXT("begin"))
 	{
 		if (Branch)
 		{
@@ -195,6 +119,7 @@ bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, con
 		}
 		FAgentLog& Opened = Logs.AddDefaulted_GetRef();
 		Opened.Branch = Name;
+		Opened.Level = CurrentLevel();
 		Subsystem.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Branch %s open: your changes from now on are its own, to shelve and merge later."), *Name), Out);
 		return true;
 	}
@@ -228,7 +153,14 @@ bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, con
 				Since.Num(), *Name), Out, TEXT("BRANCH_CONFLICT"));
 			return true;
 		}
-		const TSharedPtr<FShelf> Shelf = Shelve(Agent, *Branch);
+		FString Failure;
+		const TSharedPtr<FShelf> Shelf = Shelve(Agent, *Branch, Failure);
+		if (!Failure.IsEmpty())
+		{
+			if (Shelf) Logs.AddDefaulted();
+			Subsystem.SendAutomationError(Socket, RequestId, Failure, Shelf ? TEXT("RESTORE_INCOMPLETE") : TEXT("SHELVE_FAILED"));
+			return true;
+		}
 		Out->SetNumberField(TEXT("objects"), Shelf->Graph.Known().Num() - Shelf->Copies.Num());
 		Out->SetNumberField(TEXT("actors"), Shelf->Copies.Num());
 		Out->SetNumberField(TEXT("operations"), Shelf->Graph.Log().Num());
@@ -256,17 +188,33 @@ bool HandleBranch(UEngineWireSubsystem& Subsystem, const FString& RequestId, con
 				"the branch stays shelved."), *Name), Out, TEXT("PATH_NOT_PERMITTED"));
 			return true;
 		}
-		Logs.RemoveAll([&](const FAgentLog& Log) { return Log.Branch == Name; });
-		DropShelf(Agent, Name);
+		const auto Retire = [&]() {
+			if (!DropShelf(Agent, Name)) {
+				Subsystem.SendAutomationError(Socket, RequestId, TEXT("Shelf cleanup failed. Check the level before retrying."), TEXT("SHELF_RETAINED"));
+				return false;
+			}
+			Logs.RemoveAll([&](const FAgentLog& Log) { return Log.Branch == Name; });
+			return true;
+		};
 		if (Op == TEXT("discard"))
 		{
+			if (!Retire()) return true;
 			Subsystem.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Discarded %s."), *Name), Out);
+			return true;
+		}
+		if (Shelf->Level != CurrentLevel() || (Shelf->Level.IsEmpty() && !Shelf->Copies.IsEmpty())) {
+			Subsystem.SendAutomationError(Socket, RequestId, TEXT("The original level is not current or could not be verified; shelf retained."), TEXT("LEVEL_CHANGED"));
 			return true;
 		}
 		FString Prefer = TEXT("later");
 		Payload->TryGetStringField(TEXT("prefer"), Prefer);
 		int32 Set = 0, Conflicts = 0;
 		TSharedPtr<FJsonObject> Merged = MergeShelf(*Shelf, Prefer, Set, Conflicts);
+		if (!Merged) {
+			Subsystem.SendAutomationError(Socket, RequestId, TEXT("Merge incomplete. The level may be partly changed; shelf retained."), TEXT("MERGE_INCOMPLETE"));
+			return true;
+		}
+		if (!Retire()) return true;
 		Merged->SetStringField(TEXT("branch"), Name);
 		Merged->SetStringField(TEXT("agent"), Agent);
 		Subsystem.SendAutomationResponse(Socket, RequestId, true, FString::Printf(TEXT("Merged %s: %d propert(ies) set; %d propert(ies) both wrote, each kept the %s value."), *Name, Set, Conflicts,

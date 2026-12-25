@@ -224,6 +224,12 @@ bool UEngineWireSubsystem::HandleSequenceDelete(
                         TEXT("INVALID_ARGUMENT"));
     return true;
   }
+  FString Writable, Why;
+  if (!McpSequencePathSecurity::ValidateWritableAssetPath(Path, Writable, Why)) {
+    SendAutomationError(Socket, RequestId, Why, TEXT("SEQUENCE_PATH_NOT_WRITABLE"));
+    return true;
+  }
+  Path = Writable;
   if (!McpAssetExists(Path)) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetStringField(TEXT("deletedPath"), Path);
@@ -234,6 +240,11 @@ bool UEngineWireSubsystem::HandleSequenceDelete(
     return true;
   }
 
+  ULevelSequence* Sequence = Cast<ULevelSequence>(McpLoadAsset(Path));
+  if (!Sequence || !Sequence->GetPathName().Equals(McpToObjectPath(Path), ESearchCase::IgnoreCase)) {
+    SendAutomationError(Socket, RequestId, TEXT("The target is not the named Level Sequence. Nothing was deleted."), TEXT("INVALID_SEQUENCE"));
+    return true;
+  }
   // UEditorAssetLibrary::DeleteAsset is a force delete: it never checked what plays the sequence (a Level
   // Sequence Actor kept a broken reference) and may clear the undo history. Refuse while anything uses it.
   const FString Package = FPackageName::ObjectPathToPackageName(Path);

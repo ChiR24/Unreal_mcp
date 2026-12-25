@@ -94,7 +94,7 @@ bool AddConfiguredWidget(
     }
     // Every widget added here is a variable, so the generated class gets its property now: an edit_graph
     // step naming it right after this call failed as "not marked as a variable" until a compile.
-    CompileAndSaveWidgetBlueprint(WidgetBP, ResultJson);
+    if (!SaveWidgetOrReply(Subsystem, RequestId, RequestingSocket, WidgetBP, ResultJson)) return true;
 
     const FString Message = FString::Printf(TEXT("Added %s"), Label);
     ResultJson->SetStringField(TEXT("message"), Message);

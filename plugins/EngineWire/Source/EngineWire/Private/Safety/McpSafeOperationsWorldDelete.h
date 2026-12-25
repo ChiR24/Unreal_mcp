@@ -26,12 +26,13 @@ inline bool HasLoadedWorlds(const TArray<FAssetData>& WorldAssets)
 // packages go: each sits at <mirror>/<two hash folders>/<name>, exactly three parts below the mirror, while a level
 // nested under it (City/City_Interior beside City) keeps its own at four or more, and is left as it is. Folders the
 // delete leaves empty go too.
-inline void DeleteLevelExternalPackages(const FString& PackagePath)
+inline bool DeleteLevelExternalPackages(const FString& PackagePath)
 {
     if (!PackagePath.StartsWith(TEXT("/Game/")) || PackagePath.Len() <= 6)
     {
-        return;
+        return true;
     }
+    bool bOk = true;
     const FString Relative = PackagePath.RightChop(6);
     TArray<FString> DeletedFiles;
     for (const TCHAR* Root : {TEXT("__ExternalActors__"), TEXT("__ExternalObjects__")})
@@ -43,7 +44,7 @@ inline void DeleteLevelExternalPackages(const FString& PackagePath)
             continue;
         }
         TArray<FString> Files;
-        IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*"), true, false);
+        IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*.uasset"), true, false);
         for (const FString& File : Files)
         {
             TArray<FString> Parts;
@@ -58,6 +59,7 @@ inline void DeleteLevelExternalPackages(const FString& PackagePath)
             }
             else
             {
+                bOk = false;
                 UE_LOG(LogMcpSafeOperations, Warning, TEXT("DeleteLevelExternalPackages: Failed to delete %s"), *File);
             }
         }
@@ -71,7 +73,7 @@ inline void DeleteLevelExternalPackages(const FString& PackagePath)
             IFileManager::Get().FindFilesRecursive(Left, *Dir, TEXT("*"), true, false);
             if (Left.Num() == 0)
             {
-                IFileManager::Get().DeleteDirectory(*Dir, false, true);
+                IFileManager::Get().DeleteDirectory(*Dir, false, false);
             }
         }
     }
@@ -79,6 +81,7 @@ inline void DeleteLevelExternalPackages(const FString& PackagePath)
     {
         FAssetRegistryModule::GetRegistry().ScanModifiedAssetFiles(DeletedFiles);
     }
+    return bOk;
 }
 
 // The external packages under Folder (a long package path in any content mount) whose level is gone: an external actor
@@ -143,7 +146,7 @@ inline int32 DeleteOrphanExternalPackages(const FString& Folder)
             IFileManager::Get().FindFilesRecursive(Left, *Dir, TEXT("*"), true, false);
             if (Left.Num() == 0)
             {
-                IFileManager::Get().DeleteDirectory(*Dir, false, true);
+                IFileManager::Get().DeleteDirectory(*Dir, false, false);
             }
         }
     }
@@ -196,6 +199,7 @@ inline int32 DeleteWorldPackagesByPath(const TArray<FAssetData>& WorldAssets)
                 UE_LOG(LogMcpSafeOperations, Warning,
                     TEXT("DeleteWorldPackagesByPath: Failed to delete map file: %s"),
                     *AbsoluteMapFilename);
+                continue;
             }
         }
         else
@@ -203,8 +207,10 @@ inline int32 DeleteWorldPackagesByPath(const TArray<FAssetData>& WorldAssets)
             UE_LOG(LogMcpSafeOperations, Log,
                 TEXT("DeleteWorldPackagesByPath: Map file does not exist: %s"),
                 *AbsoluteMapFilename);
+            continue;
         }
 
+        bool bComplete = true;
         const FString BuiltDataPackagePath = PackagePath + TEXT("_BuiltData");
         FString BuiltDataFilename;
         if (FPackageName::TryConvertLongPackageNameToFilename(BuiltDataPackagePath, BuiltDataFilename, FPackageName::GetAssetPackageExtension()))
@@ -221,13 +227,14 @@ inline int32 DeleteWorldPackagesByPath(const TArray<FAssetData>& WorldAssets)
                     UE_LOG(LogMcpSafeOperations, Warning,
                         TEXT("DeleteWorldPackagesByPath: Failed to delete built data file: %s"),
                         *AbsoluteBuiltDataFilename);
+                    bComplete = false;
                 }
             }
         }
 
         if (bDeletedMap)
         {
-            DeleteLevelExternalPackages(PackagePath);
+            bComplete &= DeleteLevelExternalPackages(PackagePath);
         }
 
         // The registry keeps a deleted file until it is told the file changed; a path scan skips a
@@ -238,7 +245,7 @@ inline int32 DeleteWorldPackagesByPath(const TArray<FAssetData>& WorldAssets)
         AssetRegistry.GetAssetsByPackageName(AssetData.PackageName, RemainingWorldAssets, true);
         const bool bRegistryPackageGone = RemainingWorldAssets.Num() == 0;
 
-        if (bDeletedMap && !FileManager.FileExists(*AbsoluteMapFilename) && bRegistryPackageGone)
+        if (bComplete && bDeletedMap && !FileManager.FileExists(*AbsoluteMapFilename) && bRegistryPackageGone)
         {
             ++DeletedCount;
         }

@@ -120,7 +120,7 @@ TArray<FFile> LkReread(const FLkAsk& Ask)
 {
 	TArray<FFile> After = Ask.Files;
 	FString Provider;
-	ReadStates(After, Provider);
+	if (!ReadStates(After, Provider) || Provider != Ask.Provider) for (FFile& File : After) File.State = FState();
 	for (FFile& Each : After)
 	{
 		Each.Class = Classify(Each.State, Each.Detail);
@@ -177,28 +177,22 @@ bool HandleAcquireAssetLocks(UEngineWireSubsystem& Bridge, const FString& Reques
 		}
 		if (!Missed.IsEmpty())
 		{
-			// A revert puts back the server's copy: a file changed here before its checkout keeps those changes.
-			TMap<FString, TArray<uint8>> Kept;
-			for (const int32 Index : Undo)
-			{
-				TArray<uint8> Bytes;
-				if (Ask.Files[Index].State.bModified && FFileHelper::LoadFileToArray(Bytes, *After[Index].File))
-				{
-					Kept.Add(After[Index].File, MoveTemp(Bytes));
-				}
-			}
-			RunOnFiles(After, Undo, false);
-			for (const TPair<FString, TArray<uint8>>& Each : Kept)
-			{
-				FPlatformFileManager::Get().GetPlatformFile().SetReadOnly(*Each.Key, false);
-				FFileHelper::SaveArrayToFile(Each.Value, *Each.Key);
-			}
-			Result->SetArrayField(TEXT("acquired"), {});
-			Result->SetArrayField(TEXT("failed"), LkList(After, Missed));
-			Result->SetArrayField(TEXT("rolledBack"), LkList(After, Undo));
-			Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("The provider did not give %d of %d files%s; the %d it gave were handed back."), Missed.Num(), Plan.Num(),
-				bRan ? TEXT("") : TEXT(" (it refused the checkout)"), Undo.Num()),
-				Result, TEXT("LOCK_ACQUIRE_FAILED"));
+            // Never run a content-reverting operation on a locally modified file, even if a backup could be made.
+            TArray<int32> Safe, Kept, Returned;
+            for (int32 Index : Undo)
+            {
+                const FFile& File = After[Index];
+                const UPackage* Loaded = File.Package.IsEmpty() ? nullptr : FindPackage(nullptr, *File.Package);
+                (MayRevertCheckout(Ask.Files[Index], File) && !(Loaded && Loaded->IsDirty()) ? Safe : Kept).Add(Index);
+            }
+            RunOnFiles(After, Safe, false);
+            const TArray<FFile> Current = LkReread(Ask);
+            for (int32 Index : Safe) (Current[Index].Class == TEXT("lockable") ? Returned : Kept).Add(Index);
+            Result->SetArrayField(TEXT("acquired"), LkList(After, Kept));
+            Result->SetArrayField(TEXT("failed"), LkList(After, Missed));
+            Result->SetArrayField(TEXT("rolledBack"), LkList(After, Returned));
+            Self.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Checkout incomplete%s: %d returned, %d retained or unverified. Check provider status before retrying."),
+                bRan ? TEXT("") : TEXT(" (provider failure)"), Returned.Num(), Kept.Num()), Result, TEXT("LOCK_ACQUIRE_FAILED"));
 			return;
 		}
 		int32 Already = 0;
@@ -242,7 +236,7 @@ bool HandleReleaseAssetLocks(UEngineWireSubsystem& Bridge, const FString& Reques
 		TArray<int32> Stuck;
 		for (const int32 Index : Give)
 		{
-			if (After[Index].Class == TEXT("held"))
+			if (After[Index].Class != TEXT("lockable"))
 			{
 				Stuck.Add(Index);
 			}

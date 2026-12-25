@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Environment/FloorPlans/McpFloorPlan.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -47,7 +48,7 @@ AStaticMeshActor* FloorPlanTestOldPiece(UWorld& World)
 // every loaded piece of its name was deleted.
 bool FMcpFloorPlanCallerTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     using namespace McpFloorPlan;
     UEngineWireSubsystem* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
     UWorld* Open = McpHandlerUtils::GetEditorWorld();
@@ -83,6 +84,7 @@ bool FMcpFloorPlanCallerTest::RunTest(const FString& Parameters)
         // One box of one room, as the worker leaves the job.
         FPlanJob Job;
         Job.World = Open;
+        Job.Level = Current;
         Job.Payload = Job.Stated = Payload;
         Job.Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
         Job.Plan.Heights = {300.0};
@@ -91,6 +93,9 @@ bool FMcpFloorPlanCallerTest::RunTest(const FString& Parameters)
         FPiece Floor;
         Floor.Center = FVector(0.0, 0.0, -80000.0);
         Floor.Size = FVector(400.0, 400.0, 20.0);
+        const auto Empty = McpCaptureResponse(TEXT("floor-plan-empty"), [&]() { CommitPlan(*Bridge, TEXT("floor-plan-empty"), nullptr, Job); }, false);
+        TestEqual(TEXT("no pieces cannot replace a shell"), Empty.ErrorCode, FString(TEXT("SPAWN_FAILED")));
+        TestTrue(TEXT("both shells remain untouched"), IsValid(Old) && IsValid(Foreign));
         Job.Pieces = {Floor};
         const FMcpCapturedResponse Built = McpCaptureResponse(TEXT("floor-plan-own"), [&]() { CommitPlan(*Bridge, TEXT("floor-plan-own"), nullptr, Job); }, false);
         TestTrue(FString::Printf(TEXT("in its own level it is built (%s)"), *Built.Message), Built.bCaptured && Built.bSuccess);

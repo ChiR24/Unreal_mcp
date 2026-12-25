@@ -135,3 +135,25 @@ bool FMcpLookKeptTest::RunTest(const FString& Parameters)
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveCaptureEvidence, "EngineWire.Preservation.CaptureEvidence", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveCaptureEvidence::RunTest(const FString&)
+{
+    McpLook::FSettledCapture Capture;
+    Capture.Pixels.Add(FLinearColor::White);
+    const FIntPoint Size(1, 1);
+    TestFalse(TEXT("unsettled"), Capture.Complete(Size));
+    Capture.bSettled = true;
+    TestFalse(TEXT("truncated"), Capture.Complete(FIntPoint(2, 1)));
+    TestTrue(TEXT("complete"), Capture.Complete(Size));
+    Capture.NonFinitePixels = 1;
+    TestFalse(TEXT("nonfinite"), Capture.Complete(Size));
+    Capture.NonFinitePixels = 0;
+    Capture.NotSettledWhy = TEXT("compiling");
+    TestFalse(TEXT("not ready"), Capture.Complete(Size));
+    return true;
+}
+#endif

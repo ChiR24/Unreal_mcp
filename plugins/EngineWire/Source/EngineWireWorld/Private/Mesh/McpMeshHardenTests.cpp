@@ -1,5 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
+#include "Testing/McpIsolatedTest.h"
 #include "Mesh/McpMeshHarden.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -149,7 +150,7 @@ bool FMcpMeshHardenTest::RunTest(const FString& Parameters)
 // The action on a mesh asset: the unwelded cube's 24 corners become 8, and one undo gives the 24 back.
 bool FMcpMeshHardenUndoTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	const FString Path = TEXT("/Temp/McpHarden_") + FGuid::NewGuid().ToString(EGuidFormats::Digits) + TEXT("/SM_McpHarden");
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(CreatePackage(*Path), TEXT("SM_McpHarden"), RF_Public | RF_Standalone | RF_Transactional);
 	ON_SCOPE_EXIT

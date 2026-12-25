@@ -44,26 +44,19 @@ TSharedPtr<FJsonObject> HandleChannelPack(const TSharedPtr<FJsonObject>& Params)
     {
         TEXTURE_ERROR_RESPONSE(Error);
     }
-    UTexture2D* OutputTexture = CreateEmptyTexture(Path, Name, Width, Height, false);
-    if (!OutputTexture)
-    {
-        TEXTURE_ERROR_RESPONSE(TEXT("Failed to create output texture"));
+    TArray<uint8> Pixels[4];
+    for (int32 I = 0; I < 4; ++I) {
+        if (!Sources[I]) continue;
+        if (!CanWriteDerived(Path, Name, Sources[I])) { TEXTURE_ERROR_RESPONSE(TEXT("Output aliases a channel source")); }
+        Pixels[I] = ReadSourceBGRA(Sources[I]);
+        if (Pixels[I].Num() != int64(Width) * Height * 4) { TEXTURE_ERROR_RESPONSE(TEXT("Cannot read channel source")); }
     }
-    OutputTexture->PreEditChange(nullptr);
-    OutputTexture->SRGB = false;
-    OutputTexture->CompressionSettings = TC_Masks;
-    OutputTexture->PostEditChange();
-
-    uint8* OutData = OutputTexture->Source.LockMip(0);
-    if (!OutData)
-    {
-        TEXTURE_ERROR_RESPONSE(TEXT("Failed to lock output texture data"));
-    }
-    // A missing source leaves its channel 0 (alpha 255). A channel copies the same channel of its
-    // source; a G8 source is one gray channel, so its gray feeds whichever channel it is assigned, alpha included.
+    TArray<uint8> Derived;
+    Derived.SetNumUninitialized(Width * Height * 4);
+    uint8* OutData = Derived.GetData();
     for (int32 i = 0; i < 4; ++i)
     {
-        const TArray<uint8> Src = Sources[i] ? ReadSourceBGRA(Sources[i]) : TArray<uint8>();
+        const TArray<uint8>& Src = Pixels[i];
         const int32 SrcPixels = Src.Num() / 4;
         const int32 SrcOffset = Sources[i] && Sources[i]->Source.GetFormat() == TSF_G8 ? 0 : Offsets[i];
         for (int32 Pixel = 0; Pixel < Width * Height; ++Pixel)
@@ -72,10 +65,13 @@ TSharedPtr<FJsonObject> HandleChannelPack(const TSharedPtr<FJsonObject>& Params)
         }
     }
 
-    OutputTexture->Source.UnlockMip(0);
-    OutputTexture->UpdateResource();
-    FAssetRegistryModule::AssetCreated(OutputTexture);
-    Response->SetBoolField(TEXT("saved"), McpSafeAssetSave(OutputTexture));
+    UTexture2D* OutputTexture = CreateEmptyTexture(Path, Name, Width, Height, false, Derived.GetData());
+    if (!OutputTexture) { TEXTURE_ERROR_RESPONSE(TEXT("Cannot create output; choose a clean, single-image target")); }
+    OutputTexture->SRGB = false;
+    OutputTexture->CompressionSettings = TC_Masks;
+    const bool bSaved = SaveTextureAsset(OutputTexture);
+    Response->SetBoolField(TEXT("saved"), bSaved);
+    if (!bSaved) { TEXTURE_ERROR_RESPONSE(TEXT("Texture changed in memory but could not be saved")); }
     Response->SetBoolField(TEXT("success"), true);
     Response->SetStringField(TEXT("message"), TEXT("Channels packed into single texture"));
     Response->SetStringField(TEXT("assetPath"), Path / Name);

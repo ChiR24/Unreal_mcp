@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 // clean_import: the audit, each fixable finding of the rules asked for fixed on its own asset (geometry and settings in
-// place, names by rename with references followed, duplicates replaced by their first copy and deleted), saved, and the
+// place, names by rename with references followed, clean, unreferenced duplicate textures removed), saved, and the
 // audit again as the proof, with the meshes' surface checked unchanged but for the scale applied.
 #include "Domains/AssetWorkflow/ImportCleanup/McpImportCleanup.h"
 #include "Domains/AssetWorkflow/Rename/McpAssetRenameGuard.h"
@@ -17,7 +17,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "ObjectTools.h"
-#include "Safety/McpSafeOperationsDeleteCompilation.h"
+#include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "UObject/Package.h"
 
@@ -43,30 +43,20 @@ TSet<FString> RulesAsked(const TSharedPtr<FJsonObject> &Payload) {
           TEXT("collision"), TEXT("nanite"), TEXT("texture_settings"), TEXT("texture_size"), TEXT("naming")};
 }
 
-// Points every reference to Duplicate at Original, saves what referred to it and deletes it. A caller held to paths
-// keeps a duplicate that content outside them uses: only what is loaded would be pointed at Original, so the delete
-// would break the rest, and none of it may be changed by this caller.
+// Consolidation cannot guarantee that every unloaded or dirty referencer can be rewritten and saved.
+// Only unreferenced, clean duplicates of a persisted original are safe to remove automatically.
 bool Replace(UObject *Original, UObject *Duplicate) {
-  const FString DuplicatePackage = Duplicate->GetOutermost()->GetName();
-  if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted() &&
-      McpUsedOutsideCaller(McpOutsideReferencers(DuplicatePackage, {DuplicatePackage}))) {
-    return false;
-  }
-  IAssetRegistry &Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
-  TArray<FName> Referencers;
-  Registry.GetReferencers(Duplicate->GetOutermost()->GetFName(), Referencers);
-  TArray<UObject *> Replaced{Duplicate};
-  ObjectTools::ForceReplaceReferences(Original, Replaced);
-  for (const FName &Package : Referencers) {
-    if (UPackage *Loaded = FindPackage(nullptr, *Package.ToString())) {
-      if (UObject *Main = Loaded->FindAssetInPackage()) {
-        SaveLoadedAssetThrottled(Main, true);
-      }
-    }
-  }
-  TArray<UObject *> Gone{Duplicate};
-  McpSafeOperations::McpReleaseLoaderPins();
-  return ObjectTools::ForceDeleteObjects(Gone, false) == 1;
+  if (!IsValid(Original) || !IsValid(Duplicate) || Original == Duplicate || Original->GetOutermost()->IsDirty() ||
+      Duplicate->GetOutermost()->IsDirty() || !FPackageName::DoesPackageExist(Original->GetOutermost()->GetName())) return false;
+  UTexture2D* First = Cast<UTexture2D>(Original);
+  UTexture2D* Second = Cast<UTexture2D>(Duplicate);
+  if (!First || !Second || First->GetOutermost() == Second->GetOutermost()) return false;
+  TArray<FFinding> Verified;
+  JudgeDuplicates({First, Second}, Verified);
+  if (Verified.Num() != 1) return false;
+  const FString Pkg = Duplicate->GetOutermost()->GetName();
+  if (!McpOutsideReferencers(Pkg, {Pkg}).IsEmpty()) return false;
+  return McpSafeOperations::McpDeleteAssetAndFile(Pkg);
 }
 } // namespace
 
@@ -97,7 +87,7 @@ bool HandleCleanImport(UEngineWireSubsystem *Bridge, const FString &RequestId, c
   }
   // It also saves what referred to it, so it cannot be done unsaved.
   if (!bSave && Asked.Contains(TEXT("duplicate"))) {
-    Bridge->SendAutomationError(Socket, RequestId, TEXT("Fixing duplicates deletes them and saves the assets that referred to them, "
+    Bridge->SendAutomationError(Socket, RequestId, TEXT("Removing unreferenced duplicates changes files, "
                                 "which save false forbids: pass save true, or leave duplicate out of fix."), TEXT("INVALID_ARGUMENT"));
     return true;
   }
@@ -117,19 +107,31 @@ bool HandleCleanImport(UEngineWireSubsystem *Bridge, const FString &RequestId, c
   TArray<TSharedPtr<FJsonValue>> Changed, Renamed, Removed;
   int32 Checked = 0, Kept = 0;
   // Duplicates first, while every asset still has the name the findings give it.
-  TArray<UObject *> Remaining;
-  for (UObject *Asset : Assets) {
+  TArray<FString> Incomplete;
+  TMap<FString, TWeakObjectPtr<UObject>> ByPackage;
+  TArray<TWeakObjectPtr<UObject>> Pending;
+  for (UObject* Asset : Assets) {
+    ByPackage.Add(Asset->GetOutermost()->GetName(), Asset);
+    Pending.Add(Asset);
+  }
+  TArray<TWeakObjectPtr<UObject>> Remaining;
+  for (const auto& Weak : Pending) {
+    UObject* Asset = Weak.Get();
+    if (!Asset) { Incomplete.Add(TEXT("Asset no longer available")); continue; }
     const FString Package = Asset->GetOutermost()->GetName();
     const FString *Original = DuplicateOf.Find(Package);
-    UObject *const *First = Original ? Assets.FindByPredicate([&](UObject *Each) { return Each->GetOutermost()->GetName() == *Original; }) : nullptr;
-    if (First && Replace(*First, Asset)) {
+    UObject* First = Original ? ByPackage.FindRef(*Original).Get() : nullptr;
+    if (First && Replace(First, Asset)) {
       Removed.Add(MakeShared<FJsonValueString>(Package));
     } else {
+      if (Original) Incomplete.Add(Package);
       Remaining.Add(Asset);
     }
   }
   TArray<UObject *> After;
-  for (UObject *Asset : Remaining) {
+  for (const auto& Weak : Remaining) {
+    UObject* Asset = Weak.Get();
+    if (!Asset) { Incomplete.Add(TEXT("Asset no longer available")); continue; }
     const FString Package = Asset->GetOutermost()->GetName();
     const TSet<FString> *Rules = ToFix.Find(Package);
     if (!Rules) {
@@ -162,10 +164,10 @@ bool HandleCleanImport(UEngineWireSubsystem *Bridge, const FString &RequestId, c
         Renamed.Add(MakeShared<FJsonValueObject>(Pair));
         Lines.Add(FString::Printf(TEXT("renamed %s"), *Target));
         Fixed.Add(TEXT("naming"));
-      }
+      } else Incomplete.Add(Package);
     }
     if (bSave && Fixed.Num() > 0) {
-      SaveLoadedAssetThrottled(Asset, true);
+      if (!SaveLoadedAssetThrottled(Asset, true)) Incomplete.Add(Package);
     }
     const TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
     Entry->SetStringField(TEXT("asset"), Asset->GetOutermost()->GetName());
@@ -205,7 +207,12 @@ bool HandleCleanImport(UEngineWireSubsystem *Bridge, const FString &RequestId, c
   Result->SetArrayField(TEXT("changed"), Changed);
   Result->SetArrayField(TEXT("renamed"), Renamed);
   Result->SetArrayField(TEXT("removed"), Removed);
-  Result->SetBoolField(TEXT("saved"), bSave);
+  Result->SetBoolField(TEXT("saved"), bSave && Incomplete.IsEmpty());
+  if (!Incomplete.IsEmpty()) {
+    Result->SetArrayField(TEXT("incomplete"), McpHandlerUtils::ToJsonStringArray(Incomplete));
+    Bridge->SendAutomationResponse(Socket, RequestId, false, TEXT("Some changes could not be saved or duplicates could not be removed safely; see incomplete."), Result, TEXT("CLEANUP_INCOMPLETE"));
+    return true;
+  }
   Bridge->SendAutomationResponse(Socket, RequestId, true,
                                  FString::Printf(TEXT("Import cleaned: %d assets changed, %d renamed, %d duplicates removed; "
                                                       "%d errors before, %d after"), Changed.Num(), Renamed.Num(), Removed.Num(),

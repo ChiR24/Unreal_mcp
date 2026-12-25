@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 
 #include "Domains/BlueprintGraph/PinMutations/McpBPGraphPinGrowth.h"
+#include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/BlueprintGraph/PinMutations/McpBPGraphPinLinkReport.h"
 #include "EdGraph/EdGraphSchema.h"
 #include "Foundation/McpOwnTransaction.h"
@@ -79,6 +80,17 @@ static bool ConnectPins(FActionContext& Context)
         ToNode->AllocateDefaultPins();
     }
 
+    TSet<FGuid> OriginalPins;
+    for (UEdGraphNode* Node : {FromNode, ToNode}) for (UEdGraphPin* Pin : Node->Pins) if (Pin) OriginalPins.Add(Pin->PinId);
+    const auto RefuseGrowth = [&]() {
+        for (UEdGraphNode* Node : {FromNode, ToNode}) McpBlueprintBehaviour::Detail::RemoveGrownPins(*Node, OriginalPins);
+        TSet<FGuid> Remaining;
+        for (UEdGraphNode* Node : {FromNode, ToNode}) for (UEdGraphPin* Pin : Node->Pins) if (Pin) Remaining.Add(Pin->PinId);
+        if (Remaining.Num() != OriginalPins.Num()) return;
+        for (const FGuid& Id : Remaining) if (!OriginalPins.Contains(Id)) return;
+        Transaction.Drop();
+        if (!bWasDirty) Package->SetDirtyFlag(false);
+    };
     UEdGraphPin* FromPin = FindOrGrowPin(Context, FromNode, FromPinName);
     UEdGraphPin* ToPin = FindOrGrowPin(Context, ToNode, ToPinName);
     if (!FromPin || !ToPin)
@@ -94,11 +106,7 @@ static bool ConnectPins(FActionContext& Context)
                 Names.Add(Pin->PinName.ToString());
             }
         }
-        Transaction.Drop();
-        if (!bWasDirty)
-        {
-            Package->SetDirtyFlag(false);
-        }
+        RefuseGrowth();
         Context.SendError(
             FString::Printf(TEXT("No %s pin '%s' on '%s'. Its pins: %s."), FromPin ? TEXT("target") : TEXT("source"),
                             FromPin ? *ToPinName : *FromPinName, *Missed->GetName(), *FString::Join(Names, TEXT(", "))),
@@ -122,11 +130,7 @@ static bool ConnectPins(FActionContext& Context)
     FString Why, Code;
     if (McpCodeRunningCalls::RefuseInput(FromPin, Why, Code) || McpCodeRunningCalls::RefuseInput(ToPin, Why, Code))
     {
-        Transaction.Drop();
-        if (!bWasDirty)
-        {
-            Package->SetDirtyFlag(false);
-        }
+        RefuseGrowth();
         Context.SendError(Why, Code);
         return true;
     }
@@ -169,6 +173,7 @@ static bool ConnectPins(FActionContext& Context)
                 Response.Message.IsEmpty() ? TEXT("the graph schema refused the link") : *Response.Message.ToString(),
                 *FromNode->GetName(), Outputs.IsEmpty() ? TEXT("none") : *Outputs),
             TEXT("CONNECTION_FAILED"));
+        if (FromPin->LinkedTo == FromBefore && ToPin->LinkedTo == ToBefore && NodeGuidsBefore.Num() == Context.TargetGraph->Nodes.Num()) RefuseGrowth();
         return true;
     }
 

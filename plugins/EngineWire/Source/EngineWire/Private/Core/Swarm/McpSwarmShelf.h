@@ -15,15 +15,19 @@ class AActor;
 // Saved/EngineWire/Branches, so they outlive the editor; stamps read back move the shared clock past them (Lamport).
 namespace McpSwarm
 {
+struct FAgentLog;
 struct FShelf
 {
-	FString Agent, Name;
+	FString Agent, Name, Level;
+	bool bReadable = true;
 	uint64 ShelvedAt = 0;
 	McpSceneCrdt::FReplica Graph;
 	/** Each key's value before the branch, by node: the base a level write since is told apart from. */
 	TMap<FString, TMap<FString, FString>> Base;
 	/** Actors the branch spawned, by node: their copy text, pasted on merge. */
 	TMap<FString, FString> Copies;
+	/** Original actors removed by the branch. Recovery evidence, not additions to paste on merge. */
+	TMap<FString, FString> RemovedCopies;
 	/** Each actor's parent before the branch (node, empty for none). */
 	TMap<FString, FString> ParentBefore;
 	/** The level's graph only: nodes whose actor was pasted back under a new GUID, and that GUID. */
@@ -46,9 +50,10 @@ FString ParentNodeOf(const AActor& Actor);
 void AttachTo(AActor& Actor, const FString& ParentNode);
 
 /** A branch kept on disk (true when written), loaded back, and dropped. */
+bool ShelfExists(const FString& Agent, const FString& Name);
 bool SaveShelf(const FShelf& Shelf);
 bool LoadShelf(const FString& Agent, const FString& Name, FShelf& Out);
-void DropShelf(const FString& Agent, const FString& Name);
+bool DropShelf(const FString& Agent, const FString& Name);
 
 /** Pastes an actor's copy text into the level; the actor made, or null. */
 AActor* PasteOne(const FString& CopyText);
@@ -62,5 +67,7 @@ TArray<FString> MergeReattaches(const FShelf& Shelf);
 
 /** The level's graph: every merged branch's operations and the level writes merges found; saved after each merge. */
 FShelf& LevelGraph();
-void SaveLevelGraph();
+bool SaveLevelGraph();
+FString CurrentLevel();
+TSharedPtr<FShelf> Shelve(const FString& Agent, FAgentLog& Branch, FString& Failure);
 } // namespace McpSwarm

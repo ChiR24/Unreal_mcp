@@ -7,6 +7,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Engine/World.h"
+#include "Engine/LevelStreaming.h"
 #include "EngineWireLog.h"
 #include "HAL/FileManager.h"
 #include "Misc/PackageName.h"
@@ -32,11 +33,19 @@ void McpDeleteLevelPackage(const FString& LongPackageName, FMcpLevelDeleteOutcom
   bool& bCurrentWorldMatchesTarget = Out.bCurrentWorldMatchesTarget;
   UWorld* OpenWorld = McpHandlerUtils::GetEditorWorld();
   const bool bEditorWorldWasDirty = OpenWorld && OpenWorld->GetOutermost()->IsDirty();
-  Out.RemovedStreamingRefs = RemoveStreamingReferencesForLevelDelete(
-      LongPackageName, ObjectPath, bCurrentWorldMatchesTarget);
-
+  // Never evict a live streaming entry to make an on-disk delete possible.
+  bCurrentWorldMatchesTarget = IsCurrentEditorWorldPackage(LongPackageName);
+  if (OpenWorld) {
+    for (ULevelStreaming* Stream : OpenWorld->GetStreamingLevels()) {
+      if (Stream && Stream->GetWorldAssetPackageName().Equals(LongPackageName, ESearchCase::IgnoreCase)) {
+        Out.bPackageStillLoaded = true;
+        return;
+      }
+    }
+  }
   UPackage* LoadedPackage = FindPackage(nullptr, *LongPackageName);
   Out.bWasLoaded = LoadedPackage != nullptr;
+  if (LoadedPackage && LoadedPackage->IsDirty()) { Out.bPackageStillLoaded = true; return; }
   bool bPackageUnloadAttempted = false;
   bool bPackageUnloadSucceeded = false;
   TryUnloadLoadedLevelPackageForDelete(LongPackageName, bCurrentWorldMatchesTarget,

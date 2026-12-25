@@ -1,3 +1,4 @@
+#include "Testing/McpIsolatedTest.h"
 #include "Foundation/McpPrincipalQuota.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -11,7 +12,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpPrincipalQuotaLedgerTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	FMcpPrincipalQuotaLedger& Ledger = FMcpPrincipalQuotaLedger::Get();
 	Ledger.Reset();
 
@@ -69,7 +70,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpPrincipalToolCallQuotaTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	FMcpPrincipalQuotaLedger& Ledger = FMcpPrincipalQuotaLedger::Get();
 	Ledger.Reset();
 	FString Reason;

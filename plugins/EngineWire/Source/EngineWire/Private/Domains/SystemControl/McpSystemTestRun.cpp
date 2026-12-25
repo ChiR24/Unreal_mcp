@@ -8,6 +8,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 #include "Misc/AutomationTest.h"
+#include "Testing/McpIsolatedTest.h"
 
 #include "Editor/UnrealEd/Public/Editor.h"
 
@@ -189,6 +190,11 @@ bool McpTickTestRun(UEngineWireSubsystem* Self, const FString& RequestId, FSyste
 }
 } // namespace
 
+static bool McpRequiresIsolatedHost(const FString& FullName, bool bOptedIn)
+{
+    return !bOptedIn && FullName.StartsWith(TEXT("EngineWire."));
+}
+
 bool HandleRunTests(UEngineWireSubsystem* Self,
                     const FString& RequestId,
                     const TSharedPtr<FJsonObject>& Payload,
@@ -217,6 +223,7 @@ bool HandleRunTests(UEngineWireSubsystem* Self,
     return true;
   }
 
+  const bool bIsolated = McpIsolatedTestHost();
   double MaxTests = 50.0, TimeoutSeconds = 60.0;
   Payload->TryGetNumberField(TEXT("maxTests"), MaxTests);
   Payload->TryGetNumberField(TEXT("timeoutSeconds"), TimeoutSeconds);
@@ -237,6 +244,11 @@ bool HandleRunTests(UEngineWireSubsystem* Self,
     if (Filter.IsEmpty() || Test.GetFullTestPath().Contains(Filter, ESearchCase::IgnoreCase)) {
       Run->Matched += 1;
       if (Run->Tests.Num() < Cap) {
+        if (McpRequiresIsolatedHost(Test.GetFullTestPath(), bIsolated)) {
+          Self->SendAutomationError(RequestingSocket, RequestId,
+              TEXT("EngineWire automation requires a disposable project started with -unattended -EngineWireIsolatedTests. Nothing ran."), TEXT("ISOLATED_TEST_HOST_REQUIRED"));
+          return true;
+        }
         Run->Tests.Add(Test);
       }
     }
@@ -261,3 +273,17 @@ bool HandleRunTests(UEngineWireSubsystem* Self,
   return true;
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveTestHost, "EngineWire.Preservation.TestHost", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FMcpPreserveTestHost::RunTest(const FString&)
+{
+    using namespace McpSystemControlHandlers;
+    TestTrue(TEXT("no editor-state fixture by default"), McpRequiresIsolatedHost(TEXT("EngineWire.AssetWorkflow.GenerateLods"), false));
+    TestFalse(TEXT("isolated host can opt in"), McpRequiresIsolatedHost(TEXT("EngineWire.AssetWorkflow.GenerateLods"), true));
+    TestFalse(TEXT("project tests unaffected"), McpRequiresIsolatedHost(TEXT("Project.Math"), false));
+    return true;
+}
+#endif

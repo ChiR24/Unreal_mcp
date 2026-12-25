@@ -119,29 +119,17 @@ inline UFactory *McpMakeFbxFactory(UAutomatedAssetImportData *Owner,
   return Fbx;
 }
 
-// UFbxFactory::FactoryCreateFile hands an already-loaded destination object to
-// FReimportManager and returns early, which throws away the options above: the
-// same call then yields a different result depending on whether the asset
-// happens to be resident in memory, and it is resident exactly when a previous
-// import in this session put it there. Clearing the object first makes the
-// caller's options decide the import instead of the editor's memory state.
-// The factory keys that early return on the name AssetTools derives from the
-// SOURCE file, and HandleImportAsset only renames to DestName afterwards, so
-// both names have to be clear. Returns false and fills OutError when something
-// is in the way and the caller did not ask to overwrite it. Every import asks:
-// a PNG or WAV used to be reimported over whatever sat there, whatever
-// overwrite said. bDeleteExisting (an FBX with options) deletes the old asset
-// first; any other file replaces it in place, keeping what points at it.
+// Factory imports can produce several assets. A conflict must be refused before any object is retired.
 inline bool McpClearImportTarget(const FString &DestPath,
                                  const FString &DestName,
                                  const FString &SourceFile, bool bOverwrite,
                                  FString &OutError,
-                                 FString &OutErrorCode, bool bDeleteExisting) {
+                                 FString &OutErrorCode, bool bExplicitFactory) {
   TArray<FString> Names;
   Names.Add(DestName);
   // An FBX with options can still write an asset under the source file's name (a take imported beside its
   // character); a plain import takes DestName alone (McpImportAndCollect).
-  if (bDeleteExisting) {
+  if (bExplicitFactory) {
     Names.AddUnique(ObjectTools::SanitizeObjectName(FPaths::GetBaseFilename(SourceFile)));
   }
   // Ask the registry, not memory: whether the asset happens to be loaded is
@@ -156,15 +144,18 @@ inline bool McpClearImportTarget(const FString &DestPath,
     OutErrorCode = TEXT("ASSET_DISCOVERY_RUNNING");
     return false;
   }
-  for (const FString &Name : Names) {
+  // Check the alternate before the destination. A factory import must never delete a live destination.
+  for (int32 I = Names.Num() - 1; I >= 0; --I) {
+    const FString& Name = Names[I];
     const FString Target = McpToObjectPath(DestPath / Name);
-    if (!Registry.GetAssetByObjectPath(MCP_ASSET_REGISTRY_OBJECT_PATH(Target), false).IsValid()) {
+    if (!Registry.GetAssetByObjectPath(MCP_ASSET_REGISTRY_OBJECT_PATH(Target), false).IsValid() &&
+        !FindObject<UObject>(nullptr, *Target) && !FPackageName::DoesPackageExist(DestPath / Name)) {
       continue;
     }
     // The source file's name when it is not the destination is no target of this call, yet the FBX importer would
     // replace that asset: a take imported beside its character deleted the character's mesh, and saving the wreck
     // crashed the editor. It is refused, never deleted.
-    if (bDeleteExisting && Name != DestName) {
+    if (bExplicitFactory && Name != DestName) {
       OutError = FString::Printf(TEXT("%s/%s has the source file's name, so the importer would replace it instead of making %s. ")
                                  TEXT("Nothing was changed: import into a folder without it."), *DestPath, *Name, *DestName);
       OutErrorCode = TEXT("SOURCE_NAME_TAKEN");
@@ -172,33 +163,17 @@ inline bool McpClearImportTarget(const FString &DestPath,
     }
     if (!bOverwrite) {
       OutError = FString::Printf(
-          TEXT("%s/%s already exists. Pass overwrite:true to replace it, or ")
-          TEXT("choose an empty destination."),
+          TEXT("%s/%s already exists. Choose an empty destination."),
           *DestPath, *Name);
       OutErrorCode = TEXT("DESTINATION_OCCUPIED");
       return false;
     }
-    if (!bDeleteExisting) {
+    if (!bExplicitFactory) {
       continue;
     }
-    // The reference check keeps an asset something else still points at from
-    // being deleted out from under it. Its refusal is a message dialog, which
-    // the engine answers by itself only while unattended -- and this runs on a
-    // later tick, after the request's own unattended guard has ended.
-    TGuardValue<bool> Unattended(GIsRunningUnattendedScript, true);
-    UObject *Existing = FSoftObjectPath(Target).TryLoad();
-    if (Existing == nullptr ||
-        !ObjectTools::DeleteSingleObject(Existing, /*bPerformReferenceCheck=*/true)) {
-      OutError = FString::Printf(
-          TEXT("Could not replace the existing %s/%s; it may still be referenced by another asset"),
-          *DestPath, *Name);
-      OutErrorCode = TEXT("REPLACE_FAILED");
-      return false;
-    }
-    // A deleted asset stays in memory (the undo buffer can hold it past a collection) and keeps its name there, so the
-    // new one could not take it: the rename failed and the import stood under the source file's name. It moves out of
-    // its package, as the editor's own consolidate moves a replaced asset.
-    Existing->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
+    OutError = TEXT("An FBX factory cannot safely replace this existing asset. Import under a fresh name or use reimport.");
+    OutErrorCode = TEXT("REPLACE_FAILED");
+    return false;
   }
   return true;
 }

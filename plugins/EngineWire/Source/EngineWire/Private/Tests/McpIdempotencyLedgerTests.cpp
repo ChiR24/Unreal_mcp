@@ -18,7 +18,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FMcpIdempotencyLedgerReplayTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
-	FMcpIdempotencyLedger& Ledger = FMcpIdempotencyLedger::Get();
+	FMcpIdempotencyLedger Ledger;
 	Ledger.Reset();
 
 	FString Slot;
@@ -62,7 +62,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FMcpIdempotencyLedgerConflictTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
-	FMcpIdempotencyLedger& Ledger = FMcpIdempotencyLedger::Get();
+	FMcpIdempotencyLedger Ledger;
 	Ledger.Reset();
 
 	FString Slot;
@@ -101,7 +101,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FMcpIdempotencyLedgerFailureTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
-	FMcpIdempotencyLedger& Ledger = FMcpIdempotencyLedger::Get();
+	FMcpIdempotencyLedger Ledger;
 	Ledger.Reset();
 
 	FString Slot;
@@ -130,7 +130,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FMcpIdempotencyLedgerExpiryTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
-	FMcpIdempotencyLedger& Ledger = FMcpIdempotencyLedger::Get();
+	FMcpIdempotencyLedger Ledger;
 	Ledger.Reset();
 
 	double FakeNow = 1000.0;

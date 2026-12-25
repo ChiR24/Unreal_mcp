@@ -66,14 +66,24 @@ bool PlaceFootLock(FFootBake& Bake, UAnimSequence* Source, const FString& Output
 	UObject* Existing = nullptr;
 	bool bReplaced = false;
 	// The rig's path is asked again first, so a rig that can no longer be replaced refuses the clip with it.
-	if (!McpCheckOwnOutputFree(RigPath, Bake.Solved.Rig->GetClass(), Source, Existing, OutError, OutCode)
-		|| !McpMoveStagedToOutput(Bake.Clip, OutputPath, UAnimSequence::StaticClass(), Source, bReplaced, OutError, OutCode))
+    bool bReady = Bake.Solved.Rig && McpCheckOwnOutputFree(RigPath, Bake.Solved.Rig->GetClass(), Source, Existing, OutError, OutCode);
+    if (!Bake.Solved.Rig) { OutCode = TEXT("BUILD_FAILED"); OutError = TEXT("No staged rig to publish."); }
+    if (bReady && (RigPath.Equals(OutputPath, ESearchCase::IgnoreCase) || (Existing && Existing->GetOutermost()->IsDirty()))) {
+        bReady = false;
+        OutCode = TEXT("REPLACE_FAILED"); OutError = TEXT("Choose distinct output paths and save or move the existing rig first.");
+    }
+    if (bReady) {
+        FMcpOutputFileBefore RigFile;
+        bReady = RigFile.Keep(RigPath, Existing != nullptr, OutError);
+        if (!bReady) OutCode = TEXT("BACKUP_FAILED");
+    }
+    if (!bReady || !McpMoveStagedToOutput(Bake.Clip, OutputPath, UAnimSequence::StaticClass(), Source, bReplaced, OutError, OutCode))
 	{
 		McpDiscardStaged(Bake.Clip);
 		McpDiscardStaged(Bake.Solved.Rig);
 		return false;
 	}
-	bool bSaved = McpSafeOperations::McpSafeAssetSave(Bake.Clip);
+	bool bSaved = true;
 	Result->SetStringField(TEXT("animationPath"), Bake.Clip->GetPathName());
 	Result->SetNumberField(TEXT("seconds"), McpCharJson::RoundTo(Bake.Clip->GetPlayLength(), 0.001));
 	Result->SetBoolField(TEXT("replaced"), bReplaced);
@@ -83,16 +93,17 @@ bool PlaceFootLock(FFootBake& Bake, UAnimSequence* Source, const FString& Output
 	bool bRigReplaced = false;
 	if (McpMoveStagedToOutput(Bake.Solved.Rig, RigPath, Bake.Solved.Rig->GetClass(), Source, bRigReplaced, RigError, RigCode))
 	{
-		bSaved = McpSafeOperations::McpSafeAssetSave(Bake.Solved.Rig) && bSaved;
 		Result->SetStringField(TEXT("ikRigPath"), Bake.Solved.Rig->GetPathName());
 	}
 	else
 	{
 		McpDiscardStaged(Bake.Solved.Rig);
+		bSaved = false;
 		Result->SetStringField(TEXT("ikRigError"), RigError);
 	}
 	Result->SetBoolField(TEXT("ikRigReplaced"), bRigReplaced);
 	Result->SetBoolField(TEXT("saved"), bSaved);
-	return true;
+    if (!bSaved) { OutCode = TEXT("PARTIAL_FAILURE"); OutError = TEXT("The clip was saved, but not the rig: ") + RigError; }
+    return bSaved;
 }
 } // namespace McpLocomotion

@@ -2,6 +2,7 @@
 // masked however the caller shapes the reply: whole, by options.select, by options.aggregate, and from the kept table
 // system_control query_result reads.
 
+#include "Testing/McpIsolatedTest.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -20,7 +21,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 
 bool FMcpMaskFirstTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     const TCHAR* const Credential = TEXT("s3cr3t-value-9f2");
     auto Parse = [](const FString& Text)
     {

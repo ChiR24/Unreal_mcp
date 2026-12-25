@@ -48,6 +48,12 @@ bool FMcpTextureEditRefusalTest::RunTest(const FString& Parameters)
               Ask(TEXT("adjust_curves"), TEXT(R"({"curvePoints": [{"x": 0, "y": 0}, {"x": 255, "y": 255}]})")));
     TestFalse(TEXT("and a curve for an unknown channel"),
               Ask(TEXT("adjust_curves"), TEXT(R"({"channel": "Luma", "curvePoints": [{"x": 0, "y": 0}, {"x": 1, "y": 0.5}]})")));
+    const auto Alias = MakeShared<FJsonObject>();
+    for (const TCHAR* Field : {TEXT("outputPath"), TEXT("baseTexture"), TEXT("blendTexture"), TEXT("sourcePath"), TEXT("sourceTexture"), TEXT("redTexture")}) Alias->SetStringField(Field, Path);
+    TestFalse(TEXT("combine refuses alias"), HandleCombineTextures(Alias)->GetBoolField(TEXT("success")));
+    TestFalse(TEXT("resize refuses alias"), HandleResizeTexture(Alias)->GetBoolField(TEXT("success")));
+    TestFalse(TEXT("normal refuses alias"), HandleCreateNormalFromHeight(Alias)->GetBoolField(TEXT("success")));
+    TestFalse(TEXT("pack refuses alias"), HandleChannelPack(Alias)->GetBoolField(TEXT("success")));
     TestTrue(TEXT("no pixel changed"), Now() == Pixels);
 
     TestTrue(TEXT("one channel is taken by its word"), Ask(TEXT("invert"), TEXT(R"({"channel": "alpha"})")));
@@ -57,6 +63,14 @@ bool FMcpTextureEditRefusalTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("RGBA is all four"), Ask(TEXT("invert"), TEXT(R"({"channel": "RGBA"})")));
     for (uint8& Value : Expected) { Value = 255 - Value; }
     TestTrue(TEXT("every byte turned"), Now() == Expected);
+    const uint8 Mips[] = {0,1,2,3,99};
+    Swatch->Source.Init(2, 2, 1, 2, TSF_G8, Mips);
+    FString Loaded, Why;
+    TestNull(TEXT("authored mip chain is not converted"), LoadSourceTexture(Path, TEXT("assetPath"), Loaded, Why, true, nullptr));
+    TestTrue(TEXT("source layout survives"), Swatch->Source.GetFormat() == TSF_G8 && Swatch->Source.GetNumMips() == 2);
+    const uint8* Last = Swatch->Source.LockMipReadOnly(1);
+    TestTrue(TEXT("second mip survives"), Last && *Last == 99);
+    if (Last) Swatch->Source.UnlockMip(1);
     return true;
 }
 #endif

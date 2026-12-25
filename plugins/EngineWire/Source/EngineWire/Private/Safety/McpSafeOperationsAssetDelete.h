@@ -95,6 +95,7 @@ inline bool McpDeleteAssetAndFile(const FString& AssetPath)
     {
         // NewMap drops every unsaved change in the open world without a prompt. The deleted level's own go with it; a
         // sublevel's (its package, or its World Partition actors' packages) would be lost: then the delete is refused.
+        if (Open->GetOutermost()->IsDirty()) return false;
         TArray<FString> Sublevels;
         for (const ULevel* Level : Open->GetLevels())
         {

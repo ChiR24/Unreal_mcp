@@ -11,6 +11,28 @@ namespace McpSafeOperations
 namespace FolderDeleteInternal
 {
 
+inline bool OnlyRegisteredFiles(const FString& Folder, const TArray<FAssetData>& Assets, TArray<FString>* Remaining)
+{
+    FString Directory;
+    if (!FPackageName::TryConvertLongPackageNameToFilename(Folder, Directory)) return false;
+    TSet<FString> Expected;
+    for (const FAssetData& Asset : Assets)
+    {
+        FString File;
+        if (FPackageName::DoesPackageExist(Asset.PackageName.ToString(), &File)) Expected.Add(FPaths::ConvertRelativePathToFull(File));
+    }
+    TArray<FString> Files;
+    IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*"), true, false, false);
+    bool bSafe = true;
+    for (const FString& File : Files)
+    {
+        if (Expected.Contains(FPaths::ConvertRelativePathToFull(File))) continue;
+        if (Remaining) Remaining->Add(Folder / FPaths::GetCleanFilename(File));
+        bSafe = false;
+    }
+    return bSafe;
+}
+
 inline void RemoveRegistryPathsAndDirectory(const FString& FolderPath, IAssetRegistry& AssetRegistry)
 {
     TArray<FString> SubPathsToRemove;
@@ -31,17 +53,12 @@ inline void RemoveRegistryPathsAndDirectory(const FString& FolderPath, IAssetReg
         IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
         if (PlatformFile.DirectoryExists(*LocalPath))
         {
-            PlatformFile.DeleteDirectoryRecursively(*LocalPath);
-            UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: Deleted physical directory '%s'"), *LocalPath);
-
-            if (PlatformFile.DirectoryExists(*LocalPath))
-            {
-                McpSafePostDeleteGC();
-                FPlatformProcess::Sleep(0.05f);
-
-                PlatformFile.DeleteDirectoryRecursively(*LocalPath);
-                UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: Retried physical directory deletion '%s'"), *LocalPath);
-            }
+            // A file created after preflight, or left by a failed delete, is never ours to remove.
+            TArray<FString> Folders;
+            IFileManager::Get().FindFilesRecursive(Folders, *LocalPath, TEXT("*"), false, true, false);
+            Folders.Sort([](const FString& A, const FString& B) { return A.Len() > B.Len(); });
+            for (const FString& Empty : Folders) PlatformFile.DeleteDirectory(*Empty);
+            PlatformFile.DeleteDirectory(*LocalPath);
         }
     }
 }

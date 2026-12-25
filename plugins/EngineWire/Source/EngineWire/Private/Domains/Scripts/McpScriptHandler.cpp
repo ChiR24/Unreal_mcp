@@ -49,7 +49,7 @@ void FinishTrial(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bR
     Outcome.Error = Runner.Error;
     Outcome.ErrorCode = Runner.ErrorCode;
     Outcome.Steps = StepRows(Runner.Steps);
-    Outcome.bPassed = bRan;
+    Outcome.bPassed = bRan && (Runner.AssertionsRun > 0 || !Run.Trial->Expect.IsEmpty());
     if (bRan)
     {
         for (const FString& Assertion : Run.Trial->Expect)

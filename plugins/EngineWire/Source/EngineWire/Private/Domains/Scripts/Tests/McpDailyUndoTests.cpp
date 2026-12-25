@@ -2,6 +2,7 @@
 // Blueprint, the material and the widget are what they were before the call (McpDailyUndo.h). Batches, sounds and sequences:
 // McpDailyUndoBatchTests.cpp.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyUndo.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -22,7 +23,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyUndoLooksTest, "EngineWire.Daily.Undon
 
 bool FMcpDailyUndoActorsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000))
@@ -72,7 +73,7 @@ bool FMcpDailyUndoActorsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyUndoBlueprintsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Nodes = Daily.Run(TEXT(R"(
 (let made (blueprint.create :name "BP_DAILY" :savePath "/Game/DAILY" :parentClass "Actor"))
@@ -126,7 +127,7 @@ bool FMcpDailyUndoBlueprintsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"(
 (material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")

@@ -55,6 +55,9 @@ bool HandleCaptureLook(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         Bridge.SendAutomationError(Socket, RequestId, TEXT("The capture came back empty."), TEXT("CAPTURE_FAILED"));
         return true;
     }
+    if (!Settled.Complete(View.Size)) {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("Incomplete capture; baseline left unchanged."), TEXT("CAPTURE_INCOMPLETE")); return true;
+    }
     if (!Save(Name, View, Pixels, World, Warmup, bReplace, Path, Code, Error))
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, *Code);
@@ -80,23 +83,6 @@ bool HandleCaptureLook(UEngineWireSubsystem& Bridge, const FString& RequestId, c
     {
         Result->SetNumberField(TEXT("noiseFloor"), McpRoundTo(Settled.Residual, 10000.0));
     }
-    if (!Settled.NotSettledWhy.IsEmpty())
-    {
-        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("The kept frame may be incomplete: %s. Capture it again with replace "
-            "true once the editor has finished building."), *Settled.NotSettledWhy));
-    }
-    else if (!Settled.bSettled)
-    {
-        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("The view had not settled after %d captures: the last two differ by a "
-            "mean FLIP of %.4f (something in it moves or flickers, or its history needs more frames: raise warmupFrames); a diff "
-            "against this look needs a threshold above that."), Settled.Captures, Settled.Residual));
-    }
-    if (Settled.NonFinitePixels > 0)
-    {
-        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("%d pixel(s) of the capture held a value that is not a number "
-            "(the renderer's own output); comparisons read them as black."), Settled.NonFinitePixels));
-    }
-    // A frame black everywhere holds nothing to compare: a later diff reads any change that stays unlit as no change.
     if (Pixels.Num() > 0 && !Pixels.ContainsByPredicate([](const FLinearColor& P) { return P.R > 0.f || P.G > 0.f || P.B > 0.f; }))
     {
         McpHandlerUtils::AppendWarning(Result, TEXT("The kept frame is black everywhere: nothing in the view is lit (a level "
@@ -172,6 +158,9 @@ bool HandleDiffLook(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
         Bridge.SendAutomationError(Socket, RequestId, TEXT("The capture came back empty."), TEXT("CAPTURE_FAILED"));
         return true;
     }
+    if (!Settled.Complete(View.Size)) {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("Incomplete capture; no comparison verdict."), TEXT("CAPTURE_INCOMPLETE")); return true;
+    }
     if (!Compare(Reference, Test, View.Size, View.Source, Ppd, Tone, Flip, Error))
     {
         Bridge.SendAutomationError(Socket, RequestId, Error, TEXT("INVALID_ARGUMENT"));
@@ -189,16 +178,6 @@ bool HandleDiffLook(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
     Result->SetStringField(TEXT("name"), Name);
     Result->SetStringField(TEXT("view"), ViewNote);
     AddSettle(Result, Settled);
-    if (!Settled.NotSettledWhy.IsEmpty())
-    {
-        Warnings.Add(FString::Printf(TEXT("The frame compared may be incomplete: %s; part of this difference may be what it missed."),
-                                     *Settled.NotSettledWhy));
-    }
-    else if (!Settled.bSettled)
-    {
-        Warnings.Add(FString::Printf(TEXT("The view had not settled after %d captures (the last two differ by a mean FLIP of %.4f): part "
-                                          "of this difference is the view still changing on its own."), Settled.Captures, Settled.Residual));
-    }
     Result->SetObjectField(TEXT("flip"), DiffBlock(Flip, World, &View, &Test, View.Source, Name, ReadRegionThreshold(Payload), Warnings));
     for (const FString& Warning : Warnings)
     {

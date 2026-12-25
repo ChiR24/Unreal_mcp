@@ -93,10 +93,31 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   // Assets a failed folder delete still removed: their users broke all the same.
   TArray<FString> GoneFromFailedFolders;
 
+  // Take a package only once no still-live predecessor needs it. Failed predecessors
+  // stay live, even when the request listed their dependencies first.
+  TArray<FString> Pending;
+  for (const FString& Path : PathsToDelete) Pending.AddUnique(SafePathOf(Path));
   int32 PathIndex = -1;
-  for (const FString &Path : PathsToDelete) {
+  while (!Pending.IsEmpty()) {
+    int32 Next = 0;
+    if (!bForce) {
+      Next = Pending.IndexOfByPredicate([&](const FString& Safe) {
+        const FString Package = FPackageName::ObjectPathToPackageName(Safe);
+        return Safe.IsEmpty() || Kept.Contains(Package) || KeptFolders.Contains(Package) || McpOutsideUsers(Package, {Package}).IsEmpty();
+      });
+      if (Next == INDEX_NONE) {
+        for (const FString& Safe : Pending) {
+          const FString Package = FPackageName::ObjectPathToPackageName(Safe);
+          Kept.Add(Package, McpOutsideUsers(Package, {Package}));
+          Referenced(Kept, Safe);
+        }
+        break;
+      }
+    }
+    const FString SafePath = Pending[Next];
+    Pending.RemoveAt(Next);
+    const FString& Path = SafePath;
     ++PathIndex;
-    const FString SafePath = SafePathOf(Path);
     if (SafePath.IsEmpty()) { FailedToDeletePaths.Add(Path); continue; }
 
     // Check if it's a directory first (folder path)
@@ -117,7 +138,7 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
       FAssetRegistryModule::GetRegistry().GetAssetsByPath(FName(*SafePath), InFolder, /*bRecursive=*/true);
       // What was gone before this call is neither counted as deleted by it nor blamed on it below.
       McpSafeOperations::FolderDeleteInternal::LeaveOutStaleEntries(InFolder, FAssetRegistryModule::GetRegistry());
-      if (McpSafeOperations::McpSafeDeleteFolder(SafePath, &Remaining, Report, DeleteSet))
+      if (McpSafeOperations::McpSafeDeleteFolder(SafePath, &Remaining, Report, DeleteSet, bForce))
       {
         // McpSafeDeleteFolder performs registry and filesystem verification itself.
         DeletedPaths.Add(SafePath);
@@ -203,7 +224,11 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
     Resp->SetNumberField(TEXT("failedCount"), FailedToDeletePaths.Num());
   }
 
-  if (bSuccess) {
+  if ((!DeletedPaths.IsEmpty() || !GoneFromFailedFolders.IsEmpty()) && (!FailedToDeletePaths.IsEmpty() || !ReferencedPaths.IsEmpty())) {
+    Resp->SetBoolField(TEXT("success"), false);
+    Resp->SetArrayField(TEXT("removedFromPartialFolders"), McpHandlerUtils::ToJsonStringArray(GoneFromFailedFolders));
+    SendAutomationResponse(Socket, RequestId, false, TEXT("Only part of the delete completed. Inspect the failed and retained paths before retrying."), Resp, TEXT("PARTIAL_FAILURE"));
+  } else if (bSuccess) {
     SendAutomationResponse(Socket, RequestId, true, TEXT("Assets deleted"), Resp, FString());
   } else {
     // Nothing was deleted - determine the reason

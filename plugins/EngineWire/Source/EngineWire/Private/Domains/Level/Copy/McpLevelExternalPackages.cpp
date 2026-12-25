@@ -22,6 +22,18 @@ bool GetExternalPackageDirectory(const FString& PackagePath,
   return IsUnderProjectContentDir(OutDirectory);
 }
 
+// Do not move a nested level's external actors, or unrelated files, with this map.
+static bool OwnExternalTree(const FString& Directory) {
+  TArray<FString> Files;
+  IFileManager::Get().FindFilesRecursive(Files, *Directory, TEXT("*"), true, false);
+  for (const FString& File : Files) {
+    TArray<FString> Parts;
+    File.RightChop(Directory.Len() + 1).ParseIntoArray(Parts, TEXT("/"));
+    if (Parts.Num() != 3 || !File.EndsWith(TEXT(".uasset"))) return false;
+  }
+  return true;
+}
+
 bool BuildExternalPackageDirectoryCopyPlan(
     const FString& SourcePackagePath,
     const FString& DestinationPackagePath,
@@ -37,10 +49,23 @@ bool BuildExternalPackageDirectoryCopyPlan(
     return true;
   }
 
+  if (Plan.SourceDirectory.Equals(Plan.DestinationDirectory, ESearchCase::IgnoreCase) ||
+      Plan.SourceDirectory.StartsWith(Plan.DestinationDirectory + TEXT("/")) ||
+      Plan.DestinationDirectory.StartsWith(Plan.SourceDirectory + TEXT("/"))) {
+    ErrorCode = TEXT("OVERLAPPING_LEVELS");
+    ErrorMessage = TEXT("The external package directories overlap; choose independent level paths.");
+    return false;
+  }
   IFileManager& FileManager = IFileManager::Get();
   Plan.bSourceExists = FileManager.DirectoryExists(*Plan.SourceDirectory);
   Plan.bDestinationExists = FileManager.DirectoryExists(*Plan.DestinationDirectory);
 
+  if ((Plan.bSourceExists && !OwnExternalTree(Plan.SourceDirectory)) ||
+      (Plan.bDestinationExists && !OwnExternalTree(Plan.DestinationDirectory))) {
+    ErrorCode = TEXT("UNOWNED_EXTERNAL_FILES");
+    ErrorMessage = TEXT("External package folders contain nested levels or unrelated files. Nothing was copied.");
+    return false;
+  }
   if (Plan.bDestinationExists && !bOverwrite) {
     ErrorMessage = FString::Printf(
         TEXT("Destination external package directory already exists: %s"),
@@ -71,7 +96,7 @@ bool DeleteExternalPackageDirectory(const FString& PackagePath,
     return true;
   }
 
-  bDeleted = FileManager.DeleteDirectory(*Directory, false, true);
+  bDeleted = OwnExternalTree(Directory) && FileManager.DeleteDirectory(*Directory, false, true);
   if (!bDeleted) {
     ErrorMessage = FString::Printf(
         TEXT("Failed to delete source external package directory: %s"),

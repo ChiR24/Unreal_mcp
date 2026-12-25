@@ -10,6 +10,12 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "CoreGlobals.h"
+#include "Core/Compatibility/McpPackageCompat.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
+#include "HAL/FileManager.h"
+#include "UObject/Linker.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
+#include "UObject/StrongObjectPtr.h"
 #include "ObjectTools.h"
 #include "Templates/UnrealTemplate.h"
 
@@ -21,6 +27,8 @@ static inline bool McpCheckOwnOutputPath(const FString &PackagePath, const UClas
                                          FString &OutCode)
 {
   OutExisting = nullptr;
+  OutError.Reset();
+  OutCode.Reset();
   if (McpCheckNewAssetPath(PackagePath, OutError, OutCode))
   {
     return true;
@@ -52,9 +60,7 @@ static inline bool McpCheckOwnOutputPath(const FString &PackagePath, const UClas
   return false;
 }
 
-// McpFreeOwnOutputPath's checks without its delete, for a compile that writes its output elsewhere first and replaces
-// only once that is known good: McpCheckOwnOutputPath, then REPLACE_FAILED, naming the users, while anything still uses
-// the Kind already there (OutExisting, which the compile will replace). Handlers ask this before any work.
+// Validate class, ownership and external references before computing a replacement.
 static inline bool McpCheckOwnOutputFree(const FString &PackagePath, const UClass *Kind, const UObject *Source, UObject *&OutExisting, FString &OutError,
                                          FString &OutCode)
 {
@@ -77,67 +83,124 @@ static inline bool McpCheckOwnOutputFree(const FString &PackagePath, const UClas
   return true;
 }
 
-// PackagePath freed for a Kind the compile makes there anew (a copy of its source, a new package): McpCheckOwnOutputFree,
-// then a Kind already there deleted and moved out of its package, so the new one can take the name (bOutReplaced true).
-// REPLACE_FAILED, naming the users, while anything still uses it: deleting it would leave that pointing at nothing.
-static inline bool McpFreeOwnOutputPath(const FString &PackagePath, const UClass *Kind, const UObject *Source, bool &bOutReplaced, FString &OutError,
-                                        FString &OutCode)
+// An engine save can fail after touching a file. Do not overwrite a later writer's file to undo it.
+struct FMcpOutputFileBefore
+{
+  FString File;
+  TArray<uint8> Bytes;
+  FMcpProjectFileStamp Was;
+
+  bool Keep(const FString& PackagePath, bool bReplacing, FString& Why)
+  {
+    // Temporary packages have no backing file and are refused by the save wrapper.
+    if (PackagePath.StartsWith(TEXT("/Temp/"))) return true;
+    if (!FPackageName::TryConvertLongPackageNameToFilename(PackagePath, File, FPackageName::GetAssetPackageExtension())) return false;
+    File = FPaths::ConvertRelativePathToFull(File);
+    for (const TCHAR* Ext : {TEXT("uexp"), TEXT("ubulk"), TEXT("uptnl"), TEXT("umap")}) {
+      if (IFileManager::Get().FileExists(*FPaths::ChangeExtension(File, Ext))) {
+        Why = TEXT("Choose a fresh output: the destination is a multi-file package or a map."); return false;
+      }
+    }
+    if (IFileManager::Get().FileSize(*File) > 256LL * 1024 * 1024) {
+      Why = TEXT("Choose a fresh output: the existing file exceeds the 256 MiB recovery limit."); return false;
+    }
+    if (!McpReadProjectFile(File, Bytes, Was, Why)) return false;
+    if (Was.bValid != bReplacing) { Why = TEXT("The output on disk does not match the loaded destination."); return false; }
+    return !Was.bValid || McpMayChangeProjectFile(File, Was, Why);
+  }
+
+  bool Restore(UPackage& Package, FString& Why) const
+  {
+    if (File.IsEmpty()) return true;
+    FMcpProjectFileStamp Current, Restored;
+    TArray<uint8> Now;
+    if (McpReadProjectFile(File, Now, Current, Why)) {
+      if (Was.bValid == Current.bValid && Bytes == Now) return true;
+      if (Current.bValid && !Now.IsEmpty() && McpPackageFileIsLastSave(Now, Package)) {
+        ResetLoaders(&Package);
+        if (!Was.bValid) return McpRemoveProjectFile(File, Current, Why);
+        if (McpReplaceProjectFile(File, Bytes, Current, Restored, Why) &&
+            McpReadProjectFile(File, Now, Current, Why) && Current.Same(Restored) && Now == Bytes) return true;
+      }
+    }
+    Why = TEXT("Could not verify the previous file at ") + File + TEXT(". ") + Why;
+    if (Was.bValid) {
+      const FString Aside = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("EngineWire/OutputRecovery") /
+          FGuid::NewGuid().ToString() / FPaths::GetCleanFilename(File));
+      FString Error;
+      Why += McpReplaceProjectFile(Aside, Bytes, {}, Restored, Error) ? TEXT(" Recovery copy: ") + Aside : TEXT(" Backup failed: ") + Error;
+    }
+    return false;
+  }
+};
+
+// Hold the previous asset until placement and the requested save have both succeeded.
+static inline bool McpMoveStagedToOutput(UObject *Staged, const FString &PackagePath, const UClass *Kind, const UObject *Source, bool &bOutReplaced,
+                                         FString &OutError, FString &OutCode, bool bSave = true)
 {
   bOutReplaced = false;
-  UObject *Existing = nullptr;
-  if (!McpCheckOwnOutputFree(PackagePath, Kind, Source, Existing, OutError, OutCode))
-  {
+  UObject* Old = nullptr;
+  if (!Staged || !Staged->IsA(Kind) || Staged->GetOutermost() != GetTransientPackage()) {
+    OutCode = TEXT("INVALID_OUTPUT"); OutError = TEXT("Expected a staged output of the requested class."); return false;
+  }
+  if (!McpCheckOwnOutputFree(PackagePath, Kind, Source, Old, OutError, OutCode)) return false;
+  UPackage* Package = Old ? Old->GetOutermost() : McpCreatePackageForNewAsset(PackagePath, OutError, OutCode);
+  if (!Package) return false;
+  const FString Name = FPackageName::GetShortName(PackagePath);
+  if (Old && (!bSave || Package->IsDirty() || Old->GetName() != Name || Package->GetName() != PackagePath)) {
+    OutCode = TEXT("REPLACE_FAILED"); OutError = TEXT("A replacement requires a clean saved destination and save true."); return false;
+  }
+  FMcpOutputFileBefore Before;
+  if (bSave && !Before.Keep(PackagePath, Old != nullptr, OutError)) {
+    OutCode = TEXT("BACKUP_FAILED");
+    if (OutError.IsEmpty()) OutError = TEXT("Could not preserve the prior file. Choose a fresh destination.");
     return false;
   }
-  if (!Existing)
-  {
-    return true;
+  const ERenameFlags Flags = REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty;
+  TStrongObjectPtr<UObject> Keep;
+  TStrongObjectPtr<UObject> Incoming(Staged);
+  if (Old) {
+    bool bReferenced = false, bByUndo = false;
+    FReferencerInformationList Info;
+    ObjectTools::GatherObjectReferencersForDeletion(Old, bReferenced, bByUndo, &Info);
+    if (!bReferenced && !bByUndo) Keep.Reset(Old);
+    if (bReferenced || bByUndo || !Old->Rename(*MakeUniqueObjectName(GetTransientPackage(), Old->GetClass()).ToString(), GetTransientPackage(), Flags)) {
+      OutCode = TEXT("REPLACE_FAILED"); OutError = TEXT("The previous output is in use or could not be moved aside."); return false;
+    }
   }
-  // The editor's own reference check also sees what only memory holds; its refusal is a message dialog, which the
-  // engine answers by itself only while unattended.
-  TGuardValue<bool> Unattended(GIsRunningUnattendedScript, true);
-  if (!ObjectTools::DeleteSingleObject(Existing, /*bPerformReferenceCheck=*/true))
-  {
-    OutError = FString::Printf(TEXT("%s could not be replaced: %s still uses it. Give another output path, or remove that use first. Nothing was changed."),
-                               *PackagePath, TEXT("another asset or a placed actor"));
-    OutCode = TEXT("REPLACE_FAILED");
-    return false;
+  const bool bMoved = Staged->Rename(*Name, Package, Flags);
+  const bool bPlaced = bMoved && Staged->GetOuter() == Package && Staged->GetName() == Name;
+  if (bPlaced) {
+    Staged->SetFlags(RF_Public | RF_Standalone | RF_Transactional);
+    Staged->ClearFlags(RF_Transient);
+    Package->MarkPackageDirty();
+    if (!bSave || McpSafeOperations::McpSafeAssetSave(Staged)) {
+      if (Old) Old->ClearFlags(RF_Standalone | RF_Public);
+      else if (!bSave) FAssetRegistryModule::AssetCreated(Staged);
+      bOutReplaced = Old != nullptr;
+      return true;
+    }
   }
-  // A deleted asset stays in memory under its name (the undo buffer can hold it), so it moves out of its package, as the
-  // editor's own consolidate moves a replaced asset.
-  Existing->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
-  bOutReplaced = true;
-  return true;
-}
-
-// Staged, an output a compile made in the transient package and has checked, moved to PackagePath: the Kind there
-// replaced as McpFreeOwnOutputPath replaces it, then Staged renamed into a new package at the path (the editor's own move
-// of an asset to another package) and registered. A compile that stages its output so leaves the previous one where it
-// was until the new one is known good. False, with Staged left staged, when the path cannot be freed.
-static inline bool McpMoveStagedToOutput(UObject *Staged, const FString &PackagePath, const UClass *Kind, const UObject *Source, bool &bOutReplaced,
-                                         FString &OutError, FString &OutCode)
-{
-  if (!Staged || !McpFreeOwnOutputPath(PackagePath, Kind, Source, bOutReplaced, OutError, OutCode))
-  {
-    return false;
-  }
-  UPackage *Package = McpCreatePackageForNewAsset(PackagePath, OutError, OutCode);
-  if (!Package)
-  {
-    return false;
-  }
-  Staged->Rename(*FPackageName::GetShortName(PackagePath), Package, REN_DontCreateRedirectors | REN_NonTransactional);
-  Staged->SetFlags(RF_Public | RF_Standalone | RF_Transactional);
-  FAssetRegistryModule::AssetCreated(Staged);
-  Package->MarkPackageDirty();
-  return true;
+  FString DiskError;
+  const bool bDisk = !bPlaced || Before.Restore(*Package, DiskError);
+  if (bPlaced && !Old && !Before.File.IsEmpty()) FAssetRegistryModule::AssetDeleted(Staged);
+  bool bRestored = !bMoved || Staged->Rename(*MakeUniqueObjectName(GetTransientPackage(), Staged->GetClass()).ToString(), GetTransientPackage(), Flags);
+  if (bRestored) Staged->ClearFlags(RF_Standalone | RF_Public);
+  if (Old && bRestored) bRestored = Old->Rename(*Name, Package, Flags) && Old->GetOuter() == Package;
+  bRestored &= bDisk;
+  if (bRestored && Old) Package->SetDirtyFlag(false);
+  OutCode = !bRestored ? TEXT("ROLLBACK_FAILED") : bPlaced ? TEXT("SAVE_FAILED") : TEXT("RENAME_FAILED");
+  OutError = bRestored ? TEXT("Could not publish the staged asset; the previous destination was retained.")
+                       : FString::Printf(TEXT("Could not restore the output. Inspect %s before saving."), *GetPathNameSafe(Old));
+  if (!DiskError.IsEmpty()) OutError += TEXT(" ") + DiskError;
+  return false;
 }
 
 // A staged output the compile refuses: no longer kept alive for itself (RF_Standalone), so the garbage collector takes it
 // once nothing holds it, and the path it was meant for keeps what it had.
 static inline void McpDiscardStaged(UObject *Staged)
 {
-  if (Staged)
+  if (Staged && Staged->GetOutermost() == GetTransientPackage())
   {
     Staged->ClearFlags(RF_Public | RF_Standalone);
   }

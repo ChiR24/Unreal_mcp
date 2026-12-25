@@ -1,6 +1,8 @@
 #include "McpPCGPrivate.h"
 
 #if MCP_HAS_PCG
+#include "Containers/Ticker.h"
+#include "Decompile/McpPcgGeneration.h"
 namespace McpPCGHandlers
 {
 bool HandleExecutePCGGraph(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket, bool bSave)
@@ -70,6 +72,9 @@ bool HandleExecutePCGGraph(UEngineWireSubsystem* Bridge, const FString& RequestI
         return true;
     }
 
+    if (Component->IsGenerating()) {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("This component is generating; wait for completion."), TEXT("GENERATION_BUSY")); return true;
+    }
     Component->Modify();
     if (Graph)
     {
@@ -77,25 +82,11 @@ bool HandleExecutePCGGraph(UEngineWireSubsystem* Bridge, const FString& RequestI
     }
 
     const bool bForceGenerate = GetJsonBoolField(Payload, TEXT("force"), true);
-#if MCP_HAS_PCG_LOCAL_TASK_ID
-    const FPCGTaskId TaskId = Component->GenerateLocalGetTaskId(bForceGenerate);
-#else
-    // UE 5.2 has no GenerateLocalGetTaskId. Its GenerateLocal schedules nothing while a generation runs and leaves
-    // that generation's id in place, so a component that was already generating counts as not scheduled.
-    const bool bWasGenerating = Component->IsGenerating();
-    Component->GenerateLocal(bForceGenerate);
-    const FPCGTaskId TaskId = bWasGenerating ? InvalidPCGTaskId : Component->GetGenerationTaskId();
-#endif
+    const auto Generation = MakeShared<FGeneration>(*Component, bForceGenerate);
+    const FPCGTaskId TaskId = Generation->Task;
     if (TaskId == InvalidPCGTaskId)
     {
         Bridge->SendAutomationError(Socket, RequestId, TEXT("PCG generation was not scheduled. The component may already be generating, be up to date with force=false, have no graph, or have invalid bounds."), TEXT("GENERATION_NOT_SCHEDULED"));
-        return true;
-    }
-
-    bool bLevelSaved = false;
-    if (!SaveEditorWorldIfRequested(World, bSave, bLevelSaved, Error))
-    {
-        Bridge->SendAutomationError(Socket, RequestId, Error, TEXT("SAVE_FAILED"));
         return true;
     }
 
@@ -109,9 +100,29 @@ bool HandleExecutePCGGraph(UEngineWireSubsystem* Bridge, const FString& RequestI
     Result->SetStringField(TEXT("componentPath"), Component->GetPathName());
     Result->SetNumberField(TEXT("taskId"), static_cast<double>(TaskId));
     Result->SetBoolField(TEXT("force"), bForceGenerate);
-    Result->SetBoolField(TEXT("saved"), bLevelSaved);
+    Result->SetBoolField(TEXT("saved"), false);
     McpHandlerUtils::AddVerification(Result, Component);
-    Bridge->SendAutomationResponse(Socket, RequestId, true, TEXT("PCG graph generation started."), Result);
+    if (!bSave) { Bridge->SendAutomationResponse(Socket, RequestId, true, TEXT("PCG graph generation started."), Result); return true; }
+    const TWeakObjectPtr<UEngineWireSubsystem> Owner(Bridge);
+    const TWeakObjectPtr<UPCGComponent> Weak(Component);
+    const TWeakObjectPtr<UWorld> Expected(World);
+    const double Deadline = FPlatformTime::Seconds() + 20.0;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([=](float) {
+        if (!Owner.IsValid()) return false;
+        if (Generation->Current(Expected.Get()) && Weak->IsGenerating() && FPlatformTime::Seconds() < Deadline) return true;
+        Owner->RunLatentReply(RequestId, TEXT("execute_pcg_graph"), [=]() {
+            bool bSaved = false;
+            FString Why;
+            if (FPlatformTime::Seconds() > Deadline || !Generation->Complete(McpHandlerUtils::GetEditorWorld()) ||
+                !McpCapabilityPrincipal::ActiveRequestPermitsObject(Generation->Owner.Get())) {
+                Owner->SendAutomationResponse(Socket, RequestId, false, TEXT("Generation did not finish on the original target. Level not saved."), Result, TEXT("GENERATION_INCOMPLETE")); return;
+            }
+            const bool bOk = SaveEditorWorldIfRequested(Expected.Get(), true, bSaved, Why) && bSaved;
+            Result->SetBoolField(TEXT("saved"), bOk);
+            Owner->SendAutomationResponse(Socket, RequestId, bOk, bOk ? TEXT("PCG generation complete; level saved.") : Why, Result, bOk ? TEXT("") : TEXT("SAVE_FAILED"));
+        });
+        return false;
+    }));
     return true;
 }
 

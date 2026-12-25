@@ -2,6 +2,7 @@
 // fields it does not name, a value that is refused leaves nothing of itself, and a word that is no boolean is refused. What a
 // refusal says of a word another capability takes, and of a statement where a script needs a value.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -17,7 +18,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyRefusedTest, "EngineWire.Daily.Refused
 
 bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     AddExpectedError(TEXT("OutlineSettings"), EAutomationExpectedErrorFlags::Contains, 0); // the engine's converter logs what it refuses
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"ew(

@@ -1,6 +1,7 @@
 // McpScriptMaskTests.cpp — what a script reads of a step is what a direct call of it answers, a credential masked with it, and
 // the mask is never written where the value stood.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -10,7 +11,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptMaskTest, "EngineWire.Scripts.Masked"
 
 bool FMcpScriptMaskTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"(
 (let made (blueprint.create :name "BP_DAILY" :savePath "/Game/DAILY" :parentClass "Actor"))

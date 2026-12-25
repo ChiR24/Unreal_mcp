@@ -182,7 +182,8 @@ FString RunOneBatchStep(const FActionContext& Context, FBatchState& State,
         // steps before it were applied" was not the whole truth, and re-running
         // the batch from this step stacked a second copy of the node.
         // By guid over every graph: a step may target a function graph, not the batch's.
-        RemoveNodeWithLiterals(Context.Blueprint, FindBatchNode(Context.Blueprint, Guid));
+        if (!GetJsonBoolField(Reply.Result, TEXT("reusedExistingNode"), false))
+            RemoveNodeWithLiterals(Context.Blueprint, FindBatchNode(Context.Blueprint, Guid));
         Entry->RemoveField(TEXT("nodeGuid"));
         Entry->RemoveField(TEXT("nodeName"));
         // The pins it set, and the pin listing, went with the node; echoing them read as applied.

@@ -137,6 +137,7 @@ public:
     // steps were all done was rolled back at its (return ...).
     bool PlainLinesOver() const;
 
+    int32 AssertionsRun = 0;
     TArray<FStep> Steps;
     TSharedPtr<FJsonValue> Returned;
     TArray<FString> Warnings; // the steps' own warnings, by line
@@ -249,6 +250,7 @@ struct FTrialOutcome
     TArray<TSharedPtr<FJsonValue>> Verdicts;      // each of Expect: {assertion, verdict, actual, nextCall?}
     bool bRestored = false;                       // the editor is as before the trial: undone, and its assets deleted
     FString Rollback;                             // what undoing it did
+    bool CanAdvance() const { return bRan && bPassed && bRestored; }
     TArray<FString> AssetsLeft;                   // assets the trial created that could not be deleted
 };
 

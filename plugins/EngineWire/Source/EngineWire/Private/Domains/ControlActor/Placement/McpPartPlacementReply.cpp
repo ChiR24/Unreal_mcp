@@ -95,7 +95,7 @@ int32 AppendPartWarnings(UBlueprint* Blueprint, const TSet<FString>& Focus, cons
     {
         return 0;
     }
-    const FPartAudit Audit = AuditBlueprintParts(Blueprint, Focus);
+    const FPartAudit Audit = AuditBlueprintParts(Blueprint, Focus, 0.5, true);
     if (Audit.Issues.Num() == 0 && Audit.Notes.Num() == 0)
     {
         return 0;

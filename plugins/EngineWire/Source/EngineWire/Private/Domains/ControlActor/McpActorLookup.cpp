@@ -7,65 +7,8 @@ AActor *UEngineWireSubsystem::FindActorByName(const FString &Target, bool bExact
   if (Target.IsEmpty() || !GEditor)
     return nullptr;
 
-  // The running game first: its exact match, then the role names (PlayerPawn, PlayerController, GameMode, HUD...), so
-  // a test need not know that the pawn spawned as BP_Hero_C_0. The editor scan below goes through UEditorActorSubsystem,
-  // which refuses every call during PIE and logs it, and that log turned a miss into "stop play, then retry" although
-  // the PIE world had been searched.
-  if (McpHandlerUtils::IsPlaySessionRunning()) {
-    return McpHandlerUtils::FindActorByName(Target);
-  }
-
-  UEditorActorSubsystem *ActorSS =
-      GEditor->GetEditorSubsystem<UEditorActorSubsystem>();
-  if (!ActorSS)
-    return nullptr;
-
-  TArray<AActor *> AllActors = McpHandlerUtils::GetAllLevelActors();
-  AActor *ExactMatch = nullptr;
-  TArray<AActor *> FuzzyMatches;
-
-  for (AActor *A : AllActors) {
-    // A label names an actor in any level; a path-restricted caller finds only those in a level inside its prefixes.
-    if (!A || !McpCapabilityPrincipal::ActiveRequestPermitsObject(A))
-      continue;
-    if (A->GetActorLabel().Equals(Target, ESearchCase::IgnoreCase) ||
-        A->GetName().Equals(Target, ESearchCase::IgnoreCase) ||
-        A->GetPathName().Equals(Target, ESearchCase::IgnoreCase)) {
-      ExactMatch = A;
-      break;
-    }
-    // Collect fuzzy matches ONLY if exact matching is not required
-    // CRITICAL FIX: Fuzzy matching can cause delete operations to delete wrong actors
-    // (e.g., "TestActor_Copy" matches when searching for "TestActor")
-    if (!bExactMatchOnly && A->GetActorLabel().Contains(Target, ESearchCase::IgnoreCase)) {
-      FuzzyMatches.Add(A);
-    }
-  }
-
-  if (ExactMatch) {
-    return ExactMatch;
-  }
-
-  if (!bExactMatchOnly) {
-    if (FuzzyMatches.Num() == 1) {
-      return FuzzyMatches[0];
-    } else if (FuzzyMatches.Num() > 1) {
-      UE_LOG(LogEngineWireSubsystem, Warning,
-             TEXT("FindActorByName: Ambiguous match for '%s'. Found %d matches."),
-             *Target, FuzzyMatches.Num());
-    }
-  }
-
-  // Fallback: try to load as asset if it looks like a path
-  if (Target.StartsWith(TEXT("/"))) {
-    const FString SafeTargetPath = SanitizeProjectRelativePath(Target);
-    if (!SafeTargetPath.IsEmpty()) {
-      if (UObject *Obj = McpLoadAsset(SafeTargetPath)) {
-        return Cast<AActor>(Obj);
-      }
-    }
-  }
-  return nullptr;
+  return McpHandlerUtils::IsPlaySessionRunning() ? McpHandlerUtils::FindActorByName(Target)
+      : FindActorByNameInWorldForMcp(McpHandlerUtils::GetEditorWorld(), Target, bExactMatchOnly);
 }
 
 // The payload's actorName as an actor; nullptr after the reply (INVALID_ARGUMENT when it is missing,

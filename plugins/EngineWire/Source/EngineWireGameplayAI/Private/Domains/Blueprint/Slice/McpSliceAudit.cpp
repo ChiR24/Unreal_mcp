@@ -16,6 +16,7 @@
 #include "Dom/JsonValue.h"
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
+#include "Foundation/Blueprint/McpAuditPreview.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
@@ -62,7 +63,7 @@ struct FAudit {
 
 // The proof once the level is checked: the level's rule, then the director driven along its play and held to the model.
 TSharedPtr<FJsonObject> Finish(UWorld &World, FAudit &Job, const TSharedPtr<FJsonObject> &Payload, const McpLevelLocks::FVerified &Checked) {
-  const FSpec &Spec = Job.Spec;
+  FSpec Spec = Job.Spec;
   FJudge &Judge = Job.Judge;
   AActor *Director = Job.bDirector ? Job.Director.Get() : nullptr;
   TArray<FMove> Play;
@@ -71,9 +72,21 @@ TSharedPtr<FJsonObject> Finish(UWorld &World, FAudit &Job, const TSharedPtr<FJso
   Judge(TEXT("level"), Level != TEXT("fail"), FString::Printf(TEXT("the level: %s"), *GetJsonStringField(LevelCheck, TEXT("message"))));
 
   int32 Runs = 0, Touches = 0;
+  FMcpAuditPreview Preview;
+  const FString OriginalLabel = Director ? Director->GetActorLabel() : FString();
   if (Director) {
-    UPackage *Package = World.PersistentLevel ? World.PersistentLevel->GetOutermost() : nullptr;
-    const bool bWasDirty = Package && Package->IsDirty();
+    Director = Preview.Actor(Director);
+    const TPair<EKindOf, TArray<FEntity>*> Groups[] = {{EKindOf::Key, &Spec.Keys}, {EKindOf::Lock, &Spec.Locks}, {EKindOf::Goal, &Spec.Goals}, {EKindOf::Treasure, &Spec.Treasures}};
+    for (const auto& Group : Groups) {
+      for (int32 I = 0; I < Group.Value->Num(); ++I) {
+        FEntity& Entity = (*Group.Value)[I];
+        Entity.Actor = Cast<AActor>(Preview.Bind(Director, Slot(Group.Key, I), Entity.Actor));
+        if (!Entity.Actor) Director = nullptr;
+      }
+    }
+    Judge(TEXT("slots"), Director != nullptr, TEXT("Cannot isolate every director slot"));
+  }
+  if (Director) {
     const FState Before = ReadState(Spec, *Director);
     const FSnapshot Snapshot = Snap(Spec);
     // One order of touches from the start: the director held to the model after each.
@@ -143,14 +156,13 @@ TSharedPtr<FJsonObject> Finish(UWorld &World, FAudit &Job, const TSharedPtr<FJso
     }
     FString Why;
     Judge(TEXT("restored"), bBack && Same(Spec, Before, ReadState(Spec, *Director), Why), Why.IsEmpty() ? TEXT("an actor was left hidden or without collision") : Why);
-    if (Package) {
-      Package->SetDirtyFlag(bWasDirty);
-    }
+
   }
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
   const FString Verdict = Judge.Failed() > 0 ? TEXT("fail") : (!Director || Level == TEXT("inconclusive")) ? TEXT("inconclusive") : TEXT("pass");
   Out->SetStringField(TEXT("verdict"), Verdict);
-  Out->SetStringField(TEXT("director"), Director ? Director->GetActorLabel() : FString());
+  Out->SetStringField(TEXT("director"), OriginalLabel);
+  Out->SetBoolField(TEXT("isolated"), true);
   Out->SetNumberField(TEXT("keys"), Spec.Keys.Num());
   Out->SetNumberField(TEXT("doors"), Spec.Locks.Num());
   Out->SetNumberField(TEXT("goals"), Spec.Goals.Num());

@@ -37,7 +37,8 @@ void RemoveGrownPins(UEdGraphNode& Node, const TSet<FGuid>& Known)
             Select->GetOptionPins(Options);
         }
         IK2Node_AddPinInterface* Grows = Node.IsA<UK2Node_ExecutionSequence>() ? nullptr : Cast<IK2Node_AddPinInterface>(&Node);
-        if (Switch)
+        if (UK2Node_ExecutionSequence* Sequence = Cast<UK2Node_ExecutionSequence>(&Node)) Sequence->RemovePinFromExecutionNode(Pin);
+        else if (Switch)
         {
             Switch->RemovePinFromSwitchNode(Pin);
         }

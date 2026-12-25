@@ -104,7 +104,8 @@ FRecipeBefore::FSavedFile::~FSavedFile()
 {
     if (!Aside.IsEmpty())
     {
-        IFileManager::Get().DeleteDirectory(*FPaths::GetPath(Aside), false, true);
+        IFileManager::Get().Delete(*Aside, false, true, true);
+        IFileManager::Get().DeleteDirectory(*FPaths::GetPath(Aside), false, false);
     }
 }
 
@@ -123,9 +124,12 @@ FRecipeBefore::FRecipeBefore(UBlueprint* InBlueprint) : Blueprint(InBlueprint)
     Saved->File = FPaths::ConvertRelativePathToFull(File);
     Saved->Hash = FMD5Hash::HashFile(*Saved->File);
     const FString Aside = FPaths::ProjectSavedDir() / TEXT("EngineWire/RecipeBefore") / FGuid::NewGuid().ToString() / FPaths::GetCleanFilename(File);
-    if (IFileManager::Get().Copy(*Aside, *Saved->File) == COPY_OK)
+    Saved->Aside = Aside;
+    if (!Saved->Hash.IsValid() || !IFileManager::Get().MakeDirectory(*FPaths::GetPath(Aside), true) ||
+        IFileManager::Get().Copy(*Aside, *Saved->File) != COPY_OK || FMD5Hash::HashFile(*Aside) != Saved->Hash)
     {
-        Saved->Aside = Aside;
+        Held->bRecoveryReady = false; // every recipe passes this snapshot to Author before writing
+        Saved.Reset();
     }
 }
 
@@ -136,6 +140,10 @@ FString FRecipeBefore::PutBack()
     const TSharedPtr<FSavedFile> File = MoveTemp(Saved);
     if (!Target || !Before || !File)
     {
+        if (File && !File->Aside.IsEmpty()) {
+            const FString Recovery = File->Retain();
+            return TEXT(" Blueprint no longer available; recovery copy retained: ") + Recovery;
+        }
         return FString();
     }
     UPackage* Package = Target->GetOutermost();
@@ -144,7 +152,8 @@ FString FRecipeBefore::PutBack()
     if (!bOnDisk && !File->Aside.IsEmpty())
     {
         ResetLoaders(Package);
-        bOnDisk = IFileManager::Get().Copy(*File->File, *File->Aside) == COPY_OK;
+        bOnDisk = FMD5Hash::HashFile(*File->Aside) == File->Hash && IFileManager::Get().Copy(*File->File, *File->Aside) == COPY_OK &&
+            FMD5Hash::HashFile(*File->File) == File->Hash;
     }
     // with no unsaved change before, the saved file is all it was: read back, the replaced recipe returns with it (a
     // reload ends every transaction, so never inside one a caller still holds open, nor inside a world's tick)
@@ -155,14 +164,16 @@ FString FRecipeBefore::PutBack()
     {
         return FString::Printf(TEXT(" %s was read back from disk as it was before this compile (reading it back cleared the editor's undo history)."), *Path);
     }
-    const bool bWhole = HoldsAllOf(*Target, *Before);
-    McpBlueprintBehaviour::RestoreSnapshot(Target, *Before, false);
-    const FString Disk = bOnDisk ? FString(TEXT("its saved copy is as it was")) : FString(TEXT("its saved copy could not be put back and holds this compile's recipe"));
+    const bool bWhole = McpBlueprintBehaviour::RestoreSnapshot(Target, *Before, false) && HoldsAllOf(*Target, *Before);
+    if (!bOnDisk) {
+        const FString Recovery = File->Retain();
+        return TEXT(" Disk rollback failed. ") + (Recovery.IsEmpty() ? FString(TEXT("No recovery copy available.")) : TEXT("Recovery copy retained: ") + Recovery);
+    }
+    const FString Disk = TEXT("its saved copy is as it was");
     if (bWhole)
     {
         return FString::Printf(TEXT(" %s was put back as it was%s; %s."), *Path, bCleanBefore ? TEXT("") : TEXT(", its unsaved changes kept"), *Disk);
     }
-    return FString::Printf(TEXT(" %s had this compile's recipe taken out, but the recipe it ran before was removed by it and is only on disk (%s): revert it in the editor to run that again%s."),
-                           *Path, *Disk, bCleanBefore ? TEXT("") : TEXT(", losing its unsaved changes"));
+    return FString::Printf(TEXT(" %s: memory rollback was incomplete; inspect the Blueprint before saving. Its original file was retained."), *Path);
 }
 } // namespace McpPhysicsDirector

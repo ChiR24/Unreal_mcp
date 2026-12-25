@@ -139,8 +139,15 @@ bool HandleWidgetAuthoringTheme(UEngineWireSubsystem &Bridge, const FString &Req
     const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
     Row->SetStringField(TEXT("widgetPath"), WidgetAuthoringHelpers::WidgetBlueprintPackagePath(Widget));
     Apply(*Widget, Theme, Row);
-    WidgetAuthoringHelpers::CompileAndSaveWidgetBlueprint(Widget, Row);
+    const bool bSaved = WidgetAuthoringHelpers::CompileAndSaveWidgetBlueprint(Widget, Row);
     Applied.Add(MakeShared<FJsonValueObject>(Row));
+    if (!bSaved) {
+      ResultJson->SetStringField(TEXT("themePath"), FPackageName::ObjectPathToPackageName(Asset->GetPathName()));
+      ResultJson->SetArrayField(TEXT("widgets"), Applied);
+      Bridge.SendAutomationResponse(Socket, RequestId, false, TEXT("Theme application stopped at the first widget that could not be saved. Inspect widgets before retrying."),
+                                    ResultJson, TEXT("PARTIAL_FAILURE"));
+      return true;
+    }
   }
   const TSharedPtr<FJsonObject> Proof = McpUiTheme::Audit(*Asset, Widgets, Payload, Why, Code);
   if (!Proof) {

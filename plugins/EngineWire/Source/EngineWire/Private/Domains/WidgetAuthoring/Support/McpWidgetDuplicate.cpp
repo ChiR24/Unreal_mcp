@@ -131,7 +131,7 @@ bool HandleWidgetAuthoringDuplicate(
     FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(WidgetBP);
     // The copies are variables: without a compile the generated class has no property for them, and an
     // edit_graph step naming one failed as "not marked as a variable".
-    CompileAndSaveWidgetBlueprint(WidgetBP, ResultJson);
+    if (!SaveWidgetOrReply(Subsystem, RequestId, RequestingSocket, WidgetBP, ResultJson)) return true;
 
     ResultJson->SetStringField(TEXT("widgetPath"), WidgetAuthoringHelpers::WidgetBlueprintPackagePath(WidgetBP));
     ResultJson->SetStringField(TEXT("slotName"), Copy->GetName());

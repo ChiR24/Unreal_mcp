@@ -109,6 +109,12 @@ struct FSettledCapture
     int32 NonFinitePixels = 0;
     bool bSettled = false;
     FString NotSettledWhy;
+    bool Complete(FIntPoint Size) const {
+        return bSettled && NotSettledWhy.IsEmpty() && NonFinitePixels == 0 && Size.X > 0 && Size.Y > 0 &&
+            int64(Size.X) * Size.Y == Pixels.Num() && !Pixels.ContainsByPredicate([](const FLinearColor& P) {
+                return !FMath::IsFinite(P.R) || !FMath::IsFinite(P.G) || !FMath::IsFinite(P.B) || !FMath::IsFinite(P.A);
+            });
+    }
 };
 constexpr double SettledResidual = 0.01;
 constexpr int32 MaxSettleCaptures = 4;
@@ -155,7 +161,7 @@ ENGINEWIRE_API bool ImageSizeAllowed(int64 Width, int64 Height, FString& OutErro
 /** Reads an image file into linear floats: PNG, JPEG, BMP, TGA as display-encoded values in [0, 1], EXR as stored.
  *  OutCode: SOURCE_NOT_FOUND (unreadable, not an image), IMAGE_TOO_LARGE (refused from its header, before its pixels are
  *  decoded: ImageSizeAllowed). */
-bool ReadImage(const FString& AbsolutePath, TArray<FLinearColor>& OutPixels, FIntPoint& OutSize, bool& bOutFloat, FString& OutCode, FString& OutError);
+bool ReadImage(const FString& AbsolutePath, TArray<FLinearColor>& OutPixels, FIntPoint& OutSize, bool& bOutFloat, FString& OutCode, FString& OutError, const FString& Digest = FString());
 
 /** The looksLike assertion: what the camera Camera sees in World now ("pose": the view the look was kept at, when no actor
  *  is so named), against baseline Baseline; ok when the mean FLIP

@@ -34,7 +34,8 @@ FString NameTaken(UWorld& World, const FString& Prefix, int32 Needed, const TArr
  *  is outside the paths a path-restricted caller may change (compile_coverage, and compile_camera_path's new camera). */
 bool MaySpawnCamera(const UWorld& World);
 /** An earlier run's camera gone, with its binding and those bound under it, in the caller's open undo step. */
-void Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera);
+FName CameraOwner(const ULevelSequence& Sequence, const AActor& Camera);
+bool Retire(ULevelSequence& Sequence, UMovieScene& MovieScene, AActor& Camera);
 } // namespace CoverageReplace
 
 /** compile_coverage's request and reply (McpCoverageRequest.cpp). */

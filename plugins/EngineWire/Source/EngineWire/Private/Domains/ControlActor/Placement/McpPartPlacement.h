@@ -47,17 +47,18 @@ struct FPartAudit
 class FMcpPreviewMaterialSaver
 {
 public:
-    explicit FMcpPreviewMaterialSaver(UBlueprint* InBlueprint) : Blueprint(InBlueprint) {}
+    explicit FMcpPreviewMaterialSaver(UBlueprint* InBlueprint);
     ~FMcpPreviewMaterialSaver();
 
 private:
     TWeakObjectPtr<UBlueprint> Blueprint;
+    TSet<FString> DirtyBefore;
 };
 
 // Measures a temporary instance of the Blueprint's class in a preview world, so the level is not
 // touched. Focus (component names) keeps only issues involving one of them; empty keeps all.
 // A part tagged mcp.placement.ok (component tag) is a deliberate embed and is left out.
-FPartAudit AuditBlueprintParts(UBlueprint* Blueprint, const TSet<FString>& Focus, double Tolerance = 0.5);
+FPartAudit AuditBlueprintParts(UBlueprint* Blueprint, const TSet<FString>& Focus, double Tolerance = 0.5, bool bSaveUsage = false);
 
 // The same, focused on the parts that draw Mesh: what a replaced mesh did to the Blueprints using it.
 FPartAudit AuditBlueprintPartsUsingMesh(UBlueprint* Blueprint, const UStaticMesh* Mesh, double Tolerance = 0.5);

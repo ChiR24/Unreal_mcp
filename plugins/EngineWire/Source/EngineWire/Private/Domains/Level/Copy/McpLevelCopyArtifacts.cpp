@@ -71,7 +71,6 @@ bool CopyLevelMapAndArtifacts(FLevelCopyContext& Context,
     return false;
   }
 
-  DeleteLevelCopyDestinationBackups(Context);
   return true;
 }
 } // namespace McpLevelHandlers

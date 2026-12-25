@@ -106,12 +106,12 @@ bool HandleShareParents(UEngineWireSubsystem* Bridge, const FString& RequestId, 
 	Saturation->SetNumberField(TEXT("seconds"), Report.Seconds);
 	Out->SetObjectField(TEXT("saturation"), Saturation);
 	Out->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Began);
-	Bridge->SendAutomationResponse(Socket, RequestId, true,
+	Bridge->SendAutomationResponse(Socket, RequestId, !bApply || Failed == 0,
 		FString::Printf(TEXT("%d material(s): %d group(s) of %d material(s) can share a parent (%d shader map(s) fewer)%s."), Reads.Num(), Groups.Num(), Grouped,
 			Grouped - Groups.Num(), !bApply ? TEXT(" (dry run: pass apply true to make the parents and instances)")
 				: Failed == 0 ? TEXT(", parents and instances made")
-				: *FString::Printf(TEXT("; parents and instances made for %d, and %d failed (each group's error says why; what it made was deleted again)"), Groups.Num() - Failed, Failed)),
-		Out);
+				: *FString::Printf(TEXT("; parents and instances made for %d, and %d failed (each group's error says why; check each group for partial outputs)"), Groups.Num() - Failed, Failed)),
+		Out, bApply && Failed > 0 ? TEXT("PARTIAL_FAILURE") : TEXT(""));
 	return true;
 }
 } // namespace McpMaterialEGraph

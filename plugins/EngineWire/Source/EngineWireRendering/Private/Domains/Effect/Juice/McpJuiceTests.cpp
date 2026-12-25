@@ -9,6 +9,7 @@
 #include "Editor.h"
 #include "Editor/Transactor.h"
 #include "Misc/AutomationTest.h"
+#include "Testing/McpIsolatedTest.h"
 #include "Misc/Guid.h"
 #include "Safety/McpSafeOperations.h"
 #include "Serialization/JsonSerializer.h"
@@ -115,6 +116,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpJuiceBurstUndoTest, "EngineWire.Effect.Juic
 // A new burst is no part of an undo step: compile_juice saves it, and an undo left it dead over its file, with the next
 // compile refused. Built again it is one step, and undone it can be built once more.
 bool FMcpJuiceBurstUndoTest::RunTest(const FString &) {
+  if (!McpRequireIsolatedTest(*this)) return false;
   using namespace McpJuice;
   FSpec Spec;
   FString Why;

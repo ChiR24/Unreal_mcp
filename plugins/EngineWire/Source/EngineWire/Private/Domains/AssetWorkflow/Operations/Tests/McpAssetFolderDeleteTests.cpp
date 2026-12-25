@@ -13,6 +13,10 @@
 #include "Materials/MaterialInstanceConstant.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
+#include "Misc/FileHelper.h"
+#include "Misc/ScopeExit.h"
+#include "Testing/McpIsolatedTest.h"
+#include "HAL/FileManager.h"
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
 
@@ -23,12 +27,23 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAssetFolderDeleteTest, "EngineWire.AssetWor
 // and said afterwards what it had broken. Together with its user it goes.
 bool FMcpAssetFolderDeleteTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     const FString Root = TEXT("/Game/McpFolderDelete_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
-    const auto Make = [](const FString& Path)
+    TArray<TWeakObjectPtr<UMaterialInstanceConstant>> Made;
+    ON_SCOPE_EXIT {
+        for (const auto& Held : Made) if (auto* Asset = Held.Get()) {
+            if (Asset->IsAsset()) FAssetRegistryModule::AssetDeleted(Asset);
+            Asset->GetOutermost()->SetDirtyFlag(false);
+            Asset->ClearFlags(RF_Public | RF_Standalone);
+            Asset->MarkAsGarbage();
+        }
+        IFileManager::Get().DeleteDirectory(*FPackageName::LongPackageNameToFilename(Root), false, true);
+    };
+    const auto Make = [&Made](const FString& Path)
     {
         UMaterialInstanceConstant* Asset = NewObject<UMaterialInstanceConstant>(CreatePackage(*Path), *FPackageName::GetShortName(Path), RF_Public | RF_Standalone);
         FAssetRegistryModule::AssetCreated(Asset);
+        Made.Add(Asset);
         return Asset;
     };
     const FString Kit = Root / TEXT("Kit");
@@ -66,6 +81,22 @@ bool FMcpAssetFolderDeleteTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("nothing of it is gone"), Holds(Kit), 2);
 
     // With a slash at its end the folder's own assets read as users of each other from outside it.
+    // A folder which cannot be removed still holds its references. Try both argument orders.
+    const FString UserFolder = Root / TEXT("Owner");
+    const FString Protected = Root / TEXT("MI_Protected");
+    UMaterialInstanceConstant* ProtectedBase = Make(Protected);
+    UMaterialInstanceConstant* Ref = Make(UserFolder / TEXT("MI_Ref"));
+    Ref->Parent = ProtectedBase;
+    const FString SourceFile = FPackageName::LongPackageNameToFilename(UserFolder) / TEXT("Source.txt");
+    IFileManager::Get().MakeDirectory(*FPaths::GetPath(SourceFile), true);
+    if (!TestTrue(TEXT("unregistered file fixture"), FFileHelper::SaveStringToFile(TEXT("keep"), *SourceFile))) return false;
+    for (const bool bReverse : {false, true}) {
+        const auto Reply = Delete(bReverse ? TArray<FString>{UserFolder, Protected} : TArray<FString>{Protected, UserFolder});
+        TestFalse(TEXT("undeletable referrer prevents dependent delete"), Reply.bSuccess);
+        TestTrue(TEXT("file, asset and reference survive"), IFileManager::Get().FileExists(*SourceFile) && IsValid(Ref) && IsValid(ProtectedBase) && Ref->Parent == ProtectedBase);
+    }
+    IFileManager::Get().Delete(*SourceFile);
+    TestTrue(TEXT("delete the fixture with user first"), Delete({UserFolder, Protected}).bSuccess);
     const FMcpCapturedResponse Gone = Delete({Kit + TEXT("/"), User});
     TestTrue(FString::Printf(TEXT("deleted with its user it goes (%s)"), *Gone.Message), Gone.bSuccess);
     TestEqual(TEXT("and so does the user"), Holds(Root), 0);

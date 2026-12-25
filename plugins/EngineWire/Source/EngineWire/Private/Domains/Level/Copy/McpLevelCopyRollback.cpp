@@ -1,4 +1,5 @@
 #include "Domains/Level/Copy/McpLevelCopyOperations.h"
+#include "HAL/FileManager.h"
 
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
@@ -80,10 +81,13 @@ bool RollbackCopiedDestinationArtifacts(FLevelCopyContext& Context,
   // What this copy created where nothing stood before goes; what it overwrote comes back from its backup.
   for (const FDestinationArtifact& Artifact : DestinationArtifacts(Context)) {
     if (Artifact.Backup->IsEmpty() && !Artifact.Path->IsEmpty()) {
-      DeleteLevelPath(*Artifact.Path, Artifact.bDirectory);
+      if (!DeleteLevelPath(*Artifact.Path, Artifact.bDirectory) &&
+          (Artifact.bDirectory ? IFileManager::Get().DirectoryExists(**Artifact.Path) : IFileManager::Get().FileExists(**Artifact.Path))) {
+        RollbackError += FString::Printf(TEXT("Failed to remove %s; "), Artifact.Label);
+      }
     }
   }
-  const bool bRollbackSucceeded = RestoreDestinationBackups(Context, RollbackError);
+  const bool bRollbackSucceeded = RestoreDestinationBackups(Context, RollbackError) && RollbackError.IsEmpty();
   RecordRollbackResult(Result, bRollbackSucceeded, RollbackError);
   return bRollbackSucceeded;
 }

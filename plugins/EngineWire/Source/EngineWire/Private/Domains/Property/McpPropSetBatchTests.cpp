@@ -2,6 +2,7 @@
 // (a struct stops at the member it cannot take, the ones before it written) leaves nothing of itself, sent alone, beside
 // values that are taken, or as a Blueprint's default.
 
+#include "Testing/McpIsolatedTest.h"
 #include "CoreMinimal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -34,7 +35,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPropRefusedDefaultTest, "EngineWire.Propert
 
 bool FMcpPropSetBatchTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     AddExpectedError(TEXT("Unable (to )?import"), EAutomationExpectedErrorFlags::Contains, 0); // the engine's converter logs what it refuses
     UWorld* World = McpHandlerUtils::GetEditorWorld();
     UEngineWireSubsystem* Subsystem = GEditor && GEditor->Trans ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;

@@ -135,6 +135,12 @@ bool MakeFunctions(const McpBlueprintGraphHandlers::FActionContext& Context, TAr
         return true;
     }
     Before.Emplace(McpBlueprintBehaviour::TakeSnapshot(Blueprint));
+    if (!Before->bRecoveryReady) {
+        Before.Reset();
+        OutError = TEXT("Could not preserve the prior Blueprint; no functions were added.");
+        OutErrorCode = TEXT("BACKUP_FAILED");
+        return false;
+    }
     for (int32 Index = 0; Index < ToMake.Num(); ++Index)
     {
         const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();

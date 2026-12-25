@@ -6,6 +6,7 @@
 // that costs too much before it is evaluated (alternatives that multiply, terms nested without end, a body whose planning
 // goes round and round) is refused as soon.
 
+#include "Testing/McpIsolatedTest.h"
 #include "MCP/Execute/Results/McpResultQuery.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -81,6 +82,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpResultQueryBudgetTest, "EngineWire.Gateway.
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FMcpResultQueryBudgetTest::RunTest(const FString& Parameters)
 {
+    if (!McpRequireIsolatedTest(*this)) return false;
     const McpResultTables::FTable Small = BudgetTestTable(BudgetTestRows(4, TEXT("Lamp")));
     TSharedPtr<FJsonObject> Out;
     FString Error;
