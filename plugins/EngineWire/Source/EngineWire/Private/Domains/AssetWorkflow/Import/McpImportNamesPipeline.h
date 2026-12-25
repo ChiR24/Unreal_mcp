@@ -54,7 +54,7 @@ public:
  * Once a static mesh is made and before it is built, one written over another takes the file's normals, as a mesh made
  * new does: the engine keeps the build settings of the mesh there, and one set to compute its normals (as
  * convert_to_static_mesh once left every mesh) threw the file's away at each build, which for a Nanite mesh with many
- * triangles of no area took minutes as well.
+ * triangles of no area took minutes as well. The call's nanite is set there too, so the mesh is built once, not twice.
  */
 UCLASS(Transient, NotBlueprintable, HideDropdown)
 class UMcpImportNamesPipeline : public UInterchangePipelineBase
@@ -73,6 +73,10 @@ public:
     /** The call's overwrite. */
     UPROPERTY()
     bool bOverwrite = false;
+
+    /** The call's nanite: 1 on, 0 off, INDEX_NONE as the importer has it (on for a new mesh, one written over as it was). */
+    UPROPERTY()
+    int32 Nanite = INDEX_NONE;
 
     /** Where the assets whose place was taken are listed. */
     UPROPERTY()

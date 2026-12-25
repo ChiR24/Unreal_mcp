@@ -6,6 +6,8 @@
 #include "Animation/AnimSequence.h"
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "EditorFramework/AssetImportData.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -278,6 +280,10 @@ void UMcpImportNamesPipeline::ExecutePostFactoryPipeline(const UInterchangeBaseN
     (void)bIsAReimport;
     // By the attribute's name: the mesh factory node's class lives in the Interchange plugin, which EngineWire does not link.
     UStaticMesh* Mesh = Cast<UStaticMesh>(CreatedAsset);
+    if (Mesh && Nanite != INDEX_NONE)
+    {
+        MCP_STATIC_MESH_NANITE_SETTINGS(Mesh).bEnabled = Nanite != 0 && McpAssetNanite::WhyNot(*Mesh).IsEmpty();
+    }
     const UInterchangeBaseNode* Node = Mesh && BaseNodeContainer ? BaseNodeContainer->GetNode(NodeKey) : nullptr;
     bool bCompute = true;
     if (!Node || !Node->GetBooleanAttribute(TEXT("RecomputeNormals"), bCompute) || bCompute)

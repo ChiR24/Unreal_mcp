@@ -229,6 +229,10 @@ void AddChangedPackages(const FString& RequestId, const TSharedPtr<FJsonObject>&
     AssetsChangedBy(RequestId, Packages);
     if (Result.IsValid() && Packages.Num() > 0)
     {
+        for (const FString& Earlier : McpHandlerUtils::GetStringArrayField(Result, TEXT("changedPackages")))
+        {
+            Packages.AddUnique(Earlier); // kept by an earlier bracket of the same call (McpKeepForLaterReply)
+        }
         Result->SetArrayField(TEXT("changedPackages"), McpHandlerUtils::ToJsonStringArray(Packages));
     }
 }

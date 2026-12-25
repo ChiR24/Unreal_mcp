@@ -13,8 +13,9 @@
 #include "UObject/UnrealType.h"
 #endif
 
-FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task)
+FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite)
 {
+    (void)Nanite;
 #if MCP_IMPORT_INTO_FOLDER
     if (Task.Factory != nullptr || Task.Options != nullptr || Task.Filename.IsEmpty())
     {
@@ -57,6 +58,7 @@ FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task)
     Last->SourceFile = FPaths::ConvertRelativePathToFull(Task.Filename);
     Last->PrimaryName = Task.DestinationName.IsEmpty() ? FPaths::GetBaseFilename(Task.Filename) : Task.DestinationName;
     Last->bOverwrite = Task.bReplaceExisting;
+    Last->Nanite = Nanite;
     Last->Report = NewObject<UMcpImportClashes>();
     Found = Last->Report;
     Held.Emplace(Last->Report);

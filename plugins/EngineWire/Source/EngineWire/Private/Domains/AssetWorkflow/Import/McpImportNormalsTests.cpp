@@ -3,6 +3,7 @@
 #include "Domains/AssetWorkflow/Import/McpImportNamesPipeline.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_IMPORT_INTO_FOLDER
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/Base64.h"
@@ -32,7 +33,8 @@ FString McpLeaningPlate()
 } // namespace
 
 // A file imported over a mesh that computes its normals, as convert_to_static_mesh once left every mesh: the file's normals
-// are the ones drawn, where the engine keeps that mesh's build settings and computes them away.
+// are the ones drawn, where the engine keeps that mesh's build settings and computes them away. Its Nanite, off there, is on
+// as the call asks.
 bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -47,9 +49,12 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
         return Daily->bOff;
     }
     There->GetSourceModel(0).BuildSettings.bRecomputeNormals = true;
-    Daily->Start(TEXT(R"((let made (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true))
+    MCP_STATIC_MESH_NANITE_SETTINGS(There).bEnabled = false;
+    const TSharedRef<int32> Builds = MakeShared<int32>(0);
+    There->OnPostMeshBuild().AddLambda([Builds](UStaticMesh*) { ++*Builds; });
+    Daily->Start(TEXT(R"((let made (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true :nanite true))
 (return (list made.assetPath)))"), {TEXT("asset.import")});
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, Builds, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
         {
@@ -67,6 +72,8 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
                 TestEqual(TEXT("each normal leans as in the file"), static_cast<double>(Corners.VertexTangentZ(Corner).Z), 0.707, 0.03);
             }
             TestFalse(TEXT("the mesh computes none from now on"), Mesh->GetSourceModel(0).BuildSettings.bRecomputeNormals);
+            TestTrue(TEXT("it has the Nanite the call asked for"), MCP_STATIC_MESH_NANITE_ENABLED(Mesh));
+            AddInfo(FString::Printf(TEXT("built %d time(s)"), *Builds));
         }
         IFileManager::Get().Delete(*File, false, true, true);
         return true;

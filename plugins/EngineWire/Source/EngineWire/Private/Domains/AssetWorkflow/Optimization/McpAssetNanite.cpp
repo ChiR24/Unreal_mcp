@@ -2,12 +2,15 @@
 
 #include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "EngineWireSubsystem.h"
+#include "Core/Requests/McpVisitAssets.h"
 #include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/Diagnostics/McpLowMemory.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Dom/JsonObject.h"
@@ -57,6 +60,20 @@ TArray<UMaterialInterface *> McpAssetNanite::UnflaggedMaterials(const UStaticMes
   return Unflagged;
 }
 
+// Nanite draws only opaque and masked materials (translucency is an off-by-default 5.8 experiment): a glass slot would show
+// the default material, so such a mesh is left as it is.
+FString McpAssetNanite::WhyNot(const UStaticMesh &Mesh) {
+  for (const FStaticMaterial &Slot : Mesh.GetStaticMaterials()) {
+    const EBlendMode Blend = Slot.MaterialInterface ? Slot.MaterialInterface->GetBlendMode() : BLEND_Opaque;
+    if (Blend == BLEND_Opaque || Blend == BLEND_Masked) continue;
+    return FString::Printf(TEXT("%s has a translucent material in slot '%s' (%s): Nanite draws only opaque and masked ")
+                           TEXT("materials, so that slot would show the default material. It was left without Nanite; give the ")
+                           TEXT("slot an opaque or masked material first (process_asset process=mesh_materials), or keep it so."),
+                           *Mesh.GetName(), *Slot.MaterialSlotName.ToString(), *Slot.MaterialInterface->GetName());
+  }
+  return FString();
+}
+
 namespace {
 
 // After the build: gives each of them the flag (unless the build already did) and saves it.
@@ -76,6 +93,12 @@ TArray<TSharedPtr<FJsonValue>> McpNaniteFlagMaterials(const TArray<UMaterialInte
 // could not, with OutCode, or an empty string.
 FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TrianglePercent, const TSharedPtr<FJsonObject> &Resp,
                             FString &OutCode) {
+  McpHandlerUtils::TrimMeshSources(); // what the meshes before it in a list left loaded: 48 of them, 13 GB
+  const FString Low = McpLowMemory::Refusal(TEXT("The rebuild of ") + Given);
+  if (!Low.IsEmpty()) {
+    OutCode = TEXT("MEMORY_PRESSURE");
+    return Low;
+  }
   const FString MeshPath = SanitizeProjectRelativePath(Given);
   if (MeshPath.IsEmpty()) {
     OutCode = TEXT("SECURITY_VIOLATION");
@@ -91,16 +114,10 @@ FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TriangleP
     OutCode = TEXT("ENGINE_CONTENT");
     return FString::Printf(TEXT("%s is engine content, which is not changed: duplicate it into /Game and set Nanite on the copy."), *MeshPath);
   }
-  // Nanite draws only opaque and masked materials (translucency is an off-by-default 5.8 experiment): a glass slot
-  // would show the default material, so such a mesh is left as it is.
-  for (const FStaticMaterial &Slot : bEnable ? StaticMesh->GetStaticMaterials() : TArray<FStaticMaterial>()) {
-    const EBlendMode Blend = Slot.MaterialInterface ? Slot.MaterialInterface->GetBlendMode() : BLEND_Opaque;
-    if (Blend == BLEND_Opaque || Blend == BLEND_Masked) continue;
+  const FString Unfit = bEnable ? McpAssetNanite::WhyNot(*StaticMesh) : FString();
+  if (!Unfit.IsEmpty()) {
     OutCode = TEXT("NANITE_UNSUPPORTED_MATERIAL");
-    return FString::Printf(TEXT("%s has a translucent material in slot '%s' (%s): Nanite draws only opaque and masked ")
-                           TEXT("materials, so that slot would show the default material. It was left without Nanite; give the ")
-                           TEXT("slot an opaque or masked material first (process_asset process=mesh_materials), or keep it so."),
-                           *StaticMesh->GetName(), *Slot.MaterialSlotName.ToString(), *Slot.MaterialInterface->GetName());
+    return Unfit;
   }
 
   const TArray<UMaterialInterface *> Unflagged = bEnable ? McpAssetNanite::UnflaggedMaterials(StaticMesh) : TArray<UMaterialInterface *>();
@@ -130,7 +147,41 @@ FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TriangleP
   if (Flagged.Num() > 0) Resp->SetArrayField(TEXT("materialsFlagged"), Flagged);
   return FString();
 }
+
+// What a call with assetPaths has done so far.
+struct FMcpNaniteList {
+  TArray<TSharedPtr<FJsonValue>> Rows;
+  TArray<FString> Problems;
+  TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+  bool bOutOfMemory = false; // the rest would each be refused alike
+};
 } // namespace
+
+void McpAssetNanite::ForImport(const TArray<UObject *> &Imported, int32 Wanted, const TSharedPtr<FJsonObject> &Result) {
+  const IConsoleVariable *InProject = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.ProjectEnabled"));
+  for (UObject *Object : Imported) {
+    UStaticMesh *Mesh = Cast<UStaticMesh>(Object);
+    if (!Mesh) continue;
+    const bool bOn = MCP_STATIC_MESH_NANITE_ENABLED(Mesh);
+    const FString Unfit = WhyNot(*Mesh);
+    if (Wanted == INDEX_NONE) {
+      const int32 Triangles = Mesh->GetNumTriangles(0);
+      if (!bOn && Triangles >= 100000 && Unfit.IsEmpty() && (!InProject || InProject->GetInt() != 0)) { // import_audit's default for a dense mesh
+        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("%s has %d triangles and Nanite off (a mesh written over keeps its own setting): ")
+                                                               TEXT("nanite true on the import turns it on, or asset.nanite_rebuild_mesh now."), *Mesh->GetName(), Triangles));
+      }
+      continue;
+    }
+    const bool bWant = Wanted != 0 && Unfit.IsEmpty();
+    if (bWant != bOn) {
+      MCP_STATIC_MESH_NANITE_SETTINGS(Mesh).bEnabled = bWant;
+      Mesh->Build(true);
+      Mesh->MarkPackageDirty();
+    }
+    if (bWant) McpNaniteFlagMaterials(UnflaggedMaterials(Mesh));
+    else if (Wanted != 0) McpHandlerUtils::AppendWarning(Result, Unfit);
+  }
+}
 
 bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
     const FString &RequestId,
@@ -147,8 +198,8 @@ bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
   // The record declares assetPath (one mesh) and assetPaths (several).
   FString MeshPath;
   if (!Payload->TryGetStringField(TEXT("assetPath"), MeshPath) || MeshPath.IsEmpty()) {
-    // A whole imported pack in one call: one row per mesh, and a mesh that fails does not stop
-    // the others.
+    // A whole imported pack in one call: one row per mesh, and a mesh that fails does not stop the others. A mesh takes a
+    // second or more, so they are done over many frames: 48 in one held the editor, and every other call, for four minutes.
     const TArray<TSharedPtr<FJsonValue>> *Paths = nullptr;
     if (!Payload->TryGetArrayField(TEXT("assetPaths"), Paths) || !Paths || Paths->Num() == 0) {
       SendAutomationError(Socket, RequestId,
@@ -156,35 +207,40 @@ bool UEngineWireSubsystem::HandleNaniteRebuildMesh(
                           TEXT("INVALID_ARGUMENT"));
       return true;
     }
-    TArray<TSharedPtr<FJsonValue>> Rows;
-    TArray<FString> Problems;
+    TArray<FString> Given;
+    TArray<FSoftObjectPath> Meshes;
     for (const TSharedPtr<FJsonValue> &Value : *Paths) {
-      const FString Given = Value.IsValid() ? Value->AsString() : FString();
+      Given.Add(Value.IsValid() ? Value->AsString() : FString());
+      const FString Safe = SanitizeProjectRelativePath(Given.Last());
+      Meshes.Emplace(Safe.IsEmpty() ? FString() : McpToObjectPath(Safe));
+    }
+    const TSharedRef<FMcpNaniteList> List = MakeShared<FMcpNaniteList>();
+    const auto One = [List, Given, bEnable, TrianglePercent](int32 Index, UObject *) {
+      if (List->bOutOfMemory) return;
       TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
-      Row->SetStringField(TEXT("assetPath"), Given);
+      Row->SetStringField(TEXT("assetPath"), Given[Index]);
       FString Code;
-      const FString Error = McpNaniteRebuildOne(Given, bEnable, TrianglePercent, Row, Code);
+      const FString Error = McpNaniteRebuildOne(Given[Index], bEnable, TrianglePercent, Row, Code);
       if (!Error.IsEmpty()) {
         Row->SetStringField(TEXT("error"), Error);
-        Problems.Add(Error);
+        List->Problems.Add(Error);
       }
       // A row without an error was rebuilt and saved; its name and path are the one given.
       for (const TCHAR *Field : {TEXT("meshName"), TEXT("rebuilt"), TEXT("saved")}) Row->RemoveField(Field);
       FString Read;
-      if (Row->TryGetStringField(TEXT("meshPath"), Read) && Read == Given) Row->RemoveField(TEXT("meshPath"));
-      Rows.Add(MakeShared<FJsonValueObject>(Row));
-    }
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetArrayField(TEXT("meshes"), Rows);
-    const FString Summary = FString::Printf(TEXT("Nanite %s for %d of %d meshes, keeping %.1f%% of their triangles; rebuilt and saved"),
-                                            State, Rows.Num() - Problems.Num(), Rows.Num(), TrianglePercent);
-    if (Problems.Num() > 0) {
-      const FString More = Problems.Num() > 1 ? FString::Printf(TEXT(" (%d more under meshes)"), Problems.Num() - 1) : FString();
-      SendAutomationResponse(Socket, RequestId, false, Summary + TEXT("; ") + Problems[0] + More, Resp,
-                             TEXT("NANITE_PARTIAL"));
-      return true;
-    }
-    SendAutomationResponse(Socket, RequestId, true, Summary, Resp, FString());
+      if (Row->TryGetStringField(TEXT("meshPath"), Read) && Read == Given[Index]) Row->RemoveField(TEXT("meshPath"));
+      List->Rows.Add(MakeShared<FJsonValueObject>(Row));
+      List->Resp->SetArrayField(TEXT("meshes"), List->Rows);
+      List->bOutOfMemory = Code == TEXT("MEMORY_PRESSURE");
+    };
+    const auto Answer = [List, RequestId, Socket, State, TrianglePercent, Count = Paths->Num()](UEngineWireSubsystem &Live) {
+      const int32 Failed = List->Problems.Num();
+      FString Said = FString::Printf(TEXT("Nanite %s for %d of %d meshes, keeping %.1f%% of their triangles; rebuilt and saved"),
+                                     State, List->Rows.Num() - Failed, Count, TrianglePercent);
+      if (Failed > 0) Said += TEXT("; ") + List->Problems[0] + (Failed > 1 ? FString::Printf(TEXT(" (%d more under meshes)"), Failed - 1) : FString());
+      Live.SendAutomationResponse(Socket, RequestId, Failed == 0, Said, List->Resp, Failed > 0 ? FString(TEXT("NANITE_PARTIAL")) : FString());
+    };
+    McpVisitAssets(*this, RequestId, TEXT("manage_asset nanite_rebuild_mesh"), Socket, Meshes, One, Answer, 1.0, List->Resp);
     return true;
   }
 

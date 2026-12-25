@@ -280,12 +280,13 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       examples: [ex('Read instruction counts for a material', { assetPath: '/Game/Materials/M_Base' }, { success: true, details: { pixelShaderInstructions: 148, vertexShaderInstructions: 312, shaderSamplers: 3, nodeCount: 12 } })] }
   ),
   r('nanite_rebuild_mesh', 'asset', 'Turn Nanite on (or off, enabled false) for a static mesh asset, or several in one call (assetPaths), and set the share of its triangles Nanite keeps; each mesh is rebuilt and saved, and the reply reads naniteEnabled and trianglePercent back from it.',
-    schema({ assetPath: str('Static mesh asset path.'), assetPaths: arr('Several static meshes, each turned on, rebuilt and saved in this one call (a whole imported pack, or every heavy mesh get_stats statsKind=frame lists); one mesh that fails does not stop the others.'), trianglePercent: num('Percent of the source triangles Nanite keeps, 0-100 (default 100); left as it was when enabled is false.'), enabled: bool('false turns Nanite off, so the mesh draws its LODs again (default true).') }, [], ['assetPath', 'assetPaths']),
+    schema({ assetPath: str('Static mesh asset path.'), assetPaths: arr('Several static meshes, each turned on, rebuilt and saved in this one call (a whole imported pack, or every heavy mesh get_stats statsKind=frame lists); one mesh that fails does not stop the others. They are done over many frames, so other calls run in between, and cancel_task stops after the mesh at hand.'), trianglePercent: num('Percent of the source triangles Nanite keeps, 0-100 (default 100); left as it was when enabled is false.'), enabled: bool('false turns Nanite off, so the mesh draws its LODs again (default true).') }, [], ['assetPath', 'assetPaths']),
     NANITE_OUT, { ...WRITE, longRunning: true }, WRITE_POLICY, HIGH,
     { dispatchAction: 'manage_render',
       whenToUse: ['A static mesh needs Nanite enabled, or the percentage of triangles Nanite keeps changed.', 'Several meshes need Nanite: assetPaths does them all in one call.'],
       whenNotToUse: [
         'A dynamic mesh must be baked into a new Nanite static mesh asset (use manage_geometry.convert_to_nanite).',
+        'The mesh is about to be imported (nanite true on asset.import builds it once instead of twice).',
         'Plain LOD levels are wanted for a mesh that will not use Nanite (use asset.process_asset with process=lods).',
         'The mesh has a translucent material slot (glass): Nanite draws only opaque and masked materials, so the call leaves such a mesh as it is (NANITE_UNSUPPORTED_MATERIAL).',
       ],

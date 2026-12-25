@@ -37,10 +37,10 @@ struct FMcpNoBrowserSync {
 };
 
 // Imported as DestName itself (the task's destination name), not under the source file's name and renamed after: an
-// asset beside it that merely has the file's name is then no target of the importer's. OutClashes names each asset of
-// the file whose place was taken.
+// asset beside it that merely has the file's name is then no target of the importer's. Nanite is the call's (1, 0, or
+// INDEX_NONE for none given). OutClashes names each asset of the file whose place was taken.
 inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomatedAssetImportData *ImportData,
-                                             const FString &DestPath, const FString &DestName,
+                                             const FString &DestPath, const FString &DestName, int32 Nanite,
                                              TArray<FMcpImportClash> &OutClashes) {
   const FMcpNoMessageLogWindow NoLogWindow;
   const FMcpNoBrowserSync NoBrowserSync;
@@ -54,7 +54,7 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   Task->bSave = false;
   Task->Factory = ImportData->Factory;
   // Everything the file makes lands in DestPath itself, not in folders an Interchange pipeline adds below it.
-  const FMcpImportIntoFolder IntoFolder(*Task);
+  const FMcpImportIntoFolder IntoFolder(*Task, Nanite);
   AssetTools.ImportAssetTasks({Task});
   OutClashes = IntoFolder.Clashes();
   TArray<UObject *> Imported;

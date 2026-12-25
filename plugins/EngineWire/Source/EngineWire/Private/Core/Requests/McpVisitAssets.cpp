@@ -3,6 +3,7 @@
 #include "Core/Requests/McpVisitAssets.h"
 
 #include "Containers/Ticker.h"
+#include "Core/Requests/McpLateReply.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
@@ -18,6 +19,7 @@ struct FVisit
     TArray<FSoftObjectPath> Assets;
     TFunction<void(int32, UObject*)> Each;
     TFunction<void(UEngineWireSubsystem&)> Then;
+    TSharedPtr<FJsonObject> Changes; // set where Each changes the assets
     int32 Next = 0;
     double SaidAt = 0.0;
     bool bCancelled = false;
@@ -38,17 +40,28 @@ struct FVisit
         }
         return Next >= Assets.Num();
     }
+
+    // As its turn ends with some left: the reply comes in a later turn, which knows only its own changes.
+    void Keep(const FString& RequestId) const
+    {
+        if (Changes)
+        {
+            McpKeepForLaterReply(RequestId, Changes);
+        }
+    }
 };
 
 // One frame's turn. False once the request is answered.
 bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, FVisit& Visit)
 {
-    // An editor in the background draws three frames a second and sleeps in between: that time is taken.
-    const bool bDone = !Visit.bCancelled && Visit.Turn(McpHandlerUtils::IsPlaySessionRunning() ? SecondsInPlay : FApp::HasFocus() ? 0.1 : 0.25);
+    // An editor in the background draws three frames a second and sleeps in between: that time is taken. A change of an asset
+    // (a mesh built and saved) takes a second or more, and is not to wait for a frame each time.
+    const double Seconds = McpHandlerUtils::IsPlaySessionRunning() ? SecondsInPlay : Visit.Changes ? 1.0 : FApp::HasFocus() ? 0.1 : 0.25;
+    const bool bDone = !Visit.bCancelled && Visit.Turn(Seconds);
     if (Visit.bCancelled || (bDone && !Bridge.CommitAutomationRequest(RequestId)))
     {
-        Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Cancelled after %d of %d assets; nothing was changed."),
-                                                                      Visit.Next, Visit.Assets.Num()), TEXT("CANCELLED"));
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Cancelled after %d of %d assets; %s."), Visit.Next, Visit.Assets.Num(),
+            Visit.Changes ? TEXT("what was done to those stays") : TEXT("nothing was changed")), Visit.Changes, TEXT("CANCELLED"));
         return false;
     }
     if (bDone)
@@ -56,11 +69,12 @@ bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedP
         Visit.Then(Bridge);
         return false;
     }
+    Visit.Keep(RequestId);
     if (FPlatformTime::Seconds() - Visit.SaidAt >= 1.0)
     {
         Visit.SaidAt = FPlatformTime::Seconds();
         Bridge.SendProgressUpdate(RequestId, 100.0f * Visit.Next / Visit.Assets.Num(),
-                                  FString::Printf(TEXT("%d of %d assets read"), Visit.Next, Visit.Assets.Num()));
+                                  FString::Printf(TEXT("%d of %d assets %s"), Visit.Next, Visit.Assets.Num(), Visit.Changes ? TEXT("done") : TEXT("read")));
     }
     return true;
 }
@@ -68,19 +82,22 @@ bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedP
 
 void McpVisitAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Action,
                     TSharedPtr<FMcpBridgeWebSocket> Socket, TArray<FSoftObjectPath> Assets,
-                    TFunction<void(int32, UObject*)> Each, TFunction<void(UEngineWireSubsystem&)> Then, double FirstSeconds)
+                    TFunction<void(int32, UObject*)> Each, TFunction<void(UEngineWireSubsystem&)> Then, double FirstSeconds,
+                    TSharedPtr<FJsonObject> Changes)
 {
     using namespace VisitAssetsParts;
     const TSharedRef<FVisit> Visit = MakeShared<FVisit>();
     Visit->Assets = MoveTemp(Assets);
     Visit->Each = MoveTemp(Each);
     Visit->Then = MoveTemp(Then);
+    Visit->Changes = MoveTemp(Changes);
     if (Visit->Turn(FMcpResponseCaptureRegistry::Get().IsBatchStep(RequestId) ? TNumericLimits<double>::Max()
                     : McpHandlerUtils::IsPlaySessionRunning()                 ? SecondsInPlay : FirstSeconds))
     {
         Visit->Then(Bridge);
         return;
     }
+    Visit->Keep(RequestId);
     Bridge.RegisterAutomationRequestCancellation(RequestId, [Weak = TWeakPtr<FVisit>(Visit)]() {
         if (const TSharedPtr<FVisit> Live = Weak.Pin())
         {
@@ -94,7 +111,9 @@ void McpVisitAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
         {
             return false;
         }
-        if (!Self->IsProcessingAutomationRequest()) // an engine wait inside another call ticked this: the next frame then
+        // No asset is changed while a game plays: the user may have pressed Play since the last turn. It goes on after.
+        const bool bWaits = Visit->Changes && !Visit->bCancelled && McpHandlerUtils::IsPlaySessionRunning();
+        if (!bWaits && !Self->IsProcessingAutomationRequest()) // an engine wait inside another call ticked this: the next frame then
         {
             // In the request's own brackets each time: what a load logs comes back with the reply.
             Self->RunLatentReply(RequestId, Action, [Self, RequestId, Socket, Visit]() { Visit->bGoesOn = Visit->bGoesOn && GoOn(*Self, RequestId, Socket, *Visit); });

@@ -16,6 +16,7 @@
 #include "Domains/AssetWorkflow/Upload/McpAssetImportUpload.h"
 #include "Domains/AssetWorkflow/Operations/McpImportLogCapture.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetCopyPrepare.h"
+#include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "EditorAssetLibrary.h"
 #include "IAssetTools.h"
@@ -79,6 +80,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
   const bool bOverwrite = GetJsonBoolField(Payload, TEXT("overwrite"), false);
   // Declared and never read: an imported asset stayed an unsaved package.
   const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
+  const int32 Nanite = !Payload->HasField(TEXT("nanite")) ? INDEX_NONE : GetJsonBoolField(Payload, TEXT("nanite"), true) ? 1 : 0;
 
   FString DestPath = FPaths::GetPath(SafeDestPath);
   FString DestName = FPaths::GetBaseFilename(SafeDestPath);
@@ -108,7 +110,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
   if (GEditor) {
     TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
     RunOutsideTicker(RequestId, TEXT("manage_asset import"),
-        [WeakThis, RequestId, ResolvedSourcePath, DestPath, DestName, Socket,
+        [WeakThis, RequestId, ResolvedSourcePath, DestPath, DestName, Socket, Nanite,
          FbxOptions, bOverwrite, bSave, Staged]() {
           UEngineWireSubsystem *StrongThis = WeakThis.Get();
           if (!StrongThis) {
@@ -141,7 +143,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
           TArray<FMcpImportClash> Clashes;
           {
             FMcpImportLogCapture Capture;
-            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Clashes);
+            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Nanite, Clashes);
             ImporterLines = Capture.Take();
           }
 
@@ -180,6 +182,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
               McpHandlerUtils::AddVerification(Resp, ImportedAsset);
             }
             McpDescribeImport(ImportedAssets, Asset, ImportedAsset, Resp);
+            McpAssetNanite::ForImport(ImportedAssets, Nanite, Resp);
             // After McpDescribeImport, which sets the warnings: a mesh wound inside out is added to them.
             McpMeshCheck::AppendInsideOutWarnings(ImportedAssets, Resp);
             McpAppendClashWarnings(Clashes, MadePackages, PrimaryWas, PrimaryIs, Resp);
