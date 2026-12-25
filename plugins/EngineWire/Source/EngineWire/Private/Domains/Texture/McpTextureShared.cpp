@@ -18,9 +18,9 @@ float Noise2D(float X, float Y, int32 Seed)
     const float FracY = Y - IntY;
     auto Hash = [Seed](int32 HashX, int32 HashY) -> float
     {
-        int32 N = HashX + HashY * 57 + Seed * 131;
+        uint32 N = uint32(HashX) + uint32(HashY) * 57u + uint32(Seed) * 131u; // unsigned: it is meant to wrap
         N = (N << 13) ^ N;
-        return 1.0f - ((N * (N * N * 15731 + 789221) + 1376312589) & 0x7fffffff) / 1073741824.0f;
+        return 1.0f - ((N * (N * N * 15731u + 789221u) + 1376312589u) & 0x7fffffffu) / 1073741824.0f;
     };
     const float SmoothX = FracX * FracX * (3.0f - 2.0f * FracX);
     const float SmoothY = FracY * FracY * (3.0f - 2.0f * FracY);
@@ -235,7 +235,7 @@ float FBMNoise(float X, float Y, int32 Octaves, float Persistence, float Lacunar
     for (int32 Index = 0; Index < Octaves; ++Index)
     {
         Total += Noise2D(X * Frequency, Y * Frequency, Seed + Index) * Amplitude;
-        MaxValue += Amplitude;
+        MaxValue += FMath::Abs(Amplitude); // a persistence below 0 summed to nothing, and the picture was no number
         Amplitude *= Persistence;
         Frequency *= Lacunarity;
     }
