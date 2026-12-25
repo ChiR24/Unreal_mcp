@@ -50,8 +50,10 @@ void KeepDefaults(UBlueprint* BP, FName Name, const FSnapshot& Before)
 {
     UObject* CDO = BP->GeneratedClass ? BP->GeneratedClass->GetDefaultObject() : nullptr;
     if (!CDO) return;
-    TArray<UObject*> Objects = McpPropertyCdoPropagation::CollectFollowers(CDO, Name.ToString());
-    Objects.Add(CDO);
+    // The class first, as it is put back first: a placed copy put back is constructed again, and takes from its class what
+    // a copy may not set of its own.
+    TArray<UObject*> Objects{CDO};
+    Objects.Append(McpPropertyCdoPropagation::CollectFollowers(CDO, Name.ToString()));
     for (UObject* Object : Objects) {
         const FString Path = Object->GetPathName();
         if (Before.Defaults.ContainsByPredicate([&](const auto& Row) { return Row.Path == Path && Row.Name == Name; })) continue;
@@ -75,10 +77,10 @@ bool RestoreDefaults(const FSnapshot& Before)
         if (Text == Row.Text) continue;
         Object->Modify();
         if (!MCP_PROPERTY_IMPORT_TEXT_IN_CONTAINER(Prop, *Row.Text, Object, Object, PPF_None)) { bComplete = false; continue; }
+        Object->PostEditChange();
         Text.Reset();
         MCP_PROPERTY_EXPORT_TEXT(Prop, Text, Prop->ContainerPtrToValuePtr<void>(Object), nullptr, Object, PPF_None);
         bComplete &= Text == Row.Text;
-        Object->PostEditChange();
     }
     return bComplete;
 }
