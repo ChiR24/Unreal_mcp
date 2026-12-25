@@ -17,6 +17,7 @@
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/Search/McpSearchSupport.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
+#include "MCP/Execute/Request/McpNativeGatewayReservedParams.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Misc/App.h"
 
@@ -38,6 +39,7 @@ void FMcpNativeTransport::HandleGatewayCall(
 			TEXT("operation must be search, describe, execute, or configure."),
 			nullptr, TEXT("UNKNOWN_OPERATION")));
 	};
+	McpTidyCall(Params);
 	FString Operation;
 	if (!Params.IsValid() || !Params->TryGetStringField(TEXT("operation"), Operation) || Operation.IsEmpty())
 	{

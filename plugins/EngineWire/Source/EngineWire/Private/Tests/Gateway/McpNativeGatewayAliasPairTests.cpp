@@ -3,6 +3,7 @@
 
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Execute/McpNativeGatewayExecuteRequest.h"
+#include "MCP/Execute/Request/McpNativeGatewayReservedParams.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 
@@ -11,6 +12,7 @@
 #include "Domains/Scripts/McpScript.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Misc/AutomationTest.h"
+#include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpNativeAliasPairTest,
@@ -71,6 +73,44 @@ bool FMcpNativeAliasPairTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a verb another space has does something else there: it is searched for with its noun"), Asked(TEXT("asset.save")), FString(TEXT("save asset")));
 	TestEqual(TEXT("a space that names no thing is answered with the verb's own"), Asked(TEXT("control_editor.spawn")), FString(TEXT("control_actor.spawn")));
 	TestEqual(TEXT("and a slip of a space with the nearest"), Asked(TEXT("blueprints.create")), FString(TEXT("blueprint.create")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpTidyCallTest,
+	"EngineWire.Gateway.TidyCall",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpTidyCallTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	const auto Tidy = [](const TCHAR* Text)
+	{
+		TSharedPtr<FJsonObject> Call;
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(Text)), Call);
+		McpTidyCall(Call);
+		return Call;
+	};
+	const auto At = [](const TSharedPtr<FJsonObject>& Call, const TCHAR* In, const TCHAR* Name)
+	{
+		const TSharedPtr<FJsonObject> Held = McpHandlerUtils::GetObjectFieldOrNull(Call, In);
+		return Held.IsValid() ? Held->TryGetField(Name) : TSharedPtr<FJsonValue>();
+	};
+	// As a small model sent them.
+	TSharedPtr<FJsonObject> Call = Tidy(TEXT(R"({"operation":"execute","tool":"manage_blueprint","action":"get_graph_details","blueprintPath":"/Game/BP","includePins":true})"));
+	TestTrue(TEXT("parameters beside params are parameters"), At(Call, TEXT("params"), TEXT("blueprintPath")).IsValid() && At(Call, TEXT("params"), TEXT("includePins")).IsValid());
+	FMcpGatewayExecuteRequest Request;
+	FMcpSemanticError Error;
+	TSharedPtr<FJsonObject> Guidance;
+	TestTrue(TEXT("and reach the action"), McpParseGatewayExecuteRequest(Call, Request, Error, Guidance) && Request.Params->HasField(TEXT("blueprintPath")));
+	TestEqual(TEXT("params for a named action are an execute's"), Tidy(TEXT(R"({"tool":"manage_blueprint","action":"get_graph_details","params":{"blueprintPath":"/Game/BP"}})"))->GetStringField(TEXT("operation")), FString(TEXT("execute")));
+	TestFalse(TEXT("a name alone may be a describe"), Tidy(TEXT(R"({"tool":"manage_blueprint","action":"get_graph_details"})"))->HasField(TEXT("operation")));
+	TestFalse(TEXT("and params with no capability a configure"), Tidy(TEXT(R"({"action":"list_tools","params":{}})"))->HasField(TEXT("operation")));
+	Call = Tidy(TEXT(R"({"operation":"execute","capability":"asset.list","params":{"path":"/Game"},"path":"/Other","select":["assets.path"],"consentGrant":{},"limit":5})"));
+	TestEqual(TEXT("what params holds stays"), At(Call, TEXT("params"), TEXT("path"))->AsString(), FString(TEXT("/Game")));
+	TestTrue(TEXT("an option goes to options"), At(Call, TEXT("options"), TEXT("select")).IsValid());
+	TestFalse(TEXT("consent is never moved"), At(Call, TEXT("params"), TEXT("consentGrant")).IsValid() || Call->HasField(TEXT("consent")));
+	TestFalse(TEXT("nor a field another operation takes"), At(Call, TEXT("params"), TEXT("limit")).IsValid());
 	return true;
 }
 
