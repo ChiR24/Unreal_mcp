@@ -600,7 +600,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'inspect', action: 'get_property', dispatchAction: 'get_property', domain: D, family: 'property',
     editorStates: ANY_EDITOR_STATE,
-    topics: ['read property', 'property value', 'get value', 'read field', 'actor property', 'object property', 'game instance variable', 'read live widget property', 'widget value during play'],
+    topics: ['read property', 'class defaults', 'property value', 'get value', 'read field', 'actor property', 'object property', 'game instance variable', 'read live widget property', 'widget value during play'],
     summary: 'Read a property value from a world actor, asset, or Blueprint class defaults (blueprintPath, or the Blueprint asset\'s own path), several at once (propertyNames), or the same ones from several objects (objectPaths).',
     whenToUse: ['A single property value must be read.', 'Several properties of one target must be read in one call (propertyNames).', 'The same properties must be read from several objects in one call (objectPaths), e.g. the state of every moving platform.'],
     whenNotToUse: ['All properties are needed; use inspect_object or inspect_cdo.'],
