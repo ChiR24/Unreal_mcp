@@ -42,7 +42,7 @@ FMatrix McpViewportPicture(FEditorViewportClient &Client) {
 
 namespace {
 constexpr float RunFor = 3.0f; // seconds: most looping effects have filled out by then
-constexpr float RunStep = 1.0f / 30.0f;
+constexpr float RunStep = 1.0f / 30.0f; // these add up to a hair under RunFor
 TArray<TWeakObjectPtr<UNiagaraComponent>> RunOn; // for the picture under way, which may take several passes
 
 bool StandsInPicture(const UFXSystemComponent &Effect, const UWorld *World, const FMatrix &ViewProjection) {
@@ -70,7 +70,7 @@ void McpRunEffectsInPicture(const UWorld *World, const FMatrix &ViewProjection) 
   const double StopAt = FPlatformTime::Seconds() + 0.5;
   for (TObjectIterator<UNiagaraComponent> It; It && FPlatformTime::Seconds() < StopAt; ++It) {
     const float Ran = RunSeconds(**It);
-    if (Ran >= RunFor || (Ran < 0.0f && !It->bAutoActivate) || !StandsInPicture(**It, World, ViewProjection)) {
+    if (Ran > RunFor - RunStep || (Ran < 0.0f && !It->bAutoActivate) || !StandsInPicture(**It, World, ViewProjection)) {
       continue;
     }
     if (Ran < 0.0f) {
