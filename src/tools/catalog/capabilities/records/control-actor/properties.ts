@@ -5,7 +5,7 @@
  * consumed by buildCoreRecord input/output props; they do not touch the shared
  * capability model, schema, generator, or any aggregate code.
  */
-import { bool, num, str, vec3 } from '../shared/schema-props.js';
+import { bool, int, num, str, vec3 } from '../shared/schema-props.js';
 
 const xyz = {
   type: 'object',
@@ -25,8 +25,8 @@ export const P = {
   actorClass: str('Same as classPath.'),
   meshPath: str('Canonical /Game mesh asset path to assign on spawn.'),
   materialPath: str('Canonical /Game material asset path to apply.'),
-  materialSlot: num('Material slot/index to override (0-based).'),
-  materialIndex: num('Same as materialSlot.'),
+  materialSlot: int('Material slot/index to override (0-based).'),
+  materialIndex: int('Same as materialSlot.'),
   allComponents: bool('When true, apply the material to all mesh components.'),
   blueprintPath: str('Canonical /Game Blueprint asset path to spawn from.'),
   location: vec3('World or relative location as [x, y, z].'),

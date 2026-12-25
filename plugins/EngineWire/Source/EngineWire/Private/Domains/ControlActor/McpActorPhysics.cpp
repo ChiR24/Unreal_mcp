@@ -191,10 +191,6 @@ bool UEngineWireSubsystem::HandleControlActorSetCollision(
   UPrimitiveComponent* First = nullptr;
   for (AActor* Actor : Actors)
   {
-    if (bSetEnabled)
-    {
-      Actor->SetActorEnableCollision(bCollisionEnabled);
-    }
     TInlineComponentArray<UPrimitiveComponent*> PrimComponents(Actor);
     int32 OnActor = 0;
     for (UPrimitiveComponent* PrimComp : PrimComponents)
@@ -227,6 +223,11 @@ bool UEngineWireSubsystem::HandleControlActorSetCollision(
     }
     else
     {
+      // The actor's own switch goes with them, but never off for one component among the others.
+      if (bSetEnabled && (bCollisionEnabled || ComponentName.IsEmpty()))
+      {
+        Actor->SetActorEnableCollision(bCollisionEnabled);
+      }
       Affected.Add(McpActorRef(Actor));
     }
     Updated += OnActor;

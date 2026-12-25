@@ -10,6 +10,7 @@
 #include "Components/TextBlock.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleText.h"
+#include "Engine/StaticMeshActor.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "K2Node_InputKey.h"
 #include "WidgetBlueprint.h"
@@ -77,6 +78,18 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
     const TArray<TSharedPtr<FJsonValue>>* Affected = nullptr;
     TestTrue(FString::Printf(TEXT("a copy changed in part is among the changed (%s)"), *Part.Message),
              !Part.bSuccess && Part.Result.IsValid() && Part.Result->TryGetArrayField(TEXT("affectedActors"), Affected) && Affected->Num() == 1);
+    Daily.bStops = true;
+    Daily.Run(TEXT(R"ew((control_actor.spawn :spawnKind "class" :classPath "BP_NoSuchThing" :meshPath "/Engine/BasicShapes/Cube" :actorName "DAILY_P" :location (list 900 0 300000)))ew"));
+    TestTrue(TEXT("a class that is not there is told, not passed over for the mesh beside it: ") + Daily.ErrorCode,
+             Daily.ErrorCode == TEXT("CLASS_NOT_FOUND") && !Daily.Actor<AActor>(TEXT("_P")));
+    Daily.bStops = false;
+    Daily.Run(TEXT(R"ew(
+(control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube" :actorName "DAILY_B" :location (list 900 0 300000))
+(control_actor.set_actor_collision :actorName "DAILY_B" :componentName "StaticMeshComponent0" :collisionEnabled false)
+)ew"));
+    const AStaticMeshActor* Cube = Daily.Actor<AStaticMeshActor>(TEXT("_B"));
+    TestTrue(TEXT("one part gives up its collision, and the actor keeps its own switch"),
+             Cube && Cube->GetActorEnableCollision() && Cube->GetStaticMeshComponent()->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
     const TSharedPtr<FJsonObject> Press = MakeShared<FJsonObject>();
     Press->SetStringField(TEXT("type"), TEXT("key_press"));
     TestEqual(TEXT("a key press is a tap"), NormalizeSimulatedInputTypeForMcp(Press), FString(TEXT("key_tap")));

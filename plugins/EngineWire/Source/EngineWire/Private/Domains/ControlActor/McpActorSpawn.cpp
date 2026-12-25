@@ -67,6 +67,8 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
   }
   if (!ResolvedClass && !ResolvedStaticMesh && !ResolvedSkeletalMesh)
     ResolvedClass = ResolveClassByName(ClassPath);
+  // A class that is named and not there is told below, not passed over for the mesh beside it.
+  const bool bClassMissing = !ClassPath.IsEmpty() && !ResolvedClass && !ResolvedStaticMesh && !ResolvedSkeletalMesh;
 
   // If explicit mesh path provided for a general spawn request. Try a robust
   // resolution chain: the asset registry (McpLoadAsset) first, then a completed
@@ -119,9 +121,9 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
           ResolvedClass->IsChildOf(ASkeletalMeshActor::StaticClass());
   }
 
-  if (bSpawnStaticMeshActor && !ResolvedClass) {
+  if (bSpawnStaticMeshActor && !ResolvedClass && !bClassMissing) {
     ResolvedClass = AStaticMeshActor::StaticClass();
-  } else if (bSpawnSkeletalMeshActor && !ResolvedClass) {
+  } else if (bSpawnSkeletalMeshActor && !ResolvedClass && !bClassMissing) {
     ResolvedClass = ASkeletalMeshActor::StaticClass();
   }
 
