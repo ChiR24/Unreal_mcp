@@ -34,7 +34,9 @@ bool McpPortTaken(ISocketSubsystem& Sockets, const FInternetAddr& Address)
 	// Nothing listening answers at once on loopback; a listener too busy to answer within the wait is still a listener.
 	Probe->SetNonBlocking(true);
 	bool bTaken = Probe->Connect(Address);
-	if (bTaken && Probe->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromMilliseconds(500)))
+	// On macOS poll reports a refused connect as a hangup, readable but not writable.
+	if (bTaken && (Probe->Wait(ESocketWaitConditions::WaitForWrite, FTimespan::FromMilliseconds(500)) ||
+				   Probe->Wait(ESocketWaitConditions::WaitForRead, FTimespan::Zero())))
 	{
 		uint8 Byte = 0;
 		int32 Read = 0;

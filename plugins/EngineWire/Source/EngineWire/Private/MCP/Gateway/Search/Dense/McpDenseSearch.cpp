@@ -193,21 +193,18 @@ FString DocText(const FMcpCapabilityRecord& Record)
 void Warm(const FMcpCapabilityStore& Store, TFunction<void()> Then)
 {
 	FState& S = State();
-	{
-		FScopeLock Guard(&S.Lock);
-		if (S.bStarted || !Store.IsReady()) return;
-		S.bStarted = true;
-	}
+	// Publish the future before Shutdown can take it.
+	FScopeLock Guard(&S.Lock);
+	if (S.bStop || S.bStarted || !Store.IsReady()) return;
+	S.bStarted = true;
 	S.Phase = static_cast<uint8>(EState::Warming);
 	TArray<TPair<FString, FString>> Docs;
 	for (const FMcpCapabilityRecord& Record : Store.GetRecords()) Docs.Emplace(Record.Id, DocText(Record));
-	TFuture<void> Job = Async(EAsyncExecution::Thread, [Docs = MoveTemp(Docs), Then = MoveTemp(Then)]() mutable
+	S.Job = Async(EAsyncExecution::Thread, [Docs = MoveTemp(Docs), Then = MoveTemp(Then)]() mutable
 	{
 		Build(MoveTemp(Docs));
 		if (Then && !State().bStop) Then();
 	});
-	FScopeLock Guard(&S.Lock);
-	S.Job = MoveTemp(Job);
 }
 
 void Shutdown()

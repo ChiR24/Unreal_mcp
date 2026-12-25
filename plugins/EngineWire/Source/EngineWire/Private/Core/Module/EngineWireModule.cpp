@@ -65,6 +65,8 @@ public:
     virtual void StartupModule() override
     {
         UE_LOG(LogEngineWire, Log, TEXT("EngineWire module initialized."));
+        // Finish the background warm-up and its first search before engine teardown.
+        SearchExitHandle = FCoreDelegates::OnEnginePreExit.AddStatic(&McpDenseSearch::Shutdown);
         McpRecoverProjectWrites(); // what project-file writes the editor did not finish left, put right first
 
         // UDeveloperSettings (UEngineWireSettings) are auto-registered with the
@@ -140,6 +142,7 @@ public:
     virtual void ShutdownModule() override
     {
         UE_LOG(LogEngineWire, Log, TEXT("EngineWire module shut down."));
+        FCoreDelegates::OnEnginePreExit.Remove(SearchExitHandle);
         McpGraphIr::UnregisterCoreAdapters();
         McpSwarm::Stop();
         McpDenseSearch::Shutdown();
@@ -163,6 +166,8 @@ public:
     }
 
 private:
+    FDelegateHandle SearchExitHandle;
+
     void RegisterStatusBarWidget()
     {
         FToolMenuOwnerScoped OwnerScoped(this);
