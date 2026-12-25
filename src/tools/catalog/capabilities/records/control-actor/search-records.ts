@@ -24,7 +24,7 @@ export const FIND_CLASS_EXAMPLE = {
 // With no match, labels equal to the query once case, separators and leading zeros are ignored.
 const FIND_BY_NAME_OUTPUT = {
   ...FIND_OUTPUT,
-  similar: { type: 'array', items: { type: 'string' }, description: 'Only when nothing matched: up to 10 labels that contain the query once case, separators and leading zeros are ignored ("Bug1" finds Bug_01 and Bug_10).' },
+  similar: { type: 'array', items: { type: 'string' }, description: 'Only when nothing matched: up to 10 labels, those nearest the query first, case, separators, prefixes such as BP_ and leading zeros ignored ("Bug1" finds Bug_01 and Bug_10).' },
 };
 
 // The actors that use a mesh or a material: the usual identity fields plus the components that matched, and a cap on

@@ -17,7 +17,8 @@ namespace
 const TCHAR* const Prefixes[] = {TEXT("wbp"), TEXT("bp"), TEXT("sm"), TEXT("sk"), TEXT("m"), TEXT("mi"), TEXT("t"),
 	TEXT("abp"), TEXT("a"), TEXT("ns"), TEXT("dt"), TEXT("e"), TEXT("s"), TEXT("ls"), TEXT("cr"), TEXT("pa")};
 
-// Lower-case letters and digits only, with a leading type prefix ("WBP_", "SM_") dropped when one is there.
+// Lower-case letters and digits only, with a leading type prefix ("WBP_", "SM_") dropped when one is there, and the leading
+// zeros of a number: Bug1 is Bug_01.
 FString Loose(const FString& In)
 {
 	FString Name = In;
@@ -31,7 +32,14 @@ FString Loose(const FString& In)
 		}
 	}
 	FString Out;
-	for (const TCHAR C : Name) if (FChar::IsAlnum(C)) Out.AppendChar(FChar::ToLower(C));
+	bool bNumber = false;
+	for (int32 At = 0; At < Name.Len(); ++At)
+	{
+		const TCHAR C = Name[At];
+		if (C == TEXT('0') && !bNumber && At + 1 < Name.Len() && FChar::IsDigit(Name[At + 1])) continue;
+		bNumber = FChar::IsDigit(C);
+		if (FChar::IsAlnum(C)) Out.AppendChar(FChar::ToLower(C));
+	}
 	return Out;
 }
 
@@ -84,37 +92,47 @@ TArray<FString> MissingPaths(const TSharedPtr<FJsonObject>& Arguments)
 	return Missing;
 }
 
+TArray<FString> NearNames(const FString& Wanted, const TArray<TPair<FString, FString>>& Names, int32 Max)
+{
+	const FString Want = Loose(Wanted);
+	TArray<FString> Out;
+	if (Want.IsEmpty()) return Out;
+	TArray<TPair<int32, FString>> Scored;
+	const int32 Allowed = FMath::Max(2, Want.Len() / 3);
+	for (const TPair<FString, FString>& Each : Names)
+	{
+		const FString Have = Loose(Each.Key);
+		if (Have.Len() < 3) continue;
+		const bool bHolds = Have.Contains(Want) || Want.Contains(Have);
+		const int32 Distance = bHolds ? FMath::Abs(Have.Len() - Want.Len()) - 1000 : EditDistance(Want, Have);
+		if (bHolds || Distance <= Allowed) Scored.Emplace(Distance, Each.Value);
+	}
+	Scored.Sort([](const TPair<int32, FString>& L, const TPair<int32, FString>& R)
+	{
+		return L.Key != R.Key ? L.Key < R.Key : L.Value < R.Value;
+	});
+	for (int32 I = 0; I < Scored.Num() && Out.Num() < Max; ++I) Out.AddUnique(Scored[I].Value);
+	return Out;
+}
+
 TArray<FString> Nearest(const FString& Wanted, int32 Max)
 {
-	const FString Want = Loose(FPackageName::GetShortName(Wanted));
-	TArray<FString> Out;
-	if (Want.IsEmpty() || Max <= 0) return Out;
 	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 	FARFilter Filter;
 	Filter.PackagePaths.Add(FName(TEXT("/Game")));
 	Filter.bRecursivePaths = true;
 	TArray<FAssetData> Assets;
 	Registry.GetAssets(Filter, Assets);
-	TArray<TPair<int32, FString>> Scored;
-	const int32 Allowed = FMath::Max(2, Want.Len() / 3);
+	TArray<TPair<FString, FString>> Names;
 	for (const FAssetData& Asset : Assets)
 	{
-		const FString Have = Loose(Asset.AssetName.ToString());
 		// A path-restricted caller is told only of assets inside its prefixes: the rest are absent to it.
-		if (Have.Len() < 3 || !McpCapabilityPrincipal::ActiveRequestPermitsPath(Asset.PackageName.ToString())) continue;
-		const bool bHolds = Have.Contains(Want) || Want.Contains(Have);
-		const int32 Distance = bHolds ? FMath::Abs(Have.Len() - Want.Len()) - 1000 : EditDistance(Want, Have);
-		if (bHolds || Distance <= Allowed)
+		if (McpCapabilityPrincipal::ActiveRequestPermitsPath(Asset.PackageName.ToString()))
 		{
-			Scored.Emplace(Distance, Asset.PackageName.ToString() + TEXT(".") + Asset.AssetName.ToString());
+			Names.Emplace(Asset.AssetName.ToString(), Asset.PackageName.ToString() + TEXT(".") + Asset.AssetName.ToString());
 		}
 	}
-	Scored.Sort([](const TPair<int32, FString>& L, const TPair<int32, FString>& R)
-	{
-		return L.Key != R.Key ? L.Key < R.Key : L.Value < R.Value;
-	});
-	for (int32 I = 0; I < Scored.Num() && Out.Num() < Max; ++I) Out.Add(Scored[I].Value);
-	return Out;
+	return NearNames(FPackageName::GetShortName(Wanted), Names, Max);
 }
 
 void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& Arguments)

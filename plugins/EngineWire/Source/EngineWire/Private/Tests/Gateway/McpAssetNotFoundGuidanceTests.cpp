@@ -79,17 +79,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	"EngineWire.Gateway.ActorNotFoundGuidance",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// An actor that is not there: a label is looked for by name, a role of the running game (PlayerPawn) is explained, since no
-// actor is labelled so, and one that several share is answered with the names that reach each.
+// An actor that is not there: the labels nearest its name are told, a role of the running game (PlayerPawn) is explained, since
+// no actor is labelled so, and one that several share is answered with the names that reach each.
 bool FMcpActorNotFoundGuidanceTest::RunTest(const FString& Parameters)
 {
 	if (!McpRequireIsolatedTest(*this)) return false;
-	const auto Guided = [](const TCHAR* Name)
+	const auto Guided = [](const TCHAR* Name, const TCHAR* Code = TEXT("ACTOR_NOT_FOUND"), const TCHAR* Key = TEXT("actorName"))
 	{
 		const TSharedPtr<FJsonObject> Receipt = MakeShared<FJsonObject>();
-		Receipt->SetStringField(TEXT("errorCode"), TEXT("ACTOR_NOT_FOUND"));
+		Receipt->SetStringField(TEXT("errorCode"), Code);
 		const TSharedPtr<FJsonObject> Arguments = MakeShared<FJsonObject>();
-		Arguments->SetStringField(TEXT("actorName"), Name);
+		Arguments->SetStringField(Key, Name);
 		McpActorNotFoundGuidance::Add(Receipt, Arguments);
 		return Receipt;
 	};
@@ -98,18 +98,19 @@ bool FMcpActorNotFoundGuidanceTest::RunTest(const FString& Parameters)
 		const TArray<TSharedPtr<FJsonValue>>* Suggestions = nullptr;
 		return Receipt->TryGetArrayField(TEXT("suggestions"), Suggestions) && Suggestions->Num() == 1 ? (*Suggestions)[0]->AsString() : FString();
 	};
-	const TSharedPtr<FJsonObject> Label = Guided(TEXT("BP_Door"));
-	TestTrue(TEXT("a label is searched for"), Label->HasField(TEXT("nextCall")) && Said(Label).Contains(TEXT("near labels")));
-	const TSharedPtr<FJsonObject> Role = Guided(TEXT("playerpawn"));
-	TestTrue(TEXT("a role is explained"), Said(Role).Contains(TEXT("running game")));
-	TestFalse(TEXT("and not searched for"), Role->HasField(TEXT("nextCall")));
+	TestTrue(TEXT("a name nothing comes near is told so"), Said(Guided(TEXT("Zqxj_Vwkp"))).Contains(TEXT("nor near it")));
+	TestTrue(TEXT("a role is explained"), Said(Guided(TEXT("playerpawn"))).Contains(TEXT("running game")));
 
 	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	AActor* Twins[] = {World->SpawnActor<AActor>(), World->SpawnActor<AActor>()};
 	for (AActor* Twin : Twins) Twin->SetActorLabel(TEXT("McpGuidanceTwin"));
 	const TSharedPtr<FJsonObject> Shared = Guided(TEXT("mcpguidancetwin"));
 	TestTrue(TEXT("a name two actors share is answered with the name of each: ") + Said(Shared), Said(Shared).Contains(Twins[0]->GetName() + TEXT(", ") + Twins[1]->GetName()));
-	TestFalse(TEXT("and not searched for either"), Shared->HasField(TEXT("nextCall")));
+	Twins[1]->SetActorLabel(TEXT("BP_McpGuidance_Lamp_07"));
+	const FString Lamp = Said(Guided(TEXT("mcpguidance lamp7")));
+	TestTrue(TEXT("one written another way is answered with its label: ") + Lamp, Lamp.Contains(TEXT("nearest labels: BP_McpGuidance_Lamp_07")));
+	TestEqual(TEXT("so is one asked for as an object"), Said(Guided(TEXT("mcpguidance lamp7"), TEXT("OBJECT_NOT_FOUND"), TEXT("objectPath"))), Lamp);
+	TestTrue(TEXT("nothing is said of one that is there"), Said(Guided(TEXT("McpGuidanceTwin"), TEXT("OBJECT_NOT_FOUND"))).IsEmpty());
 	for (AActor* Twin : Twins) World->DestroyActor(Twin);
 	return true;
 }

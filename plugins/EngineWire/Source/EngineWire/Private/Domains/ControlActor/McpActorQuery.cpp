@@ -1,6 +1,7 @@
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "MCP/Execute/Guidance/McpActorNotFoundGuidance.h"
 
 bool UEngineWireSubsystem::HandleControlActorFindByName(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -91,29 +92,11 @@ bool UEngineWireSubsystem::HandleControlActorFindByName(
   Data->SetStringField(TEXT("worldSearched"),
                        QueryWorld ? QueryWorld->GetName() : TEXT(""));
   // "Bug1" found nothing among Bug_01..Bug_10, and the empty list read as "there are no bugs".
-  // With no match, names equal to the query once case, separators and leading zeros are
-  // ignored ("bug1" in "Bug_01") are offered under similar.
   FString Message = Total > Matches.Num()
       ? FString::Printf(TEXT("Found %d actors matching '%s'; the first %d are listed"), Total, *Query, Matches.Num())
       : FString::Printf(TEXT("Found %d actors matching '%s'"), Total, *Query);
   if (Matches.Num() == 0) {
-    const auto Loose = [](const FString &In) {
-      FString Out;
-      for (int32 I = 0; I < In.Len(); ++I) {
-        const bool bLeadingZero = In[I] == TEXT('0') && I + 1 < In.Len() && FChar::IsDigit(In[I + 1]) &&
-                                  (I == 0 || !FChar::IsDigit(In[I - 1]));
-        if (FChar::IsAlnum(In[I]) && !bLeadingZero)
-          Out.AppendChar(FChar::ToLower(In[I]));
-      }
-      return Out;
-    };
-    const FString Want = Loose(Query);
-    TArray<FString> Similar;
-    for (AActor *Actor : AllActors) {
-      if (Actor && Similar.Num() < 10 && !Want.IsEmpty() &&
-          (Loose(Actor->GetActorLabel()).Contains(Want) || Loose(Actor->GetName()).Contains(Want)))
-        Similar.Add(Actor->GetActorLabel());
-    }
+    const TArray<FString> Similar = McpActorNotFoundGuidance::Near(Query, 10);
     if (Similar.Num() > 0) {
       TArray<TSharedPtr<FJsonValue>> SimilarValues = McpHandlerUtils::ToJsonStringArray(Similar);
       Data->SetArrayField(TEXT("similar"), SimilarValues);
