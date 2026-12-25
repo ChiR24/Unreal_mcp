@@ -1,6 +1,7 @@
 #include "Tests/PathGate/McpPathGateFixture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Journal/McpChangeJournal.h"
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Curves/CurveFloat.h"
 #include "Dom/JsonObject.h"
