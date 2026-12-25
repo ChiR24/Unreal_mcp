@@ -100,6 +100,6 @@ FString SayRollback(const FRunner& Runner, const FMcpCapturedResponse& Undone, c
                         : bUndid ? TEXT(" What the script changed was undone.")
                         : bAnyStep ? TEXT(" Its steps left nothing to undo.")
                         : TEXT(" Nothing had changed.");
-    return FString(After) + (bFiles ? TEXT(" The files of filesNotUndone still hold what the script saved: control_editor.save_all with those assetPaths writes what the editor holds now, closing it without saving keeps the files.") : TEXT(""));
+    return FString(After) + (bFiles ? TEXT(" The files of filesNotUndone still hold what the script saved, whole, while the editor holds them half undone: asset.process_asset process reload with those assetPaths and discardUnsaved true reads them again, control_editor.save_all writes what the editor holds now.") : TEXT(""));
 }
 } // namespace McpScript

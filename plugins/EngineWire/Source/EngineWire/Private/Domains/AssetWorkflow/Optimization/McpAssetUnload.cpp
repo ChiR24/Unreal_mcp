@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// process_asset process=unload. The editor keeps what it has loaded until it closes: a loop over hundreds of meshes, read or
-// exported, grew it past what the machine has, and only a restart gave the memory back.
+// process_asset process=unload and reload. The editor keeps what it has loaded until it closes: a loop over hundreds of meshes,
+// read or exported, grew it past what the machine has, and only a restart gave the memory back, or read a file again.
 
 #include "Domains/AssetWorkflow/Operations/McpAssetBulkSelection.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
@@ -12,6 +12,7 @@
 
 #include "Editor.h"
 #include "Editor/Transactor.h"
+#include "PackageTools.h"
 #include "Subsystems/AssetEditorSubsystem.h"
 #include "UObject/UObjectHash.h"
 
@@ -110,6 +111,68 @@ bool HandleUnload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
     McpHandlerUtils::MarkNoAssetsChanged(Result);
     Bridge->SendAutomationResponse(Socket, RequestId, true, Loaded.Num() == 0 ? FString(TEXT("None of these assets is loaded.")) :
         FString::Printf(TEXT("Unloaded %d of %d loaded asset(s), %.0f MB given back."), Gone.Num(), Loaded.Num(), Freed), Result);
+    return true;
+}
+
+// The Content Browser's Reload. A script stopped after an import over a mesh leaves the mesh half undone in the editor and whole in
+// its file. Here what the file holds takes its place, for whatever uses it too.
+bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
+{
+    TArray<FString> Paths;
+    if (!McpCollectBulkAssetPaths(*Bridge, RequestId, Socket, Payload, Paths))
+    {
+        return true;
+    }
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        Bridge->SendAutomationError(Socket, RequestId, TEXT("The running game uses what is loaded: end Play first. Nothing was reloaded."), TEXT("PIE_ACTIVE"));
+        return true;
+    }
+    TArray<UPackage*> Packages;
+    TArray<FString> Names, Unsaved;
+    TArray<TSharedPtr<FJsonValue>> Kept;
+    for (const FString& Path : Paths)
+    {
+        const FString Name = FPackageName::ObjectPathToPackageName(SanitizeProjectRelativePath(Path));
+        UObject* const Asset = Name.IsEmpty() || Names.Contains(Name) ? nullptr : LoadedAsset(Name);
+        if (!Asset)
+        {
+            continue; // not loaded: its file is what is read next
+        }
+        const TCHAR* const Why = Asset->GetPackage()->ContainsMap() ? TEXT("it is a level: manage_level load opens one again")
+            : McpSafeOperations::IsEngineContentPackage(Name) ? TEXT("it is engine content")
+            : !FPackageName::DoesPackageExist(Name) ? TEXT("it was never saved") : nullptr;
+        if (Why)
+        {
+            const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+            Row->SetStringField(TEXT("assetPath"), Name);
+            Row->SetStringField(TEXT("reason"), Why);
+            Kept.Add(MakeShared<FJsonValueObject>(Row));
+            continue;
+        }
+        Names.Add(Name);
+        Packages.Add(Asset->GetPackage());
+        if (Asset->GetPackage()->IsDirty())
+        {
+            Unsaved.Add(Name);
+        }
+    }
+    const TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
+    Result->SetArrayField(TEXT("kept"), Kept);
+    if (Unsaved.Num() > 0 && !GetJsonBoolField(Payload, TEXT("discardUnsaved"), false))
+    {
+        Result->SetArrayField(TEXT("unsavedPackages"), McpHandlerUtils::ToJsonStringArray(Unsaved));
+        Bridge->SendAutomationResponse(Socket, RequestId, false, TEXT("Nothing was reloaded: the assets in unsavedPackages have unsaved changes, which discardUnsaved true drops."),
+                                       Result, TEXT("DIRTY_PACKAGES"));
+        return true;
+    }
+    FText Error;
+    const bool bRead = Packages.Num() == 0 || UPackageTools::ReloadPackages(Packages, Error, EReloadPackagesInteractionMode::AssumePositive);
+    Result->SetArrayField(TEXT("reloaded"), McpHandlerUtils::ToJsonStringArray(bRead ? Names : TArray<FString>()));
+    Bridge->SendAutomationResponse(Socket, RequestId, bRead, !bRead ? TEXT("The editor could not read them again: ") + Error.ToString()
+        : Names.Num() == 0 ? FString(TEXT("None of these assets is loaded: their files are what is read next."))
+        : FString::Printf(TEXT("Read %d asset(s) again from their files. The engine cleared the undo history with it."), Names.Num()),
+        Result, bRead ? FString() : FString(TEXT("RELOAD_FAILED")));
     return true;
 }
 } // namespace McpAssetUnload

@@ -211,6 +211,21 @@ export const ASSET_QUERY_RECORDS: readonly RecordSpec[] = [
       examples: [ex('Give back the memory of a folder of meshes after exporting them', { folderPath: '/Game/Meshes' }, { success: true, unloaded: ['/Game/Meshes/SM_Rock'], kept: [{ assetPath: '/Game/Meshes/SM_Tree', reason: 'it is used by /Game/Maps/L_Forest' }], freedMegabytes: 240 })] }
   ),
 
+  r('reload_assets', 'asset', 'Read assets again from their files in place of what the editor holds, as the Content Browser\'s Reload does; what uses them wears the ones read. Unsaved changes are dropped only with discardUnsaved (DIRTY_PACKAGES otherwise). The engine clears the undo history with it and compiles the Blueprints that use them.',
+    schema({ folderPath: str('Reload what is loaded under this folder, subfolders included.'), assetPaths: arr('The assets to reload.'), discardUnsaved: bool('Drop their unsaved changes; without it an asset that has some refuses the call.') }, [], ['assetPaths', 'folderPath']),
+    schema({
+      success: bool('Operation succeeded.'),
+      reloaded: arr('The assets read again. One that was not loaded is not listed: its file is what is read next.'),
+      kept: arrObj('Those left as they are, each {assetPath, reason}: a level, engine content, or never saved.'),
+      unsavedPackages: arr('With DIRTY_PACKAGES: the assets with unsaved changes.'),
+    }, ['success']),
+    WRITE, WRITE_POLICY, MEDIUM,
+    { dispatchAction: 'reload_assets',
+      whenToUse: ['An asset in the editor is not what its file holds (a script stopped after an import, filesNotUndone; a file changed outside the editor), and the file is right.', 'The unsaved changes of an asset are to be thrown away.'],
+      whenNotToUse: ['The source file of an import changed (use asset.reimport).', 'A level is meant (use manage_level.load).'],
+      examples: [ex('Take a mesh as its file holds it', { assetPaths: ['/Game/Meshes/SM_Rock'], discardUnsaved: true }, { success: true, reloaded: ['/Game/Meshes/SM_Rock'], kept: [] })] }
+  ),
+
   r('find_by_tag', 'asset', 'Find /Game assets that carry an asset-registry tag, optionally with a given value (compared ignoring case).',
     schema({ tag: str('Asset-registry tag name, for example ParentClass, which every Blueprint carries.'), value: str('Optional tag value to match, ignoring case.') }, ['tag']),
     OK, READ, READ_POLICY, LOW,

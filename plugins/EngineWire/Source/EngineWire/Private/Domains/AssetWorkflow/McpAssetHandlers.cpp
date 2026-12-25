@@ -33,10 +33,12 @@ namespace McpMeshCollision
     bool HandleSetMeshCollision(UEngineWireSubsystem* Bridge, const FString& RequestId,
                                 const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 }
-// process_asset process=unload (Optimization/McpAssetUnload.cpp).
+// process_asset process=unload and reload (Optimization/McpAssetUnload.cpp).
 namespace McpAssetUnload
 {
     bool HandleUnload(UEngineWireSubsystem* Bridge, const FString& RequestId,
+                      const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+    bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId,
                       const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 }
 // process_asset process=mesh_build (Optimization/McpAssetMeshBuild.cpp).
@@ -218,6 +220,8 @@ bool UEngineWireSubsystem::HandleAssetAction(
     return McpAssetRename::HandleRefreshBlueprints(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("unload_assets"))
     return McpAssetUnload::HandleUnload(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("reload_assets"))
+    return McpAssetUnload::HandleReload(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("bulk_rename"))
     return HandleBulkRenameAssets(RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("bulk_delete"))

@@ -4,9 +4,9 @@
 
 # Action reference
 
-Catalog revision: `d47c27b0acc10e06`
+Catalog revision: `4938bc74cbfa7de6`
 
-The built-in catalog has 795 capabilities, 23 internal parent tools and 1981 declared tool/action pairs.
+The built-in catalog has 795 capabilities, 23 internal parent tools and 1982 declared tool/action pairs.
 Local clients use `unreal` for `search`, `describe`, `execute` and `configure`.
 Remote access also lists `unreal_look` for discovery and actions classified as `read`. Some reads change the editor view.
 Check `describe` for availability in your editor. Trusted extension plugins can add capabilities not listed here.
@@ -255,7 +255,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `asset.nanite_rebuild_mesh` | `manage_asset` | `nanite_rebuild_mesh` | write | write | none | `manage_asset.nanite_rebuild_mesh` |
 | `asset.open_usd_stage` | `manage_asset` | `open_usd_stage` | write | write | none; `actorName`: explicit | `manage_asset.open_usd_stage` |
 | `asset.preflight_submit` | `manage_asset` | `preflight_submit` | read | read | none | `manage_asset.preflight_submit` |
-| `asset.process_asset` | `manage_asset` | `process_asset` | write | write | none; `overwrite`: explicit; `replaceImportedLods`: explicit | `manage_asset.process_asset` `manage_asset.create_thumbnail` `manage_asset.generate_lods` `manage_asset.set_mesh_materials` `manage_asset.set_mesh_collision` `manage_asset.set_mesh_build_settings` `manage_asset.unload_assets` |
+| `asset.process_asset` | `manage_asset` | `process_asset` | write | write | none; `overwrite`: explicit; `replaceImportedLods`: explicit | `manage_asset.process_asset` `manage_asset.create_thumbnail` `manage_asset.generate_lods` `manage_asset.set_mesh_materials` `manage_asset.set_mesh_collision` `manage_asset.set_mesh_build_settings` `manage_asset.unload_assets` `manage_asset.reload_assets` |
 | `asset.query_asset` | `manage_asset` | `query_asset` | read | read | none | `manage_asset.query_asset` `manage_asset.exists` `manage_asset.search_assets` `manage_asset.find_by_tag` `manage_asset.find_text` `manage_asset.analyze_graph` `manage_asset.get_material_stats` `manage_asset.get_source_control_state` |
 | `asset.query_marketplace` | `manage_asset` | `query_marketplace` | read | read | none | `manage_asset.query_marketplace` `manage_asset.get_fab_listing_details` `manage_asset.list_fab_downloads` `manage_asset.list_fab_library` `manage_asset.search_fab_listings` `manage_asset.list_megascans_library` `manage_asset.get_fab_import_status` |
 | `asset.reimport` | `manage_asset` | `reimport` | write | write | explicit | `manage_asset.reimport` |
