@@ -135,22 +135,58 @@ bool IsOne(const FString& Text)
     return true;
 }
 
+// What a statement calls: (bind _x (Call ...)) names a value of it.
+FString HeadOf(const FString& Text)
+{
+    const FString Call = Text.StartsWith(TEXT("(bind ")) ? Text.Mid(FMath::Max(0, Text.Find(TEXT("("), ESearchCase::CaseSensitive, ESearchDir::FromStart, 1))) : Text;
+    int32 End = 0;
+    while (End < Call.Len() && !FChar::IsWhitespace(Call[End]) && Call[End] != TEXT(')')) ++End;
+    return Call.Left(End);
+}
+
+// The id behind a line is its first statement's. An edit that put another before the one it found, on that line, gave the id to
+// the new one and took the old one's node out: the one that calls the same goes on a line of its own, its id behind it.
+void KeepLine(const TArray<FForm>& Forms, TPair<FString, FString>& Edit)
+{
+    const FForm* const Form = Forms.FindByPredicate([&Edit](const FForm& Each) { return Each.Text.Contains(Edit.Key, ESearchCase::CaseSensitive); });
+    int32 At = Form ? Form->Text.Find(Edit.Key, ESearchCase::CaseSensitive) : 0;
+    while (At > 0 && (Form->Text[At - 1] == TEXT(' ') || Form->Text[At - 1] == TEXT('\t'))) --At;
+    if (!Form || !Edit.Key.StartsWith(TEXT("(")) || (At > 0 && Form->Text[At - 1] != TEXT('\n')))
+    {
+        return; // it found no statement, but a value in one
+    }
+    int32 Same = INDEX_NONE, Times = 0, Depth = 0;
+    bool bString = false;
+    for (At = 0; At < Edit.Value.Len(); ++At)
+    {
+        const TCHAR C = Edit.Value[At];
+        if (!bString && Depth == 0 && C == TEXT('(') && HeadOf(Edit.Value.Mid(At)) == HeadOf(Edit.Key))
+        {
+            Same = At;
+            ++Times;
+            if (Edit.Value.Mid(At, Edit.Key.Len()) == Edit.Key)
+            {
+                Times = 1;
+                break;
+            }
+        }
+        bString ^= C == TEXT('"') && (At == 0 || Edit.Value[At - 1] != TEXT('\\'));
+        Depth += bString ? 0 : C == TEXT('(') ? 1 : C == TEXT(')') ? -1 : 0;
+    }
+    if (Times == 1 && Same > 0)
+    {
+        Edit.Value.InsertAt(Same, TEXT("\n"));
+    }
+}
+
 // The same call with other values keeps its node, whether or not the edit repeats the id behind it: one that left it out was
 // refused as removing the node, and sent again with nothing but the id added.
 void KeepId(TPair<FString, FString>& Edit)
 {
     FRegexMatcher Id(FRegexPattern(TEXT("\\s*; n[0-9a-f]{4,}\\s*$")), Edit.Key);
     const FString With = Edit.Value.TrimStartAndEnd(), Was = Id.FindNext() ? Edit.Key.Left(Id.GetMatchBeginning()).TrimStart() : FString();
-    // What it calls: (bind _x (Call ...)) names a value of it.
-    const auto Head = [](const FString& Text)
-    {
-        const FString Call = Text.StartsWith(TEXT("(bind ")) ? Text.Mid(FMath::Max(0, Text.Find(TEXT("("), ESearchCase::CaseSensitive, ESearchDir::FromStart, 1))) : Text;
-        int32 End = 0;
-        while (End < Call.Len() && !FChar::IsWhitespace(Call[End]) && Call[End] != TEXT(')')) ++End;
-        return Call.Left(End);
-    };
     const FString Both = Was + With;
-    if (Was.StartsWith(TEXT("(")) && With.StartsWith(TEXT("(")) && !Both.Contains(TEXT("\n")) && !Both.Contains(TEXT("; n")) && Head(Was) == Head(With) && IsOne(Was) && IsOne(With))
+    if (Was.StartsWith(TEXT("(")) && With.StartsWith(TEXT("(")) && !Both.Contains(TEXT("\n")) && !Both.Contains(TEXT("; n")) && HeadOf(Was) == HeadOf(With) && IsOne(Was) && IsOne(With))
     {
         Edit.Value = With + Id.GetCaptureGroup(0);
     }
@@ -165,6 +201,7 @@ bool EditForms(const FString& Text, const TArray<TPair<FString, FString>>& Edits
     for (TPair<FString, FString>& Each : Kept)
     {
         KeepId(Each);
+        KeepLine(Forms, Each);
     }
     if (!McpTextEdits::Apply(Forms, Kept, TEXT("in no event or function of this Blueprint: give the text exactly as read_graph_as_code prints it, spaces and ; comments included"), OutError, OutErrorCode,
                              [&](int32 At, TPair<FString, FString>& Edit) { TakeNamesOfNow(At, Forms, Edit, OutTaken); }))

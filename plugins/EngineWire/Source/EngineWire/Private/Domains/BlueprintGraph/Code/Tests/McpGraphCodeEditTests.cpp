@@ -81,6 +81,11 @@ bool FMcpGraphCodeEditTextTest::RunTest(const FString& Parameters)
              Code.Contains(TEXT("(SetDir 1.0))  ; n00f9b7\n")));
     TestTrue(TEXT("a value under a name too"), Older(TEXT("(bind _x_1 (.x (RiderPlace)))  ; n86da42"), TEXT("(bind _x_1 (.x (DoorPlace)))")) && Code.Contains(TEXT("(bind _x_1 (.x (DoorPlace)))  ; n86da42\n")));
     TestTrue(TEXT("another call does not"), Older(TEXT("(bind _x_1 (.x (RiderPlace)))  ; n86da42"), TEXT("(bind _x_1 (RiderWidth))")) && !Code.Contains(TEXT("n86da42")));
+    TestTrue(TEXT("another put before it on its line leaves it its id"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0))"), TEXT("(SetLit true) (SetDir (select (>= _returnvalue_7 0) 1.0 -1.0))")) &&
+             Code.Contains(TEXT("(SetLit true) \n(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))  ; n00f9b7\n")));
+    TestTrue(TEXT("changed in the same go too"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0))"), TEXT("(SetLit true) (SetDir 1.0)")) && Code.Contains(TEXT("(SetLit true) \n(SetDir 1.0))  ; n00f9b7\n")));
+    TestTrue(TEXT("one put behind it leaves it too"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0))"), TEXT("(SetDir 1.0) (SetLit true)")) && Code.Contains(TEXT("(SetDir 1.0) (SetLit true))  ; n00f9b7\n")));
+    TestTrue(TEXT("a value put before a value stays on the line"), Older(TEXT("(.x (RiderPlace))"), TEXT("(.y (DoorPlace)) (.x (RiderPlace))")) && Code.Contains(TEXT("(.y (DoorPlace)) (.x (RiderPlace)))  ; n86da42\n")));
     TestTrue(TEXT("nor do two for one"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))  ; n00f9b7"), TEXT("(SetDir 1.0) (SetDir 2.0))")) && !Code.Contains(TEXT("n00f9b7")));
     // Worded as its author wrote it, not as it is read: the lines that hold what it names are shown.
     TestFalse(TEXT("a find worded another way is refused"), Older(TEXT("(SetDir (select (>= (- (.x (RiderPlace)) (.x (DoorPlace))) 0) 1.0 -1.0))"), TEXT("")));

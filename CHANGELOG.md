@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone.
 - **Imports over a model** leave it the file's collision, or its own where the file has none: the old shape stayed around the new model, unseen.
 - **Blueprint code** of an event whose loop counter, or a call's answer, feeds a value two nodes read can be edited again: the text showed the loop or the call twice, and `write_graph_from_code` refused it.
+- **An edit of Blueprint code** (`edits`) that puts a statement before the one it found keeps that one's node. It was refused with `REMOVES_NODES`.
 - **A wrong actor name** is answered with the nearest labels, by `inspect_object` too, where it named a search to send or nothing. `spawn_batch` names the meshes nearest a path that has none.
 - **Warnings**: a graph check's finding is told once, not at every edit of the Blueprint, and a script's unsaved assets once, at its end. A cast of the game mode read after a Delay, scenery that stands on scenery without collision, and materials an import finds in its folder (`reusedMaterials`) are none.
 - **`fix_coplanar`** no longer holds the editor for minutes on actors with many instances. It plans for 20 seconds at most and says which pairs are left.

@@ -188,7 +188,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
         const TSharedPtr<FJsonObject> Details = Rollback(Blueprint, Before, MakeShared<FJsonObject>());
         Details->SetArrayField(TEXT("wouldRemove"), Doomed);
         return RefuseRolledBack(Context, FString::Printf(TEXT("Nothing was written: this code would remove %d node(s) of the bodies it rewrites (wouldRemove). "
-                                                          "Keep a node by its id in the ; comment of the statement that stands for it, as read_graph_as_code "
+                                                          "Keep a node by its id in the ; comment behind the statement that stands for it, each on a line of its own, as read_graph_as_code "
                                                           "prints it, or send replace true to remove them (destructive scope and an explicit consent grant)."),
                                                      Doomed.Num()),
                                      TEXT("REMOVES_NODES"), Details);
