@@ -89,11 +89,15 @@ void McpSendTestRun(UEngineWireSubsystem* Self, const FString& RequestId, FSyste
   if (Run.NotRun > 0) {
     Result->SetNumberField(TEXT("notRun"), Run.NotRun);
   }
-  Result->SetBoolField(TEXT("allPassed"), Run.Failed == 0 && Run.NotRun == 0 && Run.Passed > 0);
+  const int32 LeftOut = Run.Matched - Run.Tests.Num();
+  Result->SetBoolField(TEXT("allPassed"), Run.Passed > 0 && Run.Passed == Run.Matched);
   FString Message = FString::Printf(TEXT("Ran %d of %d matching test(s): %d passed, %d failed"), Run.Passed + Run.Failed,
                                     Run.Matched, Run.Passed, Run.Failed);
   if (Run.NotRun > 0) {
     Message += FString::Printf(TEXT(", %d not run"), Run.NotRun);
+  }
+  if (LeftOut > 0) {
+    Message += FString::Printf(TEXT(", %d left out by maxTests"), LeftOut);
   }
   // A failed test is a finding, not a failed call: tests[] says which one and why. Answered inside the request's
   // brackets again, as every latent answer is: its principal, change watch and undo ledger.

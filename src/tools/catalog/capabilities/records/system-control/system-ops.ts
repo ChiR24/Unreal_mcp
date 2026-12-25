@@ -391,7 +391,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       passed: { type: 'number', description: 'Tests that passed.' },
       failed: { type: 'number', description: 'Tests that failed or timed out.' },
       notRun: { type: 'number', description: 'Tests the framework did not start (another run or Play In Editor began meanwhile).' },
-      allPassed: { type: 'boolean', description: 'True when at least one test ran and every test passed.' },
+      allPassed: { type: 'boolean', description: 'True when every matching test ran and passed; false when maxTests left some out.' },
     },
     outputRequired: ['tests', 'matched', 'passed', 'failed', 'allPassed'],
     effect: 'write',
