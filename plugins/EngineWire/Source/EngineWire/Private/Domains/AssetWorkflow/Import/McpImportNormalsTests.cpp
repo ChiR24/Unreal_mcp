@@ -20,6 +20,7 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportNormalsTest, "EngineWire.AssetWorkflow.ImportOverNormals", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportReusedTest, "EngineWire.AssetWorkflow.ImportReusedMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportOwnMaterialsTest, "EngineWire.AssetWorkflow.ImportOwnMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportStoppedTest, "EngineWire.AssetWorkflow.ImportStopped", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // The materials a file shares with those already in the folder are told of in one sentence, not one each.
 bool FMcpImportReusedTest::RunTest(const FString& Parameters)
@@ -114,6 +115,36 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
             }
             TestTrue(TEXT("a shape out of the file takes the place of the old"), Mesh->GetBodySetup()->AggGeom.SphereElems.Num() == 1 && Mesh->GetBodySetup()->AggGeom.BoxElems.Num() == 0);
         }
+        IFileManager::Get().Delete(*File, false, true, true);
+        return true;
+    }));
+    return true;
+}
+
+// A script stopped after an import over a mesh: undo takes back the collision it gave the mesh, not the import, and both were
+// saved. Its reply said all was undone, while the file and the editor held two different meshes.
+bool FMcpImportStoppedTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    const FString File = FPaths::ProjectSavedDir() / TEXT("SM_") + Daily->Name + TEXT(".gltf");
+    TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpLeaningPlate(), *File));
+    Daily->Run(TEXT(R"((asset.duplicate :sourcePath "/Engine/BasicShapes/Cube" :destinationPath "/Game/DAILY/SM_DAILY"))"));
+    Daily->bStops = true;
+    Daily->Start(TEXT(R"((asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true)
+(asset.process_asset :process "mesh_collision" :assetPath "/Game/DAILY/SM_DAILY" :collisionType "box")
+(control_actor.get_transform :actorName "DAILY_A"))"), {TEXT("asset.import")});
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
+    {
+        if (!Daily->bOff && !Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
+        {
+            return false;
+        }
+        const FString Said = Daily->bOff ? FString() : Daily->Finish();
+        TestTrue(TEXT("it stops where the actor is not: ") + Said, Daily->bOff || Daily->ErrorCode == TEXT("ACTOR_NOT_FOUND"));
+        TestTrue(TEXT("says what undo does not reach"), Daily->bOff || Said.Contains(TEXT("the assets in notUndone stay")));
+        TestTrue(TEXT("and that the file holds more than the editor"), Daily->bOff || Said.Contains(TEXT("The files of filesNotUndone still hold")));
         IFileManager::Get().Delete(*File, false, true, true);
         return true;
     }));

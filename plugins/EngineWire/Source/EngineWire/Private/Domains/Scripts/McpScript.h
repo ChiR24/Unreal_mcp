@@ -157,6 +157,7 @@ public:
     bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by, or a rest's end
     bool bDeferred = false; // that step still ran at the deadline: what it does is past any rollback
     bool bOutside = false;  // a step answered later outside any request's brackets: undo may not reach what it made
+    FGuid WaitTop;          // UndoTop when the step it waits for began
     bool bAsked = false;    // a step that ran asks for consent
     /** McpScriptPolicy.cpp: the run was given a list of capabilities that ask for consent, and no step of the script asks. */
     bool ListedForNothing(const TArray<McpGraphCode::FSExpr>& Forms) const;
@@ -251,6 +252,11 @@ FGuid UndoTop();
  *  run created (cleanupCall names those). Not empty: they are put on Result as notUndone, and the script was not
  *  rolled back. */
 TArray<FString> LeftByRollback(const FRunner& Runner, const TSharedPtr<FJsonObject>& Undone, const TSharedPtr<FJsonObject>& Result);
+/** After a rollback that undid: what undo took back whole is saved again where a step had saved it. The rest, whose file
+ *  still holds what the script did and the editor does not: they are put on Result as filesNotUndone. */
+TArray<FString> FilesLeftByRollback(const FRunner& Runner, const TSharedPtr<FJsonObject>& Undone, const TSharedPtr<FJsonObject>& Result);
+/** What the script's answer says of its rollback: whether assets it created, changes undo does not reach (bLeft) or files (bFiles) stay. */
+FString SayRollback(const FRunner& Runner, const FMcpCapturedResponse& Undone, bool bCreated, bool bLeft, bool bFiles);
 
 // A trial run (save_recipe's tests, McpRecipes.cpp): the script runs as run_script runs it, then Expect is judged on the
 // editor it left, and then everything is taken back whatever the outcome: the restore point rolls back and the assets
@@ -266,7 +272,7 @@ struct FTrialOutcome
     bool bRestored = false;                       // the editor is as before the trial: undone, and its assets deleted
     FString Rollback;                             // what undoing it did
     bool CanAdvance() const { return bRan && bPassed && bRestored; }
-    TArray<FString> AssetsLeft;                   // assets the trial created that could not be deleted
+    TArray<FString> AssetsLeft;                   // assets it created that could not be deleted, or changed past what undo and a save put back
 };
 
 struct FTrial

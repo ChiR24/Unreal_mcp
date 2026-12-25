@@ -101,8 +101,15 @@ void FinishTrial(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bR
             }
         }
     }
-    Outcome.bRestored = Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && Outcome.AssetsLeft.Num() == 0 &&
-                        LeftByRollback(Runner, Undone.Result, nullptr).Num() == 0;
+    if (Undone.bSuccess)
+    {
+        Outcome.AssetsLeft.Append(LeftByRollback(Runner, Undone.Result, nullptr));
+        for (const FString& Name : FilesLeftByRollback(Runner, Undone.Result, nullptr))
+        {
+            Outcome.AssetsLeft.AddUnique(Name);
+        }
+    }
+    Outcome.bRestored = Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && Outcome.AssetsLeft.Num() == 0;
     const TSharedPtr<FTrial> Trial = Run.Trial; // OnEnd may start the next trial, which outlives this run
     Trial->OnEnd(Outcome);
 }
@@ -259,23 +266,11 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     // Rolled back only when nothing the script did is left: undo deletes no asset, stops no step still running and may not
     // reach what a step that answered outside any request's brackets made.
     const int32 Left = LeftByRollback(Runner, Undone.Result, Result).Num(); // changed with no undo step: named in notUndone
-    Result->SetBoolField(TEXT("rolledBack"), Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && !bCreated && Left == 0);
+    const int32 Files = Undone.bSuccess ? FilesLeftByRollback(Runner, Undone.Result, Result).Num() : 0; // saved, then undone: named in filesNotUndone
+    Result->SetBoolField(TEXT("rolledBack"), Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && !bCreated && Left == 0 && Files == 0);
     Result->SetStringField(TEXT("rollback"), Undone.Message);
-    // What the rollback took back, not what ran: a script of reads ran steps and changed nothing.
-    const TArray<TSharedPtr<FJsonValue>>* UndoneSteps = nullptr;
-    const bool bUndid = Undone.Result.IsValid() && Undone.Result->TryGetArrayField(TEXT("undone"), UndoneSteps) && UndoneSteps &&
-                        UndoneSteps->Num() > 0;
-    const bool bAnyStep = Runner.Steps.ContainsByPredicate([](const FStep& Step) { return Step.bSuccess; });
-    const FString After = Runner.bDeferred ? TEXT(" Undo reached the steps before it, not that step's work.")
-                        : Undone.ErrorCode == TEXT("PIE_ACTIVE") ? TEXT(" Play is running, where undo does not reach: what the script did to the running game ends with it, what it changed in the editor before stays.")
-                        : !Undone.bSuccess ? TEXT(" It could not all be undone: rollback says why.")
-                        : bCreated ? TEXT(" Undo reverted the rest, but the assets the script created stay: cleanupCall deletes them.")
-                        : Runner.bOutside ? TEXT(" Undo reverted the steps it reached; a step that answered later did its work outside them, so read back what it made.")
-                        : Left > 0 ? TEXT(" Undo does not reach what its steps changed outside any undo step: the assets in notUndone stay as they left them, so read those back.")
-                        : bUndid ? TEXT(" What the script changed was undone.")
-                        : bAnyStep ? TEXT(" Its steps left nothing to undo.")
-                        : TEXT(" Nothing had changed.");
-    Subsystem.SendAutomationResponse(Run.Socket, RequestId, false, Sentence(Runner.Error) + (Run.PlayEndsBy > 0.0 ? TEXT(" The Play it had started was ended.") : TEXT("")) + After, Result, Runner.ErrorCode);
+    Subsystem.SendAutomationResponse(Run.Socket, RequestId, false, Sentence(Runner.Error) + (Run.PlayEndsBy > 0.0 ? TEXT(" The Play it had started was ended.") : TEXT("")) +
+        SayRollback(Runner, Undone, bCreated, Left > 0, Files > 0), Result, Runner.ErrorCode);
     if (Run.OnDone)
     {
         Run.OnDone(false);

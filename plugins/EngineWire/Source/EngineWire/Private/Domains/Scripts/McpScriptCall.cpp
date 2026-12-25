@@ -166,6 +166,7 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
         // It answers later (an import lands on a later tick): the run waits for it within the deadline, the capture open
         // to take its reply (McpScriptAwait.cpp); Resume takes that reply, and the run goes on from its first form.
         Waiting = StepId;
+        WaitTop = TopBefore;
         bTried = bTrying;
         WaitSchema = Plan.OutputSchema;
         // Kept for whoever asks while the run waits, outside this request's brackets: 69 of a day's 160 questions about a
@@ -217,6 +218,13 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     McpPrequeueGate::ForgetRequestPrincipal(StepId);
     // A reply sent outside every request's brackets: what made it was no request's, so undo may not reach it.
     bOutside |= !Reply.bInRequest;
+    if (UndoTop() == WaitTop) // as NoteOutsideUndo, by what its own brackets saw: an import over an asset leaves no undo step
+    {
+        for (const FString& Package : McpHandlerUtils::GetStringArrayField(Reply.Result, TEXT("changedPackages")))
+        {
+            NotUndone.AddUnique(Package);
+        }
+    }
     // What the engine warned of in those brackets (an ensure on the way, an asset it could not find), which this request's
     // reply cannot see: kept by line, as the step's own warnings are.
     for (const FString& Warning : Reply.LoggedWarnings)

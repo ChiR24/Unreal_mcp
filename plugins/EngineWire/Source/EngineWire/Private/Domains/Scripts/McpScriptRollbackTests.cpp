@@ -17,11 +17,13 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "UObject/Package.h"
+#include <string_view>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptRollbackTest, "EngineWire.Scripts.Rollback",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -84,6 +86,12 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("and the script says it was rolled back"), Reply.Result.IsValid() && Reply.Result->GetBoolField(TEXT("rolledBack")));
     TestFalse(TEXT("naming nothing as left behind"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("notUndone")));
     TestFalse(TEXT("nor the Blueprint as one to delete"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("cleanupCall")));
+    // The step that made the node had saved it: a restart without a save brought the failed script's node back.
+    TArray<uint8> Kept;
+    FFileHelper::LoadFileToArray(Kept, *FPackageName::LongPackageNameToFilename(Path, FPackageName::GetAssetPackageExtension()));
+    const std::string_view Holds(reinterpret_cast<const char*>(Kept.GetData()), Kept.Num());
+    const auto Names = [&Holds](const char* Name) { return Holds.find(Name) != std::string_view::npos; };
+    TestTrue(TEXT("and its file holds the Blueprint without the node too"), Names("BP_Rollback") && !Names("PrintString") && !Package->IsDirty());
 
     // A refused write of code puts the Blueprint back by hand, outside any undo step: it was named as left changed.
     Payload->SetStringField(TEXT("script"), FString::Printf(TEXT(R"ew((blueprint.write_graph_from_code :blueprintPath "%s" :code "(event Custom|Once (Development|PrintString (NoSuchNode 1)))"))ew"), *Path));
