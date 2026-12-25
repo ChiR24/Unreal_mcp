@@ -9,12 +9,16 @@
 #include "FoliageType_InstancedStaticMesh.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Sound/SoundClass.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyStructsTest, "EngineWire.Daily.Structs", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyKeysTest, "EngineWire.Daily.Keys", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailySavedTest, "EngineWire.Daily.Saved", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyOtherKindTest, "EngineWire.Daily.OtherKind", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyDataFileTest, "EngineWire.Daily.DataFile", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyStructsTest::RunTest(const FString& Parameters)
 {
@@ -133,6 +137,39 @@ bool FMcpDailyOtherKindTest::RunTest(const FString& Parameters)
     }
     TestEqual(TEXT("neither is answered as done"), Read, FString(TEXT("refused refused")));
     TestTrue(TEXT("and nothing was written into it"), UEditorAssetLibrary::GetMetadataTag(Class, TEXT("Owner")).IsEmpty());
+    return true;
+}
+
+// Rows a caller keeps in a file go into a script with their numbers; a credential among them is masked as in any reply, and what
+// is no JSON, nests past any use or lies in another folder is refused.
+bool FMcpDailyDataFileTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    FMcpDaily Daily(*this);
+    const FString Base = FPaths::ProjectSavedDir() / TEXT("Imports") / Daily.Name;
+    const TPair<const TCHAR*, FString> Files[] = {
+        {TEXT(".json"), TEXT(R"js({"rows": [{"name": "Rust [\"old\"]", "rough": 0.6, "tint": [1, 0.5, 0]}, {"name": "Moss", "rough": 0.9}], "apiKey": "abc-123-def-456"})js")},
+        {TEXT("_bad.json"), TEXT("rows: 3")},
+        {TEXT("_deep.json"), FString::ChrN(5000, TEXT('[')) + FString::ChrN(5000, TEXT(']'))}};
+    ON_SCOPE_EXIT
+    {
+        for (const auto& File : Files) IFileManager::Get().Delete(*(Base + File.Key), false, true, true);
+    };
+    for (const auto& File : Files)
+    {
+        if (!TestTrue(TEXT("a file to read"), FFileHelper::SaveStringToFile(File.Value, *(Base + File.Key)))) return false;
+    }
+    const FString Read = Daily.Run(TEXT(R"ew(
+(let file (system_control.read_output_file :path "Saved/Imports/DAILY.json" :asJson true))
+(let rough (map row file.data.rows row.rough))
+(let refused (map path (list "Saved/Imports/DAILY_bad.json" "Saved/Imports/DAILY_deep.json" "Config/DefaultEngine.ini" "Saved/Imports/../MCP/capability-token")
+  (try (system_control.read_output_file :path path :asJson true).kind "no")))
+(return (list file.kind (len file.data.rows) (+ (nth rough 0) (nth rough 1)) file.data.rows.0.name file.data.rows.0.tint.1 file.data.apiKey (nth refused 0) (nth refused 1) (nth refused 2) (nth refused 3)))
+)ew"));
+    if (!Daily.bOff)
+    {
+        TestEqual(TEXT("two rows with their numbers, the key masked, four refusals"), Read, FString(TEXT("json 2 1.5 Rust [\"old\"] 0.5 [REDACTED] no no no no")));
+    }
     return true;
 }
 #endif

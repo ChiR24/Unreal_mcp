@@ -1,6 +1,6 @@
 // Wiring contracts of system_control list_output_files / read_output_file / delete_output_file: which folders they
-// reach, who may read, and the folders a delete leaves empty. No native test covers them, so this is what keeps a
-// delete inside the project.
+// reach, who may read, and the folders a delete leaves empty. The native test EngineWire.Daily.DataFile covers a
+// JSON file read into a script, nothing else, so this is what keeps a delete inside the project.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,11 +32,12 @@ describe('output files', () => {
     expect(source).toMatch(/FolderInProject\.Add\(Folder, McpResolveProjectFilePath\(Relative, Resolved, Ignored\)\)/u);
   });
 
-  // read_output_file hands a saved picture or text back; it reaches exactly the files a delete reaches, through the
-  // same roots and the same refusal of a link on the way.
+  // read_output_file hands a saved picture or text back; it reaches the files a delete reaches, through the same check of the
+  // roots and the same refusal of a link on the way, and beside them the files a caller puts in Saved/Imports.
   it('a read and a delete resolve their file through the one output-file check', () => {
-    expect(code()).toMatch(/DeleteOneOutputFile\(FString Path, FString& OutErrorCode, FString& OutError\) \{\s*FString Full;\s*FString RootFull;\s*const bool bFound = ResolveOutputFile\(/u);
-    expect(code(join(DIR, 'McpSystemOutputFileRead.cpp'))).toContain('if (!ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error))');
+    expect(code()).toMatch(/DeleteOneOutputFile\(FString Path, FString& OutErrorCode, FString& OutError\) \{\s*FString Full;\s*FString RootFull;\s*const bool bFound = ResolveOutputFile\(Path, Full, RootFull, OutErrorCode, OutError\);/u);
+    // The last argument lets it read those; the delete above has none.
+    expect(code(join(DIR, 'McpSystemOutputFileRead.cpp'))).toMatch(/if \(!ResolveOutputFile\(Path, Full, RootFull, ErrorCode, Error,\s+true\)\)/u);
   });
 
   // A caller held to some of the project's content paths (a team's scoped token) could read every output file:
@@ -46,7 +47,7 @@ describe('output files', () => {
     const source = code(join(DIR, 'McpSystemOutputFileRead.cpp'));
     const refusal = source.indexOf('McpCapabilityPrincipal::ActiveRequestIsPathRestricted()');
     expect(refusal).toBeGreaterThan(source.indexOf('bool HandleReadOutputFile('));
-    expect(refusal).toBeLessThan(source.indexOf('ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error)'));
+    expect(refusal).toBeLessThan(source.indexOf('ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error'));
     expect(source.slice(refusal, refusal + 400)).toContain('TEXT("PATH_NOT_PERMITTED")');
   });
 

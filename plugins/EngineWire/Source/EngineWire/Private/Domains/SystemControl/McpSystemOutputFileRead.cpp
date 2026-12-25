@@ -14,12 +14,15 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 // read_output_file: a file the MCP wrote, handed back. An app on the far side of the bridge cannot open the project's
 // Saved folder, so a screenshot taken with returnBase64 false, a level layout map or a thumbnail sheet past the inline
 // cap could be listed and deleted but never seen again. A picture comes back as an image: the file itself when it is a
 // PNG that fits the box, else fitted into it (its alpha kept) and encoded as PNG. Any other file without NUL bytes
-// comes back as text, credentials masked, a page at a time.
+// comes back as text, credentials masked, a page at a time; a JSON file as its value where asJson asks for it: an agent with
+// hundreds of rows to apply retyped them into scripts, for a script had no way to a file's numbers.
 namespace McpSystemControlHandlers {
 namespace {
 
@@ -28,6 +31,7 @@ constexpr int32 MaxPictureSide = 4096;
 constexpr int64 MaxInlinePngBytes = 3LL * 1024 * 1024;  // the screenshot's own inline cap
 constexpr int32 DefaultTextChars = 20000;
 constexpr int32 MaxTextChars = 60000;
+constexpr int64 MaxJsonBytes = 8LL * 1024 * 1024;
 
 struct FReadReply {
   UEngineWireSubsystem* Self;
@@ -167,6 +171,53 @@ bool SendText(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload, c
   return true;
 }
 
+// How deep Text's lists and objects lie in one another: a few KB can nest thousands of levels, past what the stack holds.
+int32 JsonDepth(const FString& Text) {
+  int32 Depth = 0;
+  int32 Deepest = 0;
+  bool bInText = false;
+  for (int32 At = 0; At < Text.Len(); ++At) {
+    const TCHAR Char = Text[At];
+    if (Char == TEXT('"')) {
+      bInText = !bInText;
+    } else if (bInText) {
+      At += Char == TEXT('\\') ? 1 : 0;
+    } else if (Char == TEXT('[') || Char == TEXT('{')) {
+      Deepest = FMath::Max(Deepest, ++Depth);
+    } else if (Char == TEXT(']') || Char == TEXT('}')) {
+      --Depth;
+    }
+  }
+  return Deepest;
+}
+
+// The file's value under data. The reply's own masking walks it by its keys, as it does every reply and script step.
+bool SendJson(const FReadReply& Reply, const TArray<uint8>& Bytes, const FString& Path, const TSharedPtr<FJsonObject>& Resp) {
+  if (Bytes.Num() > MaxJsonBytes) {
+    return Reply.Fail(FString::Printf(TEXT("%s is %d bytes; a JSON file of at most 8 MB is read as its value."), *Path, Bytes.Num()), TEXT("FILE_TOO_LARGE"));
+  }
+  FString Text;
+  FFileHelper::BufferToString(Text, Bytes.GetData(), Bytes.Num());
+  if (JsonDepth(Text) > McpMaxReplyTreeDepth) {
+    return Reply.Fail(FString::Printf(TEXT("%s nests its lists and objects more than %d deep."), *Path, McpMaxReplyTreeDepth), TEXT("INVALID_JSON"));
+  }
+  TSharedPtr<FJsonValue> Value;
+  const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
+  if (!FJsonSerializer::Deserialize(Reader, Value) || !Value.IsValid()) {
+    return Reply.Fail(FString::Printf(TEXT("%s is no JSON: %s"), *Path, *Reader->GetErrorMessage()), TEXT("INVALID_JSON"));
+  }
+  FString Holds = TEXT("one value");
+  if (Value->Type == EJson::Array) {
+    Holds = FString::Printf(TEXT("a list of %d"), Value->AsArray().Num());
+  } else if (Value->Type == EJson::Object) {
+    Holds = FString::Printf(TEXT("an object of %d field(s)"), Value->AsObject()->Values.Num());
+  }
+  Resp->SetStringField(TEXT("kind"), TEXT("json"));
+  Resp->SetField(TEXT("data"), Value);
+  Reply.Self->SendAutomationResponse(Reply.Socket, Reply.RequestId, true, FString::Printf(TEXT("%s: %s, in data."), *Path, *Holds), Resp);
+  return true;
+}
+
 }  // namespace
 
 bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -184,7 +235,7 @@ bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, 
   FString RootFull;
   FString ErrorCode;
   FString Error;
-  if (!ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error)) {
+  if (!ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error, /*bToRead=*/true)) {
     return Reply.Fail(Error, *ErrorCode);
   }
   const int64 SizeBytes = IFileManager::Get().FileSize(*Full);
@@ -200,6 +251,9 @@ bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, 
   Resp->SetStringField(TEXT("path"), Path);
   Resp->SetNumberField(TEXT("sizeBytes"), double(Bytes.Num()));
   Resp->SetStringField(TEXT("modified"), IFileManager::Get().GetTimeStamp(*Full).ToIso8601());
+  if (GetJsonBoolField(Payload, TEXT("asJson"), false)) {
+    return SendJson(Reply, Bytes, Path, Resp);
+  }
   IImageWrapperModule& Images = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
   const EImageFormat Format = Images.DetectImageFormat(Bytes.GetData(), Bytes.Num());
   return Format != EImageFormat::Invalid ? SendPicture(Reply, Payload, Bytes, Format, Path, Resp)

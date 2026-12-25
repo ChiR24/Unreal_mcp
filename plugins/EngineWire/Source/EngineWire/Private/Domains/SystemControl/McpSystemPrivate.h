@@ -122,12 +122,13 @@ bool HandleDeleteOutputFile(UEngineWireSubsystem* Self,
                             const FString& RequestId,
                             const TSharedPtr<FJsonObject>& Payload,
                             FSystemControlSocket RequestingSocket);
-// read_output_file: one of those files handed back, a picture as an image and a text file as text.
+// read_output_file: one of those files handed back, a picture as an image, a text file as text and a JSON file as its value.
 bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                           FSystemControlSocket RequestingSocket);
 // Path (trimmed, forward slashes) as a file under one of the output roots: its absolute path and root, or false with
-// INVALID_ARGUMENT, PATH_OUTSIDE_OUTPUT_ROOTS or FILE_NOT_FOUND and the reason.
-bool ResolveOutputFile(FString& Path, FString& OutFull, FString& OutRootFull, FString& OutErrorCode, FString& OutError);
+// INVALID_ARGUMENT, PATH_OUTSIDE_OUTPUT_ROOTS or FILE_NOT_FOUND and the reason. bToRead: Saved/Imports too, where a caller
+// puts files of its own.
+bool ResolveOutputFile(FString& Path, FString& OutFull, FString& OutRootFull, FString& OutErrorCode, FString& OutError, bool bToRead = false);
 // list_save_games / edit_save_game: the game's SaveGame slots (Saved/SaveGames), loaded as the game loads them.
 bool HandleListSaveGames(UEngineWireSubsystem* Self,
                          const FString& RequestId,

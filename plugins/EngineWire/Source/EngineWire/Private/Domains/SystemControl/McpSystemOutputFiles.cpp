@@ -37,12 +37,12 @@ const TCHAR* const OutputRoots[] = {TEXT("Saved/Screenshots"), TEXT("Saved/Captu
                                     TEXT("Saved/VideoCaptures"), TEXT("Saved/Profiling"), TEXT("Saved/unreal-mcp"),
                                     TEXT("tmp/unreal-mcp"), TEXT("temp/unreal-mcp")};
 
-FString RootsText() {
-  TArray<FString> Roots;
-  for (const TCHAR* Root : OutputRoots) {
-    Roots.Add(Root);
-  }
-  return FString::Join(Roots, TEXT(", "));
+// Where a caller puts files of its own, to import or to read into a script: read, never listed or deleted.
+const TCHAR* const ImportsRoot = TEXT("Saved/Imports");
+
+FString RootsText(bool bToRead = false) {
+  const FString Roots = FString::JoinBy(OutputRoots, TEXT(", "), [](const TCHAR* Root) { return FString(Root); });
+  return bToRead ? Roots + TEXT(", ") + ImportsRoot + TEXT(" for a file of your own") : Roots;
 }
 
 struct FMcpOutputFileEntry {
@@ -59,7 +59,7 @@ int32 ReadClampedInt(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field,
 
 }  // namespace
 
-bool ResolveOutputFile(FString& Path, FString& OutFull, FString& OutRootFull, FString& OutErrorCode, FString& OutError) {
+bool ResolveOutputFile(FString& Path, FString& OutFull, FString& OutRootFull, FString& OutErrorCode, FString& OutError, bool bToRead) {
   Path.TrimStartAndEndInline();
   Path.ReplaceInline(TEXT("\\"), TEXT("/"));
   OutErrorCode.Reset();
@@ -78,7 +78,7 @@ bool ResolveOutputFile(FString& Path, FString& OutFull, FString& OutRootFull, FS
   if (Path.IsEmpty() || Path.Contains(TEXT("..")) || FPaths::IsDrive(Path.Left(2)) || Path.StartsWith(TEXT("/"))) {
     OutErrorCode = TEXT("INVALID_ARGUMENT");
     OutError = FString::Printf(TEXT("`%s` must be a file under %s: project-relative as list_output_files shows it, or absolute inside the project."),
-                               *Path, *RootsText());
+                               *Path, *RootsText(bToRead));
     return false;
   }
   // Through the shared project-file resolver, which refuses a symbolic link or junction on the way: a link inside an
@@ -89,13 +89,14 @@ bool ResolveOutputFile(FString& Path, FString& OutFull, FString& OutRootFull, FS
   for (const TCHAR* Root : OutputRoots) {
     if (bResolved && Full.StartsWith(Project / Root + TEXT("/"), McpFileNameCase)) OutRootFull = Project / Root;
   }
+  if (bToRead && bResolved && Full.StartsWith(Project / ImportsRoot + TEXT("/"), McpFileNameCase)) OutRootFull = Project / ImportsRoot;
   if (!bResolved) {
     OutErrorCode = TEXT("PATH_OUTSIDE_OUTPUT_ROOTS");
     OutError = FString::Printf(TEXT("%s does not resolve inside the project: %s"), *Path, *ResolveError);
   } else if (OutRootFull.IsEmpty()) {
     OutErrorCode = TEXT("PATH_OUTSIDE_OUTPUT_ROOTS");
     OutError = FString::Printf(TEXT("Only files the MCP writes are reached here (%s); %s is outside them."),
-                               *RootsText(), *Path);
+                               *RootsText(bToRead), *Path);
   } else if (!IFileManager::Get().FileExists(*Full)) {
     OutErrorCode = TEXT("FILE_NOT_FOUND");
     OutError = FString::Printf(TEXT("No file at %s; list_output_files shows what exists."), *Path);
