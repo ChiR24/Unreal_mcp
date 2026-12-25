@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lost assets**: an asset a script imported over counted as one the script had made. The clean-up offered after a failure would have deleted it, and a recipe's test run did.
 - **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone.
 - **Imports over a model** leave it the file's collision, or its own where the file has none: the old shape stayed around the new model, unseen.
+- **Blueprint code** of an event whose loop counter, or a call's answer, feeds a value two nodes read can be edited again: the text showed the loop or the call twice, and `write_graph_from_code` refused it.
 - **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).
 - **Memory**: a long set of imports lets go of the finished models nothing uses.
 - **Nanite meshes**: `inspect_object` gives their own triangle count (`naniteTriangleCount`) beside the fallback's, and a translucent material given to one is warned of.

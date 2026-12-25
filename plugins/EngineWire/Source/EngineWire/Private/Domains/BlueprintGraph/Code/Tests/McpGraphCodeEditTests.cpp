@@ -194,6 +194,15 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
     }
     TestTrue(FString::Printf(TEXT("nor by a statement changed without its id (%s)"), *Shut), Said && Ask(**Said, *Shut) && McpGraphCodeTestKit::WriteInto(Blueprint, Events, Code, Taken).IsEmpty() &&
              Prints().OrderIndependentCompareEqual(Wanted) && Events->Nodes.Num() == Nodes);
+    // A value of a loop's counter that two statements read: printed above the loop, it was refused when an edit wrote it back.
+    TestEqual(TEXT("a loop is written"), McpGraphCodeTestKit::WriteInto(Blueprint, Events, TEXT("(event Custom|Walk\n  (for _i (range 3)\n    (bind _at (Math|Vector|MakeVector (Math|Conversions|ToFloat(Integer) _i) 0 0))\n")
+                                                                        TEXT("    (Transformation|SetActorLocation _at)\n    (Transformation|SetActorLocation _at)))"), Taken), FString());
+    McpSafeCompileBlueprint(Blueprint);
+    const int32 WithLoop = Events->Nodes.Num();
+    TestTrue(FString::Printf(TEXT("it is read with the value inside (%s)\n%s"), *Error, *Code), Ask(TEXT("(range 3)"), TEXT("(range 4)")) && Code.Contains(TEXT("\n    (bind _returnvalue (Math|Vector|MakeVector ")));
+    TestEqual(TEXT("written back with the edit"), McpGraphCodeTestKit::WriteInto(Blueprint, Events, Code, Taken), FString());
+    TestEqual(TEXT("and has the nodes it had"), Events->Nodes.Num(), WithLoop);
+
     Context.Payload->SetStringField(TEXT("code"), TEXT("(event EventBeginPlay)"));
     TestFalse(TEXT("code and edits together are refused"), Write::CodeToWrite(Context, Code, Error, ErrorCode, Taken));
 

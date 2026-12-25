@@ -4,40 +4,37 @@ namespace McpGraphCode
 {
 namespace Emit
 {
+bool RunsInFlow(const FNode& Node)
+{
+    const auto IsExec = [](const FPin& Each) { return Each.bExec; };
+    return Node.Ins.ContainsByPredicate(IsExec) || Node.Outs.ContainsByPredicate(IsExec);
+}
+
 void FDecompiler::WalkPure(const FPin& Pin, TSet<FKey>& Seen) const
 {
     bool bHalted = false;
     const FPinRef From = Pin.Links.Num() > 0 ? FollowDataKnots(Pin.Links[0], bHalted) : FPinRef();
-    if (From.Node == INDEX_NONE || bHalted)
-    {
-        return;
-    }
-    const FNode& Source = Graph.Nodes[From.Node];
-    const auto IsExec = [](const FPin& Each) { return Each.bExec; };
-    if (Source.Ins.ContainsByPredicate(IsExec) || Source.Outs.ContainsByPredicate(IsExec) || Seen.Contains(FKey(From.Node, From.Pin)))
+    if (From.Node == INDEX_NONE || bHalted || RunsInFlow(Graph.Nodes[From.Node]) || Seen.Contains(FKey(From.Node, From.Pin)))
     {
         return;
     }
     Seen.Add(FKey(From.Node, From.Pin));
-    if (!IsMakeLiteral(Source.TypeId))
+    for (const FPin* In : DataIns(Graph.Nodes[From.Node]))
     {
-        for (const FPin* In : DataIns(Source))
-        {
-            WalkPure(*In, Seen);
-        }
+        WalkPure(*In, Seen);
     }
 }
 
-// Pure outputs that two or more nodes of this event read: bound once at the top, as Epic's reader does.
-TSet<FKey> FDecompiler::SharedPure(int32 Entry) const
+// How many of the nodes that run from From on read each pure output. One printed already is a (goto) here, and reads nothing.
+TMap<FKey, int32> FDecompiler::PureReads(int32 From) const
 {
-    TArray<int32> Queue = {Entry};
+    TArray<int32> Queue = {From};
     TSet<int32> Seen;
     TMap<FKey, int32> Readers;
     for (int32 Head = 0; Head < Queue.Num(); ++Head)
     {
         const int32 At = Queue[Head];
-        if (Seen.Contains(At))
+        if (Seen.Contains(At) || Visited.Contains(At))
         {
             continue;
         }
@@ -59,17 +56,7 @@ TSet<FKey> FDecompiler::SharedPure(int32 Entry) const
             }
         }
     }
-    // A pure cast stays inline at each read: (bind name (CastTo...)) is written back as a cast that runs in the flow and
-    // stops it when the cast fails, so a hoisted one would not survive a round trip through write_graph_from_code.
-    TSet<FKey> Shared;
-    for (const TPair<FKey, int32>& Pair : Readers)
-    {
-        if (Pair.Value >= 2 && !Graph.Nodes[Pair.Key.Key].bCast)
-        {
-            Shared.Add(Pair.Key);
-        }
-    }
-    return Shared;
+    return Readers;
 }
 
 // Dependencies before dependents, starting in GUID order so two reads of one graph print the same text.
@@ -115,6 +102,41 @@ TArray<FKey> FDecompiler::SortHoisted(const TSet<FKey>& Keys) const
     }
     return Sorted;
 }
+
+// The pure values that two or more of the nodes From leads to read, each bound once; Blueprint still works them out again at
+// each read. What comes from a loop's counter, or from what a call answered, waits until that has a name: bound above the
+// loop, as in Epic's reader, it printed the loop a second time, as an argument, and no edit of that event was taken.
+void FDecompiler::Hoist(int32 From, FState& State)
+{
+    const TMap<FKey, int32> Reads = PureReads(From);
+    TSet<FKey> Keys;
+    Reads.GetKeys(Keys);
+    TSet<int32> Later;
+    for (const FKey& Key : SortHoisted(Keys))
+    {
+        const FNode& Node = Graph.Nodes[Key.Key];
+        const bool bLater = DataIns(Node).ContainsByPredicate([this, &State, &Later](const FPin* In)
+        {
+            bool bHalted = false;
+            const FPinRef Of = In->Links.Num() > 0 ? FollowDataKnots(In->Links[0], bHalted) : FPinRef();
+            return Of.Node != INDEX_NONE && !bHalted && !State.Bindings.Contains(FKey(Of.Node, Of.Pin)) && (Later.Contains(Of.Node) || RunsInFlow(Graph.Nodes[Of.Node]));
+        });
+        if (bLater)
+        {
+            Later.Add(Key.Key);
+        }
+        // A pure cast stays inline at each read: (bind name (CastTo...)) is written back as a cast that runs in the flow and
+        // stops it when the cast fails, so a hoisted one would not survive a round trip through write_graph_from_code.
+        else if (Reads[Key] > 1 && !Node.bCast && !State.Bindings.Contains(Key))
+        {
+            const FString Var = AllocName(Node.Outs[Key.Value].Name, State.Bindings);
+            const FString Value = Source(Key.Key, Key.Value, State.Bindings);
+            State.Bindings.Add(Key, Var);
+            State.Lines.Add(FForm{FString::Printf(TEXT("%s(bind %s %s"), *State.Pad(), *Var, *Value), Node.Id + TEXT(" pure, runs at each read"), {}, 1});
+        }
+    }
+}
+
 FString FDecompiler::Run(TSet<int32>& OutPlaced, TArray<FString>& OutWarnings)
 {
     // Entries: nodes the flow starts from (an exec output, no exec input), top to bottom, then by GUID.
@@ -184,18 +206,11 @@ FString FDecompiler::Run(TSet<int32>& OutPlaced, TArray<FString>& OutWarnings)
         Lines.Add({bFunction ? FString::Printf(TEXT("(fn %s %s"), *Name, *ParamList)
                              : Params.Num() > 0 ? FString::Printf(TEXT("(event %s %s"), *Name, *ParamList) : TEXT("(event ") + Name,
                    Node.Id});
-        // A pure value two nodes read is bound once at the top; Blueprint still works it out again at each read.
-        for (const FKey& Key : SortHoisted(SharedPure(Entry)))
-        {
-            const FString Var = AllocName(Graph.Nodes[Key.Key].Outs[Key.Value].Name, Bindings);
-            const FString Value = Source(Key.Key, Key.Value, Bindings);
-            Bindings.Add(Key, Var);
-            Lines.Add({FString::Printf(TEXT("  (bind %s %s)"), *Var, *Value), Graph.Nodes[Key.Key].Id + TEXT(" pure, runs at each read")});
-        }
         FState State{Bindings, 1, {}};
         const FPinRef Then = FollowExec(Node, TEXT("then"));
         if (Then.Node != INDEX_NONE)
         {
+            Hoist(Then.Node, State);
             Stmts(Then, State);
         }
         // An entry with named exec outputs and no then (an Enhanced Input action event: Started, Triggered...) prints one

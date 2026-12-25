@@ -49,6 +49,8 @@ FString InvertExpr(const FString& Expr);
 FString IncrementExpr(const FString& Expr);
 FString SanitizePinName(const FString& Name);
 bool IsDataOut(const FPin& Pin);
+/** Whether Node runs in the flow (it has an exec pin), rather than being worked out where it is read. */
+bool RunsInFlow(const FNode& Node);
 const FPin* FindPinNamed(const TArray<FPin>& Pins, const TCHAR* Name);
 TArray<const FPin*> DataIns(const FNode& Node);
 /** The operator an operator node prints as (+, ==, and...), or null. */
@@ -90,8 +92,9 @@ private:
 
     // McpGraphCodeDecompile.cpp
     void WalkPure(const FPin& Pin, TSet<FKey>& Seen) const;
-    TSet<FKey> SharedPure(int32 Entry) const;
+    TMap<FKey, int32> PureReads(int32 From) const;
     TArray<FKey> SortHoisted(const TSet<FKey>& Keys) const;
+    void Hoist(int32 From, FState& State);
 
     // McpGraphCodeStmts.cpp and McpGraphCodeLoops.cpp
     FPinRef FollowExec(const FNode& Node, const TCHAR* PinName) const;

@@ -59,6 +59,7 @@ TArray<FForm> FDecompiler::LoopBody(const FNode& Node, const FState& State, int3
     const FPinRef First = FollowExec(Node, TEXT("LoopBody"));
     if (First.Node != INDEX_NONE)
     {
+        Hoist(First.Node, Body);
         Stmts(First, Body, BreakNode);
     }
     return OrPlaceholder(MoveTemp(Body.Lines), Body);
@@ -74,6 +75,7 @@ TArray<FForm> FDecompiler::Continuations(int32 Index, const FState& State)
         if (Pin.bExec && Pin.Links.Num() > 0)
         {
             FState Branch = State.Child(2);
+            Hoist(Pin.Links[0].Node, Branch);
             Stmts(Pin.Links[0], Branch);
             Forms.Add(FForm{Pad + TEXT("(:") + FormatPinName(Pin.Name), FString(), MoveTemp(Branch.Lines), 1});
         }
