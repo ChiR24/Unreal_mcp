@@ -1,7 +1,8 @@
 // McpGraphCodeAsMeant.cpp — code as its writer meant it. First, what was escaped once more than JSON asks for: all in one line, a line break written as
 // a backslash and an n, often its quotes with a backslash too. It is what a model writes most easily wrong, and the reply told
 // it only that a statement is a list. Outside quotes a backslash means nothing else in this grammar, so what was meant is plain.
-// Then the branches of an (if), side by side as the contract shows them: (if a x (elif b y) (else z)).
+// Then the branches of an (if), side by side as the contract shows them: (if a x (elif b y) (else z)), and in a script a field
+// read straight off a call: (control_actor.list :limit 5).actors.
 
 #include "Domains/BlueprintGraph/Code/McpGraphCodeParse.h"
 
@@ -104,6 +105,26 @@ void ElseIf(TArray<FSExpr>& Forms)
         ElseIf(Form.Items);
     }
 }
+
+// (value).field.path as (.field.path value), one form where the reader sees two: a script that read a list off the call that
+// makes it was told that (len ...) does not take two arguments, or that a name with no letters is not bound.
+void ReadOff(TArray<FSExpr>& Forms)
+{
+    for (int32 At = 0; At < Forms.Num(); ++At)
+    {
+        ReadOff(Forms[At].Items);
+        const FSExpr& Path = Forms[At];
+        if (At > 0 && Path.Type == FSExpr::EType::Symbol && Path.Text.Len() > 1 && Path.Text[0] == TEXT('.') && Forms[At - 1].Type == FSExpr::EType::List)
+        {
+            FSExpr Read;
+            Read.Line = Path.Line;
+            Read.Items.Add(MoveTemp(Forms[At]));
+            Read.Items.Add(MoveTemp(Forms[At - 1]));
+            Forms[At - 1] = MoveTemp(Read);
+            Forms.RemoveAt(At--);
+        }
+    }
+}
 } // namespace AsMeantParts
 
 void NestBranches(TArray<FSExpr>& Forms)
@@ -129,6 +150,7 @@ bool ParseScript(const FString& Text, TArray<FSExpr>& OutForms, FString& OutErro
         return false;
     }
     AsMeantParts::ElseIf(OutForms);
+    AsMeantParts::ReadOff(OutForms);
     return true;
 }
 } // namespace McpGraphCode

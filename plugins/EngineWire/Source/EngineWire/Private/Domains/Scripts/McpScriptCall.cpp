@@ -60,9 +60,9 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     // cannot be read stops the script here in a (return ...) too: a call is never sent a null in its place.
     const TGuardValue<bool> Strict(bReturning, false);
     TSharedPtr<FJsonObject> Params;
-    if (!Pairs(Form, Names, Params))
+    if (!Pairs(Form, Names, Params) || bReturned) // a (return ...) inside one of its values: it is not made
     {
-        return false;
+        return bReturned;
     }
     if (McpHoldsMasked(MakeShared<FJsonValueObject>(Params)))
     {

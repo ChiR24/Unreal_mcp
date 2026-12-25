@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What a script (McpScript.h) reads of a value, and makes of several: a path into one, an operator over all its operands,
-// (range n), (range from to), (nth list i) and (len list); and of a run, for its reply: the calls it made and what its names held where it stopped.
+// (range n), (range from to), (nth list i), (len list) and (split text by); and of a run, for its reply: the calls it made and what its names held where it stopped.
 
 #include "Domains/Scripts/McpScript.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -189,7 +189,7 @@ FString ValueTooBig()
 bool FRunner::Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
 {
     const FString& Head = Expr.Items[0].Text;
-    Out = Args[0];
+    Out = Args.Num() == 1 && Head == TEXT("-") ? Apply(Head, MakeShared<FJsonValueNumber>(0.0), Args[0]) : Args[0]; // (- a) is its negative, (+ a) a itself
     int64 Nodes = SizeOf(Args[0]);
     for (int32 At = 1; At < Args.Num() && Out.IsValid(); ++At)
     {

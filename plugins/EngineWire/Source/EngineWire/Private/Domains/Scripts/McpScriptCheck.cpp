@@ -12,8 +12,8 @@ namespace McpScript
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
-                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (contains text part), (map item list stmt ... value), (filter item list stmt ... cond), (try value instead), "
-                                      "(obj :key value ...), a literal or a name");
+                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (contains text part), (split text by), (map item list stmt ... value), (filter item list stmt ... cond), (try value instead), "
+                                      "(obj :key value ...), (value).field.0, a literal or a name");
 
 bool IsKey(const McpGraphCode::FSExpr& Item)
 {
@@ -24,6 +24,12 @@ bool IsPlainName(const McpGraphCode::FSExpr& Item)
 {
     return Item.Type == McpGraphCode::FSExpr::EType::Symbol && !Item.Text.IsEmpty() && !Item.Text.Contains(TEXT(".")) &&
            !Item.Text.StartsWith(TEXT(":")) && Item.Text != TEXT("null");
+}
+
+// A statement gives no value, so before other forms it is a step on the way to one.
+bool GivesNone(const McpGraphCode::FSExpr& Form)
+{
+    return HeadIs(Form, TEXT("let")) || HeadIs(Form, TEXT("for")) || HeadIs(Form, TEXT("expect")) || HeadIs(Form, TEXT("return"));
 }
 
 struct FChecker
@@ -39,14 +45,12 @@ struct FChecker
         return false;
     }
 
-    bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, TSet<FString> Bound)
+    // Statements up to To, what they bind theirs alone; bValue: the last is a value, as in (map ...), (let ...) and a side of an (if ...).
+    bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, TSet<FString> Bound, bool bValue = false)
     {
-        for (int32 At = From; At < Body.Num(); ++At)
+        for (int32 At = From; At < To; ++At)
         {
-            if (!Stmt(Body[At], Bound))
-            {
-                return false;
-            }
+            if (!(bValue && At == To - 1 ? Expr(Body[At], Bound) : Stmt(Body[At], Bound))) return false;
         }
         return true;
     }
@@ -66,7 +70,7 @@ struct FChecker
         }
         TArray<FString> Known = Bound.Array();
         Known.Sort();
-        return Fail(Symbol.Line, TEXT("SCRIPT_UNBOUND_NAME"), FString::Printf(TEXT("%s is not bound here; bound: %s."), *Root,
+        return Fail(Symbol.Line, TEXT("SCRIPT_UNBOUND_NAME"), FString::Printf(TEXT("%s is not bound here; bound: %s."), *(Root.IsEmpty() ? Symbol.Text : Root),
                     Known.Num() > 0 ? *FString::Join(Known, TEXT(", ")) : TEXT("nothing yet")));
     }
 
@@ -109,10 +113,7 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
             return Fail(Key.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("%s is given twice."), *Key.Text));
         }
         Sent.Add(Param);
-        if (!Expr(Form.Items[At + 1], Bound))
-        {
-            return false;
-        }
+        if (!Expr(Form.Items[At + 1], Bound)) return false;
         // A literal as it stands: replace false asks for nothing. A value worked out as the script runs may ask, so it does.
         TSharedPtr<FJsonValue> Value;
         FString Unknown;
@@ -160,38 +161,42 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
     // statements bind bound there only.
     if (HeadIs(Form, TEXT("map")) || HeadIs(Form, TEXT("filter")))
     {
-        TSet<FString> Inner = Bound;
-        const bool bShaped = Form.Items.Num() >= 4 && IsPlainName(Form.Items[1]);
-        Inner.Add(bShaped ? Form.Items[1].Text : FString());
-        bool bOk = bShaped ? Expr(Form.Items[2], Bound)
-                           : Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(map item list stmt ... value) takes a plain name, a list and, last, the value to make of each item; (filter item list stmt ... cond) the condition an item is kept by."));
-        for (int32 At = 3; bOk && At < Form.Items.Num() - 1; ++At)
+        if (Form.Items.Num() < 4 || !IsPlainName(Form.Items[1]))
         {
-            bOk = Stmt(Form.Items[At], Inner);
+            return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(map item list stmt ... value) takes a plain name, a list and, last, the value to make of each item; (filter item list stmt ... cond) the condition an item is kept by."));
         }
-        return bOk && Expr(Form.Items.Last(), Inner);
+        TSet<FString> Inner = Bound;
+        Inner.Add(Form.Items[1].Text);
+        return Expr(Form.Items[2], Bound) && Stmts(Form.Items, 3, Form.Items.Num(), Inner, true);
     }
     const int32 Args = Form.Items.Num() - 1;
-    // Stmt takes the statement (if ...); in a value's place it is (if cond a b), the names in both values checked
-    // below though only one of them is evaluated.
-    if (HeadIs(Form, TEXT("if")) && (Args != 3 || HeadIs(Form.Items.Last(), TEXT("else"))))
+    // Stmt takes the statement (if ...); in a value's place it is (if cond a b), both values checked though one is evaluated. Steps go
+    // before a and, in (else step ... b), before b; without (else ...) those after a are b's, where a is plain and can be no
+    // step itself: (if c (one) (two) 0) may mean (two) for either side.
+    if (HeadIs(Form, TEXT("if")))
     {
-        return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(if cond a b) used as a value needs both values: a when cond is true, b when it "
-                                                            "is not (only the statement form takes (else ...))."));
+        const bool bElse = HeadIs(Form.Items.Last(), TEXT("else"));
+        const TArray<FSExpr>& Other = bElse ? Form.Items.Last().Items : Form.Items;
+        const bool bTold = bElse || Args == 3 || (Args > 3 && Form.Items[2].Type != FSExpr::EType::List && Form.Items[3].Type == FSExpr::EType::List);
+        if (Args < 3 || Other.Num() < 2 || !bTold)
+        {
+            return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(if cond a b) used as a value needs both values: a when cond is true, b when it is not. With steps before them it is (if cond step ... a (else step ... b))."));
+        }
+        return Expr(Form.Items[1], Bound) && Stmts(Form.Items, 2, bElse ? Args : 3, Bound, true) && Stmts(Other, bElse ? 1 : 3, Other.Num(), Bound, true);
     }
     const bool bObj = HeadIs(Form, TEXT("obj"));
     const bool bShape = HeadIs(Form, TEXT("not")) || HeadIs(Form, TEXT("len")) ? Args == 1
                       : (HeadIs(Form, TEXT("and")) || HeadIs(Form, TEXT("or")) || IsOperator(Form))
-                          ? Args == 2 || (Args > 2 && McpGraphCode::Emit::TakesMany(*Form.Items[0].Text))
-                      : HeadIs(Form, TEXT("nth")) || HeadIs(Form, TEXT("contains")) ? Args == 2
+                          ? Args == 2 || (Args > 2 && McpGraphCode::Emit::TakesMany(*Form.Items[0].Text)) || (Args == 1 && (HeadIs(Form, TEXT("+")) || HeadIs(Form, TEXT("-"))))
+                      : HeadIs(Form, TEXT("nth")) || HeadIs(Form, TEXT("contains")) || HeadIs(Form, TEXT("split")) ? Args == 2
                       : HeadIs(Form, TEXT("range")) || HeadIs(Form, TEXT("try")) ? (Args == 1 || Args == 2)
                       : bObj ? Args % 2 == 0
-                      : HeadIs(Form, TEXT("list")) || HeadIs(Form, TEXT("if"));
+                      : HeadIs(Form, TEXT("list")) || IsPathOff(Form);
     if (!bShape)
     {
         const FString Head = Form.Items.Num() > 0 && Form.Items[0].Type == FSExpr::EType::Symbol ? Form.Items[0].Text : FString(TEXT("()"));
-        return Fail(Form.Line, TEXT("SCRIPT_INVALID"), Head == TEXT("let") || Head == TEXT("for") || Head == TEXT("expect") || Head == TEXT("return")
-            ? FString::Printf(TEXT("(%s ...) is a statement and gives no value. Write it before the value and the value after it, as in (filter a list (let r (try (some.call) (obj :value 0))) r.value)."), *Head)
+        return Fail(Form.Line, TEXT("SCRIPT_INVALID"), GivesNone(Form)
+            ? FString::Printf(TEXT("(%s ...) is a statement and gives no value. Write it before the value and the value after it, as in (filter a list (let r (try (some.call) (obj :value 0))) r.value), or read the field straight off the call: (some.call).value."), *Head)
             : FString::Printf(TEXT("(%s ...) is not an expression with %d argument(s); an expression is %s."), *Head, Args, Expressions));
     }
     for (int32 At = 1; At < Form.Items.Num(); ++At)
@@ -210,14 +215,11 @@ bool FChecker::Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound)
     using McpGraphCode::FSExpr;
     if (HeadIs(Form, TEXT("let")))
     {
-        if (Form.Items.Num() != 3 || !IsPlainName(Form.Items[1]))
+        if (Form.Items.Num() < 3 || !IsPlainName(Form.Items[1]) || (Form.Items.Num() > 3 && !GivesNone(Form.Items[2])))
         {
-            return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(let name expr) binds one plain name (no dots) to a value."));
+            return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(let name expr) binds one plain name (no dots) to one value; what that takes first goes before it, (let name (let a ...) ... value)."));
         }
-        if (!Expr(Form.Items[2], Bound))
-        {
-            return false;
-        }
+        if (!Stmts(Form.Items, 2, Form.Items.Num(), Bound, true)) return false;
         Bound.Add(Form.Items[1].Text);
         return true;
     }
@@ -229,7 +231,7 @@ bool FChecker::Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound)
         }
         TSet<FString> Inner = Bound;
         Inner.Add(Form.Items[1].Text);
-        return Expr(Form.Items[2], Bound) && Stmts(Form.Items, 3, Inner);
+        return Expr(Form.Items[2], Bound) && Stmts(Form.Items, 3, Form.Items.Num(), Inner);
     }
     if (HeadIs(Form, TEXT("if")))
     {
@@ -238,8 +240,8 @@ bool FChecker::Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound)
         {
             return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(if cond stmt ... (else stmt ...)) needs a condition and a statement."));
         }
-        const TArray<FSExpr> Then(Form.Items.GetData(), Form.Items.Num() - (bElse ? 1 : 0));
-        return Expr(Form.Items[1], Bound) && Stmts(Then, 2, Bound) && (!bElse || Stmts(Form.Items.Last().Items, 1, Bound));
+        const TArray<FSExpr>& Other = Form.Items.Last().Items;
+        return Expr(Form.Items[1], Bound) && Stmts(Form.Items, 2, Form.Items.Num() - (bElse ? 1 : 0), Bound) && (!bElse || Stmts(Other, 1, Other.Num(), Bound));
     }
     if (HeadIs(Form, TEXT("expect")))
     {
@@ -273,6 +275,6 @@ bool FChecker::Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound)
 bool Check(const TArray<McpGraphCode::FSExpr>& Forms, const TSet<FString>& Allowed, FString& OutError, FString& OutCode)
 {
     ScriptCheckParts::FChecker Checker{Allowed, OutError, OutCode};
-    return Checker.Stmts(Forms, 0, TSet<FString>());
+    return Checker.Stmts(Forms, 0, Forms.Num(), TSet<FString>());
 }
 } // namespace McpScript

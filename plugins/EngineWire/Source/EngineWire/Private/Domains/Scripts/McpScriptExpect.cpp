@@ -1,8 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What a script (McpScript.h) does where something does not hold: (expect ...), a condition the script holds or an assertion
-// in execute's expect language, stops it; (try value instead) goes on with another value. And what a field reads as that its
-// holder can have and has not.
+// in execute's expect language, stops it; (try value instead) goes on with another value. What a field reads as that its
+// holder can have and has not. And (map ...) and (filter ...), whose finished turns are kept when a later one stops the run.
 
 #include "Domains/Scripts/McpScript.h"
 
@@ -11,6 +11,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Internationalization/Regex.h"
+#include "Misc/ScopeExit.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 
 namespace McpScript
@@ -59,7 +60,8 @@ bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShared
         if (Eval(Expr.Items[1], Names, Out))
         {
             // A path alone, to a field its reply can hold and this one left out.
-            const bool bLeftOut = Expr.Items.Num() > 2 && Expr.Items[1].Type == McpGraphCode::FSExpr::EType::Symbol && Out.IsValid() && Out->IsNull();
+            const bool bPath = Expr.Items[1].Type == McpGraphCode::FSExpr::EType::Symbol || IsPathOff(Expr.Items[1]);
+            const bool bLeftOut = Expr.Items.Num() > 2 && bPath && Out.IsValid() && Out->IsNull();
             return !bLeftOut || Eval(Expr.Items[2], Names, Out);
         }
     }
@@ -69,6 +71,50 @@ bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShared
     }
     Out = MakeShared<FJsonValueNull>();
     return Expr.Items.Num() < 3 || Eval(Expr.Items[2], Names, Out);
+}
+
+// (map item list stmt ... value) collects a list: a loop's lets bind nothing outside it, so none could gather one. What an item
+// takes before its value (set a sound, measure it) goes before it. (filter item list stmt ... cond) keeps the items cond holds for.
+bool FRunner::Each(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
+{
+    TSharedPtr<FJsonValue> Over;
+    if (!Eval(Expr.Items[2], Names, Over))
+    {
+        return false;
+    }
+    if (!Over.IsValid() || Over->Type != EJson::Array)
+    {
+        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s %s ...) goes over a list, and this value is not one."), *Expr.Items[0].Text, *Expr.Items[1].Text));
+    }
+    const bool bFilter = HeadIs(Expr, TEXT("filter"));
+    TArray<TSharedPtr<FJsonValue>> Made;
+    // A run that stops in a later turn still tells what the finished ones gave: minutes of measuring were lost with it.
+    ON_SCOPE_EXIT { if (!ErrorCode.IsEmpty() && Made.Num() > 0) { Gathered = Made; } };
+    int64 Nodes = 1;
+    for (const TSharedPtr<FJsonValue>& Item : Over->AsArray())
+    {
+        FNames Inner = Names;
+        Inner.Add(Expr.Items[1].Text, Item);
+        TSharedPtr<FJsonValue> Value;
+        if (!Stmts(Expr.Items, 3, Expr.Items.Num(), MoveTemp(Inner), &Value))
+        {
+            return false;
+        }
+        if (bReturned)
+        {
+            break;
+        }
+        if (bFilter && !IsTrue(Value))
+        {
+            continue;
+        }
+        if ((Nodes += SizeOf(Made.Add_GetRef(bFilter ? Item : Value))) > MaxValueNodes)
+        {
+            return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
+        }
+    }
+    Out = MakeShared<FJsonValueArray>(Made);
+    return true;
 }
 
 namespace

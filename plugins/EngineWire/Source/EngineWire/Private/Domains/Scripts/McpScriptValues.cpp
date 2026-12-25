@@ -91,6 +91,12 @@ bool IsCall(const McpGraphCode::FSExpr& Form)
     return Head.Contains(TEXT(".")) && !Head.StartsWith(TEXT(".")) && !Head.StartsWith(TEXT(":")) && !Head.Contains(TEXT("|"));
 }
 
+bool IsPathOff(const McpGraphCode::FSExpr& Form)
+{
+    using McpGraphCode::FSExpr;
+    return Form.Type == FSExpr::EType::List && Form.Items.Num() == 2 && Form.Items[0].Type == FSExpr::EType::Symbol && Form.Items[0].Text.StartsWith(TEXT("."));
+}
+
 bool IsOperator(const McpGraphCode::FSExpr& Form)
 {
     for (const TCHAR* Op : ScriptValueParts::Operators)
@@ -195,6 +201,37 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     ErrorCode.Reset();
     Out = MakeShared<FJsonValueNull>();
     return true;
+}
+
+// The parts of a text between each by, empty ones too: the last of (split path "/") is an asset's name.
+bool FRunner::Split(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
+{
+    const bool bTexts = Args[0]->Type == EJson::String && Args[1]->Type == EJson::String && !Args[1]->AsString().IsEmpty();
+    if (!bTexts || Args[0]->AsString().Len() > MaxValueNodes)
+    {
+        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(split text by) takes two texts, the first of at most %d characters."), MaxValueNodes));
+    }
+    TArray<FString> Parts;
+    TArray<TSharedPtr<FJsonValue>> Items;
+    Args[0]->AsString().ParseIntoArray(Parts, *Args[1]->AsString(), false);
+    for (const FString& Part : Parts) Items.Add(MakeShared<FJsonValueString>(Part));
+    Out = MakeShared<FJsonValueArray>(Items);
+    return true;
+}
+
+// As a name's path is read, off a value that has no name.
+bool FRunner::PathOff(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
+{
+    FNames Held;
+    if (!Eval(Expr.Items[1], Names, Held.Add(TEXT("value"))))
+    {
+        return false;
+    }
+    FString Why;
+    const FString Path = TEXT("value") + Expr.Items[0].Text;
+    Out = ReadPath(Path, Held, Why);
+    Out = Out.IsValid() ? Out : Unsent(Path, Held);
+    return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), Why);
 }
 
 int64 FRunner::SizeOf(const TSharedPtr<FJsonValue>& Value)

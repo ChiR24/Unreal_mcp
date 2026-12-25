@@ -58,6 +58,12 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a place and a turn given as lists are read by name"),
               Picks(TEXT("(let at (obj :place (list 10 20 30) :turn (list 1 2 3)))\n(return (+ at.place.x at.place.z at.turn.yaw))")), 42.0);
     TestEqual(TEXT("a list of something else is not"), Picks(TEXT("(let at (list \"a\" \"b\"))\n(return at.x)")), -1.0);
+    // A field read straight off what gives it, as it is written: a call, a pick from a list.
+    TestEqual(TEXT("(value).field.path reads into any value"),
+              Picks(TEXT("(return (+ (obj :a (list 5 6) :b 3).b (nth (list (obj :n 40)) 0).n (obj :a (list 500 600)).a.1 (* (len (list 1 2)) .5)))")), 644.0);
+    TestEqual(TEXT("one that is not there takes a try's other value"), Picks(TEXT("(let n (try (obj :b 3).c 7))\n(return n)")), 7.0);
+    TestEqual(TEXT("and stops the script without one"), Picks(TEXT("(let n (obj :b 3).c)\n(return n)")), -1.0);
+    TestEqual(TEXT("as a name's does"), Code, FString(TEXT("SCRIPT_VALUE")));
     const FString Branches = TEXT("(let n %d)\n(if (== n 1) (return 10) (elif (== n 2) (return 20)) (elif (== n 3) (return 30)) (else (return 40)))");
     for (int32 Each = 1; Each <= 4; ++Each)
     {
@@ -71,6 +77,11 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("one that stops in its third turn"), Picks(TEXT("(let xs (map a (range 5) (nth (list 7 8) a)))\n(return xs.0)")), -1.0);
     TestEqual(TEXT("keeps what the first two gave"), Gathered, 2);
     TestEqual(TEXT("a return among them ends the script"), Picks(TEXT("(let xs (map a (list 1 2 3) (if (> a 1) (return a)) a))\n(return 0)")), 2.0);
+    TestEqual(TEXT("one inside what is returned gives its own value, not the list begun"), Picks(TEXT("(return (map a (list 1 2 3) (if (> a 1) (return a)) a))")), 2.0);
+    TestEqual(TEXT("steps go before a name's value, and before either side's of an (if ...)"),
+              Picks(TEXT("(let n (let a 2) (+ a 1))\n(return (+ n (if (== n 3) (let b 10) (* b 2) (else (let c 7) c)) (if (> n 5) 0 (let d 100) (+ d 1))))")), 124.0);
+    TestEqual(TEXT("(split text by) gives the parts, (+ a) is a itself and (- a) its negative"),
+              Picks(TEXT("(let p (split \"/Game/Props/SM_A\" \"/\"))\n(return (+ (* 10 (len p)) (if (== (nth p 3) \"SM_A\") 1 0) (len (+ (map a (list 1 2) a))) (- 3)))")), 40.0);
     const auto Checked = [](const TCHAR* Text)
     {
         TArray<McpGraphCode::FSExpr> Script;
@@ -78,6 +89,12 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
         return McpGraphCode::ParseScript(Text, Script, Error) && Check(Script, TSet<FString>(), Error, Refused) ? FString(TEXT("ok")) : Refused;
     };
     TestEqual(TEXT("which the check takes"), Checked(TEXT("(let xs (map a (range 3) (let b a) (+ a b)))")), FString(TEXT("ok")));
+    TestEqual(TEXT("steps of an (if ...) too, where they can be of one side alone"), Checked(TEXT("(let n (let a 1) (if true a (let b 2) b))")), FString(TEXT("ok")));
+    TestEqual(TEXT("not where they may be of either"), Checked(TEXT("(let n (if true (list 1) (list 2) 3))")), FString(TEXT("SCRIPT_INVALID")));
+    TestEqual(TEXT("nor two values for one name"), Checked(TEXT("(let n (list 1) (list 2))")), FString(TEXT("SCRIPT_INVALID")));
+    TestEqual(TEXT("and a list read off its call"), Checked(TEXT("(let r (map a (control_actor.list :limit 5).actors a.name))")), FString(TEXT("ok")));
+    TestEqual(TEXT("whose parameters are checked as anywhere"), Checked(TEXT("(let r (control_actor.list :nosuchparam 5).actors)")), FString(TEXT("UNDECLARED_PARAMETER")));
+    TestEqual(TEXT("not a field of nothing"), Checked(TEXT("(let n 1)\n(return (+ n .label))")), FString(TEXT("SCRIPT_UNBOUND_NAME")));
     TestEqual(TEXT("and an (elif ...) with no (else ...)"), Checked(TEXT("(let n 1)\n(if (== n 1) (let a n) (elif (== n 2) (let b n)))")), FString(TEXT("ok")));
     TestEqual(TEXT("their names unknown after it"), Checked(TEXT("(let xs (map a (range 3) (let b a) b))\n(return b)")), FString(TEXT("SCRIPT_UNBOUND_NAME")));
     TestEqual(TEXT("and its last form a value"), Checked(TEXT("(let xs (map a (range 3) (let b a)))")), FString(TEXT("SCRIPT_INVALID")));

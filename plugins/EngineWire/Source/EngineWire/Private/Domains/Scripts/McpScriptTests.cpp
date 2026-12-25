@@ -59,11 +59,11 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a folded alias pins its selector"), CodeOf(TEXT("(control_actor.find_by_name :name \"X\")"), None), FString(TEXT("ok")));
     TestEqual(TEXT("a compare takes two values, no more"), CodeOf(TEXT("(return (< 1 2 3))"), None), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("a sum takes more"), CodeOf(TEXT("(return (+ \"a\" 1 \"b\"))"), None), FString(TEXT("ok")));
-    TestEqual(TEXT("an operator takes two values"), CodeOf(TEXT("(return (+ 1))"), None), FString(TEXT("SCRIPT_INVALID")));
+    TestEqual(TEXT("an operator takes two values"), CodeOf(TEXT("(return (* 1))"), None), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("(if cond a b) is a value"), CodeOf(TEXT("(let a 1)\n(return (+ (if a 10 20) 1))"), None), FString(TEXT("ok")));
     TestEqual(TEXT("a value if needs its second value"), CodeOf(TEXT("(let x (if true 1))"), None), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("a value if takes two values, no more"), CodeOf(TEXT("(let x (if true 1 2 3))"), None), FString(TEXT("SCRIPT_INVALID")));
-    TestEqual(TEXT("a value if takes no (else ...)"), CodeOf(TEXT("(let x (if true 1 (else 2)))"), None), FString(TEXT("SCRIPT_INVALID")));
+    TestEqual(TEXT("its second may stand in an (else ...)"), CodeOf(TEXT("(let x (if true 1 (else 2)))"), None), FString(TEXT("ok")));
     TestEqual(TEXT("names are checked in the value not picked too"), CodeOf(TEXT("(let x (if true 1 nobody))"), None),
               FString(TEXT("SCRIPT_UNBOUND_NAME")));
     TestEqual(TEXT("the statement if still needs no else"), CodeOf(TEXT("(if true (let x 1))"), None), FString(TEXT("ok")));

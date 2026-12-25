@@ -1,12 +1,15 @@
 #include "Domains/Scripts/McpScript.h"
 
 #include "HAL/PlatformTime.h"
-#include "Misc/ScopeExit.h"
 
 namespace McpScript
 {
 bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
 {
+    if (bReturned)
+    {
+        return true; // a (return ...) inside the expression under way ended the script: what is left of it is not worked out
+    }
     ErrorCode = Code;
     bOnlyRead = bReturning && (Code == TEXT("SCRIPT_VALUE") || Code == TEXT("SCRIPT_TYPE"));
     Error = Line > 0 ? FString::Printf(TEXT("Line %d: %s"), Line, *Message) : Message;
@@ -35,14 +38,14 @@ bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
     Bound.Reset();
     Sizes.Reset();
     PassStarted = FPlatformTime::Seconds();
-    const bool bRan = Stmts(Forms, 0, FNames());
+    const bool bRan = Stmts(Forms, 0, Forms.Num(), FNames());
     HeldSeconds += FPlatformTime::Seconds() - PassStarted;
     return bRan;
 }
 
-bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames Names)
+bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, FNames Names, TSharedPtr<FJsonValue>* Value)
 {
-    for (int32 At = From; At < Body.Num() && !bReturned; ++At)
+    for (int32 At = From; At < To && !bReturned; ++At)
     {
         // Every statement, not only every call: loops of plain statements must not hold the game thread past it either.
         if (PlainLinesOver())
@@ -51,7 +54,7 @@ bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames
             return Fail(Body[At].Line, TEXT("SCRIPT_DEADLINE"), Late() +
                 (Next < Memo.Num() ? TEXT(" going over the lines it ran before a step that answered later; nothing further ran.") : TEXT("; nothing further ran.")));
         }
-        if (!Stmt(Body[At], Names))
+        if (!(Value && At == To - 1 ? Eval(Body[At], Names, *Value) : Stmt(Body[At], Names)))
         {
             if (Bound.Num() == 0) // the innermost block first: its names hold those around it
             {
@@ -63,6 +66,12 @@ bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames
     return true;
 }
 
+// The value of a block: its last form's, after the statements before it.
+bool FRunner::Block(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, const FNames& Names, TSharedPtr<FJsonValue>& Out)
+{
+    return To - From == 1 ? Eval(Body[From], Names, Out) : Stmts(Body, From, To, Names, &Out);
+}
+
 // The forms McpScriptCheck.cpp accepted: their shapes are not checked again here.
 bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
 {
@@ -70,7 +79,7 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
     const TGuardValue<bool> Reads(bReturning, HeadIs(Form, TEXT("return")));
     if (HeadIs(Form, TEXT("let")))
     {
-        if (!Eval(Form.Items[2], Names, Value))
+        if (!Block(Form.Items, 2, Form.Items.Num(), Names, Value))
         {
             return false;
         }
@@ -91,7 +100,7 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
         {
             FNames Inner = Names;
             Inner.Add(Form.Items[1].Text, Item);
-            if (!Stmts(Form.Items, 3, Inner))
+            if (!Stmts(Form.Items, 3, Form.Items.Num(), MoveTemp(Inner)))
             {
                 return false;
             }
@@ -111,9 +120,9 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
         const bool bElse = Form.Items.Num() > 3 && HeadIs(Form.Items.Last(), TEXT("else"));
         if (IsTrue(Value))
         {
-            return Stmts(TArray<McpGraphCode::FSExpr>(Form.Items.GetData(), Form.Items.Num() - (bElse ? 1 : 0)), 2, Names);
+            return Stmts(Form.Items, 2, Form.Items.Num() - (bElse ? 1 : 0), Names);
         }
-        return !bElse || Stmts(Form.Items.Last().Items, 1, Names);
+        return !bElse || Stmts(Form.Items.Last().Items, 1, Form.Items.Last().Items.Num(), Names);
     }
     if (HeadIs(Form, TEXT("expect")))
     {
@@ -126,8 +135,11 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
         {
             return false;
         }
-        Returned = Value.IsValid() ? Value : MakeShared<FJsonValueNull>();
-        bReturned = true;
+        if (!bReturned) // else by one inside this one's value, which ended the script first
+        {
+            Returned = Value.IsValid() ? Value : MakeShared<FJsonValueNull>();
+            bReturned = true;
+        }
         return true;
     }
     return Eval(Form, Names, Value);
@@ -136,6 +148,10 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
 bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
     using McpGraphCode::FSExpr;
+    if (bReturned)
+    {
+        return true; // as in Fail
+    }
     if (Expr.Type != FSExpr::EType::List)
     {
         FString Why;
@@ -145,68 +161,25 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         }
         return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), Why);
     }
-    if (IsCall(Expr) || HeadIs(Expr, TEXT("try")))
+    if (IsCall(Expr) || IsPathOff(Expr) || HeadIs(Expr, TEXT("try")))
     {
-        return IsCall(Expr) ? Call(Expr, Names, Out) : Try(Expr, Names, Out);
+        return IsCall(Expr) ? Call(Expr, Names, Out) : IsPathOff(Expr) ? PathOff(Expr, Names, Out) : Try(Expr, Names, Out);
     }
     if (Expr.Items.Num() == 0 || Expr.Items[0].Type != FSExpr::EType::Symbol)
     {
         return Fail(Expr.Line, TEXT("SCRIPT_INVALID"), TEXT("a list that is not a call or a form is not an expression."));
     }
-    // (if cond a b) as a value: cond judged as the statement (if ...) judges it, and only the value it picks evaluated.
+    // (if cond a stmt ... b) as a value: cond judged as the statement (if ...) judges it, and only the side it picks evaluated.
     if (HeadIs(Expr, TEXT("if")))
     {
-        return Eval(Expr.Items[1], Names, Out) && Eval(Expr.Items[IsTrue(Out) ? 2 : 3], Names, Out);
+        const bool bElse = HeadIs(Expr.Items.Last(), TEXT("else"));
+        const TArray<FSExpr>& Other = bElse ? Expr.Items.Last().Items : Expr.Items;
+        return Eval(Expr.Items[1], Names, Out) && (IsTrue(Out) ? Block(Expr.Items, 2, bElse ? Expr.Items.Num() - 1 : 3, Names, Out)
+                                                               : Block(Other, bElse ? 1 : 3, Other.Num(), Names, Out));
     }
-    // (map item list stmt ... value) collects a list: a loop's lets bind nothing outside it, so none could gather one. What
-    // an item takes before its value (set a sound, measure it) goes before it. (filter item list cond) keeps the items cond holds for.
-    const bool bFilter = HeadIs(Expr, TEXT("filter"));
-    if (bFilter || HeadIs(Expr, TEXT("map")))
+    if (HeadIs(Expr, TEXT("map")) || HeadIs(Expr, TEXT("filter")))
     {
-        TSharedPtr<FJsonValue> Over;
-        if (!Eval(Expr.Items[2], Names, Over))
-        {
-            return false;
-        }
-        if (!Over.IsValid() || Over->Type != EJson::Array)
-        {
-            return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s %s ...) goes over a list, and this value is not one."), *Expr.Items[0].Text, *Expr.Items[1].Text));
-        }
-        TArray<TSharedPtr<FJsonValue>> Made;
-        // A run that stops in a later turn still tells what the finished ones gave: minutes of measuring were lost with it.
-        ON_SCOPE_EXIT { if (!ErrorCode.IsEmpty() && Made.Num() > 0) { Gathered = Made; } };
-        int64 Nodes = 1;
-        for (const TSharedPtr<FJsonValue>& Item : Over->AsArray())
-        {
-            FNames Inner = Names;
-            Inner.Add(Expr.Items[1].Text, Item);
-            for (int32 At = 3; At < Expr.Items.Num() - 1 && !bReturned; ++At)
-            {
-                if (!Stmt(Expr.Items[At], Inner))
-                {
-                    return false;
-                }
-            }
-            if (bReturned)
-            {
-                break;
-            }
-            TSharedPtr<FJsonValue> Value;
-            if (!Eval(Expr.Items.Last(), Inner, Value))
-            {
-                return false;
-            }
-            if (bFilter && !IsTrue(Value))
-            {
-                continue;
-            }
-            if ((Nodes += SizeOf(Made.Add_GetRef(bFilter ? Item : Value))) > MaxValueNodes)
-            {
-                return Fail(Expr.Line, TEXT("SCRIPT_BUDGET"), ValueTooBig());
-            }
-        }
-        Out = MakeShared<FJsonValueArray>(Made);
-        return true;
+        return Each(Expr, Names, Out);
     }
     TArray<TSharedPtr<FJsonValue>> Args;
     const bool bShortCircuit = HeadIs(Expr, TEXT("and")) || HeadIs(Expr, TEXT("or"));
@@ -222,6 +195,10 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         {
             return false;
         }
+    }
+    if (bReturned)
+    {
+        return true;
     }
     const FString& Head = Expr.Items[0].Text;
     if (bShortCircuit || HeadIs(Expr, TEXT("not")))
@@ -258,11 +235,14 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         Sizes.Add(Out, Nodes);
         return true;
     }
-    if (HeadIs(Expr, TEXT("range")) || HeadIs(Expr, TEXT("nth")) || HeadIs(Expr, TEXT("len")) || HeadIs(Expr, TEXT("contains")))
+    using FPick = bool (FRunner::*)(const FSExpr&, const TArray<TSharedPtr<FJsonValue>>&, TSharedPtr<FJsonValue>&);
+    static const TPair<const TCHAR*, FPick> Picks[] = {{TEXT("range"), &FRunner::Range}, {TEXT("nth"), &FRunner::Nth}, {TEXT("len"), &FRunner::Len},
+                                                       {TEXT("contains"), &FRunner::Contains}, {TEXT("split"), &FRunner::Split}};
+    for (const TPair<const TCHAR*, FPick>& Pick : Picks)
     {
-        return HeadIs(Expr, TEXT("range")) ? Range(Expr, Args, Out) : HeadIs(Expr, TEXT("nth")) ? Nth(Expr, Args, Out) : HeadIs(Expr, TEXT("len")) ? Len(Expr, Args, Out) : Contains(Expr, Args, Out);
+        if (HeadIs(Expr, Pick.Key)) return (this->*Pick.Value)(Expr, Args, Out);
     }
-    if (!IsOperator(Expr) || Args.Num() < 2)
+    if (!IsOperator(Expr) || Args.Num() == 0)
     {
         return Fail(Expr.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s ...) is not an expression."), *Head));
     }

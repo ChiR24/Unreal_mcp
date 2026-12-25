@@ -58,6 +58,8 @@ struct FRunLimits
 bool HeadIs(const McpGraphCode::FSExpr& Form, const TCHAR* Word);
 /** A head that names a capability: a dot inside, no |, not a leading dot or a :keyword. */
 bool IsCall(const McpGraphCode::FSExpr& Form);
+/** (.field.path value): what ParseScript makes of (value).field.path. */
+bool IsPathOff(const McpGraphCode::FSExpr& Form);
 /** == (or =) != < <= > >= + - * / % */
 bool IsOperator(const McpGraphCode::FSExpr& Form);
 /** What Name is bound to: the name as written, else the only one that differs from it in case alone; null when none is. */
@@ -188,11 +190,14 @@ private:
     bool Fail(int32 Line, const FString& Code, const FString& Message);
     int32 FrameLine = 0;
     bool AwaitFrame(int32 Line); // false: the run waits for the next engine frame (McpLook::LookFrameReady)
-    bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, FNames Names);
+    // The statements from From up to To, what they bind theirs alone; with Value, the last of them is a value, given there.
+    bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, FNames Names, TSharedPtr<FJsonValue>* Value = nullptr);
+    bool Block(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, const FNames& Names, TSharedPtr<FJsonValue>& Out);
     bool Stmt(const McpGraphCode::FSExpr& Form, FNames& Names);
     bool Expect(const McpGraphCode::FSExpr& Form, FNames& Names); // McpScriptExpect.cpp
     // McpScriptExpect.cpp: (try value instead). Caught, after a failure: true, the failure forgotten, when it is one a try takes.
     bool Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
+    bool Each(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out); // (map ...) and (filter ...)
     bool Caught();
     bool bTrying = false;     // inside the first value of one
     bool bStepFailed = false; // the failure under way is a step's own answer, which Memo keeps as Failed
@@ -201,6 +206,7 @@ private:
     // null and warned of: it stopped the script, and all the script had done was undone for it.
     bool Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
     bool Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
+    bool PathOff(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out); // (value).field.path
     bool bReturning = false; // a (return ...) is evaluated, and neither a call nor a statement inside it
     bool bOnlyRead = false;  // the failure under way was met there
     // McpScriptLists.cpp: an operator, (range ...) and (nth list i), their arguments evaluated.
@@ -209,6 +215,7 @@ private:
     bool Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Len(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Contains(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
+    bool Split(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     // McpScriptCall.cpp: one capability call, its :param value pairs evaluated, validated, authorized and run in-process.
     bool Pairs(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonObject>& Out);
     bool Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonValue>& Out);
