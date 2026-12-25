@@ -55,6 +55,7 @@ FPinRef FDecompiler::ForEachStmt(int32 Index, FState& State, int32 BreakNode)
 TArray<FForm> FDecompiler::LoopBody(const FNode& Node, const FState& State, int32 BreakNode)
 {
     FState Body = State.Child();
+    Body.bLoop = true;
     const FPinRef First = FollowExec(Node, TEXT("LoopBody"));
     if (First.Node != INDEX_NONE)
     {

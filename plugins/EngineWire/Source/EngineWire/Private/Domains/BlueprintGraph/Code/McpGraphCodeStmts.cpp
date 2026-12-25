@@ -50,10 +50,12 @@ int32 FDecompiler::FindJoin(int32 Then, int32 Else) const
 
 void FDecompiler::Stmts(FPinRef At, FState& State, int32 BreakNode, int32 StopNode)
 {
+    bool bOpen = true;
     while (At.Node != INDEX_NONE)
     {
         const int32 Index = At.Node;
         const FNode& Node = Graph.Nodes[Index];
+        bOpen = Node.Outs.ContainsByPredicate([](const FPin& Pin) { return Pin.bExec; });
         if (Index == StopNode)
         {
             return;
@@ -86,7 +88,11 @@ void FDecompiler::Stmts(FPinRef At, FState& State, int32 BreakNode, int32 StopNo
         case EKind::Branch:
         {
             const int32 Join = BranchStmt(Index, State, StopNode);
-            const int32 JoinIn = Join == INDEX_NONE ? INDEX_NONE : Graph.Nodes[Join].Ins.IndexOfByPredicate([](const FPin& Pin) { return Pin.bExec; });
+            if (Join == INDEX_NONE)
+            {
+                return; // each side has said where it ends
+            }
+            const int32 JoinIn = Graph.Nodes[Join].Ins.IndexOfByPredicate([](const FPin& Pin) { return Pin.bExec; });
             At = FPinRef{Join, JoinIn};
             continue;
         }
@@ -135,6 +141,12 @@ void FDecompiler::Stmts(FPinRef At, FState& State, int32 BreakNode, int32 StopNo
         }
         At = CallStmt(Index, State);
     }
+    // The path ends here and the code goes on after the (if ...) around it: unsaid, writing the text back wired this end to
+    // what follows.
+    if (StopNode != INDEX_NONE && bOpen)
+    {
+        State.Lines.Add(FForm{State.Pad() + (State.bLoop ? TEXT("(continue") : TEXT("(return")), FString(), {}, 1});
+    }
 }
 
 // The path runs on into a node already printed: Epic's reader stops here and the rest goes unsaid.
@@ -171,13 +183,10 @@ int32 FDecompiler::BranchStmt(int32 Index, FState& State, int32 StopNode)
     const int32 Join = FindJoin(Then.Node, Else.Node);
     const int32 InnerStop = Join != INDEX_NONE ? Join : StopNode;
     FState ThenState = State.Child();
-    if (Then.Node != INDEX_NONE)
-    {
-        Stmts(Then, ThenState, INDEX_NONE, InnerStop);
-    }
+    Stmts(Then, ThenState, INDEX_NONE, InnerStop);
     TArray<FForm> Body = OrPlaceholder(ThenState.Lines, ThenState);
-    const bool bElse = Else.Node != INDEX_NONE && Else.Node != Join;
-    if (bElse && Graph.Nodes[Else.Node].Kind == EKind::Branch && !Visited.Contains(Else.Node))
+    const bool bElse = Else.Node != InnerStop; // unwired, it ends here while the code goes on
+    if (bElse && Else.Node != INDEX_NONE && Graph.Nodes[Else.Node].Kind == EKind::Branch && !Visited.Contains(Else.Node))
     {
         Body.Add(ElifForm(Else.Node, State.Child(1), InnerStop));
     }
@@ -212,13 +221,10 @@ FForm FDecompiler::ElifForm(int32 Index, const FState& State, int32 StopNode)
     const FPinRef Then = FollowExec(Node, TEXT("then"));
     const FPinRef Else = FollowExec(Node, TEXT("else"));
     FState ThenState = State.Child();
-    if (Then.Node != INDEX_NONE)
-    {
-        Stmts(Then, ThenState, INDEX_NONE, StopNode);
-    }
+    Stmts(Then, ThenState, INDEX_NONE, StopNode);
     TArray<FForm> Body = OrPlaceholder(ThenState.Lines, ThenState);
-    const bool bElse = Else.Node != INDEX_NONE && Else.Node != StopNode;
-    if (bElse && Graph.Nodes[Else.Node].Kind == EKind::Branch && !Visited.Contains(Else.Node))
+    const bool bElse = Else.Node != StopNode;
+    if (bElse && Else.Node != INDEX_NONE && Graph.Nodes[Else.Node].Kind == EKind::Branch && !Visited.Contains(Else.Node))
     {
         Body.Add(ElifForm(Else.Node, State.Child(1), StopNode));
     }

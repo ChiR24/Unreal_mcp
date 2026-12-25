@@ -57,7 +57,7 @@ namespace WritePlanParts
 {
 // Epic's _RESERVED (the operators are checked apart), and goto: (event Name (goto nX)) is a body, not a parameter list.
 const TCHAR* const Keywords[] = {TEXT("event"), TEXT("fn"), TEXT("bind"), TEXT("return"), TEXT("if"), TEXT("elif"), TEXT("else"),
-                                 TEXT("for"), TEXT("range"), TEXT("while"), TEXT("break"), TEXT("switch"), TEXT("select"),
+                                 TEXT("for"), TEXT("range"), TEXT("while"), TEXT("break"), TEXT("continue"), TEXT("switch"), TEXT("select"),
                                  TEXT("not"), TEXT("neg"), TEXT("goto")};
 
 // The ids the writer makes for its own forms (Epic's constants), beside the ids the code names.

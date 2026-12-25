@@ -118,6 +118,41 @@ int32 PathsInto(const UEdGraph* Graph, const TCHAR* Text)
 }
 } // namespace McpGraphCodeGrownNodes
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeOpenEndTest, "EngineWire.BlueprintGraph.Code.OpenEnd",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A path that ends inside an (if ...) the code goes on after is read with its end, so writing what was read leaves it
+// unwired: it was wired to the statement after. An empty body is written as it is read.
+bool FMcpGraphCodeOpenEndTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpGraphCodeGrownNodes;
+    const FSubject Subject;
+    if (!TestNotNull(TEXT("an Actor Blueprint with an event graph"), Subject.Events))
+    {
+        return false;
+    }
+    TArray<FString> Taken;
+    FString Text = TEXT("(event EventBeginPlay\n"
+                        "  (if (Variables|Default|GetA) (if (Variables|Default|GetB) (return)))\n"
+                        "  (Development|PrintString \"guard\")\n"
+                        "  (if (Variables|Default|GetA) (if (Variables|Default|GetB) (Development|PrintString \"one\") (return)))\n"
+                        "  (Development|PrintString \"call\")\n"
+                        "  (if (Variables|Default|GetA) (if (Variables|Default|GetB) (Variables|Default|SetK 1.0)) (elif (Variables|Default|GetC) (return)))\n"
+                        "  (Development|PrintString \"side\")\n"
+                        "  (for i (range 3) (if (Variables|Default|GetA) (if (Variables|Default|GetB) (continue))) (Development|PrintString \"pass\"))\n"
+                        "  (while (Variables|Default|GetC) _))");
+    for (int32 Pass = 0; Pass < 3; ++Pass)
+    {
+        TestEqual(TEXT("it is written"), WriteInto(Subject.Blueprint, Subject.Events, Text, Taken), FString());
+        TestTrue(FString::Printf(TEXT("no path that ended goes on, pass %d:\n%s"), Pass, *Text),
+                 PathsInto(Subject.Events, TEXT("guard")) == 2 && PathsInto(Subject.Events, TEXT("call")) == 2 &&
+                     PathsInto(Subject.Events, TEXT("side")) == 3 && PathsInto(Subject.Events, TEXT("pass")) == 2);
+        Text = Subject.Read(TEXT("EventBeginPlay"));
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeManyOperandsTest, "EngineWire.BlueprintGraph.Code.ManyOperands",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

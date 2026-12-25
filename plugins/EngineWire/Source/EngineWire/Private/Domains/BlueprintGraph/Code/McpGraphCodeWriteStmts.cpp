@@ -64,6 +64,10 @@ bool FTranspiler::Stmts(const TArray<FSExpr>& Body, int32 From, FBindings Bindin
     {
         const FSExpr& Statement = Body[At];
         Line = Statement.Line > 0 ? Statement.Line : Line;
+        if (Statement.Type == FSExpr::EType::Symbol && Statement.Text == TEXT("_"))
+        {
+            continue; // an empty body, as the reader prints one
+        }
         if (Statement.Type != FSExpr::EType::List || Statement.Items.Num() == 0)
         {
             return Fail(FString::Printf(TEXT("A statement is a list, got: %s"), *Statement.Text));
@@ -138,6 +142,11 @@ bool FTranspiler::Stmt(const FSExpr& Statement, FBindings& Bindings, FFlow& Flow
             }
         }
         Flow.Pending.Reset();
+        return true;
+    }
+    if (IsHead(Statement, TEXT("continue")))
+    {
+        Flow.Pending.Reset(); // this pass of the loop ends here
         return true;
     }
     if (IsHead(Statement, TEXT("goto")))

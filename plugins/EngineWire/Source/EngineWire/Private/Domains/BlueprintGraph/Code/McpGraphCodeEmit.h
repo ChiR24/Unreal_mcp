@@ -34,9 +34,10 @@ struct FState
     FBindings Bindings;
     int32 Indent = 1;
     TArray<FForm> Lines;
+    bool bLoop = false; // inside a loop's body
 
     FString Pad() const { return FString::ChrN(Indent * 2, TEXT(' ')); }
-    FState Child(int32 Extra = 1) const { return FState{Bindings, Indent + Extra, {}}; }
+    FState Child(int32 Extra = 1) const { return FState{Bindings, Indent + Extra, {}, bLoop}; }
 };
 
 // McpGraphCodeFormat.cpp: Epic's tables and formatting helpers.
