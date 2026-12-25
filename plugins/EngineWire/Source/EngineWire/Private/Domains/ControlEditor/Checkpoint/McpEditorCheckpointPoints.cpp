@@ -19,7 +19,7 @@ namespace // inside the module namespace: a unity blob merges files, and these h
 constexpr int32 MaxListed = 200;
 
 TMap<FString, FCheckpoint> GPoints;
-FDelegateHandle GAddedHandle, GRemovedHandle, GSavedHandle, GBufferHandle, GStateHandle;
+FDelegateHandle GAddedHandle, GRemovedHandle, GPreSaveHandle, GSavedHandle, GBufferHandle, GStateHandle;
 TWeakObjectPtr<UTransBuffer> GBuffer;
 
 int32 LiveSteps(const UTransBuffer* Trans)
@@ -46,6 +46,14 @@ void Note(TArray<FString>& List, const FString& Path)
     }
 }
 
+// Whether Asset, of which the registry is told as a new one, was there when Point opened.
+bool WasThere(const FCheckpoint& Point, const FAssetData& Asset)
+{
+    const FString Path = Asset.PackageName.ToString();
+    const bool bOldFile = Asset.IsAssetLoaded() && !Point.Saved.Contains(Path) && FPackageName::DoesPackageExist(Path); // no save since has written it
+    return bOldFile || Point.Before.Contains(Asset.PackageName);
+}
+
 void Unbind()
 {
     if (FModuleManager::Get().IsModuleLoaded(TEXT("AssetRegistry")))
@@ -54,6 +62,7 @@ void Unbind()
         Registry.OnAssetAdded().Remove(GAddedHandle);
         Registry.OnAssetRemoved().Remove(GRemovedHandle);
     }
+    UPackage::PreSavePackageWithContextEvent.Remove(GPreSaveHandle);
     UPackage::PackageSavedWithContextEvent.Remove(GSavedHandle);
     if (UTransBuffer* Trans = GBuffer.Get())
     {
@@ -62,6 +71,7 @@ void Unbind()
     }
     GAddedHandle.Reset();
     GRemovedHandle.Reset();
+    GPreSaveHandle.Reset();
     GSavedHandle.Reset();
     GBufferHandle.Reset();
     GStateHandle.Reset();
@@ -85,7 +95,7 @@ void Bind()
         for (TPair<FString, FCheckpoint>& Each : GPoints)
         {
             FCheckpoint& Point = Each.Value;
-            if (Point.Unsaved.Contains(Asset.PackageName))
+            if (WasThere(Point, Asset))
             {
                 continue;
             }
@@ -105,7 +115,18 @@ void Bind()
         for (TPair<FString, FCheckpoint>& Each : GPoints)
         {
             Note(Each.Value.Removed, Asset.PackageName.ToString());
-            Each.Value.Unsaved.Remove(Asset.PackageName); // one made anew under its name is made since
+            Each.Value.Before.Remove(Asset.PackageName); // one made anew under its name is made since
+        }
+    });
+    GPreSaveHandle = UPackage::PreSavePackageWithContextEvent.AddLambda([](UPackage* Package, FObjectPreSaveContext) {
+        const FString Name = Package ? Package->GetName() : FString();
+        const bool bFile = Name.StartsWith(TEXT("/Game/")) && FPackageName::DoesPackageExist(Name);
+        for (TPair<FString, FCheckpoint>& Each : GPoints)
+        {
+            if (bFile && !Each.Value.Saved.Contains(Name)) // else a save since may have made that file
+            {
+                Each.Value.Before.Add(Package->GetFName());
+            }
         }
     });
     GSavedHandle = UPackage::PackageSavedWithContextEvent.AddLambda(
@@ -164,7 +185,7 @@ FCheckpoint& OpenPoint(const FString& Caller)
     {
         if (It->IsDirty() && It->GetName().StartsWith(TEXT("/Game/")) && !FPackageName::DoesPackageExist(It->GetName()))
         {
-            Point.Unsaved.Add(It->GetFName());
+            Point.Before.Add(It->GetFName());
         }
     }
     Bind();

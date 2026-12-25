@@ -122,7 +122,8 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
 }
 
 // A script stopped after an import over a mesh: undo takes back the collision it gave the mesh, not the import, and both were
-// saved. Its reply said all was undone, while the file and the editor held two different meshes.
+// saved. Its reply said all was undone, while the file and the editor held two different meshes. The registry is told of the mesh
+// as of a new one, so the reply offered to delete what had been there before.
 bool FMcpImportStoppedTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -132,7 +133,8 @@ bool FMcpImportStoppedTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpLeaningPlate(), *File));
     Daily->Run(TEXT(R"((asset.duplicate :sourcePath "/Engine/BasicShapes/Cube" :destinationPath "/Game/DAILY/SM_DAILY"))"));
     Daily->bStops = true;
-    Daily->Start(TEXT(R"((asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true)
+    Daily->Start(TEXT(R"((asset.process_asset :process "mesh_collision" :assetPath "/Game/DAILY/SM_DAILY" :collisionType "none")
+(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true)
 (asset.process_asset :process "mesh_collision" :assetPath "/Game/DAILY/SM_DAILY" :collisionType "box")
 (control_actor.get_transform :actorName "DAILY_A"))"), {TEXT("asset.import")});
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
@@ -143,7 +145,7 @@ bool FMcpImportStoppedTest::RunTest(const FString& Parameters)
         }
         const FString Said = Daily->bOff ? FString() : Daily->Finish();
         TestTrue(TEXT("it stops where the actor is not: ") + Said, Daily->bOff || Daily->ErrorCode == TEXT("ACTOR_NOT_FOUND"));
-        TestTrue(TEXT("says what undo does not reach"), Daily->bOff || Said.Contains(TEXT("the assets in notUndone stay")));
+        TestTrue(TEXT("says what undo does not reach, and not that it made it: ") + Said, Daily->bOff || Said.Contains(TEXT("the assets in notUndone stay")));
         TestTrue(TEXT("and that the file holds more than the editor"), Daily->bOff || Said.Contains(TEXT("The files of filesNotUndone still hold")));
         IFileManager::Get().Delete(*File, false, true, true);
         return true;
