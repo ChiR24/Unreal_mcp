@@ -28,7 +28,7 @@ EngineWire is a free, open-source Unreal Engine [MCP](https://modelcontextprotoc
 [日本語](https://enginewire.dev/ja) · [中文](https://enginewire.dev/zh) · [한국어](https://enginewire.dev/ko) · [Español](https://enginewire.dev/es) · [Português](https://enginewire.dev/pt) · [Français](https://enginewire.dev/fr) · [Deutsch](https://enginewire.dev/de) · [Русский](https://enginewire.dev/ru) · [Italiano](https://enginewire.dev/it) · [हिन्दी](https://enginewire.dev/hi)
 
 > [!NOTE]
-> **This page follows `dev`.** It includes [unreleased changes](CHANGELOG.md) since the [0.6.1-beta-c pre-release](https://github.com/ChiR24/Unreal_mcp/releases/tag/v0.6.1-beta-c). The stable release is [0.6.0](https://github.com/ChiR24/Unreal_mcp/releases/latest): 453 capabilities, Unreal 5.0 to 5.8. [What's new](https://enginewire.dev/whats-new) says what the beta brings, and whether to wait. Coming from 0.5? [Upgrading](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading) says what changes.
+> **This page follows `dev`.** It includes [unreleased changes](CHANGELOG.md) since the [0.6.1-beta-d pre-release](https://github.com/ChiR24/Unreal_mcp/releases/tag/v0.6.1-beta-d). The stable release is [0.6.0](https://github.com/ChiR24/Unreal_mcp/releases/latest): 453 capabilities, Unreal 5.0 to 5.8. [What's new](https://enginewire.dev/whats-new) says what the beta brings, and whether to wait. Coming from 0.5? [Upgrading](https://github.com/ChiR24/Unreal_mcp/wiki/Upgrading) says what changes.
 
 <br>
 

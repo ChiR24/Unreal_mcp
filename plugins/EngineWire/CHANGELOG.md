@@ -6,7 +6,11 @@ All notable changes to the EngineWire plugin (formerly McpAutomationBridge) will
 
 ## [Unreleased]
 
-Plugin-side changes since the `v0.6.1-beta-c` tag. The server-side view, with every new action, is in the root `CHANGELOG.md`.
+_Nothing yet._
+
+## [0.6.1-beta-d] - 2026-12-25
+
+Plugin-side changes since the `v0.6.1-beta-c` tag, from the code diff. The server-side view is in the root `CHANGELOG.md`.
 
 ### Added
 - **Rendering pack** (`EngineWireRendering`: `Domains/Toon`, `Glass`, `LookDev`): looks compiled from the scene and judged on the frame the engine draws (#807).
@@ -39,9 +43,18 @@ Plugin-side changes since the `v0.6.1-beta-c` tag. The server-side view, with ev
 - **Search** splits a summary's names once, with its words (#848).
 - **Connect AI apps** (`SMcpConnectAppsPanel`) is the first section of both settings pages, and `SMcpStatusBarWidget` reads `remote on` while remote access is.
 
+### Security
+- **Callers held to folders** (`policy.heldCallers` in every record; `Core/Security/Records`, `Core/Security/Names`): refused or kept inside their paths, and `McpReplyWords.cpp` takes the names of other teams' actors and packages out of replies and log lines (#862 to #868, #875, #876, #878).
+- **Remote access** (`McpRemoteConfig`, `OAuth`): on only where `Saved/MCP/remote-access-switch.txt` says so, room for sign-ins that strangers cannot fill, and no expired tunnel certificate is served (#856).
+- **Project files** (`Foundation/BridgeHelpers/Security/ProjectFile`): a new file is put in place in one step, and what a stopped writer left is put right (#858).
+- **Tokens** (`Foundation/Authority`): a token file that was replaced or removed counts from the next call.
+
 ### Fixed
 - **UE 5.0**: mesh reads, and modal and convolution audio, compile only where the engine has what they need (`FEATURE_UNAVAILABLE` elsewhere) (#807, #834).
-- **Windows**: MSVC builds and links in a C++ project; OR-Tools loads without a system dialog (`LoadQuietly`), socket waits end when the socket is shut, loudness is measured, and engine modules under `Engine/Source` are linked plainly.
+- **Directors** (`EngineWirePhysics`): each keeps the id of the build it was compiled for (`BUILD_MISMATCH`), stands in the level of what it drives, and is found in World Partition cells that are not loaded (#850).
+- **Weather** (`EngineWirePhysics/Weather`): particles are traced both ways, so a ceiling shelters, and sky domes are passed through (#850).
+- **Mac**: the bridges an engine supports are packaged with the core's architectures.
+- **Windows**: MSVC builds and links in a C++ project on UE 5.0 to 5.9 (#883); OR-Tools loads without a system dialog (`LoadQuietly`), socket waits end when the socket is shut, loudness is measured, and engine modules under `Engine/Source` are linked plainly.
 - **Ports** (`Transport/McpListenPort.h`): a listener never shares a port, and tries a taken one again for half a minute.
 - **Local door**: `POST` needs `application/json`, `IsLoopbackHost` takes a port or nothing after the host, and `IsForwardingHeader` knows more headers.
 - **Masking**: a result is masked before it is aggregated, paged, kept or selected, and so are `before` and `after` values.

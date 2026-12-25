@@ -59,7 +59,7 @@ This roadmap outlines the comprehensive development plan for expanding the Unrea
 | | Capability records | `{tool, action}` pairs they keep callable |
 | --- | --- | --- |
 | 0.6.0, the stable release | 453 | 1,612 |
-| 0.6.1-beta-c | 783 | 1,967 |
+| 0.6.1-beta-d | 795 | 1,980 |
 | **[`dev` catalog](action-reference.generated.md)** | **795** | **1,980** |
 | The intended surface, all Unreal Engine subsystems and major plugin integrations | | ~2,825 actions, a **planning estimate and not a measured count** |
 

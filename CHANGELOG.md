@@ -9,8 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 🏷️ [Unreleased]
 
+_Nothing yet._
+
+---
+
+## 🏷️ [0.6.1-beta-d] - 2026-12-25
+
 > [!NOTE]
-> Everything on `dev` since the `v0.6.1-beta-c` tag. The catalog grows from 783 to 795 capability records (1,967 to 1,980 callable `{tool, action}` pairs).
+> **Beta.** Published as a semver prerelease (`0.6.1-beta-d`) under the npm `beta` dist-tag, so `npm install` keeps serving the newest stable release, **`0.6.0`**. This section is everything on `dev` since the `v0.6.1-beta-c` tag, written from the code diff.
+
+> [!IMPORTANT]
+> ### 🧭 Steadier: shorter replies, one undo for one call, and nothing claimed that did not happen
+> The catalog grows from 783 to 795 capability records (1,967 to 1,980 callable `{tool, action}` pairs). New are looks (toon, glass, measured materials), shots (coverage, one-take camera paths, store pictures) and queries on long results. Most of the work went into what was there: an edit keeps what it was not asked to change, long work no longer holds the editor, and a token or app limited to some folders stays inside them.
+> **This release contains breaking changes**: see **⚠️ Migration** below.
 
 <details>
 <summary><b>✨ Added</b></summary>
@@ -19,12 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Shots** (#807): `compile_coverage`, `compile_camera_path` and `audit_camera_path`; `create_render_job` `renderGraph`, and `audit_sequence` `render` for the finished frames; storefront pictures with `compile_store_shots` and `audit_store_shots`.
 - **Rooms and slices** (#808): `compile_interior` fits a room (`roomActor`), judges a `brief` and offers `corrections`; `compile_floor_plan` lays out a room `program`; `compile_vertical_slice` `place` puts keys and goals where the level still plays through.
 - **Guards and squads** (#808): stealth guards see by light and hear through walls; squads fight by a plan with cover, suppression and bounds.
-- **Questions to a long list** (#808): `query_result` filters, sorts, groups, aggregates or compares the rows behind `page.handle` without running the call again.
+- **Queries on a long result** (#808): `query_result` filters, sorts, groups, aggregates or compares the rows behind `page.handle` without running the call again.
 - **Walk check** (#808): `set_transform` of two or more solids names each one nobody can walk to; `walkCheck: false` skips it.
 - **Imports**: the file can come with the call (`sourceData`, up to 3 MB) (#808), and `nanite` turns Nanite on or off before the mesh is built.
 - **One member described**: a describe by a member's own action (`manage_gas` + `set_effect_stacking`) answers that member alone, at about a third of the family's contract; a search row points at the member the request names.
 - **`inspect_class`** lists what a class declares, each with its default, and counts what it inherits; `inherited` and `propertyNames` list more.
 - **Abilities**: `configure_asc` `attribute_set` gives an actor its attributes, `configure_gameplay_effect` takes `executeOnApplication`, and `sample_motion` reads attributes by name.
+- **Spawning**: `spawn` also sets Blueprint variables, component properties, a material and `attachTo`.
 - **What the player sees**: `sample_motion` `picture` (or a clause such as `outOfPicture < 0.15`) says when and past which edge the actor left the screen.
 - **Bones at a time**: `get_animation_info` takes `times` and `boneNames`.
 - **Materials**: `get_material_info` gives parameter defaults, usages and the channels a wire carries; `material_stats` counts instructions and samplers.
@@ -55,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Play** goes on while the editor is in the background, compiles or shows a notification; calls that change only the running game are taken during it.
 - **What a model reads first** names every area and fits in 2,048 characters; the project's own **Server Instructions** come ahead of the rules.
 - **Folder deletes** keep a folder something outside it uses; `force: true` deletes it anyway.
+- **Duplicate textures**: `clean_import` deletes only saved copies that nothing uses, and names the rest.
 - **MassGameplay** is no longer turned on in every project; `edit_mass_entity` says when it needs it.
 - **Text with no declared limit** is held to 959 characters (was 1,023).
 - **Connect AI apps** comes first on both settings pages and in the status bar's menu.
@@ -65,6 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <details>
 <summary><b>🛡️ Security</b></summary>
 
+- **Tokens and apps limited to some folders** (#862 to #868, #875, #876, #878) are refused what acts on the whole project (builds, settings, plugins, saves, Python). Every other write stays inside their folders, and no reply, log line or count tells them of anything else.
+- **Remote access** (#856): cloud apps get in only on a machine where it was switched on. The sign-in page names no project and leaves deleting for you to tick, and an app that is signed out loses its running calls at once.
+- **Project files** (#858) are written whole: a crash or another program leaves the old file or the new one, never half of one. A capability token that was replaced counts from the next call.
 - **Masking**: a credential stays masked however a reply is shaped (`select`, `aggregate`, `query_result`, a script, an `expect` verdict), in the values before a change, and after `==`, `=>` or `:=`.
 - **The local port**: `POST /mcp` must be `application/json`, a request without a token must name this machine exactly, and more forwarding headers mark it as forwarded.
 - **Scripts**: a step asks for the consent its parameters raise, as a direct call does.
@@ -85,7 +101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Calls by name**: `call_actor_function` and `invoke_reflected_function` refuse an argument the function does not have and take a list in order.
 - **Materials and textures**: missing usages are found (`materialUsage`), unknown channels and curve points past 1 are refused, and no edit writes over a texture it reads.
 - **Meshes**: bakes and imports keep the normals they were given, `generate_lods` keeps imported LODs, and round parts of a hard-surface prop are round, with no face left lying on another.
-- **Imports and replacements**: what stands at the destination stays until the new asset is saved, and an FBX with skeleton or animation options over an existing asset is sent to `reimport`.
+- **Imports and replacements**: what stands at the destination stays until the new asset is saved, hand-placed actors stay until the PCG rules that replace them have run, and an FBX with skeleton or animation options over an existing asset is sent to `reimport`.
 - **Deletes** take each asset nothing else uses, keep the rest (`PARTIAL_FAILURE`), leave folders with other files alone, and work in open World Partition maps (#849).
 - **Animation**: compiled motion plays at the asked rate (#834), analyses read an animation to its end, and notifies, state machines and nodes land where they were named.
 - **Ragdolls and rigs** (#834): both sides' limbs get their whole mass, a rig that fails its rules is discarded (`ASSEMBLY_INCOMPLETE`), and render-only morph targets are kept (`RENDER_ONLY_MORPHS`).
@@ -94,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Videos and pictures**: a capture has its sound in the background and says when the window was minimised; `screenshot` shows Niagara effects running and says when assets still build (`assetsBuilding`).
 - **Play**: `step_frame` runs every frame it reports, keys wait while the game is held, and a Blueprint that does not compile no longer stops a call's Play at a dialog.
 - **Gameplay effects**: `set_effect_duration` keeps the type it is not given, missing values are refused, and the project's own attribute wins over a plugin's.
+- **Physics and recipes**: snow and rain stop at ceilings, compiled flight, orbits, fire, soil, puzzles and vehicles notice when their compile was undone (`BUILD_MISMATCH`) (#850), and jump and sprint end when their input is cancelled.
 - **Widgets** land at their `index`, a list view's entry gets the interface it needs, and a widget that does not compile is not saved.
 - **World**: heightmaps of the wrong size are refused, vegetation keeps its old growth when time runs out, and a sublevel, sun track or camera the call did not make stays as it is.
 - **Audits and verdicts** cover what was looked at and no more: platforms, texture budgets, frame costs, loot, locks, crowds and level layout.
@@ -106,18 +123,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`inspect explain`** judges what is in view by the picture itself, and `simulate_input` leaves EngineWire's own settings and approvals to you.
 - **Several assistants on one editor**: sixteen open calls for local clients that share a token, a refusal says whose Play runs, and two editors no longer share one port (Windows).
 - **Test runs** wait for the project's assets and refuse a second run. EngineWire's own tests run only in an editor started with `-unattended -EngineWireIsolatedTests`.
-- **Windows builds**: the plugin compiles and links with MSVC again, and a damaged OR-Tools file no longer holds the editor at a system dialog.
-- **The proxy** says which calls a crash interrupted also with an explicit local URL, and the registry entry no longer pre-fills one.
+- **Builds**: the plugin compiles and links again on UE 5.0 to 5.9, with MSVC (#883) and on macOS (#884), a Mac package carries the bridge plugins its engine supports, and a damaged OR-Tools file no longer holds the editor at a system dialog.
+- **The proxy** says which calls a crash interrupted also with an explicit local URL, and the registry entry no longer pre-fills one. `init` leaves a client's config as it was when it cannot read or write it (#851).
 
 </details>
 
 <details>
 <summary><b>⚠️ Migration</b></summary>
 
+- **Remote access** has to be switched on once on each machine, in **Tools > Connect AI Apps**: the project's setting, which source control shares, lets no cloud app in by itself. A machine whose apps have signed in before counts as switched on; one used only with scoped tokens does not.
+- **A token or app limited to some folders** gets `PATH_NOT_PERMITTED` for actions on the whole project.
 - **`POST /mcp`** needs `Content-Type: application/json` (`415` otherwise). MCP clients and the stdio proxy send it; `curl -d` alone does not.
 - **`inspect_class`** gives a default as `defaultValue` in its property's row; the `defaultProperties` object is gone, and inherited properties are listed only with `inherited` or `propertyNames`.
 - **Property reads** answer an engine struct as an object instead of export text, and a whole number past 2^53 as text.
 - **`delete`** of a folder something outside it uses is refused without `force: true`.
+- **Smaller ones**: `set_inventory_replication` needs `replicated`, a thumbnail over a file outside `Saved` needs `overwrite: true`, and `restart_editor` answers `pendingDiscardCount` (was `discardedPackageCount`).
+
+</details>
+
+<details>
+<summary><b>🔄 Dependencies</b></summary>
+
+- **npm (dev only)**: `@typescript-eslint/*` 8.77.0, and `@modelcontextprotocol/client` is no longer needed. The package still has no runtime dependencies.
+- **GitHub Actions**: action-gh-release 3.1.0.
+
+</details>
+
+<details>
+<summary><b>📊 Change Statistics</b></summary>
+
+| Metric | Count |
+|--------|-------|
+| Diff range | `v0.6.1-beta-c..v0.6.1-beta-d` |
+| Commits | 652 (640 without merge commits), the release cut and the version bump included |
+| Files changed | 2,724 (2,681 hand-written, not counting generated files and vendored third-party source) |
+| Insertions / deletions | 111,255 / 51,743 (hand-written: 109,036 / 49,659) |
+| Hand-written C++ in the plugins | 67,287 / 12,982 in 1,680 files, plus 31,493 / 368 in 366 C++ test files |
+| Capability records | 795 (was 783) |
+| Callable `{tool, action}` pairs | 1,980 (was 1,967) |
+| Plugin modules / bridge plugins | 19 modules in EngineWire, 16 bridge plugins and the EngineWireRuntime plugin (as before) |
 
 </details>
 
