@@ -23,6 +23,9 @@ TSharedPtr<FJsonValue> ExportSetToJsonValue(void* TargetContainer, FSetProperty*
 /** Data's fields as JSON by their authored names (bEditable: those the Details panel edits); null for a vector or a rotator, which are
  *  read as lists, for a struct with a text of its own, and for one with no field to show. */
 TSharedPtr<FJsonObject> ExportStructFields(const UScriptStruct* Struct, void* Data, bool bEditable = false);
+/** Value as the fields of a Struct: an object as it is, the list of a vector, a rotator or a colour ([r, g, b] or [r, g, b, a]) by
+ *  its names; null for anything else. */
+TSharedPtr<FJsonObject> StructFields(const TSharedPtr<FJsonValue>& Value, const UScriptStruct* Struct);
 /** Sent as FJsonObjectConverter takes it: a vector or a rotator in it that is a list, as a read gives one, by its names, and an
  *  empty reference as None. */
 TSharedRef<FJsonObject> StructJsonForEngine(const TSharedPtr<FJsonObject>& Sent, const UScriptStruct* Struct);

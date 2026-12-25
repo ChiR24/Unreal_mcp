@@ -211,21 +211,18 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
 			}
 		}
 
-		if (ValueField->Type == EJson::Object) {
-			const TSharedPtr<FJsonObject> Object = ValueField->AsObject();
+		if (const TSharedPtr<FJsonObject> Object = McpPropertyReflection::Private::StructFields(ValueField, SP->Struct)) {
 			// 0-1 channels into an FColor, as the reflection importer reads them
 			// (SCS templates took {R: 1, G: 0.82, B: 0.2} as a near-black 1,0,0).
-			if (Object.IsValid() && SP->Struct == TBaseStructure<FColor>::Get() &&
+			if (SP->Struct == TBaseStructure<FColor>::Get() &&
 				McpPropertyReflection::Private::TryImportNormalizedColor(
 					Object, *SP->ContainerPtrToValuePtr<FColor>(TargetContainer))) {
 				return true;
 			}
-			if (Object.IsValid() && SP->Struct) {
-				if (FJsonObjectConverter::JsonObjectToUStruct(
-					McpPropertyReflection::Private::StructJsonForEngine(Object, SP->Struct), SP->Struct,
-					SP->ContainerPtrToValuePtr<void>(TargetContainer), 0, 0)) {
-					return true;
-				}
+			if (FJsonObjectConverter::JsonObjectToUStruct(
+				McpPropertyReflection::Private::StructJsonForEngine(Object, SP->Struct), SP->Struct,
+				SP->ContainerPtrToValuePtr<void>(TargetContainer), 0, 0)) {
+				return true;
 			}
 		}
 
@@ -248,7 +245,7 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
 		OutError = FString::Printf(
 				TEXT("Could not convert value to struct property of type '%s'. Accepted forms: a JSON object of its fields "
 						 "({%s}), the form get_property returns, UE export text ((%s)) or, for Vector/Rotator, a "
-						 "3-element JSON array ([0, 0, 90]); a struct that holds one list (a gameplay tag container) takes "
+						 "3-element JSON array ([0, 0, 90]), for a colour [r, g, b] or [r, g, b, a]; a struct that holds one list (a gameplay tag container) takes "
 						 "a JSON list of its values ([\"Ability.Fire\"])."),
 				TypeName.IsEmpty() ? TEXT("<unknown>") : *TypeName, *FString::Join(JsonFields, TEXT(", ")),
 				*FString::Join(TextFields, TEXT(",")));

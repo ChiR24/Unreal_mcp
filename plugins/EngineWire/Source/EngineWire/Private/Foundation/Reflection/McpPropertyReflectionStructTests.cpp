@@ -1,6 +1,7 @@
 // McpPropertyReflectionStructTests.cpp — an engine struct is read as an object of its fields, and what was read is taken back.
 
 #include "Foundation/Reflection/McpPropertyReflection.h"
+#include "Foundation/Reflection/McpPropertyReflectionPrivate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/Blueprint.h"
@@ -67,6 +68,15 @@ bool FMcpStructJsonTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("kept to the quarter"), Extension->ContainerPtrToValuePtr<FVector>(Mesh)->X, 123456789.25);
     TestFalse(TEXT("four numbers are no place"), McpPropertyReflection::ApplyJsonValueToAnyProperty(Mesh, Extension, Place({4, 5, 6, 7}), Error));
     TestTrue(FString::Printf(TEXT("and leave it (%s)"), *Error), Extension->ContainerPtrToValuePtr<FVector>(Mesh)->X == 123456789.25 && Error.Contains(TEXT("three numbers")));
+
+    // A colour as a list, in bytes or from 0 to 1, by itself and inside another struct; three of four leave the alpha that was there.
+    const auto Bytes = [&Text](const TSharedPtr<FJsonObject>& Fields) { return Text(MakeShared<FJsonValueObject>(Fields)); };
+    const UScriptStruct* const Color = TBaseStructure<FColor>::Get();
+    using McpPropertyReflection::Private::StructFields;
+    using McpPropertyReflection::Private::StructJsonForEngine;
+    TestEqual(TEXT("a list of bytes is a colour"), Bytes(StructJsonForEngine(StructFields(Place({96, 255, 176}), Color), Color)), FString(TEXT("{\"R\":96,\"G\":255,\"B\":176}")));
+    TestEqual(TEXT("one from 0 to 1 too"), Bytes(StructJsonForEngine(StructFields(Place({1, 0.2, 0, 0.6}), Color), Color)), FString(TEXT("{\"R\":255,\"G\":51,\"B\":0,\"A\":153}")));
+    TestFalse(TEXT("two numbers are none"), StructFields(Place({1, 2}), Color).IsValid());
 
     // A whole number JSON cannot hold goes as text both ways; as a number it would be another one.
     FBPVariableDescription Variable, Copy;

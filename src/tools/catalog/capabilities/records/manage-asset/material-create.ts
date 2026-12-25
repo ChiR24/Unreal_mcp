@@ -31,7 +31,7 @@ export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
   r('create_material_instance', 'material', 'Create a material instance from a parent material or another instance (a child instance), optionally with its parameter values already set, or several instances (a palette) in one call.',
     schema({
       name: str('Instance name.'), parentMaterial: str('The parent, as a /Game path: a Material, or another Material Instance for a child instance.'), savePath: str('Folder to make the instance in (default /Game/Materials).'),
-      parameters: { ...MATERIAL_PARAMETER_LIST, description: 'Values it starts with, each {parameterName, parameterType (scalar | vector | texture), value, or texturePath for a texture}. One that does not take is listed under parameters with why and fails the call; the instance stays.' }, save: SAVE,
+      parameters: { ...MATERIAL_PARAMETER_LIST, description: 'Values it starts with, each {parameterName, value (or texturePath), and parameterType (scalar | vector | texture | static_switch) where the value does not tell it}. One that does not take is listed under parameters with why and fails the call; the instance stays.' }, save: SAVE,
       instances: {
         type: 'array', minItems: 1, maxItems: 64, items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, 'x-unreal-reflection-boundary': true,
         description: 'Several instances in one call, in place of name: each {name, and any of parentMaterial, savePath, parameters, save}; what the call itself sends beside them (parentMaterial, savePath, parameters, save) is every entry\'s default. Every entry is reported under instances; the call fails naming any that were not created.',

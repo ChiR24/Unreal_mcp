@@ -17,6 +17,7 @@
 #include "Engine/StaticMeshActor.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionStaticSwitchParameter.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "PhysicsEngine/BodySetup.h"
 
@@ -81,11 +82,14 @@ bool FMcpDailyMaterialsTest::RunTest(const FString& Parameters)
   (obj :edit "add_vector_parameter" :id "tint" :parameterName "Tint" :defaultValue (list 1 0.5 0 1))
   (obj :edit "add_scalar_parameter" :id "glow" :parameterName "Glow" :defaultValue 2)
   (obj :edit "add_math_node" :id "lit" :operation "Multiply")
+  (obj :edit "add_static_switch_parameter" :id "shine" :parameterName "Shine" :defaultValue false)
   (obj :edit "connect_nodes" :from "$tint" :to "$lit.A")
   (obj :edit "connect_nodes" :from "$glow" :to "$lit.B")
-  (obj :edit "connect_nodes" :from "$lit" :to "Main.EmissiveColor"))))
+  (obj :edit "connect_nodes" :from "$lit" :to "$shine.True")
+  (obj :edit "connect_nodes" :from "$tint" :to "$shine.False")
+  (obj :edit "connect_nodes" :from "$shine" :to "Main.EmissiveColor"))))
 (let copies (material.create_material_instance :parentMaterial made.assetPath :savePath "/Game/DAILY" :instances (list
-  (obj :name "MI_DAILY" :parameters (list (obj :parameterName "Tint" :parameterType "vector" :value (list 0 1 0 1)))))))
+  (obj :name "MI_DAILY" :parameters (list (obj :parameterName "Tint" :value (list 0 1 0 1)) (obj :parameterName "Shine" :parameterType "staticSwitch" :value true))))))
 (material.set_material_parameter :parameterKind "scalar" :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Glow" :value 5)
 (let info (material.get_material_info :info "material" :assetPath made.assetPath))
 (return (list graph.compiled info.nodeCount copies.created))
@@ -96,14 +100,18 @@ bool FMcpDailyMaterialsTest::RunTest(const FString& Parameters)
     {
         return Daily.bOff;
     }
-    TestEqual(TEXT("it compiles, with three nodes and one instance"), Read, FString(TEXT("1 3 1")));
+    TestEqual(TEXT("it compiles, with four nodes and one instance"), Read, FString(TEXT("1 4 1")));
     const FExpressionInput* Emissive = Base->GetExpressionInputForProperty(MP_EmissiveColor);
-    const UMaterialExpressionMultiply* Lit = Emissive ? Cast<UMaterialExpressionMultiply>(Emissive->Expression) : nullptr;
+    const UMaterialExpressionStaticSwitchParameter* Shine = Emissive ? Cast<UMaterialExpressionStaticSwitchParameter>(Emissive->Expression) : nullptr;
+    const UMaterialExpressionMultiply* Lit = Shine ? Cast<UMaterialExpressionMultiply>(Shine->A.Expression) : nullptr;
     TestTrue(TEXT("tint times glow is what it emits"), Lit && Lit->A.Expression && Lit->B.Expression && Lit->A.Expression != Lit->B.Expression);
     FLinearColor Tint = FLinearColor::Black;
     float Glow = 0.0f;
     TestTrue(TEXT("the instance has the colour it was made with and the glow set after"), Copy->Parent == Base && Copy->GetVectorParameterValue(FName(TEXT("Tint")), Tint) &&
              Tint.Equals(FLinearColor(0.0f, 1.0f, 0.0f)) && Copy->GetScalarParameterValue(FName(TEXT("Glow")), Glow) && Glow == 5.0f);
+    bool bShine = false;
+    FGuid Node;
+    TestTrue(TEXT("and the switch it was made with turned on"), Copy->GetStaticSwitchParameterValue(FMaterialParameterInfo(TEXT("Shine")), bShine, Node) && bShine);
     return true;
 }
 
@@ -128,7 +136,7 @@ bool FMcpDailyBlueprintsTest::RunTest(const FString& Parameters)
 (control_actor.set_blueprint_variables :actorName "DAILY_P" :variables (obj :Charge 2.5))
 (control_actor.spawn :spawnKind "blueprint" :blueprintPath made.blueprintPath :actorName "DAILY_B" :location (list 0 900 330000) :variables (obj :Charge 4) :attachTo "DAILY_P")
 (let b (inspect.get_property :actorName "DAILY_B" :propertyName "Charge"))
-(let lit (control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.PointLight" :actorName "DAILY_S" :location (list 0 1800 330000) :properties (obj :Intensity 5000)))
+(let lit (control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.PointLight" :actorName "DAILY_S" :location (list 0 1800 330000) :properties (obj :Intensity 5000 :LightColor (list 96 255 176))))
 (let p (inspect.get_property :actorName "DAILY_P" :propertyName "Charge"))
 (let q (inspect.get_property :actorName "DAILY_Q" :propertyName "Charge"))
 (let parents (map part parts.components part.parentComponent))
@@ -149,7 +157,7 @@ bool FMcpDailyBlueprintsTest::RunTest(const FString& Parameters)
     const AActor* Rider = Daily.Actor<AActor>(TEXT("_B"));
     const AActor* Lit = Daily.Actor<AActor>(TEXT("_S"));
     const UPointLightComponent* Glow = Lit ? Lit->FindComponentByClass<UPointLightComponent>() : nullptr;
-    TestTrue(TEXT("one placed alone rides the other, a light shines as it was placed"), Rider && Rider->GetAttachParentActor() == Placed && Glow && Glow->Intensity == 5000.0f);
+    TestTrue(TEXT("one placed alone rides the other, a light shines as it was placed"), Rider && Rider->GetAttachParentActor() == Placed && Glow && Glow->Intensity == 5000.0f && Glow->LightColor == FColor(96, 255, 176));
     return true;
 }
 

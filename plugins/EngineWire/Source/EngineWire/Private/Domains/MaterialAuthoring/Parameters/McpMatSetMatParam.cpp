@@ -153,8 +153,11 @@ bool HandleSetMaterialParameter(UEngineWireSubsystem* Bridge, const FString& Req
     // Each type-specific setter below already handles BOTH a material instance
     // and a base material (it edits the named parameter expression's
     // DefaultValue), so the canonical action delegates rather than refusing.
-    // parameterType defaults to scalar.
-    const FString Type = ParameterType.IsEmpty() ? TEXT("scalar") : ParameterType.ToLower();
+    // Left out, parameterType is what the value can be: a colour is a list or an object, a texture a path, a switch true or false.
+    const TSharedPtr<FJsonValue> Value = Payload->TryGetField(TEXT("value"));
+    const EJson Kind = Value.IsValid() ? Value->Type : EJson::None;
+    const FString Type = !ParameterType.IsEmpty() ? ParameterType.ToLower() : Kind == EJson::Array || Kind == EJson::Object ? TEXT("vector")
+        : Kind == EJson::Boolean ? TEXT("static_switch") : Payload->HasField(TEXT("texturePath")) || (Kind == EJson::String && Value->AsString().StartsWith(TEXT("/"))) ? TEXT("texture") : TEXT("scalar");
 
     if (Type == TEXT("scalar") || Type == TEXT("float")) {
       return HandleSetScalarParameterValue(
@@ -176,8 +179,13 @@ bool HandleSetMaterialParameter(UEngineWireSubsystem* Bridge, const FString& Req
           Bridge, RequestId, TEXT("set_texture_parameter_value"), Payload, Socket);
     }
 
+    if (Type == TEXT("static_switch") || Type == TEXT("staticswitch") || Type == TEXT("switch") || Type == TEXT("bool")) {
+      return HandleSetStaticSwitchParameterValue(
+          Bridge, RequestId, TEXT("set_static_switch_parameter_value"), Payload, Socket);
+    }
+
     Bridge->SendAutomationError(Socket, RequestId,
-                        FString::Printf(TEXT("Unsupported parameterType '%s'. Use scalar, vector, or texture."), *Type),
+                        FString::Printf(TEXT("Unsupported parameterType '%s'. Use scalar, vector, texture or static_switch."), *Type),
                         TEXT("INVALID_ARGUMENT"));
     return true;
   }

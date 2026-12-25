@@ -21,24 +21,14 @@ TSharedPtr<FJsonValue> ForEngine(const TSharedPtr<FJsonValue>& Value, const FPro
     {
         return MakeShared<FJsonValueString>(TEXT("None")); // a null is skipped, and the reference that was there stayed
     }
-    if (Inner && Value->Type == EJson::Object)
+    if (const TSharedPtr<FJsonObject> Fields = Inner ? StructFields(Value, Inner->Struct) : nullptr)
     {
-        return MakeShared<FJsonValueObject>(StructJsonForEngine(Value->AsObject(), Inner->Struct));
-    }
-    const TArray<TSharedPtr<FJsonValue>> Items = Value->Type == EJson::Array ? Value->AsArray() : TArray<TSharedPtr<FJsonValue>>();
-    if (Inner && Items.Num() == 3 && (IsPlace(Inner->Struct) || IsTurn(Inner->Struct)))
-    {
-        const TSharedRef<FJsonObject> Named = MakeShared<FJsonObject>();
-        const bool bTurn = IsTurn(Inner->Struct);
-        Named->SetField(bTurn ? TEXT("Pitch") : TEXT("X"), Items[0]);
-        Named->SetField(bTurn ? TEXT("Yaw") : TEXT("Y"), Items[1]);
-        Named->SetField(bTurn ? TEXT("Roll") : TEXT("Z"), Items[2]);
-        return MakeShared<FJsonValueObject>(Named);
+        return MakeShared<FJsonValueObject>(StructJsonForEngine(Fields, Inner->Struct));
     }
     if (List && Value->Type == EJson::Array)
     {
         TArray<TSharedPtr<FJsonValue>> Each;
-        for (const TSharedPtr<FJsonValue>& Item : Items)
+        for (const TSharedPtr<FJsonValue>& Item : Value->AsArray())
         {
             Each.Add(Item.IsValid() ? ForEngine(Item, List->Inner) : Item);
         }
@@ -73,11 +63,42 @@ TSharedPtr<FJsonObject> ExportStructFields(const UScriptStruct* Struct, void* Da
     return Fields->Values.Num() > 0 ? Fields : nullptr;
 }
 
+TSharedPtr<FJsonObject> StructFields(const TSharedPtr<FJsonValue>& Value, const UScriptStruct* Struct)
+{
+    if (!Struct || !Value.IsValid() || Value->Type != EJson::Array)
+    {
+        return Struct && Value.IsValid() && Value->Type == EJson::Object ? Value->AsObject() : nullptr;
+    }
+    static const TCHAR* const Names[][4] = {{TEXT("X"), TEXT("Y"), TEXT("Z")}, {TEXT("Pitch"), TEXT("Yaw"), TEXT("Roll")}, {TEXT("R"), TEXT("G"), TEXT("B"), TEXT("A")}};
+    const bool bColor = Struct == TBaseStructure<FColor>::Get() || Struct == TBaseStructure<FLinearColor>::Get();
+    const TArray<TSharedPtr<FJsonValue>>& Items = Value->AsArray();
+    const bool bFits = bColor ? Items.Num() == 3 || Items.Num() == 4 : Items.Num() == 3 && (IsPlace(Struct) || IsTurn(Struct));
+    const TSharedPtr<FJsonObject> Out = bFits ? MakeShared<FJsonObject>() : TSharedPtr<FJsonObject>();
+    for (int32 At = 0; Out.IsValid() && At < Items.Num(); ++At)
+    {
+        Out->SetField(Names[bColor ? 2 : IsTurn(Struct) ? 1 : 0][At], Items[At]);
+    }
+    return Out;
+}
+
 TSharedRef<FJsonObject> StructJsonForEngine(const TSharedPtr<FJsonObject>& Sent, const UScriptStruct* Struct)
 {
     const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
     if (!Sent.IsValid())
     {
+        return Out;
+    }
+    // Inside another struct too, where the engine's converter cut the 0-1 channels of a byte colour to 0 or 1.
+    FColor Bytes(0, 0, 0, 255);
+    if (Struct == TBaseStructure<FColor>::Get() && TryImportNormalizedColor(Sent, Bytes))
+    {
+        Out->SetNumberField(TEXT("R"), Bytes.R);
+        Out->SetNumberField(TEXT("G"), Bytes.G);
+        Out->SetNumberField(TEXT("B"), Bytes.B);
+        if (Sent->HasField(TEXT("A")) || Sent->HasField(TEXT("a")))
+        {
+            Out->SetNumberField(TEXT("A"), Bytes.A);
+        }
         return Out;
     }
     for (const auto& Field : Sent->Values)

@@ -256,12 +256,13 @@ bool ApplyJsonValueUnheld(void* TargetContainer, FProperty* Property, const TSha
 
     if (FStructProperty* StructProp = CastField<FStructProperty>(Property))
     {
-        if (ValueField->Type != EJson::Object) { OutError = TEXT("Struct property requires a JSON object value"); return false; }
         UScriptStruct* ScriptStruct = StructProp->Struct;
         if (!ScriptStruct) { OutError = TEXT("Struct property has no valid UScriptStruct"); return false; }
+        const TSharedPtr<FJsonObject> Fields = Private::StructFields(ValueField, ScriptStruct);
+        if (!Fields.IsValid()) { OutError = TEXT("Struct property requires a JSON object value"); return false; }
         void* StructMemory = StructProp->ContainerPtrToValuePtr<void>(TargetContainer);
-        if (ScriptStruct == TBaseStructure<FColor>::Get() && Private::TryImportNormalizedColor(ValueField->AsObject(), *static_cast<FColor*>(StructMemory))) { return true; }
-        if (!FJsonObjectConverter::JsonObjectToUStruct(Private::StructJsonForEngine(ValueField->AsObject(), ScriptStruct), ScriptStruct, StructMemory, 0, 0)) { OutError = FString::Printf(TEXT("Failed to convert JSON object to struct '%s'"), *ScriptStruct->GetName()); return false; }
+        if (ScriptStruct == TBaseStructure<FColor>::Get() && Private::TryImportNormalizedColor(Fields, *static_cast<FColor*>(StructMemory))) { return true; }
+        if (!FJsonObjectConverter::JsonObjectToUStruct(Private::StructJsonForEngine(Fields, ScriptStruct), ScriptStruct, StructMemory, 0, 0)) { OutError = FString::Printf(TEXT("Failed to convert JSON object to struct '%s'"), *ScriptStruct->GetName()); return false; }
         return true;
     }
 
