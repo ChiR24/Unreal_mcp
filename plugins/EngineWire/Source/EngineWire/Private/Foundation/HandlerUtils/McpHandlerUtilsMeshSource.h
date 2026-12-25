@@ -22,6 +22,7 @@ ENGINEWIRE_API const FMeshDescription* MeshSource(const UStaticMesh* Mesh);
 // what is no static mesh.
 ENGINEWIRE_API void NoteMeshSource(const UObject* Object);
 
-// Lets go of the noted sources older than the last KeptTriangles. The subsystem's tick asks between calls.
+// Lets go of the noted sources older than the last KeptTriangles. The subsystem's tick asks between calls, a script between
+// its steps, and a handler that goes through many meshes between two of them, holding no pointer into any.
 void TrimMeshSources(int64 KeptTriangles = 1000000);
 } // namespace McpHandlerUtils

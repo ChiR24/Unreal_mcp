@@ -16,6 +16,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "HAL/FileManager.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
@@ -112,6 +113,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 		// Automated: no dialog and no toast; another file only through sourceFile, never a file picker. No Message Log
 		// window either: an FBX reimport opens one for its messages otherwise.
 		const FMcpNoMessageLogWindow NoLogWindow;
+		McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
 		const bool bDone = FReimportManager::Instance()->Reimport(Plan.Asset, false, false, OverrideFile, nullptr, INDEX_NONE,
 			!OverrideFile.IsEmpty(), true);
 		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();

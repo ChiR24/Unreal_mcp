@@ -210,6 +210,7 @@ void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJ
     TArray<int32> Corners;
     for (const UObject* Asset : Assets)
     {
+        McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded: a file can make hundreds
         if (!ReadSourceTriangles(Asset, Positions, Corners, ImportCheckMaxTriangles))
         {
             const UStaticMesh* Static = Cast<UStaticMesh>(Asset);

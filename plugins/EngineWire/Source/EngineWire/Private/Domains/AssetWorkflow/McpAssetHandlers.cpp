@@ -84,7 +84,7 @@ bool UEngineWireSubsystem::HandleAssetAction(
   // manage_level_structure). Selection and hand-off must use the same string.
 
   // Asset Operations
-  if (Lower == TEXT("import") || Lower == TEXT("import_megascans_asset")) {
+  if (Lower == TEXT("import") || Lower == TEXT("import_megascans_asset") || Lower == TEXT("reimport")) {
     const FString Low = McpLowMemory::Refusal(TEXT("The import"));
     if (!Low.IsEmpty()) {
       SendAutomationError(RequestingSocket, RequestId, Low, TEXT("MEMORY_PRESSURE"));

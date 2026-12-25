@@ -7,6 +7,7 @@
 #include "Domains/Inspect/Look/McpLook.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
 #include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
@@ -169,6 +170,7 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
         return false;
     }
     McpPrequeueGate::ForgetRequestPrincipal(StepId);
+    McpHandlerUtils::TrimMeshSources(); // as between two calls: a loop over a folder's meshes is one request
     NoteOutsideUndo(SeqBefore, TopBefore); // what it changed with no undo step is past a rollback (McpScriptRollback.cpp)
     const FMcpCapturedResponse Reply = Capture.End(StepId);
     if (!Reply.bCaptured)

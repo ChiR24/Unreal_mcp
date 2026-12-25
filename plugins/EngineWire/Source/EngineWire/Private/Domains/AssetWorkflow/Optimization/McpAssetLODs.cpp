@@ -2,9 +2,11 @@
 
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/Diagnostics/McpLowMemory.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsLods.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
@@ -176,6 +178,12 @@ bool UEngineWireSubsystem::HandleGenerateLODs(
   // ProcessAutomationRequest already runs on the game thread; wrapping this in AsyncTask(GameThread)
   // queued it behind the current dispatch cycle and the reply missed the 30-second timeout.
   for (const FString &Path : Paths) {
+    McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
+    const FString Low = McpLowMemory::Refusal(TEXT("The LOD build of ") + Path);
+    if (!Low.IsEmpty()) {
+      FailedPaths.Insert(Low, 0);
+      break;
+    }
     UObject *Obj = LoadObject<UObject>(nullptr, *Path);
     if (USkeletalMesh *Skeletal = Cast<USkeletalMesh>(Obj)) {
       FString Error;

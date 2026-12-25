@@ -10,6 +10,7 @@
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMatSlots.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
 namespace McpMeshMaterials
 {
@@ -19,6 +20,7 @@ namespace
 void SetOnOneOfMany(const FString& Path, const TArray<TPair<TSharedPtr<FJsonValue>, UMaterialInterface*>>& Wanted, bool bSave,
                     TArray<bool>& Used, TArray<TSharedPtr<FJsonValue>>& Rows, TArray<FString>& Problems, int32& TotalChanged)
 {
+    McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
     TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
     Row->SetStringField(TEXT("assetPath"), Path);
     Rows.Add(MakeShared<FJsonValueObject>(Row));
