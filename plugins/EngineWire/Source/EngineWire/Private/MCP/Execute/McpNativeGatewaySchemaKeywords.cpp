@@ -146,13 +146,13 @@ bool CheckBounds(
 		if (Schema->TryGetNumberField(TEXT("minimum"), Bound) && Number < Bound)
 		{
 			OutViolation = MakeViolation(EMcpSchemaViolation::Range, Pointer,
-				FString::Printf(TEXT("%s must be >= %s"), *Pointer, *LexToString(Bound)));
+				FString::Printf(TEXT("%s must be >= %.15g, and is %.15g"), *Pointer, Bound, Number));
 			return false;
 		}
 		if (Schema->TryGetNumberField(TEXT("maximum"), Bound) && Number > Bound)
 		{
 			OutViolation = MakeViolation(EMcpSchemaViolation::Range, Pointer,
-				FString::Printf(TEXT("%s must be <= %s"), *Pointer, *LexToString(Bound)));
+				FString::Printf(TEXT("%s must be <= %.15g, and is %.15g"), *Pointer, Bound, Number));
 			return false;
 		}
 	}

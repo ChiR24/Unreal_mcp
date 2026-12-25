@@ -206,6 +206,13 @@ bool FMcpNativeGatewayExecuteSuiteTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("params inside params is refused"),
 		McpValidateObjectAgainstCanonicalSchema(Wrapped, WrapSchema, WrapViolation));
 	TestTrue(TEXT("params inside params says to move its keys up"), WrapViolation.Message.Contains(TEXT("one level up")));
+	// A value past its limit is told both as they were written, not as 1000.000000.
+	const TSharedPtr<FJsonObject> WrapLimit = MakeShared<FJsonObject>(), WrapOver = MakeShared<FJsonObject>();
+	WrapLimit->SetNumberField(TEXT("maximum"), 1000.0);
+	WrapProperties->SetObjectField(TEXT("maxSteps"), WrapLimit);
+	WrapOver->SetNumberField(TEXT("maxSteps"), 5000.0);
+	McpValidateObjectAgainstCanonicalSchema(WrapOver, WrapSchema, WrapViolation);
+	TestTrue(TEXT("a value past its limit is told both: ") + WrapViolation.Message, WrapViolation.Message.Contains(TEXT("<= 1000, and is 5000")));
 	// The refusal's next call is that call with the keys moved up; a key that would replace one beside it is left alone.
 	const TSharedPtr<FJsonObject> WrapInner = MakeShared<FJsonObject>();
 	WrapInner->SetStringField(TEXT("assetPath"), TEXT("/Game/A"));
