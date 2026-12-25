@@ -126,7 +126,8 @@ describe('Mac plugin packaging', () => {
       for (const name of ['GameFeatures', 'RigLogic', 'DNACalib', 'MetaHumanSDK', 'DMXEngine', 'USDImporter', 'ChaosClothAsset', 'ChaosCloth']) write(name);
       write('nDisplay', { SupportedTargetPlatforms: ['Win64', 'Linux'] });
       write('TextureGraph', { HasExplicitPlatforms: true, SupportedTargetPlatforms: [] });
-      write('USDCore', { SupportedTargetPlatforms: ['Mac'], Modules: [{ Name: 'USDUtilities' }] });
+      writeFileSync(join(root, 'USDCore.uplugin'),
+        '{"SupportedTargetPlatforms":["Mac", ],"Modules":[{"Name":"USDUtilities",},],}');
       const plan = macBridgePlan(plugins, root);
       expect([...plan.keys()].sort()).toEqual(['EngineWireCloth', 'EngineWireGameFeatures', 'EngineWireUSD', 'EngineWireUSDStage']);
       const usd = JSON.parse(readFileSync(join(plugins, 'EngineWireUSD/EngineWireUSD.uplugin'), 'utf8'));

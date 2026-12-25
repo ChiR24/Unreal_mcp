@@ -143,7 +143,9 @@ int32 ConfigureChaosWheels(UChaosWheeledVehicleMovementComponent *Movement, cons
     In.TryGetNumberField(TEXT("radius"), Spec.Radius);
     In.TryGetNumberField(TEXT("width"), Spec.Width);
     In.TryGetNumberField(TEXT("friction"), Spec.Grip);
-    bAnyRole |= In.TryGetBoolField(TEXT("steering"), Spec.bSteer) | In.TryGetBoolField(TEXT("drive"), Spec.bDrive);
+    const bool bHasSteering = In.TryGetBoolField(TEXT("steering"), Spec.bSteer);
+    const bool bHasDrive = In.TryGetBoolField(TEXT("drive"), Spec.bDrive);
+    bAnyRole = bAnyRole || bHasSteering || bHasDrive;
     In.TryGetBoolField(TEXT("handbrake"), Spec.bHandbrake);
     Spec.SteerAngle = 40.0;
     In.TryGetNumberField(TEXT("maxSteerAngle"), Spec.SteerAngle);

@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "PreviewScene.h"
 #include "Engine/StaticMesh.h"
+#include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "Decompile/McpPcgGeneration.h"
 #include "Decompile/McpPlacementBefore.h"

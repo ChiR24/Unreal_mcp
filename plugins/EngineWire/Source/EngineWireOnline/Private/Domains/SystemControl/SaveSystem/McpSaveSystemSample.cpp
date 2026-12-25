@@ -114,7 +114,9 @@ bool SampleProperty(const FProperty &Property, void *Value, int32 Seed) {
   if (const FArrayProperty *A = CastField<FArrayProperty>(&Property)) {
     FScriptArrayHelper Array(A, Value);
     Array.Resize(2);
-    return SampleProperty(*A->Inner, Array.GetRawPtr(0), Seed + 1) | SampleProperty(*A->Inner, Array.GetRawPtr(1), Seed + 2);
+    const bool bFirst = SampleProperty(*A->Inner, Array.GetRawPtr(0), Seed + 1);
+    const bool bSecond = SampleProperty(*A->Inner, Array.GetRawPtr(1), Seed + 2);
+    return bFirst || bSecond;
   }
   if (const FSetProperty *Set = CastField<FSetProperty>(&Property)) {
     FScriptSetHelper Helper(Set, Value);
@@ -126,9 +128,10 @@ bool SampleProperty(const FProperty &Property, void *Value, int32 Seed) {
   if (const FMapProperty *Map = CastField<FMapProperty>(&Property)) {
     FScriptMapHelper Helper(Map, Value);
     const int32 Index = Helper.AddDefaultValue_Invalid_NeedsRehash();
-    const bool bSet = SampleProperty(*Map->KeyProp, Helper.GetKeyPtr(Index), Seed + 1) | SampleProperty(*Map->ValueProp, Helper.GetValuePtr(Index), Seed + 2);
+    const bool bKey = SampleProperty(*Map->KeyProp, Helper.GetKeyPtr(Index), Seed + 1);
+    const bool bValue = SampleProperty(*Map->ValueProp, Helper.GetValuePtr(Index), Seed + 2);
     Helper.Rehash();
-    return bSet;
+    return bKey || bValue;
   }
   if (const FSoftObjectProperty *Soft = CastField<FSoftObjectProperty>(&Property)) {
     const FString Name = FString::Printf(TEXT("S%d"), Seed);

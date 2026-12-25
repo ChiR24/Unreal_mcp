@@ -166,7 +166,9 @@ export function macBridgePlan(pluginsDir, enginePluginsDir) {
     for (const ref of descriptor.Plugins) {
       if (!ref.Enabled || ref.Name === PLUGIN || needs.includes(ref.Name)) continue;
       const path = files.get(ref.Name);
-      const plugin = path && readJson(path);
+      // UBT accepts trailing commas (e.g. UE 5.0 HairStrands). Leave quoted strings intact.
+      const plugin = path && JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
+        .replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, (match) => match === ',' ? '' : match));
       if (!plugin || !supportsMac(plugin)) {
         if (ref === lead || !ref.Optional) missing.push(ref.Name);
       } else if (ref.Optional) {
@@ -208,7 +210,7 @@ function markPrecompiled(pluginDir) {
 
 // BuildPlugin has a per-engine singleton lock, and older releases ignore -Dependencies.
 // Use a single UBT graph so bridges share PCHs, rules and a precompiled sibling core.
-function buildMacBridges(engineDir, staging, pluginsDir, env) {
+function buildMacBridges(engineDir, staging, pluginsDir, env, ue) {
   const plan = macBridgePlan(pluginsDir, join(engineDir, 'Engine', 'Plugins'));
   const bridges = [...plan.keys()];
   if (!bridges.length) return bridges; // without -Module, UBT would build the entire target
@@ -227,11 +229,14 @@ function buildMacBridges(engineDir, staging, pluginsDir, env) {
   const coreModules = readJson(join(binaries, 'UnrealEditor.modules'));
   if (!coreModules.BuildId || !coreModules.Modules?.[PLUGIN]) fail('missing Mac EngineWire module or BuildId');
   const architectures = readMacArchitecture(join(binaries, coreModules.Modules[PLUGIN]));
+  // Legacy UBT passes the architecture straight to clang, which calls Intel x86_64.
+  const ubtArchitectures = ue?.MajorVersion === 5 && ue.MinorVersion <= 1
+    ? architectures.replace('x64', 'x86_64') : architectures;
   run(join(engineDir, 'Engine', 'Build', 'BatchFiles', 'Mac', 'Build.sh'), [
     'UnrealEditor', 'Mac', 'Development', `-Project=${host}`, '-noubtmakefiles', '-nohotreload',
     // Do not rebuild unrelated binary-only engine modules (e.g. CaptureDataUtils).
     ...bridges.map((name) => `-Module=${name}`),
-    `-architecture=${architectures}`, // including thin cores built for a different CPU than the host
+    `-architecture=${ubtArchitectures}`, // including thin cores built for a different CPU than the host
   ], env);
   for (const name of bridges) {
     const built = join(plugins, name);
@@ -459,7 +464,7 @@ async function main() {
     if (missing.length > 0) fail(`the built plugin lacks the OR-Tools libraries:\n  ${missing.join('\n  ')}`);
 
     const pluginsDir = join(repoRoot, 'plugins');
-    const bridges = platform === 'Mac' ? buildMacBridges(engineDir, staging, pluginsDir, uatEnv) : bridgePlugins(pluginsDir);
+    const bridges = platform === 'Mac' ? buildMacBridges(engineDir, staging, pluginsDir, uatEnv, ue) : bridgePlugins(pluginsDir);
     if (platform !== 'Mac') {
       const buildPluginScript = join(engineDir, 'Engine', 'Source', 'Programs', 'AutomationTool', 'Scripts', 'BuildPluginCommand.Automation.cs');
       const takesDependencies = !existsSync(buildPluginScript) || readFileSync(buildPluginScript, 'utf8').includes('ParseParamValues("Dependencies")');

@@ -16,6 +16,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "ObjectTools.h"
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"

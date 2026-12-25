@@ -51,7 +51,7 @@ UDNA* LoadProfileDnaAsset(const FString& Path)
 /** The state of the package file at Path when it is the file the package's last save wrote: the hash that save gave
  *  the package is the one in the file's header (so an independent save that replaced the file since is never taken for
  *  this call's). None when it is not, or cannot be shown. */
-FFileState SavedState(const FString& Path, const UPackage* Package)
+FFileState SavedState(const FString& Path, UPackage* Package)
 {
 	TArray<uint8> Bytes;
 	const FFileState State = FileStateAt(Path, &Bytes);
@@ -101,7 +101,7 @@ bool FKeptFile::Saving(const FFileState& Was)
 	return Path.IsEmpty() || BeforeSave == Was;
 }
 
-void FKeptFile::Saved(bool bOk, const UPackage* Package)
+void FKeptFile::Saved(bool bOk, UPackage* Package)
 {
 	if (Path.IsEmpty()) return;
 	Written = bOk ? SavedState(Path, Package) : FFileState();

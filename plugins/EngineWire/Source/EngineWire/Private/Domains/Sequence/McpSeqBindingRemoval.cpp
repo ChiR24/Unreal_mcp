@@ -145,7 +145,11 @@ bool FMcpPreserveSequenceBindings::RunTest(const FString&)
     TestTrue(TEXT("only targeted binding removed"), !Scene->FindBinding(B) && Scene->FindBinding(A));
     TestEqual(TEXT("cannot claim the same binding twice"), RemovePossessableTree(Sequence, Scene, B), INDEX_NONE);
     const FGuid Child = Scene->AddPossessable(TEXT("Child"), AActor::StaticClass());
+#if MCP_HAS_POSSESSABLE_PARENT_OWNER
     Scene->FindPossessable(Child)->SetParent(A, Scene);
+#else
+    Scene->FindPossessable(Child)->SetParent(A);
+#endif
     TestFalse(TEXT("overlapping selection refused"), DisjointSequenceTargets(*Scene, {Child, A}));
     TestTrue(TEXT("preflight kept parent and child"), Scene->FindBinding(A) && Scene->FindBinding(Child));
     TestEqual(TEXT("removing only the root includes its child"), RemovePossessableTree(Sequence, Scene, A), 1);

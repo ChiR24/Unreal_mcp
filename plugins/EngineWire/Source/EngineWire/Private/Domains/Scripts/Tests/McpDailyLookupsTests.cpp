@@ -6,6 +6,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/StaticMeshComponent.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCustom.h"
@@ -86,8 +87,8 @@ bool FMcpDailyShaderTest::RunTest(const FString& Parameters)
         return Daily.bOff;
     }
     TestEqual(TEXT("two places changed; one that stands three times and one that stands nowhere refused; a third in a batch"), Read, FString(TEXT("1 1 refused refused 1")));
-    const TConstArrayView<TObjectPtr<UMaterialExpression>> Nodes = Material->GetExpressions();
-    const UMaterialExpressionCustom* Skin = Nodes.Num() > 0 ? Cast<UMaterialExpressionCustom>(Nodes[0].Get()) : nullptr;
+    const auto& Nodes = MCP_GET_MATERIAL_EXPRESSIONS(Material);
+    const UMaterialExpressionCustom* Skin = Nodes.Num() > 0 ? Cast<UMaterialExpressionCustom>(Nodes[0]) : nullptr;
     TestEqual(TEXT("the rest of the code is as it was, a refused call's first edit too"), Skin ? Skin->Code : FString(), FString(TEXT("float a = 0.25; float b = 0.5; return float3(b, a, 0.75);")));
     return true;
 }
