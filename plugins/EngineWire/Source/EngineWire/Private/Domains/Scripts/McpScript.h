@@ -46,11 +46,14 @@ struct FStep
     FString Message;
 };
 
+// How long a run may hold the game thread at a stretch: the editor stands still meanwhile. A test shortens it.
+inline double StretchSeconds = 25.0;
+
 struct FRunLimits
 {
     int32 MaxSteps = 200;
     double DeadlineSeconds = 0.0; // FPlatformTime::Seconds() past which no further step starts
-    double HoldSeconds = 25.0;    // of the game thread, over all passes: the editor stands still in them, not in a wait
+    double HoldSeconds = StretchSeconds;
 };
 
 // McpScriptValues.cpp
@@ -128,21 +131,22 @@ public:
     /** McpScriptCall.cpp: the reply of the step the run waited on (none, bCaptured false, when the deadline came first),
      *  taken as a step answering at once is; false when the run ends there. Run goes on from the first form. */
     bool Resume(const FMcpCapturedResponse& Reply);
-    /** McpScriptCall.cpp: the end of a wait for an engine frame to draw a look in (bCame false when the deadline came
-     *  first); false when the run ends there. Run goes on from the first form. */
+    /** McpScriptAwait.cpp: the end of a wait for an engine frame to draw a look in, or of a rest (bCame false when the
+     *  deadline came first); false when the run ends there. Run goes on from the first form. */
     bool ResumeFrame(bool bCame);
+    bool FrameCame() const; // what a run with bWaitingFrame waits for is there
     double Deadline() const { return Limits.DeadlineSeconds; }
-    /** When this pass has to stop: the deadline, or sooner once all passes together held the game thread for HoldSeconds. */
-    double StopAt() const { return FMath::Min(Limits.DeadlineSeconds, PassStarted + Limits.HoldSeconds - HeldSeconds); }
-    FString Late() const; // which of the two it was
+    FString Late() const; // why plain lines are over, or a call past the deadline is not made
     // No call starts past the deadline; the plain lines after the last one get two seconds more, and no longer: a script whose
-    // steps were all done was rolled back at its (return ...).
+    // steps were all done was rolled back at its (return ...). Nor do plain lines work on for HoldSeconds without a call.
     bool PlainLinesOver() const;
 
     int32 AssertionsRun = 0;
     TArray<FStep> Steps;
     TSharedPtr<FJsonValue> Returned;
     TArray<FString> Warnings; // the steps' own warnings, by line
+    /** McpScriptPolicy.cpp: one more of them, each once; a line alike but for the asset it names adds that name to it. */
+    void Warn(const FString& Warning);
     FString Error;
     FString ErrorCode;
     TSharedPtr<FJsonObject> StepDetail; // what the call that stopped the run sent beside its message; null when nothing
@@ -150,7 +154,7 @@ public:
     TArray<TSharedPtr<FJsonValue>> Gathered; // what the finished turns of the (map ...) it stopped in gave
     FString Waiting;        // while the run waits: the captured id of the step that answers later
     bool bTried = false;    // that step was met inside a (try ...), which takes its failure too
-    bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by
+    bool bWaitingFrame = false; // what it waits for is an engine frame that captured the sky a look is lit by, or a rest's end
     bool bDeferred = false; // that step still ran at the deadline: what it does is past any rollback
     bool bOutside = false;  // a step answered later outside any request's brackets: undo may not reach what it made
     bool bAsked = false;    // a step that ran asks for consent
@@ -170,7 +174,9 @@ private:
     FRunLimits Limits;
     bool bReturned = false;
     double PassStarted = 0.0; // FPlatformTime::Seconds() at which the pass under way began
-    double HeldSeconds = 0.0; // what the passes before it took
+    double LastStepAt = 0.0;  // and at which a call it made answered last; 0 while it made none
+    double Stretch = Limits.HoldSeconds; // what a pass may hold the game thread before it rests: a fifth from the first rest on
+    double RestUntil = 0.0;
     // Each list or object's node count, a value held twice counted twice (SizeOf): what a value may hold. 16 characters of
     // text count as one node.
     TMap<TSharedPtr<FJsonValue>, int64> Sizes;
@@ -191,6 +197,7 @@ private:
     bool Fail(int32 Line, const FString& Code, const FString& Message);
     int32 FrameLine = 0;
     bool AwaitFrame(int32 Line); // false: the run waits for the next engine frame (McpLook::LookFrameReady)
+    bool AwaitRest(int32 Line);  // false: the editor has its turn for a second, then the run goes on
     // The statements from From up to To, what they bind theirs alone; with Value, the last of them is a value, given there.
     bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, FNames Names, TSharedPtr<FJsonValue>* Value = nullptr);
     bool Block(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, const FNames& Names, TSharedPtr<FJsonValue>& Out);

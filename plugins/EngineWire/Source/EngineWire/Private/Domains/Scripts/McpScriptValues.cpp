@@ -196,7 +196,7 @@ bool FRunner::Eval(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         return false;
     }
     bOnlyRead = false;
-    Warnings.AddUnique(Error + TEXT(" It is null in what the script returned."));
+    Warn(Error + TEXT(" It is null in what the script returned."));
     Error.Reset();
     ErrorCode.Reset();
     Out = MakeShared<FJsonValueNull>();

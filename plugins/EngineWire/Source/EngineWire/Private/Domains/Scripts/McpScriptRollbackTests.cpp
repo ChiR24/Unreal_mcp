@@ -1,5 +1,7 @@
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/McpScript.h"
+#include "Domains/Scripts/Tests/McpDailyCalls.h"
+#include "Tests/AutomationCommon.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Requests/McpResponseCaptureRegistry.h"
@@ -131,6 +133,39 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("with its own code when it stops"), Later.ErrorCode, bTry ? FString() : FString(TEXT("ACTOR_NOT_FOUND")));
         TestTrue(TEXT("to the other value"), !bTry || (Later.Run(Forms) && Later.Returned.IsValid() && Later.Returned->AsNumber() == 7.0));
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptRestsTest, "EngineWire.Scripts.Rests",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A script that has held the editor for a stretch lets it go before its next call, and goes on from there: a set of forty models
+// was stopped at the 25th second, and what it had done to them undone.
+bool FMcpScriptRestsTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    {
+        const TGuardValue<double> Short(McpScript::StretchSeconds, 0.0);
+        Daily->Start(TEXT(R"ew((let made (map end (list "_A" "_B" "_P")
+  (control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.TargetPoint" :actorName (+ "DAILY" end)) 1))
+(return (list (len made))))ew"));
+    }
+    TestFalse(TEXT("between two calls the editor has its turn"), Daily->IsDone());
+    TestTrue(TEXT("the first one made"), Daily->Actor<AActor>(TEXT("_A")) != nullptr);
+    TestTrue(TEXT("and the next not yet"), Daily->Actor<AActor>(TEXT("_B")) == nullptr);
+    const double Until = FPlatformTime::Seconds() + 20.0;
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until]() -> bool
+    {
+        if (!Daily->IsDone() && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        TestEqual(TEXT("then it goes on to its end"), Daily->Finish(), FString(TEXT("3")));
+        TestTrue(TEXT("with every call made"), Daily->Actor<AActor>(TEXT("_B")) && Daily->Actor<AActor>(TEXT("_P")));
+        return true;
+    }));
     return true;
 }
 #endif

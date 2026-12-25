@@ -22,7 +22,9 @@
 // is taken as a step answering at once is (FRunner::Resume), and the script runs again from its first form, each call and
 // expectation an earlier pass reached returning what it did then, until it ends, fails or waits on the next such step.
 // A step that draws a look, or an expectation that judges one, waits the same way for the next engine frame, which
-// captures the sky the look is lit by (McpLook::LookFrameReady).
+// captures the sky the look is lit by (McpLook::LookFrameReady). And so does a run that held the editor for a stretch: it
+// was stopped at its 25th second, and what it had done to 37 models undone. It rests for a second before its next call, in
+// which the screen, a cancel and other callers have their turn, and goes on in shorter stretches until its deadline.
 // The interpreter stays synchronous and on the game thread; the restore point opened before the first pass is rolled
 // back or ended once, at the end.
 // A run that stops early waits here once more, for the Play it had started to end (EndsItsPlay): left running, it held up
@@ -48,13 +50,42 @@ void KeepWhatWasSaid(UEngineWireSubsystem& Subsystem, FRunner& Runner, const FSt
     }
     for (const TSharedPtr<FJsonValue>& Line : *Lines)
     {
-        if (Runner.Warnings.Num() < MaxWarnings && Line.IsValid() && Line->Type == EJson::String)
+        if (Line.IsValid() && Line->Type == EJson::String)
         {
-            Runner.Warnings.AddUnique(Line->AsString());
+            Runner.Warn(Line->AsString());
         }
     }
 }
 } // namespace ScriptAwaitParts
+
+bool FRunner::AwaitFrame(int32 Line)
+{
+    Waiting = RequestId + TEXT("#frame");
+    bWaitingFrame = true;
+    FrameLine = Line;
+    return false;
+}
+
+bool FRunner::AwaitRest(int32 Line)
+{
+    Stretch = Limits.HoldSeconds / 5.0;
+    RestUntil = FPlatformTime::Seconds() + 1.0;
+    return AwaitFrame(Line);
+}
+
+bool FRunner::FrameCame() const
+{
+    return RestUntil > 0.0 ? FPlatformTime::Seconds() >= FMath::Min(RestUntil, Limits.DeadlineSeconds) : McpLook::FrameSkyCaptured();
+}
+
+bool FRunner::ResumeFrame(bool bCame)
+{
+    Waiting.Reset();
+    bWaitingFrame = false;
+    RestUntil = 0.0;
+    return bCame || Fail(FrameLine, TEXT("SCRIPT_DEADLINE"),
+                         TEXT("the script ran past its deadline (deadlineMs) waiting for an engine frame to draw a look in; nothing further ran."));
+}
 
 void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
 {
@@ -74,7 +105,7 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
         FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
         const bool bEnding = Run->PlayEndsBy > 0.0;
         const bool bFrame = Run->Runner.bWaitingFrame;
-        const bool bCame = bEnding ? !McpHandlerUtils::IsPlaySessionRunning() : bFrame ? McpLook::FrameSkyCaptured() : Capture.HasReply(Run->Runner.Waiting);
+        const bool bCame = bEnding ? !McpHandlerUtils::IsPlaySessionRunning() : bFrame ? Run->Runner.FrameCame() : Capture.HasReply(Run->Runner.Waiting);
         const bool bWaits = !bCame && (bEnding || !Run->bCancelled) && FPlatformTime::Seconds() <= (bEnding ? Run->PlayEndsBy : Run->Runner.Deadline());
         // Not inside other work that holds the queue (a drain, a latent edit), whose brackets are not this request's.
         if (Self->QueueFairness.bDraining || bWaits)

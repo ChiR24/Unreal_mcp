@@ -18,14 +18,15 @@ bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
 
 bool FRunner::PlainLinesOver() const
 {
-    return FPlatformTime::Seconds() > StopAt() + 2.0;
+    const double Now = FPlatformTime::Seconds() - 2.0;
+    return Now > FMath::Max(Limits.DeadlineSeconds, LastStepAt) || Now > FMath::Max(PassStarted, LastStepAt) + Limits.HoldSeconds;
 }
 
 FString FRunner::Late() const
 {
     return FPlatformTime::Seconds() > Limits.DeadlineSeconds
         ? FString::Printf(TEXT("the script ran past its deadline (deadlineMs, %.0f at most)"), MaxDeadlineMs)
-        : FString::Printf(TEXT("the script held the editor for %.0f s, all it may in one run (waiting for a step that answers later does not count)"), Limits.HoldSeconds);
+        : FString::Printf(TEXT("the script held the editor for %.0f s working out values, with no call among them"), Limits.HoldSeconds);
 }
 
 bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
@@ -38,9 +39,8 @@ bool FRunner::Run(const TArray<McpGraphCode::FSExpr>& Forms)
     Bound.Reset();
     Sizes.Reset();
     PassStarted = FPlatformTime::Seconds();
-    const bool bRan = Stmts(Forms, 0, Forms.Num(), FNames());
-    HeldSeconds += FPlatformTime::Seconds() - PassStarted;
-    return bRan;
+    LastStepAt = 0.0;
+    return Stmts(Forms, 0, Forms.Num(), FNames());
 }
 
 bool FRunner::Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, FNames Names, TSharedPtr<FJsonValue>* Value)

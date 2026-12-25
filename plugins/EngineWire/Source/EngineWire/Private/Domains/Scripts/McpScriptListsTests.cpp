@@ -141,7 +141,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("a place and a flag of an object"), (*At)->HasTypedField<EJson::Array>(TEXT("place")) && (*At)->HasTypedField<EJson::Boolean>(TEXT("hit")));
         TestFalse(TEXT("no text: it is masked only as a reply leaves"), (*At)->HasField(TEXT("key")));
     }
-    // The editor stands still while a pass runs: all of them share HoldSeconds, however far off the deadline is.
+    // The editor stands still while plain lines run, with no call to rest at: they stop however far off the deadline is.
     TArray<McpGraphCode::FSExpr> One;
     FString Error;
     FRunLimits Far;
@@ -152,6 +152,13 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("parses"), McpGraphCode::ParseSExpr(TEXT("(return 1)"), One, Error));
     TestFalse(TEXT("a script that held the editor too long stops"), Holding.Run(One));
     TestTrue(TEXT("and says so, not that its deadline passed: ") + Holding.Error, Holding.ErrorCode == TEXT("SCRIPT_DEADLINE") && Holding.Error.Contains(TEXT("held the editor")));
+    for (const TCHAR* Mesh : {TEXT("SM_A"), TEXT("SM_B"), TEXT("SM_B"), TEXT("SM_C")})
+    {
+        Holding.Warn(FString::Printf(TEXT("line 3 (asset.import): /Game/Props/%s keeps the file's normals now."), Mesh));
+    }
+    Holding.Warn(TEXT("line 4 (asset.import): /Game/Props/SM_A keeps the file's normals now."));
+    TestEqual(TEXT("what a loop's steps say alike is one line, with the others' names"), FString::Join(Holding.Warnings, TEXT("|")),
+              FString(TEXT("line 3 (asset.import): /Game/Props/SM_A keeps the file's normals now. The same for: SM_B, SM_C|line 4 (asset.import): /Game/Props/SM_A keeps the file's normals now.")));
     FStep Moved;
     Moved.Line = 3;
     Moved.Capability = TEXT("a.move");

@@ -4,6 +4,8 @@
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/Search/McpSearchSupport.h"
+#include "Internationalization/Regex.h"
+#include "Misc/PackageName.h"
 
 // Which capabilities a script may call: asked by the check before anything runs, and again by each step for the
 // capability the gateway resolved its name to.
@@ -79,5 +81,47 @@ bool FRunner::ListedForNothing(const TArray<McpGraphCode::FSExpr>& Forms) const
 {
     FString Why, Code; // the check with nothing listed: it also reads the branches this run did not take
     return Allowed.Num() > 0 && !bAsked && Check(Forms, TSet<FString>(), Why, Code);
+}
+
+// An import over twenty old meshes said one sentence twenty times, and took the room of what else there was to say.
+void FRunner::Warn(const FString& Warning)
+{
+    static const FRegexPattern Asset(TEXT("/Game/[\\w/.-]*\\w"));
+    static const FString Same = TEXT(" The same for: ");
+    const auto Without = [](const FString& Line, FString& OutName) // Line without the first asset it names
+    {
+        FRegexMatcher Path(Asset, Line);
+        if (!Path.FindNext())
+        {
+            return Line;
+        }
+        OutName = FPackageName::GetShortName(FPackageName::ObjectPathToPackageName(Path.GetCaptureGroup(0)));
+        return Line.Left(Path.GetMatchBeginning()) + Line.Mid(Path.GetMatchEnding());
+    };
+    FString Name;
+    const FString Rest = Without(Warning, Name);
+    for (FString& Line : Warnings)
+    {
+        FString Said = Line, First, Others;
+        Line.Split(Same, &Said, &Others);
+        if (Without(Said, First) != Rest)
+        {
+            continue;
+        }
+        const bool bNamed = Name == First || (TEXT(" ") + Others + TEXT(",")).Contains(TEXT(" ") + Name + TEXT(","));
+        if (!bNamed && Others.Len() < 1000)
+        {
+            Line += (Others.IsEmpty() ? Same : FString(TEXT(", "))) + Name;
+        }
+        else if (!bNamed && !Others.EndsWith(TEXT(", ...")))
+        {
+            Line += TEXT(", ...");
+        }
+        return;
+    }
+    if (Warnings.Num() < MaxWarnings)
+    {
+        Warnings.Add(Warning);
+    }
 }
 } // namespace McpScript

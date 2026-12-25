@@ -80,9 +80,13 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     {
         return Fail(Form.Line, TEXT("SCRIPT_BUDGET"), FString::Printf(TEXT("the script reached its %d-step budget (maxSteps)."), Limits.MaxSteps));
     }
-    if (FPlatformTime::Seconds() > StopAt())
+    if (FPlatformTime::Seconds() > Limits.DeadlineSeconds)
     {
         return Fail(Form.Line, TEXT("SCRIPT_DEADLINE"), Late() + TEXT("; no further step started."));
+    }
+    if (LastStepAt > PassStarted + Stretch)
+    {
+        return AwaitRest(Form.Line); // each pass makes a call at least, so the run gets on
     }
     if (!Subsystem.NativeTransport.IsValid()) // a pass after a wait: the gateway may have stopped since the run began
     {
@@ -217,10 +221,7 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     // reply cannot see: kept by line, as the step's own warnings are.
     for (const FString& Warning : Reply.LoggedWarnings)
     {
-        if (Warnings.Num() < MaxWarnings)
-        {
-            Warnings.AddUnique(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning));
-        }
+        Warn(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning));
     }
     // Judged by the errors the engine logged in the brackets the reply came in, as an in-process step is by this one's.
     TSharedPtr<FJsonValue> Out;
@@ -229,22 +230,6 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
         return bTried && Caught(); // the next pass meets the failure again, inside its (try ...)
     }
     return true; // past the deadline as well: the next call refuses to start, and with none left the script is done
-}
-
-bool FRunner::AwaitFrame(int32 Line)
-{
-    Waiting = RequestId + TEXT("#frame");
-    bWaitingFrame = true;
-    FrameLine = Line;
-    return false;
-}
-
-bool FRunner::ResumeFrame(bool bCame)
-{
-    Waiting.Reset();
-    bWaitingFrame = false;
-    return bCame || Fail(FrameLine, TEXT("SCRIPT_DEADLINE"),
-                         TEXT("the script ran past its deadline (deadlineMs) waiting for an engine frame to draw a look in; nothing further ran."));
 }
 
 // A step that changed content outside the caller's paths (McpWriteBarrier) stops the run there: no later step is stacked
@@ -267,6 +252,7 @@ bool FRunner::Contained()
 bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const TArray<FString>& Logged,
                      const TSharedPtr<FJsonObject>& OutputSchema, TSharedPtr<FJsonValue>& Out)
 {
+    LastStepAt = FPlatformTime::Seconds();
     FStep& Step = Steps.Last();
     Step.bSuccess = Reply.bSuccess && NewErrors <= 0;
     Step.ErrorCode = Reply.bSuccess && NewErrors > 0 ? FString(TEXT("ENGINE_ERROR")) : Reply.ErrorCode;
@@ -278,9 +264,9 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
     {
         for (const TSharedPtr<FJsonValue>& Warning : *StepWarnings)
         {
-            if (Warnings.Num() < MaxWarnings && Warning.IsValid() && Warning->Type == EJson::String)
+            if (Warning.IsValid() && Warning->Type == EJson::String)
             {
-                Warnings.AddUnique(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning->AsString())); // a loop's, once
+                Warn(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning->AsString()));
             }
         }
     }
