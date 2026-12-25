@@ -1,4 +1,5 @@
 #include "Domains/Inspect/McpInspectShared.h"
+#include "Domains/Level/World/McpLevelFile.h"
 #include "Domains/Level/World/McpLevelFileRead.h"
 #include "Core/Security/McpReplyJudge.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
@@ -125,12 +126,7 @@ bool HandleInspectLevelDetailsAction(
         Payload->TryGetStringField(TEXT("objectPath"), Named);
     }
     Named.TrimStartAndEndInline();
-    // Rooted as the reader roots it, so Game/Maps/L_City names the open /Game/Maps/L_City too.
-    const UWorld *Open = McpHandlerUtils::GetEditorWorld();
-    const FString Rooted = Named.IsEmpty() ? FString() : SanitizeProjectRelativePath(Named);
-    const bool bNamesOpen = Open && !Rooted.IsEmpty() && Open->GetOutermost()->GetName().Equals(
-        FPackageName::ObjectPathToPackageName(Rooted), ESearchCase::IgnoreCase);
-    if (!Named.IsEmpty() && !bNamesOpen)
+    if (!Named.IsEmpty() && !McpLevelHandlers::McpNamesOpenLevel(Named))
     {
         double Offset = 0;
         double Limit = 100;

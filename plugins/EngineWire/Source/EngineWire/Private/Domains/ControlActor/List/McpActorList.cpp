@@ -1,4 +1,5 @@
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/Level/World/McpLevelFile.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -83,11 +84,31 @@ bool UEngineWireSubsystem::HandleControlActorList(
     SendStandardErrorResponse(this, Socket, RequestId, TEXT("NO_EDITOR"), TEXT("list needs the editor: none is running"), nullptr);
     return true;
   }
+  // bounds: each row's world box, so the extents of a level's blocks (a floor run, a pit wall) come in one call
+  // instead of one inspect per actor; scale alone says nothing of a mesh's own size.
+  bool bBounds = false;
+  Payload->TryGetBoolField(TEXT("bounds"), bBounds);
   TArray<AActor *> AllActors;
   UWorld *SourceWorld = nullptr;
   bool bUsingPieWorld = false;
+  // levelPath: a saved level that is not open, so a question about several levels opens none of them. What it loads goes
+  // again with Saved, at the end of this call.
+  TUniquePtr<McpLevelHandlers::FMcpLevelFile> Saved;
+  const FString LevelPath = GetJsonStringField(Payload, TEXT("levelPath"));
 
-  if (McpHandlerUtils::IsPlaySessionRunning()) {
+  if (!LevelPath.IsEmpty() && !McpLevelHandlers::McpNamesOpenLevel(LevelPath)) {
+    if (bNear || bBounds) {
+      SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"),
+                                TEXT("near, radius and bounds need the world boxes only an open level has: leave them out for a levelPath that is not open"), nullptr);
+      return true;
+    }
+    Saved = MakeUnique<McpLevelHandlers::FMcpLevelFile>(LevelPath);
+    if (!Saved->World || !Saved->Listed(AllActors)) {
+      SendStandardErrorResponse(this, Socket, RequestId, Saved->Code, Saved->Message, nullptr);
+      return true;
+    }
+    SourceWorld = Saved->World;
+  } else if (McpHandlerUtils::IsPlaySessionRunning()) {
     SourceWorld = McpHandlerUtils::GetPlayWorld();
     bUsingPieWorld = true;
     // A withheld play world lists nothing, as a withheld editor world does below.
@@ -113,8 +134,8 @@ bool UEngineWireSubsystem::HandleControlActorList(
   // builder brush and WorldSettings, so this list is always shorter than the
   // actorCount get_editor_state reports for the same world. Reporting the gap
   // turns what read as a contradiction into an explanation.
-  int32 WorldActorCount = 0;
-  if (SourceWorld)
+  int32 WorldActorCount = Saved ? SourceWorld->PersistentLevel->Actors.Num() : 0;
+  if (SourceWorld && !Saved)
   {
     for (TActorIterator<AActor> It(SourceWorld); It; ++It) { WorldActorCount += McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) ? 1 : 0; }
   }
@@ -151,10 +172,6 @@ bool UEngineWireSubsystem::HandleControlActorList(
   // transforms per 100 actors, or a reply too large to return at all.
   bool bSummary = false;
   Payload->TryGetBoolField(TEXT("summary"), bSummary);
-  // bounds: each row's world box, so the extents of a level's blocks (a floor run, a pit wall) come in one call
-  // instead of one inspect per actor; scale alone says nothing of a mesh's own size.
-  bool bBounds = false;
-  Payload->TryGetBoolField(TEXT("bounds"), bBounds);
   TMap<FString, int32> ByClass, ByTag, ByFolder;
 
   // Second pass: count, page and describe.
@@ -183,7 +200,7 @@ bool UEngineWireSubsystem::HandleControlActorList(
       Entry->SetNumberField(TEXT("distance"), McpRoundTo(Item.Distance, 10.0));
     // The layout in one call: without these, reading N placements took N get_transform calls.
     if (Actor->GetRootComponent()) {
-      const FTransform Transform = Actor->GetActorTransform();
+      const FTransform Transform = Saved ? McpLevelHandlers::McpSavedTransform(Actor->GetRootComponent()) : Actor->GetActorTransform();
       Entry->SetObjectField(TEXT("location"), McpHandlerUtils::VectorToJson(Transform.GetLocation()));
       Entry->SetObjectField(TEXT("rotation"), McpHandlerUtils::RotatorToJson(Transform.Rotator()));
       Entry->SetObjectField(TEXT("scale"), McpHandlerUtils::VectorToJson(Transform.GetScale3D()));
@@ -258,8 +275,10 @@ bool UEngineWireSubsystem::HandleControlActorList(
   Data->SetBoolField(TEXT("isPieWorld"), bUsingPieWorld);
   if (SourceWorld)
     Data->SetStringField(TEXT("worldName"), SourceWorld->GetName());
+  if (Saved)
+    Data->SetStringField(TEXT("readFrom"), Saved->bInMemory ? TEXT("memory") : TEXT("file"));
   if (!Filter.IsEmpty())
     Data->SetStringField(TEXT("filter"), Filter);
-  SendAutomationResponse(Socket, RequestId, true, TEXT("Actors listed"), Data);
+  SendAutomationResponse(Socket, RequestId, true, Saved ? TEXT("Actors of the saved level listed, without opening it") : TEXT("Actors listed"), Data);
   return true;
 }

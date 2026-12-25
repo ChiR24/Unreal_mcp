@@ -117,6 +117,14 @@ TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FStrin
             if (!Next.IsValid() && Own->TryGetObjectField(TEXT("details"), Folded)) Next = (*Folded)->TryGetField(Part);
             if (!Next.IsValid() && Outer.IsValid() && Parts[Step - 1] == TEXT("details")) Next = Outer->TryGetField(Part);
             if (!Next.IsValid() && Part == TEXT("details") && Step + 1 < Parts.Num()) Next = At;
+            // A field whose own name has dots: list's propertyNames answer under PointLightComponent.Intensity.
+            FString Whole = Part;
+            for (int32 To = Step + 1; !Next.IsValid() && To < Parts.Num(); ++To)
+            {
+                Whole += TEXT(".") + Parts[To];
+                Next = Own->TryGetField(Whole);
+                Step = Next.IsValid() ? To : Step;
+            }
             Outer = Own;
         }
         if (!Next.IsValid())
