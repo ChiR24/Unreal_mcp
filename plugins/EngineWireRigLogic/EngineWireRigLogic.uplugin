@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
   "Version": 601,
-  "VersionName": "0.6.1-beta-c",
+  "VersionName": "0.6.1-beta-d",
   "FriendlyName": "EngineWire RigLogic",
   "Description": "EngineWire's bridge to RigLogic and the MetaHuman SDK: MetaHuman DNA rig profiles pruned per LOD and their performance checks (animation_physics compile_rig_profile, verify_rig_performance). Off by default: enable_plugin RigLogic turns it on, so a project that never profiles MetaHuman rigs never gets it.",
   "Category": "Editor|Automation|AI",
