@@ -5,6 +5,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPSoundCheck.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPGraphChecks.h"
+#include "Core/Journal/McpChangeJournal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 
@@ -34,6 +35,25 @@ inline FString McpBlueprintStatusName(EBlueprintStatus Status) {
 // Whether the editor's undo history still references an instance of a class a compile replaced (or an object inside
 // one) or an object of a running play session; OutHeld names the first one found. Foundation/Blueprint/McpBlueprintUndoHistory.cpp.
 bool McpUndoHistoryHoldsStale(FString &OutHeld);
+
+// Of what the checks below find in a Blueprint, what its last compile in another request had not: that was told then, and
+// stays in diagnostics. Told at every edit, whatever it edited, one was read past thirteen times.
+inline TArray<FString> McpNewFindings(const UBlueprint *Blueprint, const TArray<FString> &Findings) {
+  struct FTold { FString Request; TArray<FString> Before, Now; };
+  static TMap<FString, FTold> Of;
+  const FString Path = Blueprint->GetPathName(), Request = McpChangeJournal::CurrentRequest();
+  FTold &Told = Of.FindOrAdd(Path);
+  if (Told.Request != Request || Request.IsEmpty()) {
+    Told.Before = MoveTemp(Told.Now);
+  }
+  Told.Request = Request;
+  Told.Now = Findings;
+  const TArray<FString> New = Findings.FilterByPredicate([&Told](const FString &Each) { return !Told.Before.Contains(Each); });
+  if (Findings.Num() == 0) {
+    Of.Remove(Path);
+  }
+  return New;
+}
 
 // Compiles and fills Out with compilerStatus/compiled/errorCount/warningCount
 // and a `diagnostics` array of { severity, message }. OutFirstError receives the
@@ -146,11 +166,17 @@ inline bool McpCompileBlueprintWithDiagnostics(
     // These checks find what the compiler accepts, so a reply that only says it compiled reads as all is well: the
     // receipt carries the result's warnings. The compiler's own warnings go with them: "DoesSaveGameExist was
     // pruned because its Exec pin is not connected" (a node that never runs) sat only in diagnostics.
+    TArray<FString> Findings;
     for (int32 Index = 0; Index < Diagnostics.Num(); ++Index) {
       const TSharedPtr<FJsonObject> Entry = Diagnostics[Index]->AsObject();
-      if (Index >= FirstCheck || Entry->GetStringField(TEXT("severity")) == TEXT("warning")) {
+      if (Index >= FirstCheck) {
+        Findings.Add(Entry->GetStringField(TEXT("message")));
+      } else if (Entry->GetStringField(TEXT("severity")) == TEXT("warning")) {
         McpHandlerUtils::AppendWarning(Out, Entry->GetStringField(TEXT("message")));
       }
+    }
+    for (const FString &Finding : McpNewFindings(Blueprint, Findings)) {
+      McpHandlerUtils::AppendWarning(Out, Finding);
     }
   }
   return bCompiled;

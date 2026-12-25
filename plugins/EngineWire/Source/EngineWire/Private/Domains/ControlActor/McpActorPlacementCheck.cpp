@@ -355,6 +355,9 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
     }
   } else if (AActor *Mount = FindMount(World, Actor, SelfBox, IgnoreBelow)) {
     Data->SetStringField(TEXT("mountedOn"), McpActorRef(Mount));
+  } else if (AActor *Scenery = FindBodilessSupport(World, Actor, SelfBox, IgnoreBelow)) {
+    // Scenery on scenery: a farm behind a level stood on a meadow without collision, and each of its toads was told of.
+    Data->SetStringField(TEXT("mountedOn"), McpActorRef(Scenery));
   } else if (!McpIsGroundLike(Actor) && !(OutVerdict && OutVerdict->OldBottom.IsSet())) {
     // A floor or a platform over a pit is what things stand on: nothing under it is how a level is built, and the
     // first floor of every new level was reported "outside the playable area".

@@ -91,6 +91,14 @@ bool FMcpPlacementStandsTest::RunTest(const FString& Parameters)
     Crate->SetActorLocation(Place + FVector(50, 0, 25));
     TestTrue(TEXT("in what the quiz draws"), Said(Crate).Contains(TEXT("intersects")));
 
+    // Behind the level, a crate on a meadow without collision, no floor below either: it stands as it is meant to.
+    AActor* Meadow = Spawn(FVector(60000, 0, -10));
+    AddCube(Meadow, FVector::ZeroVector, FVector(2000, 2000, 20), false);
+    Meadow->FindComponentByClass<UStaticMeshComponent>()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    AActor* Toad = Spawn(FVector(60000, 0, 25));
+    AddCube(Toad, FVector::ZeroVector, FVector(50, 50, 50), false);
+    TestEqual(TEXT("scenery on scenery is no finding"), Said(Toad), FString());
+
     // A cloud over no floor, and one over the floor: said where a call puts it, not where one gives it another mesh, unless it hangs
     // by that mesh.
     const auto Watched = [](TFunctionRef<void()> Change)

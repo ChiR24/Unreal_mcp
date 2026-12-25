@@ -2,11 +2,15 @@
 
 #include "Foundation/BridgeHelpers/Blueprints/McpBPEveryRun.h"
 
+#include "Components/ActorComponent.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
+#include "K2Node_CallFunction.h"
+#include "K2Node_DynamicCast.h"
 #include "K2Node_Event.h"
 #include "K2Node_MacroInstance.h"
+#include "K2Node_Self.h"
 #include "K2Node_VariableGet.h"
 #include "K2Node_VariableSet.h"
 
@@ -49,6 +53,32 @@ TSet<const UEdGraphNode*> McpEveryRunPrefix(const UEdGraphNode* Event)
   return Prefix;
 }
 
+// A cast of what is one object in every run: the game mode, the game instance, the player at a written index, a component. The
+// next run writes the same into it, so what waits reads what it would have: four of seven findings in two days were such.
+bool McpCastsTheSame(const UEdGraphNode* Node)
+{
+  if (!Node->IsA<UK2Node_DynamicCast>()) return false;
+  TArray<const UEdGraphNode*> Queue{Node};
+  for (int32 Head = 0; Head < Queue.Num(); ++Head)
+  {
+    const TArray<UEdGraphPin*> Pins = Queue[Head]->Pins;
+    for (const UEdGraphPin* In : Pins)
+    {
+      if (!In || In->Direction != EGPD_Input || McpIsExecPin(In)) continue;
+      for (const UEdGraphPin* Link : In->LinkedTo)
+      {
+        const UEdGraphNode* From = Link ? Link->GetOwningNode() : nullptr;
+        const UK2Node_VariableGet* Get = Cast<UK2Node_VariableGet>(From);
+        const FObjectProperty* Held = Get ? CastField<FObjectProperty>(Get->GetPropertyForVariable()) : nullptr;
+        const bool bComponent = Held && Held->PropertyClass && Held->PropertyClass->IsChildOf(UActorComponent::StaticClass());
+        if (!From || McpHasExecPin(From) || !(bComponent || From->IsA<UK2Node_CallFunction>() || From->IsA<UK2Node_Self>())) return false;
+        Queue.AddUnique(From);
+      }
+    }
+  }
+  return true;
+}
+
 // The prefix node that writes Input's value on every run, through pure nodes: one whose own output it is, or the Set of
 // a variable it reads (a variable set before the wait is written again by the next run too). What names the value.
 const UEdGraphNode* McpEveryRunWriter(const UEdGraphPin* Input, const TSet<const UEdGraphNode*>& Prefix, FString& What)
@@ -63,7 +93,11 @@ const UEdGraphNode* McpEveryRunWriter(const UEdGraphPin* Input, const TSet<const
       if (!Node || Seen.Contains(Node)) continue;
       Seen.Add(Node);
       What = Link->PinName.ToString();
-      if (Prefix.Contains(Node)) return Node;
+      if (Prefix.Contains(Node))
+      {
+        if (McpCastsTheSame(Node)) continue;
+        return Node;
+      }
       const UK2Node_VariableGet* Get = Cast<UK2Node_VariableGet>(Node);
       if (Get && McpVariableOnSelf(Get))
       {

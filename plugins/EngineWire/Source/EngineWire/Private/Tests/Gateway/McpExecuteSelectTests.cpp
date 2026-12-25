@@ -96,6 +96,9 @@ bool FMcpExecuteSelectTest::RunTest(const FString& Parameters)
 	Warnings.Reset();
 	McpExecuteSelect::Apply(Options(TEXT("select"), {TEXT("actors.errors")}), Data, Warnings, Schema);
 	TestTrue(TEXT("one that picks only such a field says it has none"), Warnings.Num() == 1 && Warnings[0].Contains(TEXT("comes only when it applies")));
+	Warnings.Reset();
+	McpExecuteSelect::Apply(Options(TEXT("omit"), {TEXT("actors.errors")}), Data, Warnings, Schema);
+	TestEqual(TEXT("one that leaves it out has got what it asked for"), Warnings.Num(), 0);
 	// An empty list has no row to lack a field: it comes back empty, where it was dropped with a warning about the path.
 	const TSharedPtr<FJsonObject> NoRows = MakeShared<FJsonObject>();
 	NoRows->SetArrayField(TEXT("callers"), {});

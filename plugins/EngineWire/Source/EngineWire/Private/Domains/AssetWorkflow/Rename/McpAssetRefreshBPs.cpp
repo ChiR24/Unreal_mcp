@@ -38,7 +38,7 @@ bool HandleRefreshBlueprints(UEngineWireSubsystem* Bridge, const FString& Reques
         }
         FBlueprintEditorUtils::RefreshAllNodes(Blueprint);
         FString FirstError;
-        const bool bCompiled = McpCompileBlueprintWithDiagnostics(Blueprint, MakeShared<FJsonObject>(), FirstError);
+        const bool bCompiled = McpCompileBlueprintWithDiagnostics(Blueprint, nullptr, FirstError);
         Saved += SaveLoadedAssetThrottled(Blueprint, true) ? 1 : 0;
         ++Refreshed;
         if (!bCompiled)

@@ -186,7 +186,8 @@ void WarnUnmatched(const TCHAR* Key, const TArray<FString>& Paths, const TSet<in
     for (int32 Index = 0; Index < Paths.Num(); ++Index)
     {
         const bool bDeclared = Declares(Schema, Paths[Index]);
-        if (!Matched.Contains(Index) && (Matched.Num() == 0 || !bDeclared))
+        // What omit names and this reply has not is left out all the same.
+        if (!Matched.Contains(Index) && (!bDeclared || (Matched.Num() == 0 && FCString::Strcmp(Key, TEXT("select")) == 0)))
         {
             OutWarnings.AddUnique(bDeclared ? FString::Printf(TEXT("options.%s path '%s' is a field that comes only when it applies: this reply has none."), Key, *Paths[Index])
                 : FString::Printf(TEXT("options.%s path '%s' matched nothing in the reply's data.%s"), Key, *Paths[Index], *FieldsAt(Data, Paths[Index])));
