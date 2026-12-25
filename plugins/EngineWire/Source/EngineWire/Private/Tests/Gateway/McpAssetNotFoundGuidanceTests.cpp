@@ -99,7 +99,8 @@ bool FMcpActorNotFoundGuidanceTest::RunTest(const FString& Parameters)
 		return Receipt->TryGetArrayField(TEXT("suggestions"), Suggestions) && Suggestions->Num() == 1 ? (*Suggestions)[0]->AsString() : FString();
 	};
 	TestTrue(TEXT("a name nothing comes near is told so"), Said(Guided(TEXT("Zqxj_Vwkp"))).Contains(TEXT("nor near it")));
-	TestTrue(TEXT("a role is explained"), Said(Guided(TEXT("playerpawn"))).Contains(TEXT("running game")));
+	TestTrue(TEXT("a role is explained"), Said(Guided(TEXT("playerpawn"))).Contains(TEXT("is a role in the running game")));
+	TestTrue(TEXT("whichever call names it"), Said(Guided(TEXT("GameInstance"), TEXT("OBJECT_NOT_FOUND"))).Contains(TEXT("is a role in the running game")));
 
 	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	AActor* Twins[] = {World->SpawnActor<AActor>(), World->SpawnActor<AActor>()};

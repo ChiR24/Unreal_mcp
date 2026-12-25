@@ -12,7 +12,7 @@ namespace
 // The actors of the running game that go by their role (McpHandlerUtils::ResolveRuntimeRole).
 bool IsRole(const FString& Name)
 {
-	for (const TCHAR* Role : {TEXT("PlayerPawn"), TEXT("PlayerController"), TEXT("GameMode"), TEXT("GameState"), TEXT("PlayerState"), TEXT("HUD")})
+	for (const TCHAR* Role : {TEXT("GameInstance"), TEXT("PlayerPawn"), TEXT("PlayerController"), TEXT("GameMode"), TEXT("GameState"), TEXT("PlayerState"), TEXT("HUD")})
 	{
 		if (Name.Equals(Role, ESearchCase::IgnoreCase)) return true;
 	}
@@ -90,6 +90,6 @@ void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& 
 		Shared.Num() > 1 ? FString::Printf(TEXT("'%s' names more than one actor, so none was taken: send the one meant by its own name (%s%s)."), *Name,
 			*FString::Join(Shared, TEXT(", ")), Shared.Num() == 6 ? TEXT(", ...") : TEXT(""))
 		: Labels.Num() > 0 ? FString::Printf(TEXT("No actor in the world is labeled or named '%s'; the nearest labels: %s."), *Name, *FString::Join(Labels, TEXT(", ")))
-		: FString::Printf(TEXT("No actor in the world is labeled or named '%s', nor near it (control_actor list names those there are)."), *Name))});
+		: FString::Printf(TEXT("No actor in the world is labeled or named '%s', nor near it (control_actor list names those there are; a widget goes by its name only while a running game shows it)."), *Name))});
 }
 } // namespace McpActorNotFoundGuidance
