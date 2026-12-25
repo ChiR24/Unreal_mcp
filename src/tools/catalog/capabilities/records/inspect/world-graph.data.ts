@@ -17,7 +17,7 @@ export const WORLD_GRAPH_RECORDS: readonly CapabilityRecordSource[] = [
     domain: 'inspect',
     family: 'world-graph',
     editorStates: ['edit', 'pie', 'simulate'],
-    topics: ['what is near', 'nearest objects', 'which room is it in', 'what is on the table', 'route between rooms', 'list the rooms', 'which building', 'spatial query', 'scene graph', 'objects in a room'],
+    topics: ['what is near', 'nearest objects', 'which room is it in', 'what is on the table', 'route between rooms', 'list the rooms', 'which building', 'spatial query', 'scene graph', 'objects in a room', 'actors in box'],
     summary:
       'Ask the level spatial questions from a memory of it kept between calls, in four layers (after the Hydra 3D scene graph): objects (every actor\'s box, as control_actor list reads it, filed in a 10 m hash grid), places (the walkable nav mesh sampled every metre), rooms (those places split at narrow doorways into rooms and corridors, with their doors, as analyze_level_layout reads them) and areas (rooms under a roof joined through their doors into buildings; open-air ones into outdoor areas). ' +
       'Each call first checks the box every actor\'s components hold now against what it filed and files again only those that changed (moved, re-meshed, a child component moved, a spline edited), were added or went (timing says how many and how long); the room layers are built on the first question that needs them (and kept when the level has none) and again when the nav mesh\'s polygons change or a static floor, wall or roof (a primitive that is not Movable and affects navigation or blocks visibility) is added, moved or removed where they were sampled. ' +

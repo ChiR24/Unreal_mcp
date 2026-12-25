@@ -142,7 +142,7 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'set_component_instances',
     domain: DOMAIN,
     family: FAMILY_COMPONENT,
-    topics: ['add instances to an instanced static mesh', 'instanced mesh instances', 'place many copies of a mesh in one component', 'clear the instances of an instanced mesh'],
+    topics: ['add instances to an instanced static mesh', 'instanced mesh instances', 'place many copies of a mesh in one component', 'spawn instanced static mesh', 'clear the instances of an instanced mesh'],
     summary: 'Add instances to a placed instanced static mesh component (InstancedStaticMeshComponent or HierarchicalInstancedStaticMeshComponent, as edit add makes one), as its Details panel\'s Instances array does: each of transforms is {location, rotation, scale}, each [x, y, z] (rotation pitch, yaw, roll; scale defaults to 1), in the component\'s space or, with worldSpace, the world\'s; clear first removes every instance it has (clear alone empties it). The reply gives added, removed and instanceCount. The materials the instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it). One undo step; the level is left unsaved. Refusals: ACTOR_NOT_FOUND, COMPONENT_NOT_FOUND (no instanced component, or none named componentName), AMBIGUOUS_COMPONENT (several: name one).',
     whenToUse: ['An instanced static mesh component needs its instances: a row of fence posts, a field of rocks, tiles drawn in one component.'],
     whenNotToUse: ['Foliage painted over the ground (build_environment.add_foliage).', 'Separate actors each with their own mesh (control_actor.spawn batch).'],
