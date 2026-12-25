@@ -5,6 +5,9 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
+#include "HAL/PlatformTime.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystemInstanceController.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "SceneView.h"
 #include "UObject/UObjectIterator.h"
@@ -37,13 +40,54 @@ FMatrix McpViewportPicture(FEditorViewportClient &Client) {
   return View.ComputeViewProjectionMatrix();
 }
 
+namespace {
+constexpr float RunFor = 3.0f; // seconds: most looping effects have filled out by then
+constexpr float RunStep = 1.0f / 30.0f;
+TArray<TWeakObjectPtr<UNiagaraComponent>> RunOn; // for the picture under way, which may take several passes
+
+bool StandsInPicture(const UFXSystemComponent &Effect, const UWorld *World, const FMatrix &ViewProjection) {
+  return World && !World->IsGameWorld() && Effect.GetWorld() == World && Effect.IsRegistered() && Effect.IsVisible() &&
+         !McpPastPictureEdge(Effect.Bounds.GetBox(), ViewProjection);
+}
+
+// The seconds Effect has run; negative when nothing of it runs.
+float RunSeconds(const UNiagaraComponent &Effect) {
+  const FNiagaraSystemInstanceControllerConstPtr Running = Effect.GetSystemInstanceController();
+  return Running.IsValid() && Running->IsValid() ? Running->GetAge() : -1.0f;
+}
+} // namespace
+
 FString McpEffectInPicture(const UWorld *World, const FMatrix &ViewProjection) {
-  for (TObjectIterator<UFXSystemComponent> It; It; ++It) {
-    if (It->GetWorld() == World && It->IsRegistered() && It->IsVisible() && !McpPastPictureEdge(It->Bounds.GetBox(), ViewProjection)) {
+  for (TObjectIterator<UParticleSystemComponent> It; It; ++It) {
+    if (StandsInPicture(**It, World, ViewProjection)) {
       return It->GetOwner() ? McpActorRef(It->GetOwner()) : It->GetName();
     }
   }
   return FString();
+}
+
+void McpRunEffectsInPicture(const UWorld *World, const FMatrix &ViewProjection) {
+  const double StopAt = FPlatformTime::Seconds() + 0.5;
+  for (TObjectIterator<UNiagaraComponent> It; It && FPlatformTime::Seconds() < StopAt; ++It) {
+    const float Ran = RunSeconds(**It);
+    if (Ran >= RunFor || (Ran < 0.0f && !It->bAutoActivate) || !StandsInPicture(**It, World, ViewProjection)) {
+      continue;
+    }
+    if (Ran < 0.0f) {
+      It->Activate(true); // its system was still compiling when the level came up: it waits for a tick, and none comes
+    }
+    It->AdvanceSimulation(FMath::RoundToInt(RunFor / RunStep), RunStep);
+    RunOn.AddUnique(*It);
+  }
+}
+
+void McpResetEffectsRun() {
+  for (const TWeakObjectPtr<UNiagaraComponent> &Effect : RunOn) {
+    if (Effect.IsValid() && Effect->IsRegistered()) {
+      Effect->ResetSystem();
+    }
+  }
+  RunOn.Reset();
 }
 
 const TCHAR *McpPastPictureEdge(const FBox &Box, const FMatrix &ViewProjection) {

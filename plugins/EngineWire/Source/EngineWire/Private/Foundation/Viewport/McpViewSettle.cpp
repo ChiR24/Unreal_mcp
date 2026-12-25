@@ -14,8 +14,8 @@
 TArray<TSharedPtr<FJsonValue>> ViewCaptureWarningsForMcp(FEditorViewportClient* Client)
 {
     TArray<TSharedPtr<FJsonValue>> Warnings;
-    // Nothing that ticks moves in a viewport that is not realtime: a placed fire showed no flame at all. Said of an effect the
-    // picture takes in, by its name: said of every picture, 214 replies in three days had it and none was acted on.
+    // Nothing that ticks moves in a viewport that is not realtime. A Niagara effect in the picture has been run on for it
+    // (McpRunEffectsInPicture); an old Cascade one is named, since warnings of every picture were acted on by nobody.
     if (const FString Still = Client && !Client->IsRealtime() ? McpEffectInPicture(Client->GetWorld(), McpViewportPicture(*Client)) : FString(); !Still.IsEmpty())
     {
         Warnings.Add(MakeShared<FJsonValueString>(FString::Printf(TEXT("The level viewport is not realtime, so the effect %s stands still or is missing in this picture (control_editor configure_viewport turns it on)."), *Still)));

@@ -5,7 +5,11 @@
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "GameFramework/Actor.h"
+#include "Misc/App.h"
 #include "Misc/AutomationTest.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
+#include "NiagaraSystemInstanceController.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "SceneView.h"
 
@@ -49,6 +53,33 @@ bool FMcpPlayerPictureTest::RunTest(const FString &Parameters) {
     Fire->SetActorLocation(FVector(-1000, 0, 500));
     TestEqual(TEXT("one behind the camera is not"), McpEffectInPicture(World, Picture), FString());
     Fire->Destroy();
+  }
+
+  // Niagara runs no system in an editor that does not render: the run with rendering is the one that tells.
+  UNiagaraSystem *Fountain = FApp::CanEverRender()
+      ? LoadObject<UNiagaraSystem>(nullptr, TEXT("/Niagara/DefaultAssets/Templates/Systems/FountainLightweight.FountainLightweight")) : nullptr;
+  if (AActor *Spray = World && Fountain ? World->SpawnActor<AActor>() : nullptr) {
+    UNiagaraComponent *Jet = NewObject<UNiagaraComponent>(Spray);
+    Jet->SetAsset(Fountain);
+    Spray->SetRootComponent(Jet);
+    Jet->RegisterComponent();
+    const auto Age = [Jet] {
+      const FNiagaraSystemInstanceControllerConstPtr Running = Jet->GetSystemInstanceController();
+      return Running.IsValid() && Running->IsValid() ? Running->GetAge() : 0.0f;
+    };
+    const auto Ran = [&Age, World, &Picture] {
+      McpRunEffectsInPicture(World, Picture);
+      return Age();
+    };
+    Spray->SetActorLocation(FVector(-1000, 0, 500));
+    TestEqual(TEXT("an effect behind the camera stands still"), Ran(), 0.0f);
+    Spray->SetActorLocation(FVector(1000, 0, 500));
+    const float Once = Ran();
+    TestTrue(FString::Printf(TEXT("one ahead has run for the picture (%.2f s)"), Once), FMath::IsNearlyEqual(Once, 3.0f, 0.1f));
+    TestEqual(TEXT("and is not run on by its next pass"), Ran(), Once);
+    McpResetEffectsRun();
+    TestTrue(TEXT("the picture taken, it stands at its start again"), Age() < 0.1f);
+    Spray->Destroy();
   }
   return true;
 }

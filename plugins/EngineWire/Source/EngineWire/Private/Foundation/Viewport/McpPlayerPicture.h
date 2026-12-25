@@ -18,5 +18,15 @@ FMatrix McpViewportPicture(FEditorViewportClient &Client);
  *  box may be inside. */
 const TCHAR *McpPastPictureEdge(const FBox &Box, const FMatrix &ViewProjection);
 
-/** The actor of a visible particle effect of World that the picture takes in; empty when there is none. */
+/** The actor of a visible Cascade effect the picture takes in, which stands still in an editor level whose viewport is not
+ *  realtime; empty when there is none, and of a running game. */
 FString McpEffectInPicture(const UWorld *World, const FMatrix &ViewProjection);
+
+/** Runs each Niagara effect the picture takes in on by three seconds, unless it has run that long or World is a running
+ *  game's: for a viewport that is not realtime, where nothing ticks and a placed fire shows no flame. Begins none past
+ *  half a second. */
+void McpRunEffectsInPicture(const UWorld *World, const FMatrix &ViewProjection);
+
+/** Puts the effects run on for a picture back to their start, once it is taken: the level looks as it did before, and a
+ *  saved look (inspect look) still compares with it. */
+void McpResetEffectsRun();

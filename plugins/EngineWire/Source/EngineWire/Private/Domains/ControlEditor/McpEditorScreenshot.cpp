@@ -2,7 +2,9 @@
 #include "Domains/ControlEditor/Viewport/McpPathTracedShot.h"
 #include "Domains/Ui/McpUiScreenshotSupport.h"
 #include "Foundation/McpCapabilityAuthorization.h"
+#include "Foundation/Viewport/McpPlayerPicture.h"
 #include "Misc/App.h"
+#include "Misc/ScopeExit.h"
 
 bool UEngineWireSubsystem::HandleControlEditorScreenshot(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -266,8 +268,10 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
   // (a sign's text, a tree) the new view shows; a few frames later the picture is what the camera sees.
   const FMcpCameraGameViewScope GameView(CaptureClient, Payload);
   const bool bCameraMoved = CaptureClient && bCameraPlaced;
+  if (CaptureClient && !CaptureClient->IsRealtime()) McpRunEffectsInPicture(CaptureClient->GetWorld(), McpViewportPicture(*CaptureClient));
   DrawViewportFramesForMcp(Viewport, CaptureClient ? CaptureClient->GetWorld() : nullptr, bCameraMoved ? 3 : 1);
   if (!ViewFrameSettledForMcp(Viewport, Payload)) { RetryLater(); return true; }
+  ON_SCOPE_EXIT { McpResetEffectsRun(); };
 
   // The viewport's own pixels, or with renderSize its view drawn off-screen at that size (FrameSize).
   TArray<FColor> Bitmap;
