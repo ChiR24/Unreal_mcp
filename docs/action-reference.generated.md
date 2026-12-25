@@ -4,7 +4,7 @@
 
 # Action reference
 
-Catalog revision: `09f456d0f4c16402`
+Catalog revision: `7a7517d47ef72fe0`
 
 The built-in catalog has 795 capabilities, 23 internal parent tools and 1980 declared tool/action pairs.
 Local clients use `unreal` for `search`, `describe`, `execute` and `configure`.

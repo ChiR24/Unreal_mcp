@@ -87,9 +87,9 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("naming nothing as left behind"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("notUndone")));
     TestFalse(TEXT("nor the Blueprint as one to delete"), Reply.Result.IsValid() && Reply.Result->HasField(TEXT("cleanupCall")));
     // The step that made the node had saved it: a restart without a save brought the failed script's node back.
-    TArray<uint8> Kept;
-    FFileHelper::LoadFileToArray(Kept, *FPackageName::LongPackageNameToFilename(Path, FPackageName::GetAssetPackageExtension()));
-    const std::string_view Holds(reinterpret_cast<const char*>(Kept.GetData()), Kept.Num());
+    TArray<uint8> Bytes;
+    FFileHelper::LoadFileToArray(Bytes, *FPackageName::LongPackageNameToFilename(Path, FPackageName::GetAssetPackageExtension()));
+    const std::string_view Holds(reinterpret_cast<const char*>(Bytes.GetData()), Bytes.Num());
     const auto Names = [&Holds](const char* Name) { return Holds.find(Name) != std::string_view::npos; };
     TestTrue(TEXT("and its file holds the Blueprint without the node too"), Names("BP_Rollback") && !Names("PrintString") && !Package->IsDirty());
 
@@ -107,6 +107,16 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     const bool bDetail = Batch.Result.IsValid() && Batch.Result->TryGetObjectField(TEXT("stepDetail"), Detail) && Detail;
     TestTrue(FString::Printf(TEXT("a batch refused in a script says at which step (%s)"), *Batch.Message), bDetail && (*Detail)->HasField(TEXT("failedIndex")));
     TestFalse(TEXT("and nothing the message said"), bDetail && ((*Detail)->HasField(TEXT("success")) || (*Detail)->HasField(TEXT("message"))));
+
+    // With keep a stop leaves what the finished steps did: one model that failed took hundreds of finished ones back with it.
+    Payload->SetBoolField(TEXT("keep"), true);
+    Payload->SetStringField(TEXT("script"), FString::Printf(TEXT(R"((blueprint.edit_graph :edit "create_node" :blueprintPath "%s" :graphName "EventGraph" :nodeType "CallFunction" :memberName "PrintString")
+(control_actor.get_transform :actorName "NoSuchActorToTry"))"), *Path));
+    const FMcpCapturedResponse Kept = Answer();
+    TestTrue(FString::Printf(TEXT("kept, it says so (%s)"), *Kept.Message), Kept.ErrorCode == TEXT("ACTOR_NOT_FOUND") && Kept.Message.Contains(TEXT("was kept")) &&
+             Kept.Result.IsValid() && !Kept.Result->GetBoolField(TEXT("rolledBack")) && !Kept.Result->HasField(TEXT("notUndone")));
+    TestEqual(TEXT("and the node stays"), Events->Nodes.Num(), NodesBefore + 1);
+    Payload->RemoveField(TEXT("keep"));
 
     // A step that fails inside a (try ...) does not stop the script: its other value is taken, and the reply still tells the failure.
     Payload->SetStringField(TEXT("script"), TEXT(R"((let got (map n (range 3) (try (control_actor.get_transform :actorName "NoSuchActorToTry") (+ n 7))))

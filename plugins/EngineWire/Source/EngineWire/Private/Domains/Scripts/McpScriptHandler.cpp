@@ -2,6 +2,7 @@
 
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Core/Security/McpWriteBarrier.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Log/McpLogHistory.h"
@@ -186,6 +187,7 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     Run->Label = TEXT("system_control ") + GetJsonStringField(Payload, TEXT("subAction"), TEXT("run_script"));
     Run->OnDone = MoveTemp(OnDone);
     Run->Trial = MoveTemp(Trial);
+    Run->bKeep = GetJsonBoolField(Payload, TEXT("keep"), false);
     Run->LogSince = FMcpLogHistory::Now();
     Pass(Subsystem, Run);
     return true;
@@ -255,22 +257,24 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     {
         Result->SetArrayField(TEXT("gathered"), Runner.Gathered);
     }
-    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, TEXT("rollback"));
+    // Kept as asked, never what lies outside the caller's paths: that goes back whatever was asked.
+    const bool bKept = Run.bKeep && !McpWriteBarrier::Breached(RequestId);
+    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, bKept ? TEXT("status") : TEXT("rollback"));
     RestorePoint(Subsystem, RequestId, TEXT("end"));
     const TSharedPtr<FJsonObject>* Cleanup = nullptr;
-    const bool bCreated = Undone.Result.IsValid() && Undone.Result->TryGetObjectField(TEXT("cleanupCall"), Cleanup) && Cleanup;
+    const bool bCreated = !bKept && Undone.Result.IsValid() && Undone.Result->TryGetObjectField(TEXT("cleanupCall"), Cleanup) && Cleanup;
     if (bCreated)
     {
         Result->SetObjectField(TEXT("cleanupCall"), *Cleanup);
     }
     // Rolled back only when nothing the script did is left: undo deletes no asset, stops no step still running and may not
     // reach what a step that answered outside any request's brackets made.
-    const int32 Left = LeftByRollback(Runner, Undone.Result, Result).Num(); // changed with no undo step: named in notUndone
-    const int32 Files = Undone.bSuccess ? FilesLeftByRollback(Runner, Undone.Result, Result).Num() : 0; // saved, then undone: named in filesNotUndone
-    Result->SetBoolField(TEXT("rolledBack"), Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && !bCreated && Left == 0 && Files == 0);
+    const int32 Left = bKept ? 0 : LeftByRollback(Runner, Undone.Result, Result).Num(); // changed with no undo step: named in notUndone
+    const int32 Files = Undone.bSuccess && !bKept ? FilesLeftByRollback(Runner, Undone.Result, Result).Num() : 0; // saved, then undone: named in filesNotUndone
+    Result->SetBoolField(TEXT("rolledBack"), !bKept && Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && !bCreated && Left == 0 && Files == 0);
     Result->SetStringField(TEXT("rollback"), Undone.Message);
     Subsystem.SendAutomationResponse(Run.Socket, RequestId, false, Sentence(Runner.Error) + (Run.PlayEndsBy > 0.0 ? TEXT(" The Play it had started was ended.") : TEXT("")) +
-        SayRollback(Runner, Undone, bCreated, Left > 0, Files > 0), Result, Runner.ErrorCode);
+        (bKept ? FString(TEXT(" What its finished steps did was kept, as keep asks.")) : SayRollback(Runner, Undone, bCreated, Left > 0, Files > 0)), Result, Runner.ErrorCode);
     if (Run.OnDone)
     {
         Run.OnDone(false);

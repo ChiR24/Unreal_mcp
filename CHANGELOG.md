@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Saved levels**: `control_actor` `list` takes `levelPath` and reads a level that is not open from its file, with every filter and `propertyNames`.
 - **Imports**: `materialPrefix` puts the project's own materials on a model in place of the file's, and the answer says what mesh it is now (triangles, size, collision, each slot's material).
-- **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots.
+- **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots. With `keep` a long batch that stops early keeps what its finished steps did.
 
 </details>
 

@@ -297,6 +297,7 @@ struct FScriptRun : TSharedFromThis<FScriptRun>
     TSharedPtr<FTrial> Trial;      // a trial run: judged, always taken back, and no reply (save_recipe's tests)
     double LogSince = 0.0;         // the log clock when the run began: what an expectation's logged reads over
     bool bCancelled = false;       // cancelled while it waited (McpScriptAwait.cpp)
+    bool bKeep = false;            // stopped early, it leaves what its finished steps did (a long batch of independent items)
     double PlayEndsBy = 0.0;       // stopped early, it waits this long at most for the Play it had started to end
 };
 
