@@ -62,6 +62,13 @@ static bool IsEngineNavSetupNoise(const FString& Message)
     return Message.StartsWith(TEXT("[LogCrowdFollowing] Unable to find RecastNavMesh instance while trying to create UCrowdManager instance"));
 }
 
+// A change of the scalability level sets some two hundred variables, and the engine says of each one that something set for
+// good (r.SceneColorFormat, by a renderer feature). A call that sets one itself does so by the console, and is told.
+static bool IsScalabilityNoise(const FString& Message)
+{
+    return Message.StartsWith(TEXT("[LogConsoleManager] ")) && Message.Contains(TEXT("with 'SetByScalability' was ignored"));
+}
+
 FMcpRequestErrorDevice::FMcpRequestErrorDevice(
     UEngineWireSubsystem* InSubsystem)
     : Subsystem(InSubsystem)
@@ -111,7 +118,7 @@ void FMcpRequestErrorDevice::Serialize(
     }
 
     FString Message = FString::Printf(TEXT("[%s] %s"), *Category.ToString(), V);
-    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message) || IsEngineNavSetupNoise(Message))
+    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message) || IsEngineNavSetupNoise(Message) || IsScalabilityNoise(Message))
     {
         return;
     }
