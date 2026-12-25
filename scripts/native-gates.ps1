@@ -139,7 +139,8 @@ function Invoke-SmokeGate {
     param([string]$Mode, [bool]$IncludeFab, [string[]]$Roots)
 
     # -NullRHI keeps this headless; -unattended turns a modal assert into a
-    # non-zero exit instead of a dialog that hangs CI forever.
+    # non-zero exit instead of a dialog that hangs CI forever. The tests that
+    # change what the whole editor shares run only with -EngineWireIsolatedTests.
     foreach ($root in $Roots) {
         $cmd = Join-Path $root 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
         if (-not (Test-Path $cmd)) {
@@ -177,7 +178,7 @@ function Invoke-SmokeGate {
             -TestExit="Automation Test Queue Empty" `
             -ReportExportPath="$report" `
             -ini:Engine:["$settings"]:ListenPorts=18090,18091 `
-            -NullRHI -unattended -nopause -nosplash -abslog="$log" 2>&1 | Out-Null
+            -NullRHI -unattended -EngineWireIsolatedTests -nopause -nosplash -abslog="$log" 2>&1 | Out-Null
         $exit = $LASTEXITCODE
         Remove-Item Env:\MCP_NATIVE_PORT -ErrorAction SilentlyContinue
 

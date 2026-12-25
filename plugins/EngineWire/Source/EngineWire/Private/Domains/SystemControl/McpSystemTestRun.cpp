@@ -196,7 +196,21 @@ bool McpTickTestRun(UEngineWireSubsystem* Self, const FString& RequestId, FSyste
 
 static bool McpRequiresIsolatedHost(const FString& FullName, bool bOptedIn)
 {
-    return !bOptedIn && FullName.StartsWith(TEXT("EngineWire."));
+    // The play tests a project keeps are registered as EngineWire.Generated.<id>, and they are the project's own.
+    return !bOptedIn && FullName.StartsWith(TEXT("EngineWire.")) && !FullName.StartsWith(TEXT("EngineWire.Generated."));
+}
+
+// The tests a run takes. A normal editor leaves EngineWire's own out, since they change what all of it shares; how many.
+static int32 McpPickTests(const TArray<FAutomationTestInfo>& Available, const FString& Filter, int32 Cap, bool bOptedIn, FMcpTestRun& Run)
+{
+    int32 Own = 0;
+    for (const FAutomationTestInfo& Test : Available) {
+        const FString Path = Test.GetFullTestPath();
+        if (!Filter.IsEmpty() && !Path.Contains(Filter, ESearchCase::IgnoreCase)) continue;
+        if (McpRequiresIsolatedHost(Path, bOptedIn)) { ++Own; continue; }
+        if (Run.Matched++ < Cap) Run.Tests.Add(Test);
+    }
+    return Own;
 }
 
 bool HandleRunTests(UEngineWireSubsystem* Self,
@@ -227,7 +241,6 @@ bool HandleRunTests(UEngineWireSubsystem* Self,
     return true;
   }
 
-  const bool bIsolated = McpIsolatedTestHost();
   double MaxTests = 50.0, TimeoutSeconds = 60.0;
   Payload->TryGetNumberField(TEXT("maxTests"), MaxTests);
   Payload->TryGetNumberField(TEXT("timeoutSeconds"), TimeoutSeconds);
@@ -244,18 +257,12 @@ bool HandleRunTests(UEngineWireSubsystem* Self,
                                    EAutomationTestFlags::NegativeFilter);
   TArray<FAutomationTestInfo> Available;
   Framework.GetValidTestNames(Available);
-  for (const FAutomationTestInfo& Test : Available) {
-    if (Filter.IsEmpty() || Test.GetFullTestPath().Contains(Filter, ESearchCase::IgnoreCase)) {
-      Run->Matched += 1;
-      if (Run->Tests.Num() < Cap) {
-        if (McpRequiresIsolatedHost(Test.GetFullTestPath(), bIsolated)) {
-          Self->SendAutomationError(RequestingSocket, RequestId,
-              TEXT("EngineWire automation requires a disposable project started with -unattended -EngineWireIsolatedTests. Nothing ran."), TEXT("ISOLATED_TEST_HOST_REQUIRED"));
-          return true;
-        }
-        Run->Tests.Add(Test);
-      }
-    }
+  const int32 Own = McpPickTests(Available, Filter, Cap, McpIsolatedTestHost(), *Run);
+  if (Run->Matched == 0 && Own > 0) {
+    Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(
+        TEXT("The %d matching test(s) are EngineWire's own: they need a disposable project started with -unattended -EngineWireIsolatedTests. Nothing ran."), Own),
+        TEXT("ISOLATED_TEST_HOST_REQUIRED"));
+    return true;
   }
   if (Run->Matched == 0) {
     Self->SendAutomationError(RequestingSocket, RequestId,
@@ -288,6 +295,15 @@ bool FMcpPreserveTestHost::RunTest(const FString&)
     TestTrue(TEXT("no editor-state fixture by default"), McpRequiresIsolatedHost(TEXT("EngineWire.AssetWorkflow.GenerateLods"), false));
     TestFalse(TEXT("isolated host can opt in"), McpRequiresIsolatedHost(TEXT("EngineWire.AssetWorkflow.GenerateLods"), true));
     TestFalse(TEXT("project tests unaffected"), McpRequiresIsolatedHost(TEXT("Project.Math"), false));
+    TestFalse(TEXT("nor the play tests a project keeps"), McpRequiresIsolatedHost(TEXT("EngineWire.Generated.door_opens"), false));
+    // Without a filter a normal editor runs what else there is; only a filter that means EngineWire's own finds nothing to run.
+    TArray<FAutomationTestInfo> Available;
+    FAutomationTestFramework::Get().GetValidTestNames(Available);
+    FMcpTestRun All, Ours, Isolated;
+    const int32 Own = McpPickTests(Available, FString(), 1, false, All);
+    TestTrue(TEXT("this very test is left out"), Own > 0 && All.Matched == Available.Num() - Own && All.Tests.Num() == FMath::Min(1, All.Matched));
+    TestTrue(TEXT("nothing left to run"), McpPickTests(Available, TEXT("EngineWire.Preservation"), 50, false, Ours) > 0 && Ours.Matched == 0);
+    TestTrue(TEXT("a disposable editor runs them"), McpPickTests(Available, TEXT("EngineWire.Preservation"), 50, true, Isolated) == 0 && Isolated.Tests.Num() == FMath::Min(50, Isolated.Matched));
     return true;
 }
 #endif

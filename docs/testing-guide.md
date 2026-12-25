@@ -59,15 +59,12 @@ The source contracts in `tests/unit/plugin/` check the plugin without compiling 
 
 They run what the plugin does, in the editor: write one beside the code it tests (`<Name>Tests.cpp`), named `EngineWire.<Domain>.<Feature>`. A test can run a handler and read its reply with `McpCaptureResponse` (`Domains/GAS/McpGASEffectValuesTests.cpp` is a small example).
 
-Without a window:
+Without a window, in a project you can throw away:
 
 ```bash
-UnrealEditor-Cmd "/path/to/MyGame.uproject" -ExecCmds="Automation RunTests EngineWire.GAS; Quit" -unattended -nullrhi
+UnrealEditor-Cmd "/path/to/Scratch.uproject" -ExecCmds="Automation RunTests EngineWire.GAS; Quit" -unattended -nullrhi -EngineWireIsolatedTests
 ```
 
-In a running editor, use the Session Frontend, or `system_control` `run_build` with `kind: tests` and a `filter`.
-
-> [!TIP]
-> Open a level you can throw away first. Some tests edit the open level and undo it, which leaves it marked unsaved.
+Many of them change what the whole editor shares: the open level, the undo history, files under `Saved/`. Those fail at once without the last flag, so they never run in an editor somebody works in. There, `system_control` `run_build` with `kind: tests` and a `filter` runs your project's tests and leaves EngineWire's own out.
 
 A plugin used from a clone needs the OR-Tools CP-SAT libraries fetched once (`npm run ortools:fetch`), or calls that use the layout engine's solver answer that OR-Tools is not installed.
