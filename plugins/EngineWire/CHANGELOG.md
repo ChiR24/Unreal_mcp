@@ -28,6 +28,8 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name, so one of a loop's counter stands in the loop's body.
 - **Graph checks** (`McpBPDiag.h`): `McpNewFindings` holds back what the last compile found as well; it stays in `diagnostics`. `McpCastsTheSame` passes over a cast of one object in every run.
 - **What a call leaves** (`McpValidateDelta`): unsaved, not compiling or invalid assets are judged when it answers, over the turns before too; those past its time are a number, `assetsNotValidated`.
+- **Coplanar planner** (`McpCoplanarPlan.cpp`): each move is checked against a piece's neighbours and the faces that reach into each other, not every face of every piece; `SettleCoplanar` takes a `FMcpCoplanarLimit`.
+- **Ground under an actor** (`McpGroundUnder`): a finding is traced again on the triangles, and the nearer surface counts.
 - **Mobility** (`McpApplyComponentProperties`): a part is made `Static` only under a static parent, the engine attaches it to no other; a bare root made on the instance follows it.
 - **Near names** (`McpAssetNotFoundGuidance::NearNames`): one ranking for missing assets, missing actors and `control_actor find`, a number's leading zeros aside.
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.

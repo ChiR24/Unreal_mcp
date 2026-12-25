@@ -77,12 +77,13 @@ bool McpIsOverlapOnly(const AActor *Actor) {
 }
 
 // The floor under Sample, traced down from TopZ, the actor's top (the actor itself is ignored, so a surface it is sunk
-// into is still struck): the first hit that can hold the actor up there.
-bool McpGroundUnder(UWorld *World, AActor *Actor, double TopZ, const FMcpGroundSample &Sample, double &OutGroundZ,
+// into is still struck): the first hit that can hold the actor up there. bDrawn: struck on its triangles, as it is drawn, where it
+// has any to collide with, not on its simple shapes.
+bool McpGroundUnder(UWorld *World, AActor *Actor, double TopZ, const FMcpGroundSample &Sample, bool bDrawn, double &OutGroundZ,
                     bool &bOutOnWater) {
   const FVector Centre = Sample.Box.GetCenter();
   const double BottomZ = Sample.Box.Min.Z;
-  FCollisionQueryParams Params(SCENE_QUERY_STAT(McpPlacementGround), false, Actor);
+  FCollisionQueryParams Params(SCENE_QUERY_STAT(McpPlacementGround), bDrawn, Actor);
 
   // Every hit along the ray, not just those up to the first block: a channel
   // trace ended at a pipe's lip resting on its body, so the floor beneath was
@@ -294,12 +295,24 @@ void DescribePlacement(AActor *Actor, const TSharedPtr<FJsonObject> &Data, FMcpP
   double GroundZ = 0.0;
   double Clearance = 0.0;
   for (const FMcpGroundSample &Sample : Samples) {
-    double SampleGroundZ = 0.0;
-    bool bOnWater = false;
-    if (!McpGroundUnder(World, Actor, SelfBox.Max.Z, Sample, SampleGroundZ, bOnWater)) {
+    double SampleGroundZ = 0.0, DrawnZ = 0.0;
+    bool bOnWater = false, bDrawnWater = false;
+    const double Bottom = Sample.Box.Min.Z;
+    bool bFound = McpGroundUnder(World, Actor, SelfBox.Max.Z, Sample, false, SampleGroundZ, bOnWater);
+    // Before it is called sunk, floating or unsupported, what is drawn there is asked too, and the nearer one is its ground: a
+    // shop's one collision box held all that stood in its window ("sunk 398 units"), and a sea floor that collides by its
+    // triangles alone held up nothing ("floating 328 units").
+    if ((!bFound || Bottom - SampleGroundZ < -Sample.SunkFloor || Bottom - SampleGroundZ > 50.0) &&
+        McpGroundUnder(World, Actor, SelfBox.Max.Z, Sample, true, DrawnZ, bDrawnWater) &&
+        (!bFound || FMath::Abs(Bottom - DrawnZ) < FMath::Abs(Bottom - SampleGroundZ))) {
+      bFound = true;
+      SampleGroundZ = DrawnZ;
+      bOnWater = bDrawnWater;
+    }
+    if (!bFound) {
       continue;
     }
-    const double Gap = Sample.Box.Min.Z - SampleGroundZ;
+    const double Gap = Bottom - SampleGroundZ;
     // Below a water surface is afloat or wading, not sunk; above it still reads floating.
     const bool bDeep = Gap < -Sample.SunkFloor && !bOnWater;
     if (!bHasGround || (bDeep && !bSunk) || (bDeep == bSunk && Gap < Clearance)) {

@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "PhysicsEngine/BodySetup.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlacementStandsTest, "EngineWire.ControlActor.PlacementStands",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -98,6 +99,41 @@ bool FMcpPlacementStandsTest::RunTest(const FString& Parameters)
     AActor* Toad = Spawn(FVector(60000, 0, 25));
     AddCube(Toad, FVector::ZeroVector, FVector(50, 50, 50), false);
     TestEqual(TEXT("scenery on scenery is no finding"), Said(Toad), FString());
+
+    // What is drawn and what is collided with differ: a shop's one collision box holds all that stands in its window, and a sea
+    // floor collides by its triangles alone, over a floor far below.
+    const auto Collides = [&](AActor* Actor, TFunctionRef<void(FKAggregateGeom&)> Shape)
+    {
+        UStaticMesh* Mesh = DuplicateObject<UStaticMesh>(Cube, GetTransientPackage());
+        Mesh->Build(true);
+        UBodySetup* Body = Mesh->GetBodySetup();
+        Body->CollisionTraceFlag = CTF_UseSimpleAndComplex;
+        Body->AggGeom.EmptyElements();
+        Shape(Body->AggGeom);
+        Body->InvalidatePhysicsData();
+        Body->CreatePhysicsMeshes();
+        Actor->FindComponentByClass<UStaticMeshComponent>()->SetStaticMesh(Mesh);
+    };
+    AActor* Shop = Spawn(FVector(120000, 0, -10));
+    AddCube(Shop, FVector::ZeroVector, FVector(1000, 1000, 20), false);
+    Collides(Shop, [](FKAggregateGeom& Shapes)
+    {
+        FKBoxElem Box(100.0f, 100.0f, 2000.0f); // 400 tall at the shop's scale
+        Box.Center = FVector(0, 0, 950);
+        Shapes.BoxElems.Add(Box);
+    });
+    AActor* InWindow = Spawn(FVector(120000, 0, 50));
+    AddCube(InWindow, FVector::ZeroVector, FVector(50, 50, 100), false);
+    TestEqual(TEXT("a dummy on the floor of a shop is not sunk in its collision box"), Said(InWindow), FString());
+    AActor* Sea = Spawn(FVector(150000, 0, -10));
+    AddCube(Sea, FVector::ZeroVector, FVector(2000, 2000, 20), false);
+    Collides(Sea, [](FKAggregateGeom&) {});
+    AddCube(Spawn(FVector(150000, 0, -310)), FVector::ZeroVector, FVector(2000, 2000, 20), false);
+    AActor* Kelp = Spawn(FVector(150000, 0, 25));
+    AddCube(Kelp, FVector::ZeroVector, FVector(50, 50, 50), false);
+    TestEqual(TEXT("kelp on a sea floor of triangles does not float above the floor below it"), Said(Kelp), FString());
+    Kelp->SetActorLocation(Place + FVector(150000, 0, 225));
+    TestTrue(TEXT("lifted off it, it does"), Said(Kelp).Contains(TEXT("floating 200 units")));
 
     // A cloud over no floor, and one over the floor: said where a call puts it, not where one gives it another mesh, unless it hangs
     // by that mesh.
