@@ -48,6 +48,15 @@ const IMPORT_OUTPUT = schema({
 }, ['success']);
 const OK_OUTPUT = schema({ success: bool('Operation succeeded.'), details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' } }, ['success']);
 
+// What a delete took and what it kept (McpAssetDelete.cpp); the lists are there when they hold something.
+const DELETE_OUTPUT = schema({
+  success: bool('Operation succeeded.'), deletedCount: num('Assets gone, those of a deleted folder counted one by one.'),
+  referencedPaths: arr('Kept, because something outside this delete still uses them.'), notFoundPaths: arr('Given paths that nothing is at.'),
+  failedToDeletePaths: arr('Not deleted, or gone only until the editor restarts, as each says.'),
+  brokenReferences: arr('With force: the packages whose references to a deleted asset now point at nothing.'),
+  closedLevel: str('The open level, when it was deleted and closed.'), openLevel: str('The level open after that.'),
+  details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
+}, ['success']);
 // duplicate and duplicate_asset: one handler (McpAssetImportDuplicate.cpp), one asset or a whole folder.
 const DUPLICATE_INPUT = schema({
   sourcePath: str('The asset to copy (a /Game package or object path), or a folder: every asset under it is copied, sub-folders kept.'),
@@ -183,7 +192,7 @@ export const ASSET_LIFECYCLE_RECORDS: readonly RecordSpec[] = [
 
   r('delete', 'asset', 'Permanently delete one or more assets after explicit confirmation.',
     schema({ paths: arr('Several assets to delete in one call, in place of path.'), path: str('Single asset path (alternative to paths).'), assetPath: str('Alias for path (accepted for compatibility).'), force: bool('Delete an asset or folder even when assets outside this delete still use it (their references break and are listed in brokenReferences). Default false: an asset still used is kept and listed in referencedPaths with who uses it, a folder holding one is kept whole, and so is one of this delete that only a kept asset uses. A caller whose token is held to path prefixes never deletes an asset or folder that content outside them still uses, force or not: it is kept and listed in referencedPaths, those users given only as [outside this caller\'s paths], never named or counted. Deleting the open level (or its folder) closes it: the reply names closedLevel and the openLevel the editor made in its place.') }, []),
-    OK_OUTPUT, DESTRUCTIVE, DESTRUCTIVE_POLICY, HIGH,
+    DELETE_OUTPUT, DESTRUCTIVE, DESTRUCTIVE_POLICY, HIGH,
     { topics: ['delete asset', 'remove asset', 'destroy asset'],
       whenToUse: [
         'One or several assets, or a whole folder, must be removed from the project for good.',
