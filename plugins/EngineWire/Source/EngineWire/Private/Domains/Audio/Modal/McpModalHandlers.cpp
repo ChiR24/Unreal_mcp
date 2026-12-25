@@ -143,7 +143,7 @@ bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         return false;
     }
     Self->SendAutomationError(Socket, RequestId,
-        FString::Printf(TEXT("%s needs Eigen's sparse Cholesky solver, unavailable in this engine build. Nothing was done."), *Lower),
+        FString::Printf(TEXT("%s needs Eigen with sparse Cholesky or SparseLU, unavailable in this engine build. Nothing was done."), *Lower),
         TEXT("NOT_SUPPORTED_IN_VERSION"));
     return true;
 }

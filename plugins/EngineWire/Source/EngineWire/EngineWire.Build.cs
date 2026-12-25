@@ -56,9 +56,11 @@ public class EngineWire : ModuleRules {
             }
         }
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
-        // Both sparse solvers use SimplicialLDLT, unavailable in older Eigen builds under EIGEN_MPL2_ONLY.
-        bool bHasEigenSolver = Detect(EngineDir, "EIGEN_DENSE") && Detect(EngineDir, "EIGEN_SPARSE")
-            && Detect(EngineDir, "EIGEN_SPARSE_CHOLESKY") && !Detect(EngineDir, "EIGEN_CHOLESKY_MPL2_ERROR");
+        // Both factorizations need SparseCore and OrderingMethods. Older MPL2-only Eigen can still use SparseLU.
+        bool bSparse = Detect(EngineDir, "EIGEN_DENSE") && Detect(EngineDir, "EIGEN_SPARSE_CORE") && Detect(EngineDir, "EIGEN_ORDERING_METHODS");
+        bool bCholesky = bSparse && Detect(EngineDir, "EIGEN_SPARSE_CHOLESKY") && !Detect(EngineDir, "EIGEN_CHOLESKY_MPL2_ERROR");
+        bool bHasEigenSolver = bCholesky || (bSparse && Detect(EngineDir, "EIGEN_SPARSE_LU"));
+        PublicDefinitions.Add(bCholesky ? "MCP_HAS_EIGEN_SPARSE_CHOLESKY=1" : "MCP_HAS_EIGEN_SPARSE_CHOLESKY=0");
         PublicDefinitions.Add(bHasEigenSolver ? "MCP_HAS_EIGEN_HEADERS=1" : "MCP_HAS_EIGEN_HEADERS=0");
         PrivateDependencyModuleNames.AddRange(new string[] { "EngineWireSpatial", "Eigen" });
 

@@ -7,19 +7,20 @@
 
 PRAGMA_DEFAULT_VISIBILITY_START
 THIRD_PARTY_INCLUDES_START
-#include <Eigen/Sparse>
-#if EIGEN_VERSION_AT_LEAST(3, 4, 0)
+// Eigen/Sparse also includes SparseCholesky on the very installations that must use LU.
+#include <Eigen/SparseCore>
+#if MCP_HAS_EIGEN_SPARSE_CHOLESKY
 #include <Eigen/SparseCholesky>
+#else
+#include <Eigen/SparseLU>
 #endif
 THIRD_PARTY_INCLUDES_END
 PRAGMA_DEFAULT_VISIBILITY_END
 
 namespace McpSparse
 {
-/** One factorization of a symmetric positive definite matrix (both halves stored), solved for many right-hand sides:
- *  Eigen's sparse Cholesky. UE 5.0 carries Eigen 3.3, whose Cholesky is LGPL and does not compile in the MPL2-only mode
- *  the engine sets for Eigen; its sparse LU does, and solves the same systems as exactly and about as fast. */
-#if EIGEN_VERSION_AT_LEAST(3, 4, 0)
+// Both callers store both halves of the matrix and reuse the factorization for many right-hand sides.
+#if MCP_HAS_EIGEN_SPARSE_CHOLESKY
 using FFactor = Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>>;
 #else
 using FFactor = Eigen::SparseLU<Eigen::SparseMatrix<double>>;

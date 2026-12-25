@@ -147,7 +147,7 @@ bool SolveCellWeights(const FSolidGrid& Grid, const FHandleCells& Cells, const F
 	FString& OutError, FString& OutCode)
 {
 	OutCode = TEXT("FEATURE_UNAVAILABLE");
-	OutError = TEXT("Bounded biharmonic weights need Eigen's sparse Cholesky solver, unavailable in this engine build");
+	OutError = TEXT("Bounded biharmonic weights need Eigen with sparse Cholesky or SparseLU, unavailable in this engine build");
 	return false;
 }
 } // namespace McpAutoRig

@@ -14,7 +14,7 @@
 // 2007), so the body's mass and its sections' stiffness follow the surface rather than the voxels' stairs. The free body's generalized
 // eigenproblem K phi = lambda M phi is solved for its lowest modes by Lanczos iteration on the shift-inverted operator
 // M^1/2 (K - sigma M)^-1 M^1/2 (Ericsson and Ruhe 1980), with full reorthogonalization and the shifted stiffness
-// factored once (sparse LDL^T, approximate minimum degree ordering); the six rigid-body modes at zero are left out.
+// factored once (sparse LDL^T or sparse LU); the six rigid-body modes at zero are left out.
 namespace McpModalFem
 {
 struct FMaterial
