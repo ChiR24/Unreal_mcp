@@ -22,7 +22,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportReusedTest, "EngineWire.AssetWorkflow
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportOwnMaterialsTest, "EngineWire.AssetWorkflow.ImportOwnMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportStoppedTest, "EngineWire.AssetWorkflow.ImportStopped", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// The materials a file shares with those already in the folder are told of in one sentence, not one each.
+// The materials a file shares with those already in the folder are listed, not warned of: a set of imports gave 120 warnings a day.
 bool FMcpImportReusedTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -34,9 +34,8 @@ bool FMcpImportReusedTest::RunTest(const FString& Parameters)
     }
     const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
     McpAppendClashWarnings(Clashes, TSet<FString>(), FString(), FString(), Reply);
-    const TArray<FString> Said = McpHandlerUtils::GetStringArrayField(Reply, TEXT("warnings"));
-    return TestEqual(TEXT("one warning"), Said.Num(), 1) &&
-        TestTrue(TEXT("with the folder and the three names"), Said[0].Contains(TEXT("/Game/Props has")) && Said[0].Contains(TEXT("Brass, Cream, Rope")));
+    TestFalse(TEXT("no warning"), Reply->HasField(TEXT("warnings")));
+    return TestEqual(TEXT("the three names"), FString::Join(McpHandlerUtils::GetStringArrayField(Reply, TEXT("reusedMaterials")), TEXT(" ")), FString(TEXT("Brass Cream Rope")));
 }
 
 namespace

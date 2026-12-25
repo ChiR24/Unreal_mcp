@@ -6,6 +6,7 @@
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
 #include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
 #include "Domains/AssetWorkflow/Optimization/McpAssetMeshCollision.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "HAL/IConsoleManager.h"
 #include "Safety/McpMissingReferences.h"
@@ -97,10 +98,10 @@ inline TSet<FString> McpPackagesOf(const TArray<UObject *> &Objects) {
 // is not said unchanged.
 inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const TSet<FString> &MadePackages,
                                    const FString &PrimaryWas, const FString &PrimaryIs, const TSharedPtr<FJsonObject> &Resp) {
-  TMap<FString, TArray<FString>> Reused; // by folder: a file's materials stand there already as a rule, all of them
+  TArray<FString> Reused; // as a rule all of a file's materials, on its second import: how it is meant, so no warning
   for (const FMcpImportClash &Each : Clashes) {
     if (Each.bReused) {
-      Reused.FindOrAdd(FPackageName::GetLongPackagePath(Each.Taken)).Add(FPackageName::GetShortName(Each.Taken));
+      Reused.Add(FPackageName::GetShortName(Each.Taken));
       continue;
     }
     if (Each.bNormals) {
@@ -122,9 +123,8 @@ inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const
         ? FString::Printf(TEXT("The file's %s %s was imported as %s: %s."), *Each.Kind, *Each.Name, *Made, *Held)
         : FString::Printf(TEXT("The file's %s %s was not imported: %s, and the importer made nothing at %s instead."), *Each.Kind, *Each.Name, *Held, *Made));
   }
-  for (const TPair<FString, TArray<FString>> &Folder : Reused) {
-    McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("Not imported, for %s has materials of these names, which the file's meshes use now: %s."),
-                                                         *Folder.Key, *FString::Join(Folder.Value, TEXT(", "))));
+  if (Reused.Num() > 0) {
+    Resp->SetArrayField(TEXT("reusedMaterials"), McpHandlerUtils::ToJsonStringArray(Reused));
   }
 }
 
