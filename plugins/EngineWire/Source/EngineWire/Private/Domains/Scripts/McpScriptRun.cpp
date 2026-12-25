@@ -242,6 +242,7 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     {
         if (HeadIs(Expr, Pick.Key)) return (this->*Pick.Value)(Expr, Args, Out);
     }
+    if (FigureArgs(Expr).Y > 0) return Figure(Expr, Args, Out);
     if (!IsOperator(Expr) || Args.Num() == 0)
     {
         return Fail(Expr.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s ...) is not an expression."), *Head));

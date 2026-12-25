@@ -65,6 +65,8 @@ bool IsCall(const McpGraphCode::FSExpr& Form);
 bool IsPathOff(const McpGraphCode::FSExpr& Form);
 /** == (or =) != < <= > >= + - * / % */
 bool IsOperator(const McpGraphCode::FSExpr& Form);
+// Values/McpScriptFigures.cpp: how many values (round n), (max a b ...), (join list by) and their like take, the least and the most; 0 for another form.
+FIntPoint FigureArgs(const McpGraphCode::FSExpr& Form);
 /** What Name is bound to: the name as written, else the only one that differs from it in case alone; null when none is. */
 const TSharedPtr<FJsonValue>* Named(const FNames& Names, const FString& Name);
 /** What a dotted path (name.field.0.field, place.x) reads out of Names, null with OutError when it leads nowhere (McpScriptLists.cpp). */
@@ -225,6 +227,7 @@ private:
     bool Len(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Contains(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Split(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
+    bool Figure(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out); // Values/McpScriptFigures.cpp
     // McpScriptCall.cpp: one capability call, its :param value pairs evaluated, validated, authorized and run in-process.
     bool Pairs(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonObject>& Out);
     bool Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TSharedPtr<FJsonValue>& Out);

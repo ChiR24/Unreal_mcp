@@ -52,6 +52,14 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("(len list) counts it, and the characters of a text"), Picks(TEXT("(return (+ (len (list 5 6 7)) (len \"door\") (len (list))))")), 7.0);
     TestEqual(TEXT("but no number"), Picks(TEXT("(let n (len 5))\n(return n)")), -1.0);
     TestEqual(TEXT("and says so"), Code, FString(TEXT("SCRIPT_TYPE")));
+    TestEqual(TEXT("(round n), (round n digits), abs, floor, ceil, sqrt, and min, max and sum of several or of one list"),
+              Picks(TEXT("(return (+ (round 2.5) (round 1.26 1) (abs -4) (floor -1.5) (ceil 1.2) (sqrt 9) (min 3 2) (max (list 1 7 5)) (sum (map a (list 1 2 3) (* a 2)))))")), 32.3);
+    TestEqual(TEXT("(join list by) makes one text"), Picks(TEXT("(return (if (== (join (list \"a\" 2 true) \"-\") \"a-2-true\") 1 0))")), 1.0);
+    TestEqual(TEXT("the largest of nothing is none"), Picks(TEXT("(let n (max (list)))\n(return n)")), -1.0);
+    TestEqual(TEXT("and says so"), Code, FString(TEXT("SCRIPT_TYPE")));
+    TArray<McpGraphCode::FSExpr> Bare;
+    FString Why;
+    TestFalse(TEXT("(round) of nothing is refused before anything runs"), McpGraphCode::ParseScript(TEXT("(return (round))"), Bare, Why) && Check(Bare, TSet<FString>(), Why, Code));
     TestEqual(TEXT("(contains text part) finds it in any case, a value in a list, and nothing in null"),
               Picks(TEXT("(let xs (filter a (list \"/Game/OLD/A\" \"/Game/B\" null) (not (contains a \"/old/\"))))\n(return (+ (* 10 (len xs)) (if (contains (list 5 6) 6) 1 0) (if (contains (list 5 6) \"6\") 5 0)))")), 21.0);
     // One reply gives a place as a list, another as x, y and z: a script reads both by name.

@@ -12,7 +12,7 @@ namespace McpScript
 namespace ScriptCheckParts
 {
 const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), (not a), (and a b), (or a b), (if cond a b), "
-                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (contains text part), (split text by), (map item list stmt ... value), (filter item list stmt ... cond), (try value instead), "
+                                      "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (len list), (contains text part), (split text by), (join list by), (round n), abs, floor, ceil, sqrt, min, max and sum, (map item list stmt ... value), (filter item list stmt ... cond), (try value instead), "
                                       "(obj :key value ...), (value).field.0, a literal or a name");
 
 bool IsKey(const McpGraphCode::FSExpr& Item)
@@ -185,12 +185,13 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
         return Expr(Form.Items[1], Bound) && Stmts(Form.Items, 2, bElse ? Args : 3, Bound, true) && Stmts(Other, bElse ? 1 : 3, Other.Num(), Bound, true);
     }
     const bool bObj = HeadIs(Form, TEXT("obj"));
+    const FIntPoint Figure = FigureArgs(Form);
     const bool bShape = HeadIs(Form, TEXT("not")) || HeadIs(Form, TEXT("len")) ? Args == 1
                       : (HeadIs(Form, TEXT("and")) || HeadIs(Form, TEXT("or")) || IsOperator(Form))
                           ? Args == 2 || (Args > 2 && McpGraphCode::Emit::TakesMany(*Form.Items[0].Text)) || (Args == 1 && (HeadIs(Form, TEXT("+")) || HeadIs(Form, TEXT("-"))))
                       : HeadIs(Form, TEXT("nth")) || HeadIs(Form, TEXT("contains")) || HeadIs(Form, TEXT("split")) ? Args == 2
                       : HeadIs(Form, TEXT("range")) || HeadIs(Form, TEXT("try")) ? (Args == 1 || Args == 2)
-                      : bObj ? Args % 2 == 0
+                      : bObj ? Args % 2 == 0 : Figure.Y > 0 ? Args >= Figure.X && Args <= Figure.Y
                       : HeadIs(Form, TEXT("list")) || IsPathOff(Form);
     if (!bShape)
     {
