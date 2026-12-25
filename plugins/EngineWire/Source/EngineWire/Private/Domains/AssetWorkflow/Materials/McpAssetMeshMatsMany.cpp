@@ -18,7 +18,7 @@ namespace
 {
 // One mesh of the list: its row, and the entries that named a slot it has.
 void SetOnOneOfMany(const FString& Path, const TArray<TPair<TSharedPtr<FJsonValue>, UMaterialInterface*>>& Wanted, bool bSave,
-                    TArray<bool>& Used, TArray<TSharedPtr<FJsonValue>>& Rows, TArray<FString>& Problems, int32& TotalChanged)
+                    TArray<bool>& Used, TArray<TSharedPtr<FJsonValue>>& Rows, TArray<FString>& Problems, int32& TotalChanged, const TSharedPtr<FJsonObject>& Resp)
 {
     McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
     TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
@@ -62,6 +62,7 @@ void SetOnOneOfMany(const FString& Path, const TArray<TPair<TSharedPtr<FJsonValu
     Row->SetNumberField(TEXT("changed"), Changed);
     TotalChanged += Changed;
     ReportUsage(Usage, bSave, *Row);
+    WarnUndrawn(Slots, Resp);
     if (bSave && !SaveLoadedAssetThrottled(Asset))
     {
         Row->SetBoolField(TEXT("saved"), false);
@@ -99,15 +100,15 @@ bool SetOnManyMeshes(UEngineWireSubsystem* Bridge, const FString& RequestId, TSh
     TArray<TSharedPtr<FJsonValue>> Rows;
     TArray<FString> Problems;
     int32 TotalChanged = 0;
+    const TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     for (const TSharedPtr<FJsonValue>& PathValue : Paths)
     {
-        SetOnOneOfMany(PathValue.IsValid() ? PathValue->AsString() : FString(), Wanted, bSave, Used, Rows, Problems, TotalChanged);
+        SetOnOneOfMany(PathValue.IsValid() ? PathValue->AsString() : FString(), Wanted, bSave, Used, Rows, Problems, TotalChanged, Resp);
     }
     for (int32 Entry = 0; Entry < Wanted.Num(); ++Entry)
     {
         if (!Used[Entry]) Problems.Add(FString::Printf(TEXT("entry %d names a slot that none of the meshes has"), Entry));
     }
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetArrayField(TEXT("meshes"), Rows);
     Resp->SetNumberField(TEXT("changed"), TotalChanged);
     const FString Summary = FString::Printf(TEXT("Set %d material slot(s) across %d mesh(es)"), TotalChanged, Rows.Num());

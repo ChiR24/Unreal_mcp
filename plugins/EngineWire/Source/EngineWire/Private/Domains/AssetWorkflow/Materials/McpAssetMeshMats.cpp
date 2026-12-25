@@ -6,6 +6,7 @@
 // each slot holds afterwards and each entry it refused, so a typo in one slot never reads as success.
 
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMats.h"
+#include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMatSlots.h"
@@ -95,6 +96,15 @@ void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObjec
     }
     if (Set.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageSet"), McpHandlerUtils::ToJsonStringArray(Set));
     if (Missing.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageMissing"), McpHandlerUtils::ToJsonStringArray(Missing));
+}
+
+void WarnUndrawn(const FMeshSlots& Slots, const TSharedPtr<FJsonObject>& Resp)
+{
+    const FString Slot = Slots.Static && MCP_STATIC_MESH_NANITE_ENABLED(Slots.Static) ? McpAssetNanite::Undrawn(*Slots.Static) : FString();
+    if (!Slot.IsEmpty())
+    {
+        McpHandlerUtils::AppendWarning(Resp, Slot + TEXT(" Turn Nanite off for this mesh (asset.nanite_rebuild_mesh, enabled false), or give the slot an opaque or masked material."));
+    }
 }
 
 bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& RequestId,
@@ -225,6 +235,7 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     Resp->SetBoolField(TEXT("saved"), bSaved);
     if (!SaveSkippedReason.IsEmpty()) Resp->SetStringField(TEXT("saveSkippedReason"), SaveSkippedReason);
     ReportUsage(Usage, SaveSkippedReason.IsEmpty(), *Resp);
+    WarnUndrawn(Slots, Resp);
     McpHandlerUtils::AddVerification(Resp, Asset);
 
     if (Refused.Num() > 0)

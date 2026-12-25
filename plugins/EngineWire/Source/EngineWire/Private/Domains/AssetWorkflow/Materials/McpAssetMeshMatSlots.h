@@ -103,6 +103,9 @@ McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArra
 // The usage flags ApplyAssignments set, saved when bSave, named on Out (skeletalUsageSet, skeletalUsageMissing).
 void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out);
 
+// Warns on Resp of a slot that Nanite does not draw with its material, where the mesh has Nanite on.
+void WarnUndrawn(const FMeshSlots& Slots, const TSharedPtr<FJsonObject>& Resp);
+
 // addSlots and lodSections of a static mesh (McpAssetMeshLodMats.cpp): true when the mesh changed.
 bool ApplySlotStructure(FMeshSlots& Slots, const TSharedPtr<FJsonObject>& Payload, TArray<TSharedPtr<FJsonValue>>& Refused, TArray<FString>& Lines);
 

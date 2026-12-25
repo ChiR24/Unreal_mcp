@@ -51,6 +51,9 @@ bool FMcpNaniteListTest::RunTest(const FString& Parameters)
             const UStaticMesh* Mesh = Daily->Asset<UStaticMesh>(Which);
             TestTrue(Which, Mesh && MCP_STATIC_MESH_NANITE_ENABLED(Mesh) && !Mesh->GetPackage()->IsDirty());
         }
+        // Glass on them: such a slot is drawn with the default material, which only the engine's log said.
+        Daily->Run(TEXT(R"((asset.process_asset :process "mesh_materials" :assetPaths (list "/Game/DAILY/SM_DAILY" "/Game/DAILY/CO_DAILY") :materials (list (obj :slot 0 :materialPath "/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent"))))"));
+        TestEqual(TEXT("each is warned of"), Daily->Warnings.FilterByPredicate([](const FString& Line) { return Line.Contains(TEXT("Nanite draws only opaque")); }).Num(), 2);
         return true;
     }));
     return true;

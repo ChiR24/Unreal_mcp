@@ -62,16 +62,20 @@ TArray<UMaterialInterface *> McpAssetNanite::UnflaggedMaterials(const UStaticMes
 
 // Nanite draws only opaque and masked materials (translucency is an off-by-default 5.8 experiment): a glass slot would show
 // the default material, so such a mesh is left as it is.
-FString McpAssetNanite::WhyNot(const UStaticMesh &Mesh) {
+FString McpAssetNanite::Undrawn(const UStaticMesh &Mesh) {
   for (const FStaticMaterial &Slot : Mesh.GetStaticMaterials()) {
     const EBlendMode Blend = Slot.MaterialInterface ? Slot.MaterialInterface->GetBlendMode() : BLEND_Opaque;
     if (Blend == BLEND_Opaque || Blend == BLEND_Masked) continue;
     return FString::Printf(TEXT("%s has a translucent material in slot '%s' (%s): Nanite draws only opaque and masked ")
-                           TEXT("materials, so that slot would show the default material. It was left without Nanite; give the ")
-                           TEXT("slot an opaque or masked material first (process_asset process=mesh_materials), or keep it so."),
+                           TEXT("materials, and shows the default material in that slot."),
                            *Mesh.GetName(), *Slot.MaterialSlotName.ToString(), *Slot.MaterialInterface->GetName());
   }
   return FString();
+}
+
+FString McpAssetNanite::WhyNot(const UStaticMesh &Mesh) {
+  const FString Slot = Undrawn(Mesh);
+  return Slot.IsEmpty() ? Slot : Slot + TEXT(" It was left without Nanite; give the slot an opaque or masked material first (process_asset process=mesh_materials), or keep it so.");
 }
 
 namespace {

@@ -87,6 +87,7 @@ struct FMcpDaily
         }
         ErrorCode = Reply.ErrorCode;
         Changed = McpHandlerUtils::GetStringArrayField(Reply.Result, TEXT("changedPackages"));
+        Warnings = McpHandlerUtils::GetStringArrayField(Reply.Result, TEXT("warnings"));
         Test.TestTrue(FString::Printf(TEXT("%s (%s)"), bStops ? TEXT("the script stops") : TEXT("every step runs"), *Reply.Message), Reply.bSuccess != bStops);
         FString Said = bStops ? Reply.Message : FString();
         const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
@@ -121,5 +122,6 @@ struct FMcpDaily
     bool bStops = false; // a script that is to stop: ErrorCode says over what
     FString ErrorCode;
     TArray<FString> Changed; // the packages the last script says it changed
+    TArray<FString> Warnings; // and what it was warned of
 };
 #endif

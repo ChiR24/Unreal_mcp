@@ -11,7 +11,10 @@ namespace McpAssetNanite
  *  them with) whose Nanite usage flag owner lacks the flag: those set_nanite gives the flag after the build. */
 TArray<UMaterialInterface*> UnflaggedMaterials(const UStaticMesh* StaticMesh);
 
-/** Why Mesh is to be left without Nanite, in a sentence: a translucent material. Empty when there is no reason. */
+/** The slot of Mesh that Nanite does not draw as it is, in a sentence: one with a translucent material. Empty when there is none. */
+FString Undrawn(const UStaticMesh& Mesh);
+
+/** Undrawn's, as the reason why Mesh was left without Nanite. */
 FString WhyNot(const UStaticMesh& Mesh);
 
 /** asset.import's nanite for each static mesh of Imported: 1 on, 0 off, INDEX_NONE as the importer left it, of which a dense mesh
