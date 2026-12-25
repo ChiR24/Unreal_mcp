@@ -72,8 +72,8 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "^26.6.12",
-    "@typescript-eslint/eslint-plugin": "8.76.0",
-    "@typescript-eslint/parser": "8.76.0",
+    "@typescript-eslint/eslint-plugin": "8.77.0",
+    "@typescript-eslint/parser": "8.77.0",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "10.17.0",
     "eslint-plugin-n": "^18.2.2",
