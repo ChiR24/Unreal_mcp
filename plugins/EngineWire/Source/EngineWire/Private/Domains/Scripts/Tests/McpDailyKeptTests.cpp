@@ -8,6 +8,7 @@
 #include "Blueprint/IUserListEntry.h"
 #include "Blueprint/IUserObjectListEntry.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "K2Node_Event.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "WidgetBlueprint.h"
@@ -29,9 +30,14 @@ bool FMcpDailyListRowsTest::RunTest(const FString& Parameters)
     {
         return Daily.bOff;
     }
-    // Only the interface below it, which a list view does not fill: it was taken for the whole.
+    // Only the interface below it, which a list view does not fill, with an event of its own: it was taken for the whole.
     FBlueprintEditorUtils::ImplementNewInterface(Row, MCP_CLASS_ID(UUserListEntry::StaticClass()));
     FKismetEditorUtilities::CompileBlueprint(Row);
+    const FName Selected = TEXT("BP_OnItemSelectionChanged");
+    int32 PosY = 0;
+    UK2Node_Event* Event = FKismetEditorUtilities::AddDefaultEventNode(Row, FBlueprintEditorUtils::FindEventGraph(Row), Selected, UUserListEntry::StaticClass(), PosY);
+    if (!TestNotNull(TEXT("the row's own event is there"), Event)) return false;
+    Event->SetEnabledState(ENodeEnabledState::Enabled);
     const FString Read = Daily.Run(TEXT(R"(
 (let one (blueprint.add_list_view :widgetPath "/Game/DAILY/WBP_DAILY" :slotName "Rows" :parentSlot "Root" :entryWidgetClass "/Game/DAILY/ROW_DAILY"))
 (let two (blueprint.add_list_view :widgetPath "/Game/DAILY/WBP_DAILY" :slotName "More" :parentSlot "Root" :entryWidgetClass "/Game/DAILY/ROW_DAILY"))
@@ -39,6 +45,13 @@ bool FMcpDailyListRowsTest::RunTest(const FString& Parameters)
 )"));
     TestEqual(TEXT("the row is given what a list fills, once, and saved with it"), Read, FString(TEXT("1 1 0")));
     TestTrue(TEXT("a list can fill it"), Row->GeneratedClass->ImplementsInterface(UUserObjectListEntry::StaticClass()));
+    TestTrue(TEXT("it compiles, its own event with it"), Row->Status != BS_Error && Row->ImplementedInterfaces.Num() == 1
+        && FBlueprintEditorUtils::FindOverrideForFunction(Row, UUserListEntry::StaticClass(), Selected) == Event
+        && Row->GeneratedClass->FindFunctionByName(Selected, EIncludeSuperFlag::ExcludeSuper));
+    TestEqual(TEXT("one it has by a wider one is there already"), Daily.Run(TEXT(R"(
+(let has (blueprint.implement_interface :blueprintPath "/Game/DAILY/ROW_DAILY" :interfacePath "/Script/UMG.UserListEntry"))
+(return (list has.changed))
+)")), FString(TEXT("0")));
     const UWidgetBlueprint* List = Daily.Asset<UWidgetBlueprint>(TEXT("WBP_"));
     TestTrue(TEXT("the widget that holds the lists compiles"), List && List->Status != BS_Error);
     Daily.bStops = true;

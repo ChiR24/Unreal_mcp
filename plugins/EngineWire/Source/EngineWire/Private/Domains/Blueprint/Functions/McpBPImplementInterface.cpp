@@ -29,9 +29,11 @@ UClass *ResolveInterfaceClass(const FString &InterfacePath, FString &OutError) {
   return Interface;
 }
 
-bool Implements(const UBlueprint *Blueprint, const UClass *Interface) {
-  return Blueprint->ImplementedInterfaces.ContainsByPredicate(
-      [Interface](const FBPInterfaceDescription &Description) { return Description.Interface.Get() == Interface; });
+// Whether Blueprint lists Interface, or (bByWider) one that extends it.
+bool Implements(const UBlueprint *Blueprint, const UClass *Interface, bool bByWider) {
+  return Blueprint->ImplementedInterfaces.ContainsByPredicate([=](const FBPInterfaceDescription &Description) {
+    return Description.Interface.Get() == Interface || (bByWider && Description.Interface && Description.Interface->IsChildOf(Interface));
+  });
 }
 } // namespace
 
@@ -65,11 +67,11 @@ bool HandleBlueprintImplementInterface(const FBlueprintActionContext &Context) {
   }
 
   // Already in the wanted state is success, so a repeat call changes nothing.
-  const bool bChange = bRemove == Implements(Blueprint, Interface);
+  const bool bChange = bRemove == Implements(Blueprint, Interface, !bRemove);
   if (bChange && bRemove) {
     FBlueprintEditorUtils::RemoveInterface(Blueprint, MCP_CLASS_ID(Interface));
   } else if (bChange) {
-    const bool bAdded = FBlueprintEditorUtils::ImplementNewInterface(Blueprint, MCP_CLASS_ID(Interface));
+    const bool bAdded = McpImplementInterface(Blueprint, Interface);
     if (!bAdded) {
       Bridge.SendAutomationError(RequestingSocket, RequestId,
                                  FString::Printf(TEXT("The editor refused to add %s"), *Interface->GetName()),

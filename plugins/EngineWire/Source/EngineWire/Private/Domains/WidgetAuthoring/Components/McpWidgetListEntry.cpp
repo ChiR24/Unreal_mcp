@@ -73,7 +73,7 @@ void McpPrepareListEntryClass(UClass*& EntryClass, const TSharedPtr<FJsonObject>
         // it (one handed over is paused), so undoing the list view does not take the interface off a saved Blueprint.
         const FMcpOwnTransaction::FPause StepPause;
         EntryBP->Modify();
-        if (FBlueprintEditorUtils::ImplementNewInterface(EntryBP, MCP_CLASS_ID(UUserObjectListEntry::StaticClass())))
+        if (McpImplementInterface(EntryBP, UUserObjectListEntry::StaticClass()))
         {
             McpSafeCompileBlueprint(EntryBP);
             bInterfaceAdded = true;

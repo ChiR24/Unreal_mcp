@@ -2,12 +2,14 @@
 
 #include "CoreMinimal.h"
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
 #include "EngineUtils.h"
 #include "Foundation/BridgeHelpers/Properties/McpComponentLookup.h"
 #include "Foundation/Diagnostics/McpSlowPhase.h"
 #include "Foundation/McpOwnTransaction.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/CompilerResultsLog.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Logging/TokenizedMessage.h"
@@ -73,4 +75,18 @@ static inline bool McpSafeCompileBlueprint(UBlueprint *Blueprint, FString *OutEr
 
   return Blueprint->Status == EBlueprintStatus::BS_UpToDate ||
          Blueprint->Status == EBlueprintStatus::BS_UpToDateWithWarnings;
+}
+
+// Adds Interface as the editor's Interfaces list does. One already there that it extends gives way to it, its events and
+// graphs kept: with both, the compiler makes what they share twice ("more than one function with the same name").
+static inline bool McpImplementInterface(UBlueprint *Blueprint, UClass *Interface) {
+  for (FBPInterfaceDescription &Description : Blueprint->ImplementedInterfaces) {
+    if (Description.Interface && Interface->IsChildOf(Description.Interface)) {
+      Blueprint->Modify();
+      Description.Interface = Interface;
+      FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+      return true;
+    }
+  }
+  return FBlueprintEditorUtils::ImplementNewInterface(Blueprint, MCP_CLASS_ID(Interface));
 }
