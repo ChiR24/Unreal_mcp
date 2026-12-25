@@ -37,11 +37,10 @@ export const LIGHTING_RECORDS: readonly CapabilityRecordSource[] = [
     },
     exampleOutput: {
       success: true, message: 'Light spawned',
-      details: {
-        actorName: 'StreetLamp', objectName: 'SpotLight_0',
-        applied: ['intensity', 'color', 'castShadows', 'outerConeAngle', 'attenuationRadius'],
-      },
+      actorName: 'StreetLamp', objectName: 'SpotLight_0',
+      details: { applied: ['intensity', 'color', 'castShadows', 'outerConeAngle', 'attenuationRadius'] },
     },
+    outputProps: { actorName: str('Label of the new light, which later calls take.'), objectName: str('Its object name.') },
   }),
   buildRecord({
     id: 'build_environment.create_sky_light', action: 'create_sky_light', family: F,

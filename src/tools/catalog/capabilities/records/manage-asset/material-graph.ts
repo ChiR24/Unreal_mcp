@@ -24,6 +24,19 @@ const DELETE_NODE_OUT = schema({
   saved: bool('Whether the material was saved.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
+// set_material_parameter: one value, several on one asset (parameters), or several assets (assets).
+const PARAMETER_OUT = schema({
+  success: bool('Operation succeeded.'),
+  details: OUTPUT_HEADER.details,
+  saved: bool('Whether the asset was saved.'),
+  parameterName: str('One value: the parameter set.'),
+  value: { description: 'One value: the number or colour it holds now.' },
+  texturePath: str('One texture: the texture it holds now.'),
+  applied: num('parameters: how many took their value.'),
+  parameters: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'parameters: one row each, with error for one that did not take.' },
+  assets: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'assets: one row each, {assetPath, success, error}.' },
+  changedAssets: { type: 'array', items: { type: 'string' }, description: 'assets: those that changed.' },
+}, ['success']);
 // set_node_position echoes the applied coordinates and re-runs the same overlap
 // check the node adders use, so a caller can confirm the move actually cleared
 // the collision instead of trading one overlap for another.
@@ -173,7 +186,7 @@ export const MATERIAL_GRAPH_RECORDS: readonly RecordSpec[] = [
     { whenToUse: ['The shader must be regenerated after graph edits; the compile, error check and save are identical to a plain compile.'],
       whenNotToUse: ['A property or parameter was just set (material.set_material_property and material.set_material_parameter already recompile).'],
       dispatchAction: 'rebuild_material', examples: [ex('Rebuild after graph edits', { materialPath: M }, DONE)] }),
-  r('set_material_parameter', 'material', 'Set a material parameter value by parameterType: scalar (the default) takes a number value, vector {r, g, b, a} or [r, g, b, a], texture a texturePath (or the path in value); a missing value is refused. parameters sets several on one asset, assets several material instances in one call, each entry checked on its own (the reply lists the ones that failed). On a material instance an override of its parent (a name the parent does not publish is PARAMETER_NOT_FOUND, listing those it does), on a base material the parameter node\'s default (refused while the material is open in its editor). Saved unless save is false (saved).', schema({ assetPath: MAT, parameterName: str('Parameter name.'), parameterType: str('Parameter kind: scalar (default), vector, or texture. Selects which parameter expression the value is written to.'), value: { description: 'Parameter value.' }, texturePath: str('Texture /Game path, for parameterType texture.'), parameters: MATERIAL_PARAMETER_LIST, assets: MATERIAL_PARAMETER_ASSETS, save: SAVE }, [], ['assetPath', 'assets']), OK, WRITE, WRITE_POLICY, LOW,
+  r('set_material_parameter', 'material', 'Set a material parameter value by parameterType: scalar (the default) takes a number value, vector {r, g, b, a} or [r, g, b, a], texture a texturePath (or the path in value); a missing value is refused. parameters sets several on one asset, assets several material instances in one call, each entry checked on its own (the reply lists the ones that failed). On a material instance an override of its parent (a name the parent does not publish is PARAMETER_NOT_FOUND, listing those it does), on a base material the parameter node\'s default (refused while the material is open in its editor). Saved unless save is false (saved).', schema({ assetPath: MAT, parameterName: str('Parameter name.'), parameterType: str('Parameter kind: scalar (default), vector, or texture. Selects which parameter expression the value is written to.'), value: { description: 'Parameter value.' }, texturePath: str('Texture /Game path, for parameterType texture.'), parameters: MATERIAL_PARAMETER_LIST, assets: MATERIAL_PARAMETER_ASSETS, save: SAVE }, [], ['assetPath', 'assets']), PARAMETER_OUT, WRITE, WRITE_POLICY, LOW,
     { whenToUse: ['Several parameter values on a base material or an instance must change in one call (parameters list).', 'Several material instances must be retuned at once, a palette recoloured (assets), in one call instead of one per instance.', 'The default of a parameter node on a base material must change; on an instance the value is stored as an override.'],
       whenNotToUse: ['The parameter is not on the base material yet (add it there with asset.edit_material_instance edit=add_parameter or material.add_material_node).', 'Every override on an instance must be cleared back to its parent (use asset.edit_material_instance edit=reset_parameters).', 'An instance must take another parent material (use asset.edit_material_instance edit=reparent).'],
       topics: ['material parameter', 'set parameter', 'scalar parameter', 'vector parameter', 'texture parameter', 'recolor several material instances'],

@@ -10,6 +10,14 @@ const D = 'inspect';
 const F = 'explain';
 const REPLY = 'The reply gives verdict (failed, unknown when a check could not be made, or ok), cause (the first failed check: check, code, detail and, when one fixes it, nextCall), causes (every failed check) and checks (each check made, in order, passed, failed or unknown). Nothing is changed.';
 
+const CHECK = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true };
+const EXPLAIN_OUT = {
+  verdict: { type: 'string', description: 'failed, unknown (a check could not be made) or ok.' },
+  cause: { ...CHECK, description: 'The first failed check: check, code, detail and, when a call fixes it, nextCall.' },
+  causes: { type: 'array', items: CHECK, description: 'Every failed check.' },
+  checks: { type: 'array', items: CHECK, description: 'Every check made, each {check, status, detail}.' },
+};
+
 export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'inspect', action: 'explain_collision', dispatchAction: 'explain_collision', domain: D, family: F,
@@ -25,6 +33,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['actorName', 'otherActor'],
     effect: 'read',
+    outputProps: EXPLAIN_OUT,
     exampleInput: { action: 'explain_collision', actorName: 'TriggerBox_Door', otherActor: 'BP_Player', event: 'overlap' },
   }),
   buildCoreRecord({
@@ -39,6 +48,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['actorName'],
     effect: 'read',
+    outputProps: { ...EXPLAIN_OUT, viewFrom: { type: 'string', description: 'player camera while Play runs, else editor viewport.' } },
     exampleInput: { action: 'explain_visible', actorName: 'SM_Crate_12' },
   }),
   buildCoreRecord({
@@ -54,6 +64,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['actionPath'],
     effect: 'read',
+    outputProps: EXPLAIN_OUT,
     exampleInput: { action: 'explain_input', actionPath: '/Game/Input/IA_Jump', key: 'SpaceBar' },
   }),
   buildCoreRecord({
@@ -68,6 +79,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['widgetPath'],
     effect: 'read',
+    outputProps: EXPLAIN_OUT,
     exampleInput: { action: 'explain_widget', widgetPath: '/Game/UI/WBP_HUD' },
   }),
   buildCoreRecord({
@@ -82,6 +94,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['actorName'],
     effect: 'read',
+    outputProps: { ...EXPLAIN_OUT, listener: { type: 'string', description: 'player while Play runs, else editor viewport.' } },
     exampleInput: { action: 'explain_audible', actorName: 'AmbientSound_Fire' },
   }),
   buildCoreRecord({
@@ -97,6 +110,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['actorName'],
     effect: 'read',
+    outputProps: EXPLAIN_OUT,
     exampleInput: { action: 'explain_lit', actorName: 'PointLight_Lamp', targetActor: 'SM_Table' },
   }),
 ];

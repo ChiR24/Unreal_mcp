@@ -18,6 +18,13 @@ const SPAWN_UNDO = {
   description: 'Whether editor undo takes the spawn back: {undoable: true, transactionScope: "Spawn Actors"} (control_editor undo removes every actor the call made), or {undoable: false, reasonCode, reason}.',
 } as const;
 
+const NAMES = { type: 'array', items: { type: 'string' } };
+const DELETED_OUT = {
+  deletedCount: num('How many actors were deleted.'),
+  deleted: { ...NAMES, description: 'Their labels.' },
+  missing: { ...NAMES, description: 'actorNames: the names that matched no actor.' },
+};
+
 // The name the reply gives the new actor, as later calls take it.
 const SPAWNED_ACTOR_NAME = str('The new actor\'s label, which later calls take as actorName (its object name when another actor shares that label).');
 
@@ -268,6 +275,11 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['actorName'],
     effect: 'write',
     costLatency: 'interactive',
+    outputProps: {
+      actorName: SPAWNED_ACTOR_NAME,
+      source: str('Label of the actor copied.'),
+      offset: { type: 'array', items: { type: 'number' }, description: 'The offset applied, [x, y, z].' },
+    },
     exampleInput: {
       action: 'duplicate',
       actorName: 'Cube1',
@@ -363,6 +375,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'destructive',
     behavior: { safeToRetry: false },
     costLatency: 'interactive',
+    outputProps: DELETED_OUT,
     exampleInput: { action: 'delete', actorName: 'Cube1' },
   }),
   buildCoreRecord({
@@ -381,6 +394,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'destructive',
     behavior: { safeToRetry: false },
     costLatency: 'interactive',
+    outputProps: DELETED_OUT,
     exampleInput: { action: 'destroy_actor', actorName: 'Cube1' },
   }),
   buildCoreRecord({
@@ -401,6 +415,7 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'destructive',
     behavior: { safeToRetry: false },
     costLatency: 'interactive',
+    outputProps: { deletedCount: DELETED_OUT.deletedCount, deleted: DELETED_OUT.deleted, tag: str('The tag asked for, the first of several.') },
     exampleInput: { action: 'delete_by_tag', tag: 'Disposable' },
     exampleOutput: {
       success: true,

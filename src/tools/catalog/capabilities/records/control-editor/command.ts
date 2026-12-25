@@ -274,6 +274,11 @@ export const COMMAND_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['command'],
     effect: 'write',
 
+    outputProps: {
+      command: { type: 'string', description: 'The command that ran.' },
+      output: { type: 'string', description: 'What it printed, kept short; empty when it printed nothing.' },
+      log: { type: 'string', description: 'What the engine logged meanwhile, when it logged anything.' },
+    },
     exampleInput: { action: 'console_command', command: 'r.SetRes 1920x1080' },
   }),
   buildCoreRecord({

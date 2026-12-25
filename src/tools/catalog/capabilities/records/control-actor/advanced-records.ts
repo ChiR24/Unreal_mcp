@@ -85,6 +85,13 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
     costLatency: 'interactive',
+    outputProps: {
+      actorName: { type: 'string', description: 'One actor: its label.' },
+      updated: { type: 'array', items: { type: 'string' }, description: 'One actor: the variables that took their value.' },
+      updatedActors: { type: 'number', description: 'actors: how many took every value.' },
+      affectedActors: { type: 'array', items: { type: 'string' }, description: 'actors: those that took a variable.' },
+      results: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'actors: one row each, {actorName, success, updated, error}.' },
+    },
     exampleInput: { action: 'set_blueprint_variables', actorName: 'Lamp1', variables: { Brightness: 2.0 } },
   }),
   buildCoreRecord({

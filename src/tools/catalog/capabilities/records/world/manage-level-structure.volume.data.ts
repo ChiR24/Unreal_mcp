@@ -187,6 +187,12 @@ export const LEVEL_VOLUME_RECORDS: readonly CapabilityRecordSource[] = [
       save: P.levelEditSave,
     },
     required: ['volumeClass'], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    outputProps: {
+      volumeName: { type: 'string', description: 'Label of the new volume.' },
+      volumeClass: { type: 'string', description: 'Its class.' },
+      attachedTo: { type: 'string', description: 'With actorPath: the actor it hangs on.' },
+      attachmentSucceeded: { type: 'boolean', description: 'With actorPath: whether it was attached.' },
+    },
     exampleInput: { action: 'create_volume', volumeClass: 'TriggerVolume', location: { x: 0, y: 0, z: 0 }, extent: { x: 500, y: 500, z: 200 } },
   }),
   buildWorldRecord({

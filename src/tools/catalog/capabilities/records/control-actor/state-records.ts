@@ -53,6 +53,14 @@ export const LIST_OUTPUT = {
   byFolder: { type: 'array', items: COUNT_ROW, description: 'summary: matching actors per outliner folder, as {name, count} rows sorted by name ("(none)" for the root).' },
 };
 
+const VISIBILITY_OUT = {
+  actorName: { type: 'string', description: 'One actor: its label.' },
+  visible: { type: 'boolean', description: 'Whether it is shown now.' },
+  updatedActors: { type: 'number', description: 'actorNames: how many actors were set.' },
+  affectedActors: { type: 'array', items: { type: 'string' }, description: 'actorNames: the actors set.' },
+  missing: { type: 'array', items: { type: 'string' }, description: 'actorNames: the names that matched no actor.' },
+};
+
 export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_actor',
@@ -70,6 +78,7 @@ export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
+    outputProps: VISIBILITY_OUT,
     exampleInput: { action: 'set_visibility', actorName: 'Cube1', visible: false },
   }),
   buildCoreRecord({

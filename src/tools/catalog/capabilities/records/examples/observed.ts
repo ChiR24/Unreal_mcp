@@ -76,7 +76,15 @@ function projectOutput(example: CapabilityExample, source: CapabilityRecordSourc
   const outputs = source.schemas.output.properties;
   const output: Record<string, unknown> = {};
   const extra: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(example.output)) (Object.hasOwn(outputs, key) ? output : extra)[key] = value;
+  // What the contract declares stands at the top, where execute puts it, also what the capture held under details.
+  const { details: held, ...top } = example.output;
+  const undeclared = Object.entries(isRecord(held) ? held : {}).filter(([key, value]) => {
+    const declared = Object.hasOwn(outputs, key) && !Object.hasOwn(top, key);
+    if (declared) output[key] = value;
+    return !declared;
+  });
+  if (undeclared.length > 0) output['details'] = Object.fromEntries(undeclared);
+  for (const [key, value] of Object.entries(top)) (Object.hasOwn(outputs, key) ? output : extra)[key] = value;
   if (Object.keys(extra).length > 0 && Object.hasOwn(outputs, 'details')) {
     const details = typeof output['details'] === 'object' && output['details'] !== null ? output['details'] as Record<string, unknown> : {};
     output['details'] = { ...extra, ...details };

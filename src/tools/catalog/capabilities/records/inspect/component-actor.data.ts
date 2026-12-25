@@ -56,6 +56,10 @@ export const COMPONENT_ACTOR_RECORDS: readonly CapabilityRecordSource[] = [
     requiredOneOf: ['properties', 'propertyName', 'propertyPath'],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write', costLatency: 'interactive',
+    outputProps: {
+      applied: { type: 'array', items: { type: 'string' }, description: 'The properties that took their value.' },
+      properties: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'One row each, {propertyName, applied, before, after or error}.' },
+    },
     exampleInput: { action: 'set_component_property', actorName: 'PlayerStart_1', componentName: 'Billboard', propertyName: 'Sprite', value: null },
   }),
   buildCoreRecord({

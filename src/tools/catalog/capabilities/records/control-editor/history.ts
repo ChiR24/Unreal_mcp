@@ -7,6 +7,13 @@ import { buildCoreRecord } from '../core/builder.js';
 const F = 'history';
 const D = 'editor';
 
+// undo counts its steps, restore_point lists them, so steps has no one type.
+const STEP_OUT = {
+  command: { type: 'string', description: 'Undo or Redo.' },
+  transaction: { type: 'string', description: 'The title of the step taken back or made again.' },
+  steps: { description: 'undo and redo: how many steps the call took, when more than one. restore_point: the steps since it, newest first, each {title, byMcp}.' },
+};
+
 export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_editor', action: 'undo', domain: D, family: F,
@@ -18,6 +25,7 @@ export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'write',
    
+    outputProps: STEP_OUT,
     exampleInput: { action: 'undo' },
   }),
   buildCoreRecord({
@@ -29,6 +37,7 @@ export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'write',
    
+    outputProps: STEP_OUT,
     exampleInput: { action: 'redo' },
   }),
   buildCoreRecord({
@@ -43,6 +52,15 @@ export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: [],
     effect: 'write',
+    outputProps: {
+      label: { type: 'string', description: 'The name of the restore point.' },
+      historyIntact: { type: 'boolean', description: 'status: whether every step since it can still be undone.' },
+      undone: { type: 'array', items: { type: 'string' }, description: 'rollback: the titles of the steps it undid, newest first.' },
+      assetsCreated: { type: 'array', items: { type: 'string' }, description: 'status: assets made since it, which a rollback does not remove.' },
+      assetsRemoved: { type: 'array', items: { type: 'string' }, description: 'status: assets removed since it, which a rollback does not bring back.' },
+      packagesSaved: { type: 'array', items: { type: 'string' }, description: 'status: packages saved since it.' },
+      steps: STEP_OUT.steps,
+    },
     exampleInput: { action: 'restore_point', op: 'begin', label: 'before lighting pass' },
   }),
 ];

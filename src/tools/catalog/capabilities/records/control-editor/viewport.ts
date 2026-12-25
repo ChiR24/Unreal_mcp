@@ -20,6 +20,10 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['viewMode'],
     effect: 'read',
    
+    outputProps: {
+      viewMode: { type: 'string', description: 'The view mode the view is drawn in now.' },
+      method: { type: 'string', description: 'Which view: viewport_client (the level viewport) or game_viewport (the running game).' },
+    },
     exampleInput: { action: 'set_view_mode', viewMode: 'Wireframe' },
   }),
   buildCoreRecord({
@@ -45,6 +49,9 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'read',
    
+    outputProps: {
+      realtime: { type: 'boolean', description: 'Whether the viewport draws in realtime now.' },
+    },
     exampleInput: { action: 'set_viewport_realtime', enabled: false },
   }),
   buildCoreRecord({
@@ -67,6 +74,9 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'read',
    
+    outputProps: {
+      immersiveModeEnabled: { type: 'boolean', description: 'Whether the viewport fills the screen now.' },
+    },
     exampleInput: { action: 'set_immersive_mode', enabled: true },
   }),
   buildCoreRecord({
@@ -79,6 +89,9 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'read',
    
+    outputProps: {
+      gameViewEnabled: { type: 'boolean', description: 'Whether the view is without editor icons now.' },
+    },
     exampleInput: { action: 'set_game_view', enabled: true },
   }),
   buildCoreRecord({
@@ -90,6 +103,10 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'read',
    
+    outputProps: {
+      statsShown: { type: 'array', items: { type: 'string' }, description: 'Stats this call turned on.' },
+      alreadyShown: { type: 'array', items: { type: 'string' }, description: 'Stats that were on before it.' },
+    },
     exampleInput: { action: 'show_stats', stat: 'fps' },
   }),
   buildCoreRecord({
@@ -101,6 +118,10 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     required: [],
     effect: 'read',
    
+    outputProps: {
+      statsHidden: { type: 'array', items: { type: 'string' }, description: 'Stats this call turned off.' },
+      alreadyHidden: { type: 'array', items: { type: 'string' }, description: 'Stats that were off before it.' },
+    },
     exampleInput: { action: 'hide_stats', stat: 'fps' },
   }),
   buildCoreRecord({

@@ -45,6 +45,16 @@ describe('observed examples', () => {
     expect(withObservedExamples(inspection, { [inspection.id]: oldBounds }).examples).toHaveLength(0);
   });
 
+  it('shows what a contract declares at the top of a reply, where execute puts it', () => {
+    for (const record of ALL_CAPABILITY_RECORDS) {
+      const declared = record.schemas.output.properties;
+      for (const { output } of record.examples) {
+        expect(Object.keys(output.details ?? {}).filter((key) => Object.hasOwn(declared, key)), record.id).toEqual([]);
+      }
+    }
+    expect(withObservedExamples(pick('control_actor.delete')).examples.some(({ output }) => output.deletedCount === 1)).toBe(true);
+  });
+
   it('shows canonical names alongside aliases in examples and member schemas', () => {
     const find = ALL_CAPABILITY_RECORDS.find((r) => r.id === 'control_actor.find');
     expect(find?.examples[0].output.actors).toContainEqual(expect.objectContaining({ label: 'Light1', actorName: 'Light1' }));
