@@ -1,6 +1,7 @@
 // McpDailyDataTests.cpp — the calls that keep a project's data (structs, tables, keys, sound classes, foliage types), sent as a
 // client sends them: a value that does not fit is refused, and a reply says only what is so.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -14,7 +15,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailySavedTest, "EngineWire.Daily.Saved", E
 
 bool FMcpDailyStructsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     // T has S's members in another order, U another class in its map.
     const FString Read = Daily.Run(TEXT(R"ew(
@@ -49,7 +50,7 @@ bool FMcpDailyStructsTest::RunTest(const FString& Parameters)
 // A key replaced by another takes the whole mapping along, what a player may set of it too.
 bool FMcpDailyKeysTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"ew(
 (manage_networking.configure_input :setting "create_action" :name "IA_DAILY" :path "/Game/DAILY" :valueType "Axis2D")
@@ -81,7 +82,7 @@ bool FMcpDailyKeysTest::RunTest(const FString& Parameters)
 // saved is true of an asset that was saved, and only then; a foliage type changed in one bound keeps the other.
 bool FMcpDailySavedTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (let made (manage_audio.create_audio_asset :kind "sound_class" :name "SCL_DAILY" :path "/Game/DAILY" :save false))

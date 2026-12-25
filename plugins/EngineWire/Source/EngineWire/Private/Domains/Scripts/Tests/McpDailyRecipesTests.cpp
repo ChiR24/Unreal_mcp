@@ -2,6 +2,7 @@
 // player would notice the lack of: a key let go before its action began, a heal below nothing, a spawn with no room for it, and
 // a wait that a second visit starts anew.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -51,7 +52,7 @@ const UEdGraphNode* Next(const TArray<UEdGraphNode*>& From)
 
 bool FMcpDailyRecipesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     using namespace McpDailyRecipesTest;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"ew(

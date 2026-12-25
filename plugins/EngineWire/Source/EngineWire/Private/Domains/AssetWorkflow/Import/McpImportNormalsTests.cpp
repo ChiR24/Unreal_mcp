@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && MCP_IMPORT_INTO_FOLDER
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/Base64.h"
@@ -56,7 +57,7 @@ FString McpLeaningPlate()
 // as the call asks.
 bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     const FString File = FPaths::ProjectSavedDir() / TEXT("SM_") + Daily->Name + TEXT(".gltf");
     TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpLeaningPlate(), *File));

@@ -1,6 +1,7 @@
 // McpDailyMotionTests.cpp — the calls that write clips, Animation Blueprints and sequences, sent as a client sends them: what
 // cannot be is refused, and what is named is the one that is meant.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -22,7 +23,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyBoundTest, "EngineWire.Daily.Bound", E
 
 bool FMcpDailyClipsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     // A clip of one second.
     const FString Read = Daily.Run(TEXT(R"ew(
@@ -51,7 +52,7 @@ bool FMcpDailyClipsTest::RunTest(const FString& Parameters)
 // Run is not there because RunAndGun is; and what is no gameplay ability is not answered as read.
 bool FMcpDailyMachinesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (let graph "/Game/DAILY/ABP_DAILY")
@@ -90,7 +91,7 @@ bool FMcpDailyMachinesTest::RunTest(const FString& Parameters)
 // sequence are written on a sequence.
 bool FMcpDailyBoundTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Bound = Daily.Run(TEXT(R"ew(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000))

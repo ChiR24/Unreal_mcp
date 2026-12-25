@@ -3,6 +3,7 @@
 #include "Domains/Geometry/McpGeometryHandlers.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_FULL_GEOMETRY_SCRIPT
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "DynamicMesh/MeshNormals.h"
 #include "StaticMeshResources.h"
@@ -33,7 +34,7 @@ double McpShareUp(const UStaticMesh* Mesh)
 // them again. A mesh with a triangle that has none gets them computed, and what moves vertices leaves none of the old shape.
 bool FMcpBakeNormalsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"ew(
 (manage_geometry.create_primitive :primitive "sphere" :name "DAILY_A" :radius 100 :location (obj :x 0 :y 0 :z 300000))

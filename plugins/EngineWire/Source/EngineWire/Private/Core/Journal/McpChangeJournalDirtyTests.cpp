@@ -108,7 +108,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalValidatedTest, "EngineWire.Cor
 // A dozen small assets of one call are all validated: only the first eight were, and nobody ever followed the warning that said so.
 bool FMcpChangeJournalValidatedTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     using namespace McpChangeJournal;
     FJournalState& State = JournalState();
     const TGuardValue<int32> Depth(State.RequestDepth, 0);

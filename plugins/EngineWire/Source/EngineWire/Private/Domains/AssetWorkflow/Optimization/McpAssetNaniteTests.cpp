@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
 
@@ -18,7 +19,7 @@ const TCHAR* const McpTwoMeshes = TEXT(R"((asset.duplicate :sourcePath "/Engine/
 // A script waits for a list of meshes as for an import, and one that is not there does not stop the others.
 bool FMcpNaniteListTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     Daily->Run(McpTwoMeshes);
     for (const TCHAR* Which : {TEXT("SM_"), TEXT("CO_")})
@@ -60,7 +61,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpVisitChangesTest, "EngineWire.Core.Requests
 // Assets changed one a turn: the reply comes in the last turn and names what each of them changed.
 bool FMcpVisitChangesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     Daily->Run(McpTwoMeshes);
     TArray<FSoftObjectPath> Meshes;

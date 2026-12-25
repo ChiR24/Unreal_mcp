@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/StaticMeshComponent.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -17,7 +18,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpInvertedUvTest, "EngineWire.ControlActor.In
 // of a Nanite mesh, which never reads that sign.
 bool FMcpInvertedUvTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"ew(
 (material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")

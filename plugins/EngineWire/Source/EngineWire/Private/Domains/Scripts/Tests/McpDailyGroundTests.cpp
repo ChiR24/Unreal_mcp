@@ -1,6 +1,7 @@
 // McpDailyGroundTests.cpp — the calls that shape a terrain, give things bodies and paint a texture, sent as a client sends them:
 // a file of another size is refused, a body nothing can move is told, and an edge that is to meet the other does.
 
+#include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -17,7 +18,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailySeamsTest, "EngineWire.Daily.Seams", E
 
 bool FMcpDailyHeightsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (let file "Saved/Heightmaps/DAILY.raw")
@@ -37,7 +38,7 @@ bool FMcpDailyHeightsTest::RunTest(const FString& Parameters)
 
 bool FMcpDailyBodiesTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     const FString Read = Daily.Run(TEXT(R"ew(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000))
@@ -69,7 +70,7 @@ bool FMcpDailyBodiesTest::RunTest(const FString& Parameters)
 // Seamless at a scale that is no whole number too: the last column goes on into the first as each other one into its next.
 bool FMcpDailySeamsTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
     FMcpDaily Daily(*this);
     Daily.Run(TEXT(R"((texture.create_texture :kind "noise" :name "T_DAILY" :path "/Game/DAILY" :width 64 :height 64 :scale 2.5 :octaves 1 :seamless true))"), {TEXT("texture.create_texture")});
     UTexture2D* Noise = Daily.Asset<UTexture2D>(TEXT("T_"));
