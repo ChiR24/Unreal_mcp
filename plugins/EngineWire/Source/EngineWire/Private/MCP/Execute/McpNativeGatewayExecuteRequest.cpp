@@ -12,6 +12,7 @@
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayFolding.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
+#include "MCP/Gateway/Search/McpSearchSupport.h"
 
 const TArray<FString>& McpExecutionOptionKeys()
 {
@@ -131,7 +132,8 @@ bool ResolveFromCapabilityField(
 		break;
 	}
 
-	const FMcpUnknownActionGuide Guide = GatewayGuideUnknownCapability(Capability, Index.GetCapabilityIds());
+	FMcpUnknownActionGuide Guide = GatewayGuideUnknownCapability(Capability, Index.GetCapabilityIds());
+	McpSearchSupport::SuggestBySearch(Guide);
 	OutGuidance = BuildGuidance(Guide.Suggestions, Guide.NextCall);
 	OutError = McpValidationError(TEXT("UNKNOWN_CAPABILITY"),
 		FString::Printf(TEXT("Unknown capability '%s'. Call search before execute."), *Capability));

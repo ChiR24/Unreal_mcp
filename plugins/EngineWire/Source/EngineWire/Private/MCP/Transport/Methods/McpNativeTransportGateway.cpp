@@ -15,6 +15,7 @@
 #include "MCP/Gateway/Search/Unclear/McpSearchUnclear.h"
 #include "MCP/Gateway/McpNativeGatewayDirectCallMigration.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
+#include "MCP/Gateway/Search/McpSearchSupport.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Misc/App.h"
@@ -174,7 +175,8 @@ void FMcpNativeTransport::HandleGatewayCall(
 			{
 				TSharedPtr<FJsonObject> Error = GatewayError(TEXT("describe"), TEXT("UNKNOWN_CAPABILITY"),
 					FString::Printf(TEXT("Unknown capability '%s'. Call search to find canonical capability IDs."), *Capability));
-				const FMcpUnknownActionGuide Guide = GatewayGuideUnknownCapability(Capability, Index.GetCapabilityIds());
+				FMcpUnknownActionGuide Guide = GatewayGuideUnknownCapability(Capability, Index.GetCapabilityIds());
+				McpSearchSupport::SuggestBySearch(Guide);
 				Error->SetArrayField(TEXT("suggestions"), McpHandlerUtils::ToJsonStringArray(Guide.Suggestions));
 				Error->SetObjectField(TEXT("nextCall"), Guide.NextCall);
 				SendDiscoveryResult(Error);

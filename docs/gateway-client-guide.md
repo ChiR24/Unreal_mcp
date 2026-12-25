@@ -336,7 +336,7 @@ Rules the resolver enforces:
 | **neither** | `UNKNOWN_CAPABILITY` with a `describe` nextCall; a `tool` with no `action` gets `describe { tool }`, or the contract of the one action its `params` fit |
 | an alias | resolves visibly; one owned by more than one capability is `ALIAS_CONFLICT` rather than a guess |
 | a `{tool, action}` that names none of that tool's actions but one record's alias written `tool.action` (`system_control` + `restart_editor`) | resolves to that record on `describe` and `execute` alike, and the reply says so: a describe by `resolvedFromAlias` or `migratedFrom`, an execute by the `capabilityId` that ran |
-| an unknown selector | `UNKNOWN_CAPABILITY` / `UNKNOWN_TOOL` / `UNKNOWN_ACTION`, each with an executable `nextCall`, and `suggestions` for an unknown capability or action (an unknown tool has none to offer) |
+| an unknown selector | `UNKNOWN_CAPABILITY` / `UNKNOWN_TOOL` / `UNKNOWN_ACTION`, each with an executable `nextCall`, and `suggestions` for an unknown capability (where no name is near, what a search for its words finds) or action (an unknown tool has none to offer) |
 
 ## Consent grants
 

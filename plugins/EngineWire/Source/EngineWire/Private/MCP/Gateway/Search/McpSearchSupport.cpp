@@ -2,7 +2,9 @@
 
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Gateway/McpNativeGatewayCanonicalJson.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
+#include "MCP/Gateway/McpNativeGatewaySearch.h"
 
 namespace McpSearchSupport
 {
@@ -32,6 +34,17 @@ bool RenderedLength(const TSharedPtr<FJsonObject>& View, int32& OutLength)
 	return true;
 }
 
+void SuggestBySearch(FMcpUnknownActionGuide& Guide)
+{
+	FMcpDiscoveryQuery Input;
+	if (!Guide.NextCall.IsValid() || !Guide.NextCall->TryGetStringField(TEXT("query"), Input.Query)) return;
+	Input.Limit = 3;
+	const TSharedPtr<FJsonObject> Page = McpGatewaySearchCapabilities(Input, FMcpCapabilityStore::Get(), [](const FString&) { return true; });
+	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+	if (!Page.IsValid() || !Page->TryGetArrayField(TEXT("results"), Rows) || Rows->Num() == 0) return;
+	Guide.Suggestions.Reset();
+	for (const TSharedPtr<FJsonValue>& Row : *Rows) Guide.Suggestions.Add(Row->AsObject()->GetStringField(TEXT("capability")));
+}
 
 // The offset a nextCursor names, "c:<offset>". At most 9 digits, so the
 // offset stays an int32: the catalog holds a few hundred records.

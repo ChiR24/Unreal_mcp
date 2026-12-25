@@ -8,6 +8,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
+#include "Domains/Scripts/McpScript.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -50,6 +52,12 @@ bool FMcpNativeAliasPairTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("its nextCall describes the capability with that action"), Guidance.IsValid() &&
 		Guidance->TryGetObjectField(TEXT("nextCall"), Next) && (*Next)->TryGetStringField(TEXT("capability"), Named) &&
 		Named == TEXT("inspect.get_property"));
+	// A name only its words explain is told what a search for them finds, so the caller need not send it.
+	Call->SetStringField(TEXT("capability"), TEXT("blueprint.get_scs_property"));
+	TestFalse(TEXT("a guessed name is refused"), McpParseGatewayExecuteRequest(Call, Request, Error, Guidance));
+	TestTrue(TEXT("with the capabilities its words find"), McpHandlerUtils::GetStringArrayField(Guidance, TEXT("suggestions")).Contains(TEXT("blueprint.get_scs")));
+	const FString Step = McpScript::UnknownCapability(TEXT("blueprint.get_scs_property"));
+	TestTrue(TEXT("a script's step too: ") + Step, Step.Contains(TEXT("\"get scs property\" finds")) && Step.Contains(TEXT("blueprint.get_scs,")));
 	const FMcpUnknownActionGuide Far = GatewayGuideUnknownCapability(TEXT("control_actor.make_a_lamp"), Index.GetCapabilityIds());
 	FString Query;
 	TestTrue(TEXT("an action nothing is near is searched by its words"), Far.NextCall.IsValid() &&
