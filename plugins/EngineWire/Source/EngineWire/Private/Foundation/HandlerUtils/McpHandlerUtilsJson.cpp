@@ -3,6 +3,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineUtils.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 
@@ -36,9 +37,9 @@ FString JsonValueToString(const TSharedPtr<FJsonValue>& Value)
         return Scalar;
     }
 
-    // Handle object and array types by serializing
+    // An object or a list as JSON on one line, as a reply spells it.
     FString Serialized;
-    TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Serialized);
+    const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Serialized);
 
     if (Value->Type == EJson::Object)
     {

@@ -47,6 +47,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("operators take more than two; or stops at the first true, and needs all"),
               Picks(TEXT("(return (+ 1 (* 2 2 2) (- 10 1 2) (if (or false (> 2 1) (/ 1 0)) 4 0) (if (and true (> 2 1) false) 100 0)))")), 20.0);
     TestEqual(TEXT("text is joined whole"), Picks(TEXT("(return (if (== (+ \"Crate_\" 3 \"_top\") \"Crate_3_top\") 1 0))")), 1.0);
+    TestEqual(TEXT("with a list or an object in it as JSON"), Picks(TEXT("(let o (obj :a (list 1 2) :on false))\n(return (+ (if (contains (+ \"\" o) \"\\\"on\\\":false\") 1 0) (if (contains (join (list 5 o) \" \") \"[1,2]\") 2 0)))")), 3.0);
     TestEqual(TEXT("and lists"), Picks(TEXT("(let xs (+ (list 1) (list 2 3) (list 4)))\n(return xs.3)")), 4.0);
     TestEqual(TEXT("(nth list i) reads by a number made as it runs"), Picks(TEXT("(let xs (list 5 6 7))\n(let i (+ 1 1))\n(return (nth xs i))")), 7.0);
     TestEqual(TEXT("(len list) counts it, and the characters of a text"), Picks(TEXT("(return (+ (len (list 5 6 7)) (len \"door\") (len (list))))")), 7.0);

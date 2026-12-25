@@ -1,4 +1,5 @@
 #include "Domains/Scripts/McpScript.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 namespace McpScript
 {
@@ -56,7 +57,8 @@ bool Same(const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B)
     }
 }
 
-// A value as text, for + with a string: whole numbers without a decimal point (Crate_3, not Crate_3.0).
+// A value as text, for + with a string: whole numbers without a decimal point (Crate_3, not Crate_3.0), a list or an object as
+// JSON. That came out empty, with an engine error each time, and a filter that looked in it kept the wrong actors.
 FString Text(const TSharedPtr<FJsonValue>& Value)
 {
     if (!Value.IsValid() || Value->Type == EJson::Null)
@@ -69,7 +71,8 @@ FString Text(const TSharedPtr<FJsonValue>& Value)
         return FMath::Abs(Number) < 1e15 && Number == FMath::RoundToDouble(Number)
             ? FString::Printf(TEXT("%lld"), static_cast<long long>(Number)) : FString::SanitizeFloat(Number);
     }
-    return Value->Type == EJson::Boolean ? FString(Value->AsBool() ? TEXT("true") : TEXT("false")) : Value->AsString();
+    return Value->Type == EJson::Array || Value->Type == EJson::Object ? McpHandlerUtils::JsonValueToString(Value)
+        : Value->Type == EJson::Boolean ? FString(Value->AsBool() ? TEXT("true") : TEXT("false")) : Value->AsString();
 }
 } // namespace ScriptValueParts
 
