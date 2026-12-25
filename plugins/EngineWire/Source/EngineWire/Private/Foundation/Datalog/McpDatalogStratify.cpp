@@ -5,14 +5,15 @@
 
 #include "Foundation/Datalog/McpDatalog.h"
 
+#include "Foundation/Solvers/McpStrongComponents.h"
+
 namespace McpDatalog
 {
 FString FEngine::Stratify()
 {
-	// Tarjan's components over the predicates, edge body -> head; they come out in reverse topological order.
-	const int32 N = Rels.Num();
-	TArray<TArray<TPair<int32, bool>>> Out;
-	Out.SetNum(N);
+	// The components over the predicates, edge body -> head; they come out in reverse topological order.
+	TArray<TArray<int32>> Out;
+	Out.SetNum(Rels.Num());
 	// An aggregate reads its body's relations whole, as a negation does: they must be complete before it runs.
 	const auto Edges = [](const FRule& Rule, TFunctionRef<void(int32 Rel, bool bNegative)> Fn)
 	{
@@ -36,52 +37,10 @@ FString FEngine::Stratify()
 	};
 	for (const FRule& Rule : Rules)
 	{
-		Edges(Rule, [&](int32 Rel, bool bNegative) { Out[Rel].Add({Rule.Head.Rel, bNegative}); });
+		Edges(Rule, [&](int32 Rel, bool) { Out[Rel].Add(Rule.Head.Rel); });
 	}
-	TArray<int32> Index, Low, Comp;
-	Index.Init(INDEX_NONE, N);
-	Low.Init(0, N);
-	Comp.Init(INDEX_NONE, N);
-	TArray<int32> Stack;
-	TArray<bool> OnStack;
-	OnStack.Init(false, N);
-	int32 Counter = 0, Comps = 0;
-	TFunction<void(int32)> Visit = [&](int32 V)
-	{
-		Index[V] = Low[V] = Counter++;
-		Stack.Push(V);
-		OnStack[V] = true;
-		for (const TPair<int32, bool>& Edge : Out[V])
-		{
-			if (Index[Edge.Key] == INDEX_NONE)
-			{
-				Visit(Edge.Key);
-				Low[V] = FMath::Min(Low[V], Low[Edge.Key]);
-			}
-			else if (OnStack[Edge.Key])
-			{
-				Low[V] = FMath::Min(Low[V], Index[Edge.Key]);
-			}
-		}
-		if (Low[V] == Index[V])
-		{
-			int32 W;
-			do
-			{
-				W = Stack.Pop();
-				OnStack[W] = false;
-				Comp[W] = Comps;
-			} while (W != V);
-			++Comps;
-		}
-	};
-	for (int32 V = 0; V < N; ++V)
-	{
-		if (Index[V] == INDEX_NONE)
-		{
-			Visit(V);
-		}
-	}
+	const TArray<int32> Comp = McpStrongComponents(Out);
+	const int32 Comps = FMath::Max(Comp) + 1;
 	FString Error;
 	for (const FRule& Rule : Rules)
 	{

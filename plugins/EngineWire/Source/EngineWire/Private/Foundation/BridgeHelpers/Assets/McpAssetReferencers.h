@@ -8,6 +8,7 @@
 #include "Engine/Blueprint.h"
 #include "Engine/Level.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/Solvers/McpStrongComponents.h"
 #include "GameFramework/Actor.h"
 #include "ObjectTools.h"
 #include "UObject/Package.h"
@@ -193,6 +194,27 @@ inline TArray<FString> McpOutsideUsers(const FString& Path, const TArray<FString
         Users.Add(McpUsedOutsideCaller({Each.Key}) ? Each.Key : FString::Printf(TEXT("%s, which uses %s"), *Each.Key, *FString::Join(Each.Value, TEXT(" + "))));
     }
     return Users;
+}
+
+// The round each of several assets goes in when they are deleted together, Users[i] being which of them use asset i: after all
+// of those, so that one that cannot be deleted still has what it needs. Assets that use each other (two Blueprints that cast
+// to each other, a mesh and its physics asset) share a round.
+inline TArray<int32> McpDeleteRounds(const TArray<TArray<int32>>& Users)
+{
+    const TArray<int32> Group = McpStrongComponents(Users);
+    TArray<int32> ByGroup, GroupRound, Rounds;
+    for (int32 Index = 0; Index < Users.Num(); ++Index) ByGroup.Add(Index);
+    ByGroup.StableSort([&Group](int32 A, int32 B) { return Group[A] < Group[B]; });
+    GroupRound.Init(0, Users.Num());
+    for (const int32 Index : ByGroup)
+    {
+        for (const int32 User : Users[Index]) // a user's group has the lower number, so its round stands already
+        {
+            if (Group[User] != Group[Index]) GroupRound[Group[Index]] = FMath::Max(GroupRound[Group[Index]], GroupRound[Group[User]] + 1);
+        }
+    }
+    for (const int32 Each : Group) Rounds.Add(GroupRound[Each]);
+    return Rounds;
 }
 
 // Takes out of DeleteSet every path something outside it still uses, as UsersOf tells them (with bOnlyOutsideCaller, only one

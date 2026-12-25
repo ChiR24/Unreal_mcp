@@ -68,6 +68,46 @@ inline void DeleteUnloadedAssetFiles(const FString& FolderPath, const TArray<FSt
         Removed.Num(), Files.Num());
 }
 
+/**
+ * The round each of the folder's packages goes in (McpDeleteRounds), from who uses whom by their files and, of the loaded
+ * ones, by what they hold in memory. A forced delete takes all in one; a map's built data comes after the map either way.
+ */
+inline TMap<FName, int32> DeleteRoundsOf(const TArray<FAssetData>& Assets, const IAssetRegistry& Registry, bool bForce)
+{
+    TArray<FName> Packages;
+    for (const FAssetData& Asset : Assets) Packages.Add(Asset.PackageName);
+    TMap<FName, int32> At;
+    for (int32 Index = 0; Index < Packages.Num(); ++Index) At.Add(Packages[Index], Index); // a package of two assets: its last
+    TArray<TArray<int32>> Users;
+    Users.SetNum(Packages.Num());
+    const auto Uses = [&At, &Users](FName User, FName Used)
+    {
+        if (const int32* Index = User == Used ? nullptr : At.Find(Used)) Users[*Index].AddUnique(At[User]);
+    };
+    for (const TPair<FName, int32>& Each : At)
+    {
+        const FName User = Each.Key;
+        Uses(User, FName(*(User.ToString() + TEXT("_BuiltData"))));
+        if (bForce) continue;
+        TArray<FName> Held;
+        Registry.GetDependencies(User, Held, UE::AssetRegistry::EDependencyCategory::Package);
+        for (const FName Used : Held) Uses(User, Used);
+        if (const UPackage* Loaded = FindPackage(nullptr, *User.ToString()))
+        {
+            ForEachObjectWithPackage(Loaded, [&](UObject* Object)
+            {
+                TArray<UObject*> Referenced{Object->GetClass()};
+                FReferenceFinder(Referenced).FindReferences(Object);
+                for (const UObject* Used : Referenced) if (Used) Uses(User, Used->GetOutermost()->GetFName());
+                return true;
+            });
+        }
+    }
+    const TArray<int32> Rounds = McpDeleteRounds(Users);
+    for (TPair<FName, int32>& Each : At) Each.Value = Rounds[Each.Value];
+    return At;
+}
+
 }
 
 
@@ -117,24 +157,24 @@ inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutR
 
     McpQuiesceAllState();
     UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: Global quiesce completed before deletions"));
-    // A folder is not an atomic delete. Each pass contains only independent packages; no target
-    // becomes eligible until all its referring packages have actually disappeared.
-    while (!AllAssets.IsEmpty())
+    // A folder is no atomic delete: an asset goes only once all in the folder that use it are gone, so that one that cannot be
+    // deleted keeps what it needs.
+    const TMap<FName, int32> Rounds = FolderDeleteInternal::DeleteRoundsOf(AllAssets, AssetRegistry, bForce);
+    const auto Stopped = [&AllAssets, OutRemaining]()
     {
-        TArray<FAssetData> Ready;
         for (const FAssetData& Asset : AllAssets)
         {
-            const FString Package = Asset.PackageName.ToString();
-            if (Package.EndsWith(TEXT("_BuiltData")) && WorldAssets.ContainsByPredicate([&](const FAssetData& Map) {
-                return Map.PackageName.ToString() + TEXT("_BuiltData") == Package;
-            })) continue;
-            if (bForce || McpOutsideReferencers(Package, {Package}).IsEmpty()) Ready.Add(Asset);
+            if (OutRemaining && FolderDeleteInternal::IsLeftInFolder(Asset)) OutRemaining->AddUnique(Asset.PackageName.ToString());
         }
-        if (Ready.IsEmpty())
-        {
-            if (OutRemaining) for (const auto& Asset : AllAssets) OutRemaining->AddUnique(Asset.PackageName.ToString());
-            return false;
-        }
+        return false;
+    };
+    for (int32 Round = 0;; ++Round)
+    {
+        // What an earlier round took along (a map's built data) needs no turn of its own.
+        AllAssets.RemoveAll([](const FAssetData& Asset) { return !FolderDeleteInternal::IsLeftInFolder(Asset); });
+        if (AllAssets.IsEmpty()) break;
+        const TArray<FAssetData> Ready = AllAssets.FilterByPredicate([&](const FAssetData& Asset) { return Rounds[Asset.PackageName] == Round; });
+        if (Ready.IsEmpty()) continue;
         WorldAssets.Reset();
         OtherAssets.Reset();
         FolderDeleteInternal::PartitionWorldAssets(Ready, WorldAssets, OtherAssets);
@@ -154,12 +194,12 @@ inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutR
         }
         if (!FolderDeleteInternal::DeleteRiskySpecialAssets(FolderPath, RiskyAnimationAssets))
         {
-            return false;
+            return Stopped();
         }
 
         if (!FolderDeleteInternal::DeleteSafeAssets(SafeAssets, Progress))
         {
-            return false;
+            return Stopped();
         }
         if (WorldAssets.Num() > 0)
         {
@@ -170,23 +210,14 @@ inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutR
             const int32 DeletedWorlds = DeleteWorldPackagesByPath(WorldAssets);
             if (DeletedWorlds != WorldAssets.Num())
             {
-                return false;
+                return Stopped();
             }
             UE_LOG(LogMcpSafeOperations, Log,
                 TEXT("McpSafeDeleteFolder: Deleted %d/%d world assets via package/file path"),
                 DeletedWorlds, WorldAssets.Num());
         }
 
-        TSet<FName> Gone;
-        for (const FAssetData& Asset : Ready)
-        {
-            if (FolderDeleteInternal::IsLeftInFolder(Asset)) return false;
-            Gone.Add(Asset.PackageName);
-        }
-        AllAssets.RemoveAll([&](const FAssetData& Asset) { return Gone.Contains(Asset.PackageName) || !FolderDeleteInternal::IsLeftInFolder(Asset); });
-        WorldAssets.Reset();
-        OtherAssets.Reset();
-        FolderDeleteInternal::PartitionWorldAssets(AllAssets, WorldAssets, OtherAssets);
+        if (Ready.ContainsByPredicate(&FolderDeleteInternal::IsLeftInFolder)) return Stopped();
     }
     Progress(TEXT("collecting garbage and checking the folder is gone"), 90.0f);
     McpSafePostDeleteGC();

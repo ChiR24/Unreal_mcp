@@ -93,32 +93,40 @@ bool UEngineWireSubsystem::HandleDeleteAssets(
   // Assets a failed folder delete still removed: their users broke all the same.
   TArray<FString> GoneFromFailedFolders;
 
-  // Take a package only once no still-live predecessor needs it. Failed predecessors
-  // stay live, even when the request listed their dependencies first.
-  TArray<FString> Pending;
-  for (const FString& Path : PathsToDelete) Pending.AddUnique(SafePathOf(Path));
-  int32 PathIndex = -1;
-  while (!Pending.IsEmpty()) {
-    int32 Next = 0;
-    if (!bForce) {
-      Next = Pending.IndexOfByPredicate([&](const FString& Safe) {
-        const FString Package = FPackageName::ObjectPathToPackageName(Safe);
-        return Safe.IsEmpty() || Kept.Contains(Package) || KeptFolders.Contains(Package) || McpOutsideUsers(Package, {Package}).IsEmpty();
+  // One that uses another of these goes before it, so that if it cannot be deleted it still has what it needs.
+  TArray<FString> Order;
+  for (const FString &Path : PathsToDelete) {
+    const FString Safe = SafePathOf(Path);
+    if (Safe.IsEmpty()) { FailedToDeletePaths.Add(Path); } else { Order.AddUnique(Safe); }
+  }
+  TArray<TArray<int32>> Users; // of each, which others of them use it; a forced delete breaks users anyway
+  Users.SetNum(Order.Num());
+  for (int32 At = 0; !bForce && Order.Num() > 1 && At < Order.Num(); ++At) {
+    const FString Package = FPackageName::ObjectPathToPackageName(Order[At]);
+    for (const FString &User : McpOutsideUsers(Package, {Package})) {
+      const int32 By = Order.IndexOfByPredicate([&User](const FString &Other) {
+        const FString Path = FPackageName::ObjectPathToPackageName(Other);
+        return User == Path || User.StartsWith(Path + TEXT("/")) || User.StartsWith(Path + TEXT(",")); // "<user>, which uses <asset>" of a folder
       });
-      if (Next == INDEX_NONE) {
-        for (const FString& Safe : Pending) {
-          const FString Package = FPackageName::ObjectPathToPackageName(Safe);
-          Kept.Add(Package, McpOutsideUsers(Package, {Package}));
-          Referenced(Kept, Safe);
-        }
-        break;
-      }
+      if (By != INDEX_NONE && By != At) { Users[At].AddUnique(By); }
     }
-    const FString SafePath = Pending[Next];
-    Pending.RemoveAt(Next);
-    const FString& Path = SafePath;
-    ++PathIndex;
-    if (SafePath.IsEmpty()) { FailedToDeletePaths.Add(Path); continue; }
+  }
+  const TArray<int32> Rounds = McpDeleteRounds(Users);
+  TArray<int32> Turns;
+  for (int32 At = 0; At < Order.Num(); ++At) { Turns.Add(At); }
+  Turns.StableSort([&Rounds](int32 A, int32 B) { return Rounds[A] < Rounds[B]; });
+  const auto Stands = [](const FString &Safe) {
+    return UEditorAssetLibrary::DoesDirectoryExist(Safe) || McpAssetExists(Safe) || FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Safe));
+  };
+
+  for (int32 PathIndex = 0; PathIndex < Turns.Num(); ++PathIndex) {
+    const FString &SafePath = Order[Turns[PathIndex]];
+    const FString Own = FPackageName::ObjectPathToPackageName(SafePath);
+    // One that uses it had its turn and still stands (its delete failed): then this one stays as well.
+    if (!Kept.Contains(Own) && Users[Turns[PathIndex]].ContainsByPredicate([&](int32 By) { return Turns.Find(By) < PathIndex && Stands(Order[By]); })) {
+      TArray<FString> Still = McpOutsideUsers(Own, {Own});
+      if (Still.Num() > 0) { Kept.Add(Own, MoveTemp(Still)); }
+    }
 
     // Check if it's a directory first (folder path)
     if (UEditorAssetLibrary::DoesDirectoryExist(SafePath)) {
