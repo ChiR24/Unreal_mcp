@@ -209,7 +209,8 @@ bool FMcpAutoRigTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("an unweighted vertex fails"), AuditSkin(Bar, Chain, Unweighted, Audit)->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("unweighted"))->GetNumberField(TEXT("failed")) == 1);
 #else
 	// This test must not accept a disabled solver when all the fallback headers are installed.
-#if MCP_HAS_EIGEN_DENSE && __has_include(<Eigen/SparseCore>) && __has_include(<Eigen/OrderingMethods>) && __has_include(<Eigen/SparseLU>)
+#if MCP_HAS_EIGEN_DENSE && __has_include(<Eigen/SparseCore>) && __has_include(<Eigen/OrderingMethods>) && \
+	__has_include(<Eigen/SparseLU>) && __has_include(<Eigen/src/SparseLU/SparseLU.h>)
 	AddError(TEXT("SparseLU is available but the build disabled biharmonic weights."));
 #endif
 	TestFalse(TEXT("the weights refuse without a usable solver"), SolveWeights(Bar, Chain, Options, R, Why, Code));

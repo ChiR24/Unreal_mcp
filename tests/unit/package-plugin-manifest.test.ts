@@ -9,6 +9,11 @@ import {
   bridgeBuildPlan,
   bridgePlugins,
   buildManifest,
+  macArchitecture,
+  macBridgeDescriptor,
+  macBridgePlan,
+  macRpathPlan,
+  macRpaths,
   serializeManifest,
 } from '../../scripts/package-plugin.mjs';
 
@@ -60,6 +65,92 @@ describe('plugin package manifest', () => {
     expect(manifest.version).toBe(CANONICAL_VERSION);
     expect(manifest.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(serializeManifest(manifest)).toBe(`${JSON.stringify(manifest, null, 2)}\n`);
+  });
+});
+
+describe('Mac plugin packaging', () => {
+  const plugins = resolve('plugins');
+  const path = '@loader_path/../../../../../Users/Shared/Epic Games/UE_5.8/Engine/Plugins/Light Cards/Binaries/Mac';
+  const cmd = '@executable_path/../../Plugins/Light Cards/Binaries/Mac';
+  const app = '@executable_path/../../../../../Plugins/Light Cards/Binaries/Mac';
+  const rpath = (value: string) => `Load command 2\n          cmd LC_RPATH\n      cmdsize 128\n         path ${value} (offset 12)\n`;
+  const slice = (arch: string, paths: string[]) => `/Engine Wire/lib.dylib (architecture ${arch}):\n    cmd LC_UUID\n${paths.map(rpath).join('')}`;
+
+  it('selects the core architectures exactly, regardless of host or slice order', () => {
+    expect(macArchitecture('arm64\n')).toBe('arm64');
+    expect(macArchitecture('x86_64')).toBe('x64');
+    const both = macArchitecture('x86_64  arm64\n');
+    expect(both).toBe('arm64+x64');
+    expect(macArchitecture('arm64 x86_64', both)).toBe(both);
+    for (const value of ['', 'arm64e', 'x86_64h arm64', 'arm64 arm64']) expect(() => macArchitecture(value)).toThrow(/unsupported/);
+    expect(() => macArchitecture('arm64', both)).toThrow(/mismatch/);
+    expect(() => macArchitecture('x86_64 arm64', 'x64')).toThrow(/mismatch/);
+    expect(() => macArchitecture('x86_64', 'arm64')).toThrow(/mismatch/);
+  });
+
+  it('reads only full LC_RPATH values and checks all slices both before and after editing', () => {
+    const other = '/Library/An SDK (offset 99)/lib';
+    const thin = `lib.dylib:\n    cmd LC_LOAD_DYLIB\n   path not-an-rpath (offset 12)\n${rpath(path)}${rpath(other)}`;
+    expect(macRpaths(thin, 'x64')).toEqual([path, other]);
+    expect(macRpaths('lib.dylib:\n    cmd LC_UUID\n', 'arm64')).toEqual([]);
+    const all = (paths: string[]) => slice('arm64', paths) + slice('x86_64', paths);
+    const { targets } = macRpathPlan(macRpaths(all([path, other]), 'arm64+x64'));
+    const done = [cmd, other, app];
+    expect(macRpaths(all(done), 'arm64+x64', targets)).toEqual(done);
+    for (const output of [thin, slice('arm64', done), slice('arm64', done) + slice('arm64', done),
+      slice('arm64', done) + slice('x86_64', []), slice('arm64', done) + slice('x86_64', [path]),
+      all([cmd, app]), all([cmd, cmd, app]), all([cmd, other, app, app]), all([path, other, app])]) {
+      expect(() => macRpaths(output, 'arm64+x64', targets)).toThrow();
+    }
+    expect(() => macRpaths(slice('arm64', [path]) + slice('x86_64', [cmd]), 'arm64+x64')).toThrow(/differ/);
+    expect(() => macRpaths('   cmd LC_RPATH\n   path incomplete', 'x64')).toThrow(/LC_RPATH/);
+  });
+
+  it('deletes duplicates before rewrites and gives the editor and commandlet one path each', () => {
+    const old = '@executable_path/../../../../../../Engine/Plugins/Light Cards/Binaries/Mac';
+    const sibling = '@executable_path/../../../../../../Engine/Plugins/Marketplace/EngineWireUSD/Binaries/Mac';
+    const local = '@loader_path/../../../EngineWireUSD/Binaries/Mac';
+    const { commands, targets } = macRpathPlan([path, path, path, old, cmd, sibling]);
+    expect(commands).toEqual([
+      ['-delete_rpath', path, '-delete_rpath', old, '-delete_rpath', cmd], ['-delete_rpath', path],
+      ['-rpath', path, cmd, '-rpath', sibling, local], ['-add_rpath', app],
+    ]);
+    expect(targets).toEqual(new Set([cmd, app, local]));
+    expect(macRpathPlan([...targets]).commands).toEqual([]);
+  });
+
+  it('keeps required secondary dependencies and excludes unsupported bridges and their dependants', () => {
+    const root = mkdtempSync(join(tmpdir(), 'mac-plugins-'));
+    const write = (name: string, descriptor: object = {}) => writeFileSync(join(root, `${name}.uplugin`), JSON.stringify(descriptor));
+    try {
+      for (const name of ['GameFeatures', 'RigLogic', 'DNACalib', 'MetaHumanSDK', 'DMXEngine', 'USDImporter', 'ChaosClothAsset', 'ChaosCloth']) write(name);
+      write('nDisplay', { SupportedTargetPlatforms: ['Win64', 'Linux'] });
+      write('TextureGraph', { HasExplicitPlatforms: true, SupportedTargetPlatforms: [] });
+      write('USDCore', { SupportedTargetPlatforms: ['Mac'], Modules: [{ Name: 'USDUtilities' }] });
+      const plan = macBridgePlan(plugins, root);
+      expect([...plan.keys()].sort()).toEqual(['EngineWireCloth', 'EngineWireGameFeatures', 'EngineWireUSD', 'EngineWireUSDStage']);
+      const usd = JSON.parse(readFileSync(join(plugins, 'EngineWireUSD/EngineWireUSD.uplugin'), 'utf8'));
+      const load = '     cmd LC_LOAD_DYLIB\n cmdsize 64\n    name @rpath/UnrealEditor-USDUtilities.dylib (offset 24)\n';
+      const modules = plan.get('EngineWireUSD');
+      expect(macBridgeDescriptor(usd, modules, load).Plugins).toEqual([
+        { Name: 'EngineWire', Enabled: true }, { Name: 'USDCore', Enabled: true, Optional: false },
+      ]);
+      expect(macBridgeDescriptor(usd, modules, load.replace('LOAD_DYLIB', 'LOAD_WEAK_DYLIB')).Plugins[1].Optional).toBe(true);
+      write('DMXProtocol');
+      write('MetaHumanCoreTech');
+      write('GameFeatures', { Modules: [{ Name: 'GameFeatures', PlatformAllowList: ['Win64'] }] });
+      write('ChaosCloth', { Modules: [{ Name: 'ChaosCloth', PlatformDenyList: ['Mac'] }] });
+      write('USDCore', { SupportedTargetPlatforms: ['Linux'] });
+      write('nDisplay', { SupportedTargetPlatforms: [] });
+      const supported = macBridgePlan(plugins, root);
+      expect([...supported.keys()]).toEqual(expect.arrayContaining(['EngineWireDMX', 'EngineWireRigLogic', 'EngineWireNDisplay']));
+      expect(supported.has('EngineWireGameFeatures')).toBe(false);
+      expect(supported.has('EngineWireCloth')).toBe(false);
+      expect(supported.has('EngineWireUSD')).toBe(false);
+      expect(supported.has('EngineWireUSDStage')).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

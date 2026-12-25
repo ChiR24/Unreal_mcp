@@ -14,7 +14,12 @@ public class EngineWireGameFeatures : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new string[] {
-            "Core", "CoreUObject", "Engine", "Json", "Projects", "GameFeatures", "EngineWire"
+            "Core", "CoreUObject", "Engine", "Json", "Projects", "EngineWire"
         });
+        // The provider registers only where GameFeatureTypes.h exposes the state list.
+        if (EngineWireFeatures.Detect(this, System.IO.Path.GetFullPath(Target.RelativeEnginePath), "GAME_FEATURES_PUBLIC_STATE"))
+        {
+            PrivateDependencyModuleNames.Add("GameFeatures");
+        }
     }
 }

@@ -33,10 +33,7 @@ public class EngineWire : ModuleRules {
         PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "SlateCore", "Projects", "InputCore", "DeveloperSettings", "Settings", "EngineSettings", "Sockets", "Networking", "HTTP", "EditorSubsystem", "EditorScriptingUtilities", "BlueprintGraph", "SSL", "Kismet", "KismetCompiler", "AssetRegistry", "AssetTools", "SourceControl", "AudioEditor", "AudioMixer", "SignalProcessing", "NonRealtimeAudioRenderer", "PythonScriptPlugin", "GraphEditor", "GameProjectGeneration" });
 
         // edit_cpp_class compiles through Live Coding where the editor has it (headers only, as GameProjectGeneration does).
-        if (Target.bWithLiveCoding)
-        {
-            PrivateIncludePathModuleNames.Add("LiveCoding");
-        }
+        if (Target.bWithLiveCoding) PrivateIncludePathModuleNames.Add("LiveCoding");
 
         AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL");
         // Search's WordPiece tokenizer (MCP/Gateway/Search/Dense) lower-cases, strips accents and finds punctuation
@@ -57,7 +54,7 @@ public class EngineWire : ModuleRules {
         }
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
         // Both factorizations need SparseCore and OrderingMethods. Older MPL2-only Eigen can still use SparseLU.
-        bool bSparse = Detect(EngineDir, "EIGEN_DENSE") && Detect(EngineDir, "EIGEN_SPARSE_CORE") && Detect(EngineDir, "EIGEN_ORDERING_METHODS");
+        bool bSparse = Detect(EngineDir, "EIGEN_DENSE") && Detect(EngineDir, "EIGEN_SPARSE_CORE");
         bool bCholesky = bSparse && Detect(EngineDir, "EIGEN_SPARSE_CHOLESKY") && !Detect(EngineDir, "EIGEN_CHOLESKY_MPL2_ERROR");
         bool bHasEigenSolver = bCholesky || (bSparse && Detect(EngineDir, "EIGEN_SPARSE_LU"));
         PublicDefinitions.Add(bCholesky ? "MCP_HAS_EIGEN_SPARSE_CHOLESKY=1" : "MCP_HAS_EIGEN_SPARSE_CHOLESKY=0");
@@ -250,16 +247,13 @@ public class EngineWire : ModuleRules {
         if (!FindOptionalModule(EngineDir, SearchName)) return false;
         PrivateDependencyModuleNames.Add(ModuleName);
         bool bDelayed = bDelayLoad && Target.Platform == UnrealTargetPlatform.Win64 && !IsEngineModule(EngineDir, ModuleName);
-        if (bDelayed) {
-            PublicDelayLoadDLLs.Add(string.Format("UnrealEditor-{0}.dll", ModuleName));
-        }
+        if (bDelayed) PublicDelayLoadDLLs.Add(string.Format("UnrealEditor-{0}.dll", ModuleName));
         Console.WriteLine(string.Format("EngineWire: Added optional module '{0}'{1}", ModuleName, bDelayed ? " with delay-load" : " (conditional)"));
         return true;
     }
 
     private bool AddOptionalModuleGroup(string EngineDir, string FeatureName, string[] ModuleNames) {
-        string[] MissingModules = ModuleNames.Where(
-            ModuleName => !FindOptionalModule(EngineDir, ModuleName)).ToArray();
+        string[] MissingModules = ModuleNames.Where(Name => !FindOptionalModule(EngineDir, Name)).ToArray();
         if (MissingModules.Length > 0) {
             Console.WriteLine(string.Format("EngineWire: Optional feature '{0}' disabled; missing modules: {1}",
                 FeatureName, string.Join(", ", MissingModules)));
@@ -303,6 +297,11 @@ public static class EngineWireFeatures {
     public static bool Detect(ModuleRules Rules, string EngineDir, string Name) {
         return EngineWireFeatureTable.Detect(Rules, EngineDir, Name);
     }
+
+    // Launcher builds can ship headers for a plugin that does not support this target.
+    public static bool Supports(string EngineDir, UnrealTargetPlatform Platform, params string[] Descriptors) =>
+        Descriptors.Select(Relative => Path.Combine(EngineDir, "Plugins", Relative)).All(FileName =>
+            File.Exists(FileName) && PluginDescriptor.FromFile(new FileReference(FileName)).SupportsTargetPlatform(Platform));
 }
 
 // BuildPlugin compiles these rules both into the host and into a plugin assembly that references the host.
@@ -335,9 +334,11 @@ internal static class EngineWireFeatureTable {
         string[] Paths = null;
         if (Row == null || !Row.TryGetStringArrayField("paths", out Paths))
             throw new Exception(string.Format("{0}: FeatureDetection.json has no row named {1} with paths", Rules.Name, Name));
-        string Found = Paths.Select(Each => Path.Combine(EngineDir, Each)).FirstOrDefault(Each => File.Exists(Each) || Directory.Exists(Each));
-        string Marker = null;
-        bool bPresent = Found != null && (!Row.TryGetStringField("marker", out Marker) || FileContains(Found, Marker, Row.TryGetIntegerField("markerCount", out int Count) ? Count : 1));
+        var Candidates = Paths.Select(Each => Path.Combine(EngineDir, Each));
+        string Found = Row.TryGetBoolField("allFiles", out bool bAllFiles) && bAllFiles
+            ? (Candidates.All(File.Exists) ? Candidates.FirstOrDefault() : null)
+            : Candidates.FirstOrDefault(Each => File.Exists(Each) || Directory.Exists(Each));
+        bool bPresent = Found != null && (!Row.TryGetStringField("marker", out string Marker) || FileContains(Found, Marker, Row.TryGetIntegerField("markerCount", out int Count) ? Count : 1));
         Console.WriteLine(string.Format("{0}: feature {1} {2}", Rules.Name, Name, bPresent ? "detected" : "absent"));
         return bPresent;
     }

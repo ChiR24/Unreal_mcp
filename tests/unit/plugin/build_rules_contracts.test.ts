@@ -45,10 +45,50 @@ describe('module rules', () => {
     }
   });
 
+  it('requires Eigen module files, not a private implementation or the sparse umbrella', () => {
+    const dir = join(pluginsRoot, 'EngineWire', 'Source', 'EngineWire');
+    const table = JSON.parse(readFileSync(join(dir, 'FeatureDetection.json'), 'utf8')) as {
+      features: { name: string; paths: string[]; allFiles?: boolean }[];
+    };
+    const modules = {
+      EIGEN_DENSE: ['Core', 'Dense'],
+      EIGEN_SPARSE_CORE: ['SparseCore', 'OrderingMethods'],
+      EIGEN_SPARSE_LU: ['SparseLU'],
+      EIGEN_SPARSE_CHOLESKY: ['SparseCholesky'],
+    };
+    for (const [name, required] of Object.entries(modules)) {
+      const probe = table.features.find((row) => row.name === name);
+      expect(probe?.allFiles, name).toBe(true);
+      const headers = probe?.paths.filter((p) => !p.includes('/src/'));
+      expect(headers, name).toEqual(required.map((file) => `Source/ThirdParty/Eigen/Eigen/${file}`));
+      if (name !== 'EIGEN_SPARSE_CHOLESKY') expect(probe?.paths.some((p) => p.includes('SparseCholesky'))).toBe(false);
+    }
+    const sparse = code(readFileSync(join(dir, 'Private/Foundation/Solvers/Linear/McpSparseFactor.h'), 'utf8'));
+    expect(sparse).not.toMatch(/#include\s*[<"]Eigen\/(?:Sparse|Eigen)[>"]/);
+    expect(sparse).toContain('#include <Eigen/SparseCholesky>');
+    expect(sparse).toContain('#include <Eigen/SparseLU>');
+  });
+
   it('keep every warning the target asks for: no lowered shadow errors, no deprecations turned off, no opt-in switch', () => {
     const rules = code(core);
     expect(rules).not.toMatch(/ShadowVariableWarningLevel|DeprecationWarningLevel|MSVCDeprecationWarningLevel/);
     expect(rules).not.toMatch(/MCP_STRICT_(WARNINGS|DEPRECATIONS)/);
+  });
+
+  it('keeps required bridge dependencies visible to the loader and McpBridgeMissingPlugins', () => {
+    for (const [bridge, required] of Object.entries({
+      GameFeatures: ['GameFeatures'], RigLogic: ['RigLogic', 'DNACalib', 'MetaHumanSDK', 'MetaHumanCoreTech'],
+      Cloth: ['ChaosClothAsset', 'ChaosCloth'], DMX: ['DMXEngine', 'DMXProtocol'], Flesh: ['ChaosFlesh', 'TetMeshing'],
+      EpicMcp: ['ModelContextProtocol', 'ToolsetRegistry'], USDStage: ['USDImporter', 'EngineWireUSD'],
+      ChaosCache: ['ChaosCaching'], Groom: ['HairStrands'], LiveLink: ['LiveLink'], Mutable: ['Mutable'],
+      NDisplay: ['nDisplay'], PlanarCut: ['PlanarCut'], TextureGraph: ['TextureGraph'], ZoneGraph: ['ZoneGraph'],
+    })) {
+      const name = `EngineWire${bridge}`;
+      const { Plugins } = JSON.parse(readFileSync(join(pluginsRoot, name, `${name}.uplugin`), 'utf8')) as {
+        Plugins: { Name: string; Enabled: boolean; Optional?: boolean }[];
+      };
+      expect(Plugins.filter((p) => p.Enabled && !p.Optional).map((p) => p.Name), name).toEqual(expect.arrayContaining(['EngineWire', ...required]));
+    }
   });
 
   it('leave every bridge plugin\'s engine plugin out of EngineWire.uplugin, so EngineWire never links it', () => {

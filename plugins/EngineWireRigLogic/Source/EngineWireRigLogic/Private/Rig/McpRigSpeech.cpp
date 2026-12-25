@@ -160,8 +160,7 @@ bool HandleProcessFacePerformance(UEngineWireSubsystem& Self, const FString& Req
 	TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
 	FString Started;
 	double ProcessSeconds = 0.0;
-	int32 Frames = 0, Processed = 0;
-	TSet<FString> Curves;
+	int32 Frames = 0, Processed = 0, Curves = 0;
 	{
 		TUniquePtr<FMcpAssetEdit> Edit = bReplaced ? MakeUnique<FMcpAssetEdit>(StepTitle, TArray<UObject*>{Performance}, Result) : nullptr;
 		auto TakeBack = [&](const FString& Message, const FString& ErrorCode)
@@ -197,8 +196,7 @@ bool HandleProcessFacePerformance(UEngineWireSubsystem& Self, const FString& Req
 				{
 					FScriptMapHelper Map(Values, Values->ContainerPtrToValuePtr<void>(Array.GetRawPtr(F)));
 					Processed += Map.Num() ? 1 : 0;
-					if (F == 0 || Curves.Num() == 0)
-						for (FScriptMapHelper::FIterator It(Map); It; ++It) Curves.Add(*reinterpret_cast<const FString*>(Map.GetKeyPtr(It)));
+					if (!Curves) Curves = Map.Num(); // The first nonempty frame already has unique keys.
 				}
 			});
 		if (Processed == 0) return TakeBack(FString::Printf(TEXT("MetaHuman Animator produced no animated frames from %s"), *Audio->GetPathName()), TEXT("PROCESSING_FAILED"));
@@ -221,12 +219,12 @@ bool HandleProcessFacePerformance(UEngineWireSubsystem& Self, const FString& Req
 	Result->SetNumberField(TEXT("audioSeconds"), Audio->Duration);
 	Result->SetNumberField(TEXT("frames"), Frames);
 	Result->SetNumberField(TEXT("processedFrames"), Processed);
-	Result->SetNumberField(TEXT("curves"), Curves.Num());
+	Result->SetNumberField(TEXT("curves"), Curves);
 	Result->SetNumberField(TEXT("processSeconds"), ProcessSeconds);
 	Result->SetArrayField(TEXT("changedAssets"), {MakeShared<FJsonValueString>(Performance->GetPathName())});
 	Result->SetNumberField(TEXT("seconds"), FPlatformTime::Seconds() - Start);
 	Self.SendAutomationResponse(Socket, RequestId, true,
-		FString::Printf(TEXT("Processed %s from %s: %d of %d frames animated on %d control curves."), *Performance->GetPathName(), *Audio->GetName(), Processed, Frames, Curves.Num()), Result);
+		FString::Printf(TEXT("Processed %s from %s: %d of %d frames animated on %d control curves."), *Performance->GetPathName(), *Audio->GetName(), Processed, Frames, Curves), Result);
 	return true;
 }
 } // namespace McpRig

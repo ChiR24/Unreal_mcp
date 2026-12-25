@@ -30,8 +30,10 @@ public class EngineWireRigLogic : ModuleRules
         PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "RenderCore", "EngineWire" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
-        bool bLinked = Detect(EngineDir, "RIGLOGIC_UDNA_ASSET");
-        bool bImport = bLinked && Detect(EngineDir, "DNA_SKELETAL_MESH_IMPORT");
+        bool bLinked = Detect(EngineDir, "RIGLOGIC_UDNA_ASSET") && EngineWireFeatures.Supports(EngineDir, Target.Platform,
+            "Animation/RigLogic/RigLogic.uplugin", "Animation/DNACalib/DNACalib.uplugin", "MetaHuman/MetaHumanCoreTechLib/MetaHumanCoreTech.uplugin");
+        bool bImport = bLinked && Detect(EngineDir, "DNA_SKELETAL_MESH_IMPORT")
+            && EngineWireFeatures.Supports(EngineDir, Target.Platform, "MetaHuman/MetaHumanSDK/MetaHumanSDK.uplugin");
         if (bLinked)
         {
             PrivateDependencyModuleNames.AddRange(new string[] { "RigLogicModule", "RigLogicLib", "DNACalibModule", "LiveLinkAnimationCore", "LiveLinkInterface", "MetaHumanCoreTech" });
@@ -42,7 +44,7 @@ public class EngineWireRigLogic : ModuleRules
         }
         PrivateDefinitions.Add(bLinked ? "MCP_HAS_RIGLOGIC=1" : "MCP_HAS_RIGLOGIC=0");
         PrivateDefinitions.Add(bImport ? "MCP_HAS_DNA_IMPORT=1" : "MCP_HAS_DNA_IMPORT=0");
-        Console.WriteLine("EngineWireRigLogic: RigLogic " + (bLinked ? "linked" : "DNA asset absent from this engine (its actions refused)") + (bImport ? ", DNA skeletal mesh import linked" : ""));
+        Console.WriteLine("EngineWireRigLogic: RigLogic " + (bLinked ? "linked" : "DNA asset or required plugins unavailable for this target (its actions refused)") + (bImport ? ", DNA skeletal mesh import linked" : ""));
     }
 
     // EngineWire's own module folder: the bridges ship beside the EngineWire plugin.

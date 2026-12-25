@@ -20,7 +20,7 @@
 #include "GroomBindingAsset.h"
 #if MCP_HAS_GROOM_BINDING_BUILD && MCP_HAS_GROOM_BINDING_FINISH_COMPILATION
 #include "GroomBindingCompiler.h"
-#else
+#elif !MCP_HAS_GROOM_BINDING_CACHE
 #include "GroomBindingBuilder.h"
 #endif
 #include "GroomComponent.h"
@@ -84,6 +84,9 @@ bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 #if MCP_HAS_GROOM_BINDING_BUILD && MCP_HAS_GROOM_BINDING_FINISH_COMPILATION
 	Binding->Build();
 	FGroomBindingCompilingManager::Get().FinishCompilation({Binding});
+	const bool bBuilt = Binding->IsValid();
+#elif MCP_HAS_GROOM_BINDING_CACHE
+	Binding->CacheDerivedDatas();
 	const bool bBuilt = Binding->IsValid();
 #else
 	const bool bBuilt = FGroomBindingBuilder::BuildBinding(Binding, false);

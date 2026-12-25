@@ -25,7 +25,8 @@ public class EngineWireNDisplay : ModuleRules
         PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "EngineWire", "RenderCore" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
-        bool bLinked = Detect(EngineDir, "NDISPLAY_CONFIG_API");
+        bool bLinked = Detect(EngineDir, "NDISPLAY_CONFIG_API")
+            && EngineWireFeatures.Supports(EngineDir, Target.Platform, "Runtime/nDisplay/nDisplay.uplugin");
         if (bLinked)
         {
             PrivateDependencyModuleNames.AddRange(new string[] { "DisplayCluster", "DisplayClusterConfiguration", "Kismet" });

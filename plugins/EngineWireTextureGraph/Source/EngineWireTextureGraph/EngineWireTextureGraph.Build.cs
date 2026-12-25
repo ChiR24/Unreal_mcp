@@ -28,7 +28,9 @@ public class EngineWireTextureGraph : ModuleRules
         PrivateDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "EditorScriptingUtilities", "AssetTools", "MeshDescription", "StaticMeshDescription", "EngineWire" });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);
-        bool bLinked = Detect(EngineDir, "TEXTURE_GRAPH_API") && Detect(EngineDir, "TEXTURE_GRAPH_OUTPUT_EXPORT") && Detect(EngineDir, "TEXTURE_GRAPH_EXPORT_ALL");
+        bool bLinked = Detect(EngineDir, "TEXTURE_GRAPH_API") && Detect(EngineDir, "TEXTURE_GRAPH_OUTPUT_EXPORT")
+            && Detect(EngineDir, "TEXTURE_GRAPH_EXPORT_ALL")
+            && EngineWireFeatures.Supports(EngineDir, Target.Platform, "TextureGraph/TextureGraph.uplugin");
         if (bLinked)
         {
             PrivateDependencyModuleNames.AddRange(new string[] { "TextureGraph", "TextureGraphEngine", "RenderCore", "ImageCore" });

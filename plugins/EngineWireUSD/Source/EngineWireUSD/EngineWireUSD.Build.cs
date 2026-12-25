@@ -34,6 +34,7 @@ public class EngineWireUSD : ModuleRules
             PrivateDependencyModuleNames.AddRange(new string[] { "UnrealUSDWrapper", "USDUtilities", "USDClasses" });
             // OpenUSD's headers instantiate Boost.Python converters where the engine's OpenUSD is built on Boost (UE 5.5).
             if (Detect(EngineDir, "USD_SDK_NEEDS_BOOST")) PrivateDependencyModuleNames.Add("Boost");
+            if (Detect(EngineDir, "USD_SDK_NEEDS_TBB")) PrivateDependencyModuleNames.Add("IntelTBB");
         }
         bool bHasValidation = bHasUsd && Detect(EngineDir, "USD_VALIDATION");
         PrivateDefinitions.Add(bHasUsd ? "MCP_HAS_USD=1" : "MCP_HAS_USD=0");

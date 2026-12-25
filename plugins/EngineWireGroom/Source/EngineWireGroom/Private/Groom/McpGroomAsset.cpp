@@ -20,6 +20,7 @@
 #include "GroomAsset.h"
 #include "GroomBuilder.h"
 #include "HairDescription.h"
+#include "MeshDescription.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperations.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
@@ -65,13 +66,24 @@ FString LoadSurface(const FString& Path, const FString& Slot, FSurface& Out)
 {
 	UObject* Mesh = UEditorAssetLibrary::LoadAsset(Path);
 	const FMeshDescription* Description = nullptr;
+#if MCP_HAS_SKELETAL_MESH_DESCRIPTION_OUT
+	FMeshDescription SkeletalDescription;
+#endif
 	if (const UStaticMesh* Static = Cast<UStaticMesh>(Mesh))
 	{
 		Description = McpHandlerUtils::MeshSource(Static);
 	}
 	else if (const USkeletalMesh* Skeletal = Cast<USkeletalMesh>(Mesh))
 	{
+#if MCP_HAS_SKELETAL_MESH_DESCRIPTION_OUT
+		if (Skeletal->GetLODNum() > 0)
+		{
+			Skeletal->GetMeshDescription(0, SkeletalDescription);
+			Description = &SkeletalDescription;
+		}
+#else
 		Description = Skeletal->GetMeshDescription(0);
+#endif
 	}
 	if (!Description)
 	{

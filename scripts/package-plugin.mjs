@@ -6,25 +6,23 @@
 // fetch-ortools.mjs, each wheel checked against its pinned SHA-256), stages the
 // plugin source, builds it with RunUAT BuildPlugin, checks the libraries are in
 // the built plugin, marks the output Installed, strips debug symbols, zips it
-// and writes a SHA-256 manifest beside the archive. EngineWire's bridge plugins (plugins/EngineWire<Name>, each the
-// actions that link one engine plugin) are built the same way against the built
-// EngineWire and go in the same archive beside it (one that requires another
-// bridge is built after it, against both); an engine whose BuildPlugin
-// takes no -Dependencies cannot build them alone, so they go in as source, which
-// a C++ project compiles when it enables one.
+// and writes a SHA-256 manifest beside the archive. Mac builds the bridges in
+// one editor project against the precompiled core. Other platforms use ordered
+// BuildPlugin calls or ship bridge sources when -Dependencies is unavailable.
 //
 // Windows: BuildPlugin nests HostProject\Plugins\<plugin>\Intermediate\Build\Win64\...
 // under the staging dir and UBT refuses paths over 260 characters, so the staging
 // root must stay shallow. Point MCP_PACKAGE_STAGING_ROOT at one (e.g. X:\t) when
 // the temp dir is itself too deep.
 
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 import { TARGETS_FOR, fetchOrTools, missingOrTools } from './fetch-ortools.mjs';
 
@@ -106,7 +104,7 @@ export async function sha256File(filePath) {
 /** @param {ReturnType<typeof buildManifest>} manifest */
 export const serializeManifest = (manifest) => `${JSON.stringify(manifest, null, 2)}\n`;
 
-const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 const writeJson = (path, value) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 
 function fail(message) {
@@ -134,6 +132,132 @@ function* walk(dir) {
   }
 }
 
+// Like UBT, stop descending once a directory contains a plugin. Only read descriptors the bridges reference.
+function* enginePluginFiles(dir) {
+  const entries = readdirSync(dir, { withFileTypes: true });
+  const descriptors = entries.filter((entry) => entry.name.endsWith('.uplugin'));
+  for (const { name } of descriptors) yield [basename(name, '.uplugin'), join(dir, name)];
+  if (!descriptors.length) {
+    for (const entry of entries) if (entry.isDirectory()) yield* enginePluginFiles(join(dir, entry.name));
+  }
+}
+
+function supportsMac({ SupportedTargetPlatforms: platforms = [], HasExplicitPlatforms, Modules = [] }) {
+  if ((HasExplicitPlatforms || platforms.length) && !platforms.includes('Mac')) return false;
+  // Some engines restrict only the modules, not their plugin.
+  return !Modules.length || Modules.some((module) => {
+    const allow = module.PlatformAllowList ?? module.WhitelistPlatforms;
+    const deny = module.PlatformDenyList ?? module.BlacklistPlatforms;
+    return (!allow || allow.includes('Mac')) && !deny?.includes('Mac');
+  });
+}
+
+// Omit unavailable bridges from both the host and the zip. Never weaken a required reference to make UBT pass:
+// Blueprint-only projects can ignore optional references, and enable_plugin checks the required secondaries too.
+export function macBridgePlan(pluginsDir, enginePluginsDir) {
+  const files = new Map(enginePluginFiles(enginePluginsDir));
+  const plan = new Map();
+  for (const { name, needs } of bridgeBuildPlan(pluginsDir)) {
+    const descriptor = readJson(join(pluginsDir, name, `${name}.uplugin`));
+    const missing = needs.filter((other) => !plan.has(other));
+    // As in BridgeLead, the first non-core reference names the plugin this bridge serves.
+    const lead = descriptor.Plugins.find((ref) => ref.Name !== PLUGIN);
+    const optional = new Map();
+    for (const ref of descriptor.Plugins) {
+      if (!ref.Enabled || ref.Name === PLUGIN || needs.includes(ref.Name)) continue;
+      const path = files.get(ref.Name);
+      const plugin = path && readJson(path);
+      if (!plugin || !supportsMac(plugin)) {
+        if (ref === lead || !ref.Optional) missing.push(ref.Name);
+      } else if (ref.Optional) {
+        for (const module of plugin.Modules ?? []) optional.set(module.Name, ref.Name);
+      }
+    }
+    if (missing.length || !supportsMac(descriptor)) {
+      console.log(`  skipping ${name} (unavailable on Mac: ${missing.join(', ') || name})`);
+      continue;
+    }
+    plan.set(name, optional);
+  }
+  return plan;
+}
+
+// Even an optional feature (USDCore, Mass) becomes a required dependency of a binary that links it.
+export function macBridgeDescriptor(descriptor, optional, loadCommands) {
+  const required = new Set();
+  const strongImport = /^\s*cmd LC_(?:LOAD|REEXPORT)_DYLIB\s+cmdsize \d+\s+name (?:.*\/)?UnrealEditor-([^/\r\n]+)\.dylib \(offset \d+\)/gm;
+  for (const [, module] of loadCommands.matchAll(strongImport)) {
+    if (optional.has(module)) required.add(optional.get(module));
+  }
+  const Plugins = descriptor.Plugins.map((ref) => required.has(ref.Name) ? { ...ref, Optional: false } : ref);
+  return { ...descriptor, Plugins, Installed: true };
+}
+
+function markPrecompiled(pluginDir) {
+  const source = join(pluginDir, 'Source');
+  const buildFiles = existsSync(source) ? [...walk(source)].filter(({ path, isDir }) => !isDir && path.endsWith('.Build.cs')) : [];
+  if (buildFiles.length === 0) fail(`precompiled dependency has no Build.cs files: ${pluginDir}`);
+  for (const { path } of buildFiles) {
+    const contents = readFileSync(path, 'utf8');
+    if (/\bbUsePrecompiled\b/.test(contents)) continue;
+    const constructor = /(public\s+\w+\s*\([^)]*ReadOnlyTargetRules[^)]*\)\s*:\s*base\s*\([^)]*\)\s*\{)/;
+    if (!constructor.test(contents)) fail(`cannot mark ${path} precompiled: module constructor not recognised`);
+    writeFileSync(path, contents.replace(constructor, '$1\n        bUsePrecompiled = true;'), 'utf8');
+  }
+}
+
+// BuildPlugin has a per-engine singleton lock, and older releases ignore -Dependencies.
+// Use a single UBT graph so bridges share PCHs, rules and a precompiled sibling core.
+function buildMacBridges(engineDir, staging, pluginsDir, env) {
+  const plan = macBridgePlan(pluginsDir, join(engineDir, 'Engine', 'Plugins'));
+  const bridges = [...plan.keys()];
+  if (!bridges.length) return bridges; // without -Module, UBT would build the entire target
+  // Keep the project away from staging/source, which UBT sees as project Source on APFS.
+  const host = join(staging, 'host', 'BridgeHost.uproject');
+  const plugins = join(dirname(host), 'Plugins');
+  const core = join(plugins, PLUGIN);
+  markPrecompiled(core);
+  for (const name of bridges) {
+    cpSync(join(pluginsDir, name), join(plugins, name), {
+      recursive: true, filter: (src) => !['Binaries', 'Intermediate', 'Saved'].includes(basename(src)),
+    });
+  }
+  writeJson(host, { FileVersion: 3, Plugins: [PLUGIN, ...bridges].map((Name) => ({ Name, Enabled: true })) });
+  const binaries = join(core, 'Binaries', 'Mac');
+  const coreModules = readJson(join(binaries, 'UnrealEditor.modules'));
+  if (!coreModules.BuildId || !coreModules.Modules?.[PLUGIN]) fail('missing Mac EngineWire module or BuildId');
+  const architectures = readMacArchitecture(join(binaries, coreModules.Modules[PLUGIN]));
+  run(join(engineDir, 'Engine', 'Build', 'BatchFiles', 'Mac', 'Build.sh'), [
+    'UnrealEditor', 'Mac', 'Development', `-Project=${host}`, '-noubtmakefiles', '-nohotreload',
+    // Do not rebuild unrelated binary-only engine modules (e.g. CaptureDataUtils).
+    ...bridges.map((name) => `-Module=${name}`),
+    `-architecture=${architectures}`, // including thin cores built for a different CPU than the host
+  ], env);
+  for (const name of bridges) {
+    const built = join(plugins, name);
+    const mac = join(built, 'Binaries', 'Mac');
+    const manifest = join(mac, 'UnrealEditor.modules');
+    // Module-only builds can omit the target-wide metadata action.
+    if (!existsSync(manifest)) {
+      const binary = coreModules.Modules[PLUGIN].replace(`-${PLUGIN}.dylib`, `-${name}.dylib`);
+      if (!existsSync(join(mac, binary))) fail(`missing Mac binary for ${name}`);
+      writeJson(manifest, { BuildId: coreModules.BuildId, Modules: { [name]: binary } });
+    }
+    const modules = readJson(manifest);
+    const binary = modules.Modules?.[name];
+    if (modules.BuildId !== coreModules.BuildId || !binary?.endsWith('.dylib') || basename(binary) !== binary || !existsSync(join(mac, binary))) {
+      fail(`missing or incompatible Mac binary for ${name}`);
+    }
+    stripSymbols(built);
+    const imports = fixMacRpaths(join(mac, binary), architectures);
+    const descriptor = join(built, `${name}.uplugin`);
+    writeJson(descriptor, macBridgeDescriptor(readJson(descriptor), plan.get(name), imports));
+    cpSync(built, join(staging, 'zip', name), { recursive: true });
+    console.log(`  built ${name}`);
+  }
+  return bridges;
+}
+
 function stripSymbols(pluginDir) {
   for (const { path, isDir } of [...walk(pluginDir)]) {
     if (!existsSync(path)) continue;
@@ -142,6 +266,105 @@ function stripSymbols(pluginDir) {
   for (const dir of ['Intermediate', 'Saved', '.cache', 'DerivedDataCache']) rmSync(join(pluginDir, dir), { recursive: true, force: true });
   const left = [...walk(pluginDir)].filter(({ path, isDir }) => (isDir ? /\.dsym$/i.test(path) : SYMBOL_FILE.test(path)));
   if (left.length > 0) fail(`debug symbols survived stripping: ${left.map((entry) => entry.path).join(', ')}`);
+}
+
+// lipo names Intel x86_64; UBT calls it x64. Never fall back to the build host's CPU.
+export function macArchitecture(lipoOutput, expected = '', file = 'Mach-O') {
+  const slices = lipoOutput.trim().split(/\s+/).sort().join(' ');
+  const arch = { arm64: 'arm64', x86_64: 'x64', 'arm64 x86_64': 'arm64+x64' }[slices];
+  if (!arch || typeof arch !== 'string') throw new Error(`unsupported Mac architectures in ${file}: ${slices}`);
+  if (expected && arch !== expected) throw new Error(`Mac architecture mismatch in ${file}: ${arch}, expected ${expected}`);
+  return arch;
+}
+
+function readMacArchitecture(file, expected) {
+  return macArchitecture(execFileSync('lipo', ['-archs', file], { encoding: 'utf8' }), expected, file);
+}
+
+// install_name_tool applies the same operations to every slice. Check that otool reported all of them,
+// including slices with no LC_RPATH. A thin image has no architecture label; lipo supplies its identity.
+export function macRpaths(output, architectures, targets, file = 'Mach-O') {
+  const names = [];
+  const slices = [];
+  let pending = false;
+  let newSlice = true;
+  for (const line of output.split(/\r?\n/)) {
+    const header = line.match(/\(architecture\s+(\S+)\):\s*$/);
+    if (header) {
+      if (pending || names.length > slices.length) throw new Error(`incomplete otool output for ${file}`);
+      names.push(header[1]);
+      newSlice = true;
+    } else if (/^\s*cmd\s+/.test(line)) {
+      if (pending) throw new Error(`missing LC_RPATH path in ${file}`);
+      if (newSlice) slices.push([]);
+      newSlice = false;
+      pending = /^\s*cmd\s+LC_RPATH\s*$/.test(line);
+    } else if (pending && /^\s*path\s/.test(line)) {
+      const path = line.match(/^\s*path (.+) \(offset \d+\)\s*$/);
+      if (!path) throw new Error(`invalid LC_RPATH in ${file}: ${line}`);
+      slices.at(-1).push(path[1]);
+      pending = false;
+    }
+  }
+  if (pending || newSlice || slices.length !== architectures.split('+').length) throw new Error(`incomplete otool output for ${file}`);
+  if (names.length) macArchitecture(names.join(' '), architectures, file);
+  if (!slices.every((paths) => isDeepStrictEqual(paths, slices[0]))) throw new Error(`per-architecture rpaths differ in ${file}`);
+  const paths = slices[0];
+  if (targets && (paths.length !== targets.size || !isDeepStrictEqual(new Set(paths), targets))) throw new Error(`unexpected Mac rpaths after editing ${file}`);
+  return paths;
+}
+
+function portableRpath(path) {
+  // Match sibling dependencies before normalizing the engine prefix.
+  const dependency = path.match(/\/Plugins\/Marketplace\/(EngineWire[^/]*)\/Binaries\/Mac\/?$/);
+  if (dependency) return `@loader_path/../../../${dependency[1]}/Binaries/Mac`;
+  // UE writes a deep path into the staging tree, often under /Users/Shared/Epic Games/.
+  if (!/^@(?:executable_path\/(?:\.\.\/){6}|loader_path\/(?:\.\.\/){5,})/.test(path)) return path;
+  const root = path.lastIndexOf('/Engine/');
+  return root < 0 ? path : `@executable_path/../../${path.slice(root + '/Engine/'.length)}`;
+}
+
+export function macRpathPlan(rpaths) {
+  const targets = new Set();
+  const deletes = new Map();
+  const rewrites = [];
+  for (const path of rpaths) {
+    const target = portableRpath(path);
+    if (targets.has(target)) deletes.set(path, (deletes.get(path) ?? 0) + 1);
+    else if (target !== path) rewrites.push('-rpath', path, target);
+    targets.add(target);
+  }
+  // Delete collisions before rewriting. A repeated spelling can only be deleted once per invocation.
+  const commands = [];
+  for (const [path, count] of deletes) {
+    for (let i = 0; i < count; ++i) (commands[i] ??= []).push('-delete_rpath', path);
+  }
+  if (rewrites.length) commands.push(rewrites);
+  // UnrealEditor-Cmd is in Engine/Binaries/Mac, the editor app three directories deeper.
+  const additions = [];
+  for (const path of targets) {
+    if (!/^@executable_path\/\.\.\/\.\.\/(?:Binaries|Plugins|Source)\//.test(path)) continue;
+    const bundle = path.replace('@executable_path/', '@executable_path/../../../');
+    if (!targets.has(bundle)) additions.push('-add_rpath', bundle);
+    targets.add(bundle);
+  }
+  if (additions.length) commands.push(additions);
+  return { commands, targets };
+}
+
+function fixMacRpaths(path, coreArchitectures) {
+  const architectures = readMacArchitecture(path, coreArchitectures);
+  const inspect = () => execFileSync('otool', ['-arch', 'all', '-l', path], { encoding: 'utf8' });
+  const before = inspect();
+  const { commands, targets } = macRpathPlan(macRpaths(before, architectures, undefined, path));
+  if (!commands.length) return before;
+  for (const args of commands) execFileSync('install_name_tool', [...args, path]);
+  // arm64 needs a valid signature after any load-command edit.
+  execFileSync('codesign', ['--force', '--sign', '-', path]);
+  readMacArchitecture(path, architectures);
+  const after = inspect();
+  macRpaths(after, architectures, targets, path);
+  return after;
 }
 
 async function main() {
@@ -199,13 +422,34 @@ async function main() {
     const uatEnv = { ...process.env, UnrealBuildTool_BuildConfiguration__bUseAdaptiveUnityBuild: 'false' };
     const buildOne = (name, descriptor, dependencies) => {
       const out = join(staging, 'build', name);
+      // Mac BuildPlugin compiles the same rules into both HostProject and plugin
+      // assemblies. Keep helper types local to each, not the shipped bridge API.
+      const publicRules = new Map();
+      if (platform === 'Mac' && name === PLUGIN) {
+        for (const { path } of walk(join(sourceDir, 'Source'))) {
+          if (!path.endsWith('.Build.cs')) continue;
+          const text = readFileSync(path, 'utf8');
+          const local = text.replace(/^public static class (EngineWire\w+)/gm, 'internal static class $1');
+          if (text !== local) {
+            publicRules.set(relative(sourceDir, path), text);
+            writeFileSync(path, local);
+          }
+        }
+      }
       run(runUat, ['BuildPlugin', `-Plugin=${descriptor}`, `-Package=${out}`, `-TargetPlatforms=${platform}`, '-Rocket',
         ...dependencies.map((dependency) => `-Dependencies=${dependency}`), ...extraArgs], uatEnv);
       const built = [out, join(out, 'HostProject', 'Plugins', name)].find((dir) => existsSync(join(dir, `${name}.uplugin`)));
       if (!built) fail(`packaged plugin output not found under ${out}`);
+      for (const [path, text] of publicRules) writeFileSync(join(built, path), text);
       const builtPlugin = join(built, `${name}.uplugin`);
       writeJson(builtPlugin, { ...readJson(builtPlugin), Installed: true });
+      // UHT skips precompiled modules, so retain generated headers only in the bridge host.
+      if (platform === 'Mac') cpSync(built, join(staging, 'host', 'Plugins', name), { recursive: true });
       stripSymbols(built);
+      if (platform === 'Mac') {
+        // The OR-Tools folders each contain a thin library, even in a universal build.
+        for (const { path, isDir } of walk(built)) if (!isDir && path.endsWith('.dylib')) fixMacRpaths(path);
+      }
       const shipped = join(staging, 'zip', name);
       cpSync(built, shipped, { recursive: true });
       return shipped;
@@ -214,26 +458,29 @@ async function main() {
     const missing = missingOrTools(pluginDir, orTools);
     if (missing.length > 0) fail(`the built plugin lacks the OR-Tools libraries:\n  ${missing.join('\n  ')}`);
 
-    const bridges = bridgePlugins(join(repoRoot, 'plugins'));
-    const buildPluginScript = join(engineDir, 'Engine', 'Source', 'Programs', 'AutomationTool', 'Scripts', 'BuildPluginCommand.Automation.cs');
-    const takesDependencies = !existsSync(buildPluginScript) || readFileSync(buildPluginScript, 'utf8').includes('ParseParamValues("Dependencies")');
-    const sourceOnly = [];
-    // Each bridge's built copy, for the bridges that require it.
-    const builtBridges = new Map();
-    for (const { name: bridge, needs } of bridgeBuildPlan(join(repoRoot, 'plugins'), bridges)) {
-      const bridgeSource = join(staging, 'source', bridge);
-      cpSync(join(repoRoot, 'plugins', bridge), bridgeSource, { recursive: true });
-      if (takesDependencies) {
-        const shipped = buildOne(bridge, join(bridgeSource, `${bridge}.uplugin`),
-          [join(pluginDir, `${PLUGIN}.uplugin`), ...needs.map((other) => builtBridges.get(other))]);
-        builtBridges.set(bridge, join(shipped, `${bridge}.uplugin`));
-      } else {
-        for (const dir of ['Binaries', 'Intermediate', 'Saved']) rmSync(join(bridgeSource, dir), { recursive: true, force: true });
-        cpSync(bridgeSource, join(staging, 'zip', bridge), { recursive: true });
-        sourceOnly.push(bridge);
+    const pluginsDir = join(repoRoot, 'plugins');
+    const bridges = platform === 'Mac' ? buildMacBridges(engineDir, staging, pluginsDir, uatEnv) : bridgePlugins(pluginsDir);
+    if (platform !== 'Mac') {
+      const buildPluginScript = join(engineDir, 'Engine', 'Source', 'Programs', 'AutomationTool', 'Scripts', 'BuildPluginCommand.Automation.cs');
+      const takesDependencies = !existsSync(buildPluginScript) || readFileSync(buildPluginScript, 'utf8').includes('ParseParamValues("Dependencies")');
+      const sourceOnly = [];
+      // Each bridge's built copy, for the bridges that require it.
+      const builtBridges = new Map();
+      for (const { name: bridge, needs } of bridgeBuildPlan(join(repoRoot, 'plugins'), bridges)) {
+        const bridgeSource = join(staging, 'source', bridge);
+        cpSync(join(repoRoot, 'plugins', bridge), bridgeSource, { recursive: true });
+        if (takesDependencies) {
+          const shipped = buildOne(bridge, join(bridgeSource, `${bridge}.uplugin`),
+            [join(pluginDir, `${PLUGIN}.uplugin`), ...needs.map((other) => builtBridges.get(other))]);
+          builtBridges.set(bridge, join(shipped, `${bridge}.uplugin`));
+        } else {
+          for (const dir of ['Binaries', 'Intermediate', 'Saved']) rmSync(join(bridgeSource, dir), { recursive: true, force: true });
+          cpSync(bridgeSource, join(staging, 'zip', bridge), { recursive: true });
+          sourceOnly.push(bridge);
+        }
       }
+      if (sourceOnly.length > 0) console.log(`  this engine's BuildPlugin takes no -Dependencies: ${sourceOnly.join(', ')} ship as source`);
     }
-    if (sourceOnly.length > 0) console.log(`  this engine's BuildPlugin takes no -Dependencies: ${sourceOnly.join(', ')} ship as source`);
 
     // bsdtar (Windows 10+, macOS) writes zip from the extension; Linux GNU tar cannot. On Windows it is named by its
     // path: from Git Bash the first tar on PATH is GNU tar, which reads "X:\..." as a remote host and writes nothing.
@@ -253,9 +500,10 @@ async function main() {
       version: pluginVer,
     });
     writeFileSync(manifestPath, serializeManifest(manifest), 'utf8');
-  } finally {
-    rmSync(staging, { recursive: true, force: true });
+  } catch (error) {
+    fail(error.message); // keep the staging folder on an inspection or tool failure too
   }
+  rmSync(staging, { recursive: true, force: true });
   console.log(`Done.\n  archive:  ${zipPath}\n  manifest: ${manifestPath}\nTo install: unzip into YourProject/Plugins/`);
 }
 
