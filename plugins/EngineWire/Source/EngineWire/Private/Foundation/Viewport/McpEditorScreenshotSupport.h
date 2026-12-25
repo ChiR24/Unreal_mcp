@@ -161,8 +161,9 @@ struct FMcpCameraGameViewScope {
 };
 // True when the frame about to be read matches the one Payload recorded on the capture's previous pass (Camera/
 // McpViewSettle.cpp); false, after recording this one, when the capture should be taken again a beat later, so
-// streaming that lands over engine ticks (Nanite pages, texture mips) is in the picture. At most five passes.
-bool ViewFrameSettledForMcp(FViewport *Viewport, const TSharedPtr<FJsonObject> &Payload);
+// streaming that lands over engine ticks (Nanite pages, texture mips) is in the picture. At most five passes, and no match
+// counts before Looks of them: the first two frames after a camera jump are alike because nothing has streamed in yet.
+bool ViewFrameSettledForMcp(FViewport *Viewport, const TSharedPtr<FJsonObject> &Payload, int32 Looks = 1);
 // A frame's signature and whether two are the same picture, as that check compares them.
 FString ViewSignatureForMcp(const TArray<FColor> &Pixels, const FIntPoint Size);
 bool ViewSignaturesMatchForMcp(const FString &A, const FString &B);

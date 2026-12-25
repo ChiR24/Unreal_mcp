@@ -81,14 +81,14 @@ bool ViewSignaturesMatchForMcp(const FString& A, const FString& B)
     return Changed * 200 <= A.Len() / 6;
 }
 
-bool ViewFrameSettledForMcp(FViewport* Viewport, const TSharedPtr<FJsonObject>& Payload)
+bool ViewFrameSettledForMcp(FViewport* Viewport, const TSharedPtr<FJsonObject>& Payload, const int32 Looks)
 {
     TArray<FColor> Pixels;
     const FIntPoint Size = Viewport ? Viewport->GetSizeXY() : FIntPoint::ZeroValue;
     if (!Viewport || !Viewport->ReadPixels(Pixels, FReadSurfaceDataFlags(RCM_UNorm)) || Pixels.Num() < Size.X * Size.Y) return true;
     const FString Signature = ViewSignatureForMcp(Pixels, Size);
     double Round = GetJsonNumberField(Payload, TEXT("_settleRound"), 0.0);
-    if (ViewSignaturesMatchForMcp(Signature, GetJsonStringField(Payload, TEXT("_settleFrame"))) || Round >= MaxSettleRounds) return true;
+    if ((Round >= Looks && ViewSignaturesMatchForMcp(Signature, GetJsonStringField(Payload, TEXT("_settleFrame")))) || Round >= MaxSettleRounds) return true;
     Payload->SetStringField(TEXT("_settleFrame"), Signature);
     Payload->SetNumberField(TEXT("_settleRound"), Round + 1.0);
     return false;

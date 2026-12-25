@@ -270,7 +270,7 @@ bool UEngineWireSubsystem::HandleControlEditorScreenshot(
   const bool bCameraMoved = CaptureClient && bCameraPlaced;
   if (CaptureClient && !CaptureClient->IsRealtime()) McpRunEffectsInPicture(CaptureClient->GetWorld(), McpViewportPicture(*CaptureClient));
   DrawViewportFramesForMcp(Viewport, CaptureClient ? CaptureClient->GetWorld() : nullptr, bCameraMoved ? 3 : 1);
-  if (!ViewFrameSettledForMcp(Viewport, Payload)) { RetryLater(); return true; }
+  if (!ViewFrameSettledForMcp(Viewport, Payload, bCameraMoved ? 3 : 1)) { RetryLater(); return true; }
   ON_SCOPE_EXIT { McpResetEffectsRun(); };
 
   // The viewport's own pixels, or with renderSize its view drawn off-screen at that size (FrameSize).
