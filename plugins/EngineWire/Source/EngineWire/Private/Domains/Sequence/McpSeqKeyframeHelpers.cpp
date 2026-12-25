@@ -39,18 +39,24 @@ bool ReadKeyInterpolation(const TSharedPtr<FJsonObject> &Payload, ERichCurveInte
 UMovieSceneSection *FindOrAddKeySection(UMovieScene *MovieScene, UMovieScenePropertyTrack *Track,
                                         FFrameNumber TickFrame, bool *bOutAdded) {
   bool bSectionAdded = false;
+  UMovieSceneSection *Section = nullptr;
   if (Track) {
-    // FindOrAddSection adds a section without Modify, so undo would keep it: record the track first.
+    // Neither call below records what it changes, so undo would keep it: record the track and its sections first.
     Track->Modify();
+    for (UMovieSceneSection *Each : Track->GetAllSections()) {
+      Each->Modify();
+    }
+    // The section the frame falls in, else the nearest one stretched to it; only a track without any gets a new one.
+    float Weight = 1.f;
+    Section = Track->FindOrExtendSection(TickFrame, Weight);
+    Section = Section ? Section : Track->FindOrAddSection(TickFrame, bSectionAdded);
   }
-  UMovieSceneSection *Section = Track ? Track->FindOrAddSection(0, bSectionAdded) : nullptr;
   if (bOutAdded) {
     *bOutAdded = bSectionAdded;
   }
   if (!Section) {
     return nullptr;
   }
-  Section->Modify();
   // A section added by FindOrAddSection spans the one frame it was asked for, so keys written into it covered no
   // time and never evaluated: add_keyframe reported success and nothing changed. Give a new (or empty) section
   // the sequence's playback range, and grow an existing one to cover a key that lands outside it.

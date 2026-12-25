@@ -5,6 +5,9 @@
 #include "Domains/Sequence/McpSeqFrameRate.h"
 #include "Misc/AutomationTest.h"
 #include "MovieScene.h"
+#include "Domains/Sequence/McpSeqEditorSupport.h"
+#include "Sections/MovieSceneFloatSection.h"
+#include "Tracks/MovieSceneFloatTrack.h"
 #include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -85,6 +88,22 @@ bool FMcpSequenceFrameMathTest::RunTest(const FString &Parameters) {
       TEXT("range endpoint overflow is rejected"),
       McpSequenceFrameMath::ValidateCinematicFrameRequest(
           Payload, MovieScene, Error));
+
+  // A key goes to the section its frame falls in, or to the nearest one: two takes on one track stay two.
+  UMovieSceneFloatTrack *Track = NewObject<UMovieSceneFloatTrack>(MovieScene, NAME_None, RF_Transactional);
+  MovieScene->SetPlaybackRange(TRange<FFrameNumber>(0, 400));
+  const auto KeyAt = [MovieScene, Track](int32 At) { return McpSequenceKeyframes::FindOrAddKeySection(MovieScene, Track, FFrameNumber(At)); };
+  TestTrue(TEXT("a track with no section gets one over the playback range"), KeyAt(40) && KeyAt(40)->GetRange() == TRange<FFrameNumber>(0, 400));
+  Track->RemoveAllAnimationData();
+  UMovieSceneSection *Takes[2];
+  for (int32 I = 0; I < 2; ++I) {
+    Takes[I] = Track->CreateNewSection();
+    Takes[I]->SetRange(TRange<FFrameNumber>(200 * I, 200 * I + 100));
+    Track->AddSection(*Takes[I]);
+  }
+  TestTrue(TEXT("a key inside the second take joins the second take"), KeyAt(250) == Takes[1] && Takes[0]->GetRange() == TRange<FFrameNumber>(0, 100));
+  TestTrue(TEXT("a key after it stretches it"), KeyAt(320) == Takes[1] && Takes[1]->GetRange() == TRange<FFrameNumber>(200, 321));
+  TestTrue(TEXT("a key between them joins the nearer"), KeyAt(110) == Takes[0] && Takes[0]->GetRange() == TRange<FFrameNumber>(0, 111) && Track->GetAllSections().Num() == 2);
   return true;
 }
 #endif
