@@ -90,8 +90,8 @@ const TArray<McpPlanar::FRegion>& MeshRegions(const UStaticMesh* Mesh, FMcpRegio
     {
         return *Known;
     }
-    // Kept from call to call under the key of the built mesh, which changes with its triangles: grouping them asks 81 bins a
-    // triangle, and every move of an actor made of dense meshes asked again. A mesh built without a key is read at each call.
+    // Kept from call to call under the key of the built mesh, which changes with its triangles: grouping half a million of
+    // them takes a good part of a second, and every move of an actor made of dense meshes asked again. A mesh built without a key is read at each call.
     // Past MaxKept all are dropped together, once a call (the null entry of its cache says that it did): from there the call keeps
     // what it reads itself. Dropped each time, two meshes a level draws in turn were read again for every component.
     static TMap<FString, TArray<McpPlanar::FRegion>> Kept;

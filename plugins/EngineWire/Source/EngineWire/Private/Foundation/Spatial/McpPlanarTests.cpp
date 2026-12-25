@@ -60,7 +60,8 @@ TArray<FVector2D> Tiles(const FVector2D& Origin, double Size, int32 Cuts)
 // Known answers: a cube is six regions of 10000 cm2 each, each facing out; a box and a step on top of it in one mesh
 // share the top plane only where their tops are level. Two unit squares a half apart overlap by a half; squares cut
 // into 400 and 2500 triangles take the grid path and give the same exact area as two triangles each do; squares that
-// only touch along an edge cover nothing; either winding gives the same answer.
+// only touch along an edge cover nothing; either winding gives the same answer. Two triangles half a degree apart are one
+// region whichever way they face, wherever that falls between two bins, and two a degree apart never are.
 bool FMcpPlanarTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -79,6 +80,49 @@ bool FMcpPlanarTest::RunTest(const FString& Parameters)
     const int32 Tops = Stepped.FilterByPredicate([](const McpPlanar::FRegion& R) { return R.Normal.Z > 0.99f; }).Num();
     TestEqual(TEXT("a box with a step on top faces up in two planes"), Tops, 2);
     TestEqual(TEXT("a region under MinArea is left out"), McpPlanar::GroupRegions(BoxTriangles(FVector3f(0), FVector3f(1)), 0.01, 2.0, 64).Num(), 0);
+
+    int32 Together = 0, Apart = 0;
+    FRandomStream Way(7);
+    for (int32 Try = 0; Try < 2000; ++Try)
+    {
+        const FVector Normal = Way.GetUnitVector(), Along = FVector::CrossProduct(Normal, Way.GetUnitVector()).GetSafeNormal();
+        const FVector Middle = Normal * Way.FRandRange(-100.0, 100.0);
+        const auto Groups = [&](double Degrees)
+        {
+            TArray<FVector3f> Two;
+            for (const FVector& Up : {Normal, Normal.RotateAngleAxis(Degrees, Along)}) // about a line both share, so their planes meet there
+            {
+                const FVector Across = FVector::CrossProduct(Along, Up);
+                Two.Append({FVector3f(Middle), FVector3f(Middle + Across * 0.5), FVector3f(Middle + Along * 200.0)});
+            }
+            return McpPlanar::GroupRegions(Two, 0.01, 1.0, 64).Num();
+        };
+        Together += Groups(0.5) == 1 ? 1 : 0;
+        Apart += Groups(1.0) == 2 ? 1 : 0;
+    }
+    TestEqual(TEXT("half a degree apart is one region, whichever way it faces"), Together, 2000);
+    TestEqual(TEXT("a degree apart is two"), Apart, 2000);
+
+    // A ball of 400,000 triangles, wider one way than the other so that no order runs through their sizes: nearly each a
+    // region of its own, and all of them sorted.
+    TArray<FVector3f> Ball;
+    const auto On = [](int32 Ring, int32 Slice)
+    {
+        const double Down = UE_DOUBLE_PI * Ring / 400.0, Round = UE_DOUBLE_TWO_PI * Slice / 500.0;
+        return FVector3f(FVector(FMath::Sin(Down) * FMath::Cos(Round), FMath::Sin(Down) * FMath::Sin(Round), FMath::Cos(Down)) * FVector(300.0, 500.0, 800.0));
+    };
+    for (int32 Ring = 0; Ring < 400; ++Ring)
+    {
+        for (int32 Slice = 0; Slice < 500; ++Slice)
+        {
+            Ball.Append({On(Ring, Slice), On(Ring + 1, Slice + 1), On(Ring + 1, Slice), On(Ring, Slice), On(Ring, Slice + 1), On(Ring + 1, Slice + 1)});
+        }
+    }
+    const double From = FPlatformTime::Seconds();
+    const int32 Flat = McpPlanar::GroupRegions(Ball, 0.01, 1.0, 256).Num();
+    const double Took = FPlatformTime::Seconds() - From;
+    AddInfo(FString::Printf(TEXT("%d triangles of a ball grouped in %.2f s"), Ball.Num() / 3, Took));
+    TestTrue(FString::Printf(TEXT("a dense round mesh is grouped in a moment (%d regions, %.2f s)"), Flat, Took), Flat > 0 && Took < 2.0);
 
     const McpPlanar::FOverlap Half = McpPlanar::Overlap(Tiles(FVector2D(0, 0), 1.0, 1), Tiles(FVector2D(0.5, 0), 1.0, 1));
     TestEqual(TEXT("two unit squares half a side apart overlap by a half"), Half.Area, 0.5, 1e-9);
