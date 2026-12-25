@@ -82,7 +82,8 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
     const TSharedRef<int32> Builds = MakeShared<int32>(0);
     There->OnPostMeshBuild().AddLambda([Builds](UStaticMesh*) { ++*Builds; });
     Daily->Start(TEXT(R"((let made (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true :nanite true))
-(return (list made.assetPath)))"), {TEXT("asset.import")});
+(let seen (inspect.inspect_object :objectKind "mesh" :objectPath made.assetPath))
+(return (list made.assetPath made.mesh.triangles seen.naniteTriangleCount (len made.mesh.materials) (if (> made.mesh.size.x 0) "sized" "flat"))))"), {TEXT("asset.import")});
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, Builds, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
@@ -90,7 +91,9 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
             return false;
         }
         TestTrue(TEXT("the import answers"), Daily->IsDone());
-        TestTrue(TEXT("the asset is where it was"), Daily->Finish().Contains(TEXT("/SM_") + Daily->Name));
+        const FString Said = Daily->Finish();
+        TestTrue(TEXT("the asset is where it was"), Said.Contains(TEXT("/SM_") + Daily->Name));
+        TestTrue(TEXT("and the answer says what mesh it is now: ") + Said, Said.EndsWith(TEXT(" 2 2 1 sized")));
         const UStaticMesh* Mesh = Daily->Asset<UStaticMesh>(TEXT("SM_"));
         const FStaticMeshRenderData* Drawn = Mesh ? Mesh->GetRenderData() : nullptr;
         if (TestTrue(TEXT("a mesh with something to draw"), Drawn && Drawn->LODResources.Num() > 0 && Drawn->LODResources[0].GetNumTriangles() == 2))

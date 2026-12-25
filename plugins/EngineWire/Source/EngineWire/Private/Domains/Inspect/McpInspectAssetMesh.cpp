@@ -153,6 +153,10 @@ void McpDescribeStaticMesh(UStaticMesh *Mesh, TSharedPtr<FJsonObject> Resp)
     }
     Resp->SetArrayField(TEXT("lods"), Lods);
     Resp->SetNumberField(TEXT("triangleCount"), Lod0Triangles);
+    if (Mesh->HasValidNaniteData()) // what is drawn: LOD 0 is the fallback, 334 triangles of a mesh of 27,188
+    {
+        Resp->SetNumberField(TEXT("naniteTriangleCount"), Mesh->GetNumNaniteTriangles());
+    }
     TArray<TSharedPtr<FJsonValue>> Slots;
     bool bHasSlotBounds = false;
     const TArray<FSlotGeometry> Geometry = McpCollectStaticSlotGeometry(Mesh, bHasSlotBounds);
