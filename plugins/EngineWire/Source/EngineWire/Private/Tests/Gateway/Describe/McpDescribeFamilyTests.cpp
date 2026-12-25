@@ -49,6 +49,14 @@ bool FMcpDescribeFamilyTest::RunTest(const FString& Parameters)
 	(void)Parameters;
 	const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
 	if (!TestTrue(TEXT("the catalog is loaded"), Store.IsReady())) return false;
+	FMcpDiscoveryQuery One;
+	One.Tool = TEXT("manage_asset");
+	One.Action = TEXT("query_asset");
+	One.Param = TEXT("query");
+	One.bHasAction = One.bHasParam = true;
+	FString Meant;
+	McpGatewayDescribeCapability(One, Store, [](const FString&) { return true; })->TryGetStringField(TEXT("param"), Meant);
+	TestEqual(TEXT("a parameter asked for by the name execute takes for it is described"), Meant, FString(TEXT("searchText")));
 	int32 Indexed = 0;
 	int32 KeptWhole = 0; // over the limit, and whole all the same: an index of it is no shorter
 	int32 Before = 0;

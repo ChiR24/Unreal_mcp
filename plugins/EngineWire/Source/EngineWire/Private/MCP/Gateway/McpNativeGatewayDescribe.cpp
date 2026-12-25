@@ -18,6 +18,7 @@
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayCatalog.h"
+#include "MCP/Gateway/McpNativeGatewayFolding.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Gateway/Search/McpSearchPlanners.h"
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
@@ -249,7 +250,8 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 	const TArray<FString> Names = ParameterNames(Record->InputSchema);
 	if (Input.bHasParam)
 	{
-		if (!Names.ContainsByPredicate([&](const FString& N) { return N.Equals(Input.Param, ESearchCase::CaseSensitive); }))
+		const FString Param = McpDeclaredName(*Record, Input.Param); // query for searchText, as execute takes it
+		if (!Names.ContainsByPredicate([&](const FString& N) { return N.Equals(Param, ESearchCase::CaseSensitive); }))
 		{
 			TSharedPtr<FJsonObject> Error = GatewayError(TEXT("describe"), TEXT("UNKNOWN_PARAM"),
 				FString::Printf(TEXT("Unknown parameter '%s' for capability '%s'."), *Input.Param, *Record->Id));
@@ -270,16 +272,16 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 		// Same capability, same consent requirement. Omitting the grant here made
 		// the compact per-parameter describe useless for any consented write: the
 		// caller still had to pay for a full-size describe just to mint a nonce.
-		if (const TSharedPtr<FJsonObject> Grant = McpDescribeConsentGrant(*Record, Input.Param)) Out->SetObjectField(TEXT("consentGrant"), Grant);
+		if (const TSharedPtr<FJsonObject> Grant = McpDescribeConsentGrant(*Record, Param)) Out->SetObjectField(TEXT("consentGrant"), Grant);
 		Out->SetStringField(TEXT("message"), TEXT("Single parameter schema for this capability. Pass it with the exact casing shown."));
 		Out->SetStringField(TEXT("operation"), TEXT("describe"));
-		Out->SetStringField(TEXT("param"), Input.Param);
+		Out->SetStringField(TEXT("param"), Param);
 		Out->SetStringField(TEXT("parentTool"), Record->Parent);
-		Out->SetBoolField(TEXT("required"), IsRequired(Record->InputSchema, Input.Param));
-		Out->SetObjectField(TEXT("schema"), ParameterSchema(Record->InputSchema, Input.Param));
+		Out->SetBoolField(TEXT("required"), IsRequired(Record->InputSchema, Param));
+		Out->SetObjectField(TEXT("schema"), ParameterSchema(Record->InputSchema, Param));
 		Out->SetStringField(TEXT("scope"), TEXT("parameter"));
 		Out->SetBoolField(TEXT("success"), true);
-		SetVariants(Out, *Record, Input.Param);
+		SetVariants(Out, *Record, Param);
 		SetMigratedFrom(Out, Input, *Record);
 		return Out;
 	}
