@@ -4,6 +4,7 @@
 #include "Components/SceneComponent.h"
 #include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "LevelSequence.h"
+#include "MovieSceneCommonHelpers.h"
 #include "Tracks/MovieSceneVisibilityTrack.h"
 #include "UObject/UnrealType.h"
 
@@ -41,14 +42,11 @@ UMovieSceneSection *FindOrAddKeySection(UMovieScene *MovieScene, UMovieSceneProp
   bool bSectionAdded = false;
   UMovieSceneSection *Section = nullptr;
   if (Track) {
-    // Neither call below records what it changes, so undo would keep it: record the track and its sections first.
+    // FindOrAddSection adds a section without Modify, so undo would keep it: record the track first.
     Track->Modify();
-    for (UMovieSceneSection *Each : Track->GetAllSections()) {
-      Each->Modify();
-    }
-    // The section the frame falls in, else the nearest one stretched to it; only a track without any gets a new one.
-    float Weight = 1.f;
-    Section = Track->FindOrExtendSection(TickFrame, Weight);
+    // The section the frame falls in, else the one before it (or the first after), stretched to it below; only a track
+    // without any gets a new one. Not FindOrExtendSection: it lays the section added last over the others.
+    Section = MovieSceneHelpers::FindNearestSectionAtTime(Track->GetAllSections(), TickFrame);
     Section = Section ? Section : Track->FindOrAddSection(TickFrame, bSectionAdded);
   }
   if (bOutAdded) {
@@ -57,6 +55,7 @@ UMovieSceneSection *FindOrAddKeySection(UMovieScene *MovieScene, UMovieSceneProp
   if (!Section) {
     return nullptr;
   }
+  Section->Modify();
   // A section added by FindOrAddSection spans the one frame it was asked for, so keys written into it covered no
   // time and never evaluated: add_keyframe reported success and nothing changed. Give a new (or empty) section
   // the sequence's playback range, and grow an existing one to cover a key that lands outside it.
