@@ -22,7 +22,7 @@ namespace McpValidateDelta
 {
 namespace
 {
-constexpr int32 MaxValidated = 8; // each runs every validator the project has on that asset
+constexpr double ValidateSeconds = 0.3; // each asset runs every validator the project has: most take a millisecond, a large Blueprint many
 constexpr int32 MaxListed = 8;
 
 // The first error the compiler left on a node of a Blueprint that does not compile; empty for one that does.
@@ -136,15 +136,22 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
         return;
     }
     TArray<FString> Found;
-    int32 Validated = 0;
+    int32 Validated = 0, Unvalidated = 0;
+    const double Until = FPlatformTime::Seconds() + ValidateSeconds;
     for (const FString& Package : Packages)
     {
         // What a call changed is in memory; a removed asset, or a package whose asset has another name, is skipped.
         UObject* Asset = FindObject<UObject>(nullptr, *McpToObjectPath(Package));
-        if (!IsValid(Asset) || ++Validated > MaxValidated)
+        if (!IsValid(Asset))
         {
             continue;
         }
+        if (FPlatformTime::Seconds() > Until)
+        {
+            ++Unvalidated;
+            continue;
+        }
+        ++Validated;
         // The Save use case: the checks the editor makes on every save. A manual or script check also runs heavier
         // validators (5.8's material validator compiles shaders), which no reply should wait for.
         TArray<FText> Errors, Warnings;
@@ -169,7 +176,7 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
             Found.Add(FString::Printf(TEXT("'%s': Data Validation found it invalid without saying why."), *Package));
         }
     }
-    if (Found.Num() == 0 && Validated <= MaxValidated)
+    if (Found.Num() == 0 && Unvalidated == 0)
     {
         return;
     }
@@ -182,9 +189,9 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     {
         Unsaid.Add(FString::Printf(TEXT("%d more Data Validation finding(s)"), Found.Num() - MaxListed));
     }
-    if (Validated > MaxValidated)
+    if (Unvalidated > 0)
     {
-        Unsaid.Add(FString::Printf(TEXT("%d of the %d assets it changed were not validated"), Validated - MaxValidated, Validated));
+        Unsaid.Add(FString::Printf(TEXT("%d of the %d assets it changed were not validated"), Unvalidated, Validated + Unvalidated));
     }
     if (Unsaid.Num() > 0)
     {

@@ -183,6 +183,9 @@ bool UEngineWireSubsystem::HandleImportAsset(
             }
             McpDescribeImport(ImportedAssets, Asset, ImportedAsset, Resp);
             McpAssetNanite::ForImport(ImportedAssets, Nanite, Resp);
+            // The importer's line for each part of each mesh that has a triangle of no area: up to half of a reply. The check
+            // below says it once a mesh, where it matters.
+            StrongThis->ForgetCapturedMessages([](const FString &Line) { return Line.Contains(TEXT("degenerate triangles")); });
             // After McpDescribeImport, which sets the warnings: a mesh wound inside out is added to them.
             McpMeshCheck::AppendInsideOutWarnings(ImportedAssets, Resp);
             McpAppendClashWarnings(Clashes, MadePackages, PrimaryWas, PrimaryIs, Resp);

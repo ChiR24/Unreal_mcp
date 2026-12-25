@@ -102,4 +102,42 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalValidatedTest, "EngineWire.Core.ChangeJournal.ValidatesAll",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A dozen small assets of one call are all validated: only the first eight were, and nobody ever followed the warning that said so.
+bool FMcpChangeJournalValidatedTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpChangeJournal;
+    FJournalState& State = JournalState();
+    const TGuardValue<int32> Depth(State.RequestDepth, 0);
+    const TGuardValue<FString> Id(State.RequestId, FString()), Action(State.Action, FString());
+    TArray<UPhysicalMaterial*> Made;
+    BeginRequest(TEXT("journal-validates-test"), TEXT("asset journal_validates_test"));
+    for (int32 Index = 0; Index < 12; ++Index)
+    {
+        const FString Name = FString::Printf(TEXT("McpJournalValidates%d"), Index);
+        Made.Add(NewObject<UPhysicalMaterial>(CreatePackage(*(TEXT("/Game/_McpScratch/") + Name)), *Name, RF_Public));
+        Made.Last()->MarkPackageDirty();
+    }
+    TArray<FString> Changed, Said;
+    AssetsChangedBy(TEXT("journal-validates-test"), Changed);
+    TestEqual(TEXT("the call changed them all"), Changed.Num(), Made.Num());
+    const TSharedRef<FJsonObject> Reply = MakeShared<FJsonObject>();
+    McpValidateDelta::AddWarnings(TEXT("journal-validates-test"), Reply);
+    Reply->TryGetStringArrayField(TEXT("warnings"), Said);
+    TestFalse(TEXT("none is said to be left out"), Said.ContainsByPredicate([](const FString& Each) { return Each.Contains(TEXT("not validated")); }));
+    EndRequest();
+    State.Entries.RemoveAll([](const FJournalEntry& Kept) { return Kept.Path.Contains(TEXT("McpJournalValidates")); });
+    Reindex(State);
+    for (UPhysicalMaterial* Material : Made)
+    {
+        Material->GetPackage()->SetDirtyFlag(false);
+        Material->GetPackage()->MarkAsGarbage();
+        Material->MarkAsGarbage();
+    }
+    return true;
+}
+
 #endif
