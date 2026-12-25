@@ -117,6 +117,42 @@ bool FMcpHardSurfaceStoredTest::RunTest(const FString& Parameters)
 		return FMcpRuleJudge::InWords(Audit(Crease, nullptr, TArrayView<const FInstance>(), FAuditOptions())->GetArrayField(TEXT("violations")));
 	};
 	TestEqual(TEXT("sides that lean alike may share a normal"), Shading(30.0), FString());
+
+	// Four corners of a real frame: the thin triangle's long edge ends before the neighbour's far corner, and turned
+	// towards it one of the two would lie face down on the other.
+	McpSpatial::FMesh Strip;
+	Strip.Positions = {FVector3d(18.1, 82.417157, 7.5), FVector3d(24.9, 84.646410, 7.5), FVector3d(24.7, 84.582843, 7.5), FVector3d(28.182843, 85.7, 7.5)};
+	Strip.Indices = {0, 1, 2, 1, 0, 3};
+	CleanDegenerates(Strip, 0.0025);
+	bool bUp = Strip.NumTriangles() > 0;
+	for (int32 T = 0; T < Strip.NumTriangles(); ++T)
+	{
+		const FVector3d& Corner = Strip.Positions[Strip.Indices[3 * T]];
+		bUp &= ((Strip.Positions[Strip.Indices[3 * T + 1]] - Corner) ^ (Strip.Positions[Strip.Indices[3 * T + 2]] - Corner)).Z > 0.0;
+	}
+	TestTrue(TEXT("tidying a thin triangle turns no face over"), bUp);
+
+	// A wall thinner than a tidied corner may move keeps its rim: closed over it, its two sides lay face to face.
+	McpSpatial::FMesh Wall;
+	for (int32 C = 0; C < 8; ++C) Wall.Positions.Add(FVector3d((C & 1) ? 10.0 : 0.0, (C & 2) ? 0.02 : 0.0, (C & 4) ? 10.0 : 0.0));
+	Wall.Indices = {0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5};
+	CleanDegenerates(Wall, 0.0001, 0.05, 0.05);
+	int32 FaceToFace = 0;
+	for (int32 A = 0; A < Wall.NumTriangles(); ++A)
+	{
+		const auto Normal = [&Wall](int32 T)
+		{
+			const FVector3d& Corner = Wall.Positions[Wall.Indices[3 * T]];
+			return ((Wall.Positions[Wall.Indices[3 * T + 1]] - Corner) ^ (Wall.Positions[Wall.Indices[3 * T + 2]] - Corner)).GetSafeNormal();
+		};
+		for (int32 B = 0; B < A; ++B)
+		{
+			int32 Shared = 0;
+			for (int32 K = 0; K < 9; ++K) Shared += Wall.Indices[3 * A + K / 3] == Wall.Indices[3 * B + K % 3];
+			FaceToFace += Shared > 1 && (Normal(A) | Normal(B)) < -0.99;
+		}
+	}
+	TestTrue(FString::Printf(TEXT("a thin wall is not closed over its rim (%d triangles, %d face to face)"), Wall.NumTriangles(), FaceToFace), Wall.NumTriangles() > 4 && FaceToFace == 0);
 	TestTrue(TEXT("edges smoothed over are still told"), Shading(180.0).Contains(TEXT("smoothed")));
 	return true;
 }

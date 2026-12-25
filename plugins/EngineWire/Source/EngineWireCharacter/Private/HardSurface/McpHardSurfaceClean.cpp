@@ -21,25 +21,54 @@ double HsMinAngle(const FVector3d P[3])
 	return Smallest;
 }
 
-// Moving RemoveV onto KeepV must not turn any surviving triangle of its ring over.
-bool HsCollapseKeepsOrientation(const UE::Geometry::FDynamicMesh3& D, int32 KeepV, int32 RemoveV)
+FVector3d HsAreaNormal(const UE::Geometry::FDynamicMesh3& D, const UE::Geometry::FIndex3i& Tri)
 {
-	const FVector3d To = D.GetVertex(KeepV);
+	const FVector3d A = D.GetVertex(Tri.A);
+	return (D.GetVertex(Tri.B) - A) ^ (D.GetVertex(Tri.C) - A);
+}
+
+// Whether one of the triangles a change makes, in place of the ones that are gone, lies face to face with the next one over an
+// edge. Each turn may be small: a strip between two walls a hair apart, turned into one of them, lay on the other as a fin.
+bool HsFolds(const UE::Geometry::FDynamicMesh3& D, TArrayView<const UE::Geometry::FIndex3i> Made, TFunctionRef<bool(int32)> IsGone)
+{
+	const auto Opposed = [](const FVector3d& N, const FVector3d& M) { return (N | M) < -0.99 * N.Size() * M.Size(); };
+	TMap<TPair<int32, int32>, FVector3d> Sides; // by the edge as the triangle runs along it
+	for (const UE::Geometry::FIndex3i& Tri : Made)
+	{
+		for (int32 K = 0; K < 3; ++K) Sides.Add({Tri[K], Tri[(K + 1) % 3]}, HsAreaNormal(D, Tri));
+	}
+	for (const TPair<TPair<int32, int32>, FVector3d>& Side : Sides)
+	{
+		if (const FVector3d* Next = Sides.Find({Side.Key.Value, Side.Key.Key}))
+		{
+			if (Opposed(Side.Value, *Next)) return true;
+			continue;
+		}
+		const int32 Eid = D.FindEdge(Side.Key.Key, Side.Key.Value);
+		if (Eid == IndexConstants::InvalidID) continue;
+		const UE::Geometry::FIndex2i Pair = D.GetEdgeT(Eid);
+		for (const int32 Tid : {Pair.A, Pair.B})
+		{
+			if (Tid != IndexConstants::InvalidID && !IsGone(Tid) && Opposed(Side.Value, HsAreaNormal(D, D.GetTriangle(Tid)))) return true;
+		}
+	}
+	return false;
+}
+
+// What moving RemoveV onto KeepV does to the triangles around it: 0 where one is turned over, 1 where one folds onto the next, 2
+// where all is well.
+int32 HsCollapseGrade(const UE::Geometry::FDynamicMesh3& D, int32 KeepV, int32 RemoveV)
+{
+	TArray<UE::Geometry::FIndex3i, TInlineAllocator<16>> Made;
 	for (int32 Tid : D.VtxTrianglesItr(RemoveV))
 	{
 		const UE::Geometry::FIndex3i Tri = D.GetTriangle(Tid);
 		if (Tri.Contains(KeepV)) continue;
-		FVector3d Before[3], After[3];
-		for (int32 K = 0; K < 3; ++K)
-		{
-			Before[K] = D.GetVertex(Tri[K]);
-			After[K] = Tri[K] == RemoveV ? To : Before[K];
-		}
-		const FVector3d N0 = (Before[1] - Before[0]) ^ (Before[2] - Before[0]);
-		const FVector3d N1 = (After[1] - After[0]) ^ (After[2] - After[0]);
-		if ((N0 | N1) <= 0.0) return false;
+		UE::Geometry::FIndex3i& Moved = Made.Add_GetRef(Tri);
+		Moved[Tri.IndexOf(RemoveV)] = KeepV;
+		if ((HsAreaNormal(D, Tri) | HsAreaNormal(D, Moved)) <= 0.0) return 0;
 	}
-	return true;
+	return HsFolds(D, Made, [&D, RemoveV](int32 Tid) { return D.GetTriangle(Tid).Contains(RemoveV); }) ? 1 : 2;
 }
 } // namespace
 
@@ -98,35 +127,37 @@ int32 CleanDegenerates(McpSpatial::FMesh& Mesh, double MinEdge, double MaxMove, 
 			if (!bDegenerate && !bSliver) continue;
 			if (Len2[Shortest] < MinEdge2 || (bSliver && Len2[Shortest] < MaxMove * MaxMove))
 			{
-				// A needle: its two close corners become one (refused where that would pinch the surface or turn a
-				// neighbour over). A sliver's corners move at most MaxMove, inside the surface tolerance.
+				// A needle: its two close corners become one, the one that does its neighbours less harm (refused where that would
+				// pinch the surface). A sliver's corners move at most MaxMove, inside the surface tolerance, and only where it
+				// does none.
 				const int32 A = Tri[Shortest], B = Tri[(Shortest + 1) % 3];
 				FDynamicMesh3::FEdgeCollapseInfo Info;
-				const bool bKeepA = HsCollapseKeepsOrientation(D, A, B);
-				const bool bKeepB = !bKeepA && HsCollapseKeepsOrientation(D, B, A);
-				if ((bKeepA || bKeepB || !bSliver) && D.FindEdge(A, B) != IndexConstants::InvalidID
-					&& D.CollapseEdge(bKeepB ? B : A, bKeepB ? A : B, Info) == EMeshResult::Ok)
+				const int32 GradeA = HsCollapseGrade(D, A, B), GradeB = GradeA == 2 ? 0 : HsCollapseGrade(D, B, A);
+				if ((!bSliver || FMath::Max(GradeA, GradeB) == 2) && D.FindEdge(A, B) != IndexConstants::InvalidID
+					&& D.CollapseEdge(GradeB > GradeA ? B : A, GradeB > GradeA ? A : B, Info) == EMeshResult::Ok)
 				{
 					++Changed;
 				}
 				continue;
 			}
-			// A cap: one corner lies (nearly) on the opposite edge; turning that edge makes two sound triangles.
+			// A cap: one corner lies (nearly) on the opposite edge; turning that edge makes two sound triangles. Not where the
+			// neighbour's far corner lies past an end of that edge: one of the two would lie turned over on the other.
 			const int32 Eid = D.FindEdge(Tri[Longest], Tri[(Longest + 1) % 3]);
 			if (Eid == IndexConstants::InvalidID || D.IsBoundaryEdge(Eid)) continue;
+			const FIndex2i Pair = D.GetEdgeT(Eid), Opp = D.GetEdgeOpposingV(Eid);
+			const int32 Apex = Tri[(Longest + 2) % 3], Far = Opp.A == Apex ? Opp.B : Opp.A;
+			const FVector3d E0 = D.GetVertex(Tri[Longest]), E1 = D.GetVertex(Tri[(Longest + 1) % 3]);
+			const FVector3d Q = D.GetVertex(Far), X = D.GetVertex(Apex);
+			const FVector3d Side = HsAreaNormal(D, D.GetTriangle(Pair.A == Tid ? Pair.B : Pair.A));
+			const FIndex3i Turned[2] = {FIndex3i(Apex, Tri[Longest], Far), FIndex3i(Apex, Far, Tri[(Longest + 1) % 3])};
+			if ((HsAreaNormal(D, Turned[0]) | Side) < 0.0 || (HsAreaNormal(D, Turned[1]) | Side) < 0.0
+				|| HsFolds(D, Turned, [&Pair](int32 At) { return At == Pair.A || At == Pair.B; })) continue;
 			if (bSliver)
 			{
 				// Only where the turn keeps the shape (the apex within MaxMove of the neighbour's plane), keeps
 				// material borders, and makes the corner angles better.
-				const FIndex2i Pair = D.GetEdgeT(Eid);
-				const int32 Other = Pair.A == Tid ? Pair.B : Pair.A;
-				if (D.GetTriangleGroup(Other) != D.GetTriangleGroup(Tid)) continue;
-				const FIndex2i Opp = D.GetEdgeOpposingV(Eid);
-				const int32 Apex = Tri[(Longest + 2) % 3];
-				const int32 Far = Opp.A == Apex ? Opp.B : Opp.A;
-				const FVector3d E0 = D.GetVertex(Tri[Longest]), E1 = D.GetVertex(Tri[(Longest + 1) % 3]);
-				const FVector3d Q = D.GetVertex(Far), X = D.GetVertex(Apex);
-				const FVector3d N = ((E1 - E0) ^ (Q - E0)).GetSafeNormal();
+				if (D.GetTriangleGroup(Pair.A) != D.GetTriangleGroup(Pair.B)) continue;
+				const FVector3d N = Side.GetSafeNormal();
 				if (N.IsNearlyZero() || FMath::Abs((X - E0) | N) > MaxMove) continue;
 				const FVector3d T1[3] = {X, E0, Q}, T2[3] = {X, Q, E1}, Old2[3] = {E0, E1, Q};
 				if (FMath::Min(HsMinAngle(T1), HsMinAngle(T2)) <= FMath::Min(HsMinAngle(P), HsMinAngle(Old2))) continue;
