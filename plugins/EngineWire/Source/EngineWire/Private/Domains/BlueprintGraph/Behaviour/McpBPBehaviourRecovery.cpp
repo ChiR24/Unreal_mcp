@@ -2,20 +2,36 @@
 #include "Domains/Property/McpPropCdoPropagation.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "EdGraph/EdGraph.h"
+#include "EdGraphUtilities.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "UObject/UnrealType.h"
 
 namespace McpBlueprintBehaviour::Detail
 {
+namespace
+{
+// Of a copy again a part of the Blueprint, saved and undone with it.
+template <typename T>
+T* PutBack(T* Copy, UObject* Outer, FName Name)
+{
+    FObjectDuplicationParameters Params(Copy, Outer);
+    Params.DestName = Name;
+    Params.FlagMask &= ~RF_Transient;
+    Params.ApplyFlags |= RF_Transactional;
+    return Cast<T>(StaticDuplicateObjectEx(Params));
+}
+} // namespace
+
 // A compile can discard undo. Copy the editable graphs before a replacement removes anything.
 void KeepGraphs(UBlueprint* BP, FSnapshot& Before)
 {
     for (UEdGraph* Graph : Before.Graphs) {
         if (!Graph || (!BP->FunctionGraphs.Contains(Graph) && !BP->UbergraphPages.Contains(Graph))) continue;
-        UEdGraph* Copy = DuplicateObject<UEdGraph>(Graph, GetTransientPackage(), MakeUniqueObjectName(GetTransientPackage(), Graph->GetClass()));
+        // The engine's own copy, its nodes transient: any other call node looks, while it is copied, for the Blueprint it
+        // stands in, and in the transient package there is none (an access violation).
+        UEdGraph* Copy = FEdGraphUtilities::CloneGraph(Graph, nullptr);
         if (!Copy) { Before.bRecoveryReady = false; return; }
         Copy->ClearFlags(RF_Standalone | RF_Public);
-        Copy->SetFlags(RF_Transient);
         Before.Copies.Add(FSnapshot::FGraphCopy{Graph, Graph->GetFName(), MakeShared<TStrongObjectPtr<UEdGraph>>(Copy), BP->FunctionGraphs.Contains(Graph)});
     }
 }
@@ -28,8 +44,7 @@ void ReinstateGraphs(UBlueprint* BP, const FSnapshot& Before)
         if (!Copy) continue;
         if (Saved.bFunction && (!Original || !BP->FunctionGraphs.Contains(Original))) {
             if (FindObject<UObject>(BP, *Saved.Name.ToString())) continue;
-            if (UEdGraph* Restored = DuplicateObject<UEdGraph>(Copy, BP, Saved.Name)) {
-                Restored->ClearFlags(RF_Transient);
+            if (UEdGraph* Restored = PutBack(Copy, BP, Saved.Name)) {
                 BP->FunctionGraphs.Add(Restored);
             }
             continue;
@@ -37,7 +52,7 @@ void ReinstateGraphs(UBlueprint* BP, const FSnapshot& Before)
         if (!Original || Original->GetOuter() != BP) continue;
         for (UEdGraphNode* Old : Copy->Nodes) {
             if (!Old || !Before.NodeGuids.Contains(Old->NodeGuid) || FBlueprintEditorUtils::GetNodeByGUID(BP, Old->NodeGuid)) continue;
-            UEdGraphNode* Node = DuplicateObject<UEdGraphNode>(Old, Original, MakeUniqueObjectName(Original, Old->GetClass()));
+            UEdGraphNode* Node = PutBack(Old, Original, MakeUniqueObjectName(Original, Old->GetClass()));
             if (!Node) continue;
             Node->NodeGuid = Old->NodeGuid;
             Original->AddNode(Node, false, false);

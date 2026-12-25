@@ -136,6 +136,7 @@ bool FMcpGraphCodeRollbackTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("prior default after recompilation"), Ammo && Ammo->GetPropertyValue_InContainer(Defaults) == 0);
     UK2Node_CustomEvent* Back = Cast<UK2Node_CustomEvent>(FBlueprintEditorUtils::GetNodeByGUID(Blueprint, OriginalId));
     TestTrue(TEXT("removed event and its original name restored"), Back && Back->CustomFunctionName == TEXT("KeepMe"));
+    TestTrue(TEXT("and saved with the Blueprint again"), Back && !Back->HasAnyFlags(RF_Transient));
     Switch->ReconstructNode(); // as the next refresh or load makes it
     TestFalse(TEXT("the switch has no case return, even made anew"), Switch->PinNames.Contains(FName(TEXT("return"))) || Switch->FindPin(TEXT("return")));
     TestTrue(TEXT("and keeps its case patrol"), Switch->FindPin(TEXT("patrol")) != nullptr);
@@ -196,6 +197,7 @@ bool FMcpPreserveBlueprintFollowers::RunTest(const FString&)
     UEdGraphNode* Back = FBlueprintEditorUtils::GetNodeByGUID(BP, Entry);
     TestTrue(TEXT("compiled original function with original entry"), Back && Back->GetGraph()->GetFName() == TEXT("KeepFunction") &&
         BP->GeneratedClass && BP->GeneratedClass->FindFunctionByName(TEXT("KeepFunction")));
+    TestTrue(TEXT("saved and undone with its Blueprint again"), Back && !Back->HasAnyFlags(RF_Transient) && Back->HasAnyFlags(RF_Transactional));
     return true;
 }
 #endif
