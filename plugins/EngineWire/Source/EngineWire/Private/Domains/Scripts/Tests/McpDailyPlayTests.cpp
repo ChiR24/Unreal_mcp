@@ -1,5 +1,7 @@
 // McpDailyPlayTests.cpp — the daily calls (McpDailyCallsTests.cpp) of a Play: started, stepped, resumed, the player walked by a
-// key and followed, an actor of the running game moved and read, and stopped, all in one script.
+// key and followed, an actor of the running game moved and read, and stopped, all in one script. And what is said of a running
+// game: a recording is not ended by the time an earlier one was given, a frame costs what the clock says in slow motion too, and
+// the game mode's classes are the running one's.
 
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
@@ -7,8 +9,10 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/StaticMeshActor.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPlayTest, "EngineWire.Daily.Play", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyRunningGameTest, "EngineWire.Daily.RunningGame", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
 {
@@ -58,6 +62,57 @@ bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("the Play is over"), McpHandlerUtils::IsPlaySessionRunning());
         const AStaticMeshActor* Placed = Daily->Actor<AStaticMeshActor>(TEXT("_A"));
         TestTrue(TEXT("and the level's own actor stands where it was put"), Placed && Placed->GetActorLocation().Equals(FVector(0.0, 0.0, 300000.0), 0.1));
+        return true;
+    }));
+    return true;
+}
+
+bool FMcpDailyRunningGameTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        AddInfo(TEXT("A Play runs already: nothing to test on."));
+        return true;
+    }
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    Daily->Start(TEXT(R"(
+(control_editor.play :control "play")
+(control_editor.start_recording :name "DAILY_one" :durationSeconds 1)
+(control_editor.start_recording :control "stop")
+(control_editor.start_recording :name "DAILY_two")
+(control_actor.get_transform :readMode "motion" :actorName "PlayerPawn" :durationSeconds 2 :intervalSeconds 1)
+(let end (try (control_editor.start_recording :control "stop").message "It was over already"))
+(let usual (inspect.get_stats :statsKind "frame"))
+(control_editor.set_game_speed :speed 0.05)
+(control_actor.get_transform :readMode "motion" :actorName "PlayerPawn" :durationSeconds 0.05 :intervalSeconds 0.05)
+(let slow (inspect.get_stats :statsKind "frame"))
+(control_editor.set_game_speed :speed 1)
+(inspect.set_property :objectPath "GameMode" :propertyName "DefaultPawnClass" :value "/Script/Engine.SpectatorPawn")
+(let info (manage_networking.get_game_framework_info))
+(control_editor.play :control "stop")
+(return (list end (> slow.frameTimeMs (* usual.frameTimeMs 0.25)) info.gameFrameworkInfo.defaultPawnClass))
+)"));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
+    {
+        if ((!Daily->IsDone() || McpHandlerUtils::IsPlaySessionRunning()) && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        TestTrue(TEXT("the script answers"), Daily->IsDone());
+        const FString Read = Daily->Finish();
+        if (!Daily->bOff)
+        {
+            TestEqual(TEXT("the second recording ran on, a slow game's frame is as long, the pawn is the one set now"), Read,
+                      FString(TEXT("Recording stopped 1 /Script/Engine.SpectatorPawn")));
+        }
+        TArray<FString> Replays;
+        const FString Folder = FPaths::ProjectSavedDir() / TEXT("Demos");
+        IFileManager::Get().FindFiles(Replays, *(Folder / Daily->Name + TEXT("*")), true, true);
+        for (const FString& Replay : Replays)
+        {
+            IFileManager::Get().Delete(*(Folder / Replay), false, true, true);
+        }
         return true;
     }));
     return true;

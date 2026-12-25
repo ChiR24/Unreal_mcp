@@ -4,19 +4,22 @@
 // 50 cm sites makes 131072 pieces, past the default 40000, so the site size is raised to 112.5 cm and 32768 before any
 // piece exists), the probe labels a compile owns (exactly <prefix>_<n>, so RoofProbe_3 is no probe of Probe), and the
 // asset key that keeps two meshes from sharing a map (two copies of a prop keep one label; "Wall 1" and "Wall_1" make
-// one asset name).
+// one asset name). And snow that still slides after the last round is not called settled.
 
 #include "Weather/McpWeather.h"
 #include "Weather/McpWeatherProbe.h"
+#include "McpPhysicsLatent.h"
 #include "McpPhysicsLook.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/World.h"
 #include "Math/RandomStream.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWeatherBaseCutTest, "EngineWire.Physics.Weather.BaseCut", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWeatherProbeLabelsTest, "EngineWire.Physics.Weather.ProbeLabels", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWeatherAssetKeysTest, "EngineWire.Physics.Weather.AssetKeys", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpWeatherSettledTest, "EngineWire.Physics.Weather.Settled", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
 {
@@ -120,6 +123,38 @@ bool FMcpWeatherAssetKeysTest::RunTest(const FString& Parameters)
     const FString LongB = MapOf(AssetKey(Long, TEXT("Mesh"), Level + TEXT("B.Mesh")));
     TestTrue(TEXT("a long key makes a name of at most 64 characters"), LongA.Len() <= 64);
     TestTrue(TEXT("two meshes under one long label get two maps"), LongA != LongB);
+    return true;
+}
+
+// Snow on level ground lies still. On a flight of 300 steps, each too steep for it and numbered from the foot, a round takes
+// it one step down: after the 200 rounds there are, the snow of the upper steps is still on its way.
+bool FMcpWeatherSettledTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UWorld* World = UWorld::CreateWorld(EWorldType::Editor, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass(), TEXT("WeatherSettledTest")), nullptr, true);
+    if (!TestNotNull(TEXT("an empty world"), World))
+    {
+        return false;
+    }
+    World->GetOutermost()->SetFlags(RF_Transient);
+    const auto Settles = [this, World](double Rise)
+    {
+        McpWeather::FField Field;
+        Field.Spacing = 100.0;
+        for (int32 I = 0; I < 300; ++I)
+        {
+            McpWeather::FSite& Site = Field.Sites.AddDefaulted_GetRef();
+            Site.Pos = FVector(50.0 * I, 0.0, Rise * I);
+            Site.Area = 2500.0;
+            Site.Catch = 1.0;
+        }
+        FString Why;
+        TestTrue(TEXT("the snow is laid"), McpWeather::Accumulate(*World, McpWeather::FPrecip(), McpWeather::FSampling(), McpPhysicsLatent::FDeadline(60.0), Field, Why));
+        return Field.bSettled;
+    };
+    TestTrue(TEXT("on level ground it lies still"), Settles(0.0));
+    TestFalse(TEXT("on the steps it still slides, and that is said"), Settles(100.0));
+    World->DestroyWorld(false);
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS
