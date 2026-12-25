@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Imports**: `materialPrefix` puts the project's own materials on a model in place of the file's, and the answer says what mesh it is now (triangles, size, collision, each slot's material).
 - **Material instances** take static switches in `parameters`, and a value tells its own kind (a number, a colour, a texture path, true or false). A colour property takes `[r, g, b]`.
 - **Unload**: `process_asset` `unload` gives back the memory of saved assets nothing uses, without a restart, and says of each that stays who uses it.
-- **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots. With `keep` a long batch that stops early keeps what its finished steps did. They work with `round`, `abs`, `floor`, `ceil`, `sqrt`, `min`, `max`, `sum` and `join`.
+- **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots. With `keep` a long batch that stops early keeps what its finished steps did, and names those assets. They work with `round`, `abs`, `floor`, `ceil`, `sqrt`, `min`, `max`, `sum` and `join`.
 
 </details>
 
@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Imports over a model** leave it the file's collision, or its own where the file has none: the old shape stayed around the new model, unseen.
 - **Blueprint code** of an event whose loop counter, or a call's answer, feeds a value two nodes read can be edited again: the text showed the loop or the call twice, and `write_graph_from_code` refused it.
 - **A wrong actor name** is answered with the nearest labels, by `inspect_object` too, where it named a search to send or nothing. `spawn_batch` names the meshes nearest a path that has none.
-- **Warnings**: a graph check's finding is told once, not at every edit of the Blueprint; a cast of the game mode read after a Delay, and scenery that stands on scenery without collision, are none.
+- **Warnings**: a graph check's finding is told once, not at every edit of the Blueprint, and a script's unsaved assets once, at its end. A cast of the game mode read after a Delay, scenery that stands on scenery without collision, and materials an import finds in its folder (`reusedMaterials`) are none.
 - **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).
 - **Memory**: a long set of imports lets go of the finished models nothing uses.
 - **Nanite meshes**: `inspect_object` gives their own triangle count (`naniteTriangleCount`) beside the fallback's, and a translucent material given to one is warned of.

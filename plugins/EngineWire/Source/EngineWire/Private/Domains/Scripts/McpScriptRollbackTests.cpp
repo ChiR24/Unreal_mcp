@@ -115,6 +115,7 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     const FMcpCapturedResponse Kept = Answer();
     TestTrue(FString::Printf(TEXT("kept, it says so (%s)"), *Kept.Message), Kept.ErrorCode == TEXT("ACTOR_NOT_FOUND") && Kept.Message.Contains(TEXT("was kept")) &&
              Kept.Result.IsValid() && !Kept.Result->GetBoolField(TEXT("rolledBack")) && !Kept.Result->HasField(TEXT("notUndone")));
+    TestTrue(TEXT("and names what it changed"), McpHandlerUtils::GetStringArrayField(Kept.Result, TEXT("changedPackages")).Contains(Path));
     TestEqual(TEXT("and the node stays"), Events->Nodes.Num(), NodesBefore + 1);
     Payload->RemoveField(TEXT("keep"));
 

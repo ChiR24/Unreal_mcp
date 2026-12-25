@@ -27,6 +27,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back whole; a step that answers later joins `NotUndone` when it left no undo step.
 - **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name, so one of a loop's counter stands in the loop's body.
 - **Graph checks** (`McpBPDiag.h`): `McpNewFindings` holds back what the last compile found as well; it stays in `diagnostics`. `McpCastsTheSame` passes over a cast of one object in every run.
+- **What a call leaves** (`McpValidateDelta`): unsaved, not compiling or invalid assets are judged when it answers, over the turns before too; those past its time are a number, `assetsNotValidated`.
 - **Near names** (`McpAssetNotFoundGuidance::NearNames`): one ranking for missing assets, missing actors and `control_actor find`, a number's leading zeros aside.
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
 - **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` lets go of saved meshes nothing uses as an import begins; past half the machine's memory the history goes too where it is what holds one, and the reply says so.

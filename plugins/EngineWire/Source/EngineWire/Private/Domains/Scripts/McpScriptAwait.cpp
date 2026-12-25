@@ -6,7 +6,6 @@
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Core/Journal/McpChangeJournal.h"
-#include "Core/Journal/McpValidateDelta.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Play/McpPlaySession.h"
 #include "Editor.h"
@@ -34,15 +33,13 @@ namespace McpScript
 namespace ScriptAwaitParts
 {
 // What this bracket's reply would have said of the steps it ran, which a reply sent in a later bracket cannot see: the
-// warnings the engine logged, Data Validation of their assets and which those are. The actors they changed are judged once,
-// with that reply.
+// warnings the engine logged, and which assets they changed. Those and the actors are judged once, with that reply.
 void KeepWhatWasSaid(UEngineWireSubsystem& Subsystem, FRunner& Runner, const FString& RequestId)
 {
     McpChangeJournal::AssetsChangedBy(RequestId, Runner.Changed);
     const TSharedPtr<FJsonObject> Said =
         EngineWireSubsystemResponse::McpBuildEnrichedResponseResult(nullptr, FString(), false, Subsystem.CopyErrorCapture());
     McpChangeWatch::Keep(RequestId);
-    McpValidateDelta::AddWarnings(RequestId, Said);
     const TArray<TSharedPtr<FJsonValue>>* Lines = nullptr;
     if (!Said->TryGetArrayField(TEXT("warnings"), Lines) || !Lines)
     {

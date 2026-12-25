@@ -1,5 +1,7 @@
 #include "Domains/Scripts/McpScript.h"
 
+#include "Core/Journal/McpChangeJournal.h"
+#include "Core/Journal/McpValidateDelta.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpWriteBarrier.h"
@@ -10,7 +12,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
-#include "Domains/Debug/Contracts/McpContracts.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/PackageName.h"
 
@@ -150,9 +151,7 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     {
         return Refuse(TEXT("SCRIPT_UNAVAILABLE"), TEXT("A script's steps are validated by the native MCP gateway, which is off (bEnableNativeMCP)."));
     }
-    FString Text;
-    FString Error;
-    FString Code;
+    FString Text, Error, Code;
     TArray<McpGraphCode::FSExpr> Forms;
     Payload->TryGetStringField(TEXT("script"), Text);
     if (!McpGraphCode::ParseScript(Text, Forms, Error) || Forms.Num() == 0)
@@ -225,10 +224,17 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     {
         Result->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray(Runner.Warnings));
     }
+    // Kept as asked, never what lies outside the caller's paths: that goes back whatever was asked.
+    const bool bKept = !bRan && Run.bKeep && !McpWriteBarrier::Breached(RequestId);
+    if ((bRan || bKept) && Runner.Changed.Num() > 0) { Result->SetArrayField(TEXT("changedPackages"), McpHandlerUtils::ToJsonStringArray(TSet<FString>(Runner.Changed).Array())); }
+    if (bKept) // the reply of a call that failed is not told what it changed: as a rule nothing of it is left
+    {
+        McpValidateDelta::AddWarnings(RequestId, Result);
+        McpChangeJournal::AddChangedPackages(RequestId, Result);
+    }
     if (bRan)
     {
         RestorePoint(Subsystem, RequestId, TEXT("end"));
-        if (Runner.Changed.Num() > 0) { Result->SetArrayField(TEXT("changedPackages"), McpHandlerUtils::ToJsonStringArray(TSet<FString>(Runner.Changed).Array())); }
         if (Runner.Returned.IsValid())
         {
             Result->SetField(TEXT("returned"), Runner.Returned);
@@ -257,8 +263,6 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     {
         Result->SetArrayField(TEXT("gathered"), Runner.Gathered);
     }
-    // Kept as asked, never what lies outside the caller's paths: that goes back whatever was asked.
-    const bool bKept = Run.bKeep && !McpWriteBarrier::Breached(RequestId);
     const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, bKept ? TEXT("status") : TEXT("rollback"));
     RestorePoint(Subsystem, RequestId, TEXT("end"));
     const TSharedPtr<FJsonObject>* Cleanup = nullptr;

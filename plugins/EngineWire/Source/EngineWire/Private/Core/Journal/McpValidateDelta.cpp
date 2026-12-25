@@ -1,4 +1,5 @@
 #include "Core/Journal/McpValidateDelta.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 
@@ -122,8 +123,14 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     {
         return;
     }
-    TArray<FString> Packages;
-    McpChangeJournal::AssetsChangedBy(RequestId, Packages);
+    // What earlier turns of the same call changed is judged here too, as it is left: a script was told of an asset that its
+    // next step saved.
+    TArray<FString> Packages = McpHandlerUtils::GetStringArrayField(Result, TEXT("changedPackages")), Now;
+    McpChangeJournal::AssetsChangedBy(RequestId, Now);
+    for (const FString& Package : Now)
+    {
+        Packages.AddUnique(Package);
+    }
     AddBrokenBlueprints(Packages, Result);
     AddLeftUnsaved(Packages, Result);
     // The plugin is optional and its module delay-loaded: its subsystem is reached only while that module is loaded.
@@ -136,7 +143,7 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
         return;
     }
     TArray<FString> Found;
-    int32 Validated = 0, Unvalidated = 0;
+    int32 Unvalidated = 0;
     const double Until = FPlatformTime::Seconds() + ValidateSeconds;
     for (const FString& Package : Packages)
     {
@@ -151,7 +158,6 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
             ++Unvalidated;
             continue;
         }
-        ++Validated;
         // The Save use case: the checks the editor makes on every save. A manual or script check also runs heavier
         // validators (5.8's material validator compiles shaders), which no reply should wait for.
         TArray<FText> Errors, Warnings;
@@ -176,27 +182,18 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
             Found.Add(FString::Printf(TEXT("'%s': Data Validation found it invalid without saying why."), *Package));
         }
     }
-    if (Found.Num() == 0 && Unvalidated == 0)
-    {
-        return;
-    }
     for (int32 Index = 0; Index < Found.Num() && Index < MaxListed; ++Index)
     {
         McpHandlerUtils::AppendWarning(Result, Found[Index]);
     }
-    TArray<FString> Unsaid;
     if (Found.Num() > MaxListed)
     {
-        Unsaid.Add(FString::Printf(TEXT("%d more Data Validation finding(s)"), Found.Num() - MaxListed));
+        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("%d more Data Validation finding(s): system_control validate_assets "
+            "with dataValidation true lists them all."), Found.Num() - MaxListed));
     }
     if (Unvalidated > 0)
     {
-        Unsaid.Add(FString::Printf(TEXT("%d of the %d assets it changed were not validated"), Unvalidated, Validated + Unvalidated));
-    }
-    if (Unsaid.Num() > 0)
-    {
-        McpHandlerUtils::AppendWarning(Result, FString::Join(Unsaid, TEXT("; ")) +
-            TEXT(": system_control validate_assets with dataValidation true checks them all."));
+        Result->SetNumberField(TEXT("assetsNotValidated"), Unvalidated); // nothing to act on: as a warning nobody ever followed it
     }
 }
 } // namespace McpValidateDelta

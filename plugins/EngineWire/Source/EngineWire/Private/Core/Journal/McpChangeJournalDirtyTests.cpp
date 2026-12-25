@@ -4,6 +4,7 @@
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Dom/JsonObject.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/AutomationTest.h"
 #include "Testing/McpIsolatedTest.h"
@@ -68,6 +69,19 @@ bool FMcpChangeJournalDirtyTest::RunTest(const FString& Parameters)
     Material->MarkPackageDirty();
     TestTrue(TEXT("and again when it is changed after that"), Told(MakeShared<FJsonObject>()));
     EndRequest();
+    // Changed in an earlier turn of a call that answers now: judged as it is by then.
+    BeginRequest(TEXT("journal-dirty-test"), TEXT("inspect journal_dirty_test"));
+    const auto Later = [&Path]()
+    {
+        const TSharedRef<FJsonObject> Reply = MakeShared<FJsonObject>();
+        Reply->SetArrayField(TEXT("changedPackages"), McpHandlerUtils::ToJsonStringArray({Path}));
+        return Reply;
+    };
+    Package->SetDirtyFlag(false);
+    TestFalse(TEXT("saved by a later turn, it is not named"), Told(Later()));
+    Package->SetDirtyFlag(true);
+    TestTrue(TEXT("still unsaved, it is"), Told(Later()));
+    EndRequest();
 
     // Which of its changes no undo takes back. The asset has unsaved edits by now, where a step that records it before an
     // edit (Modify(false), nothing changed yet) once read as a change. All in one frame, as a script's steps are.
@@ -121,13 +135,12 @@ bool FMcpChangeJournalValidatedTest::RunTest(const FString& Parameters)
         Made.Add(NewObject<UPhysicalMaterial>(CreatePackage(*(TEXT("/Game/_McpScratch/") + Name)), *Name, RF_Public));
         Made.Last()->MarkPackageDirty();
     }
-    TArray<FString> Changed, Said;
+    TArray<FString> Changed;
     AssetsChangedBy(TEXT("journal-validates-test"), Changed);
     TestEqual(TEXT("the call changed them all"), Changed.Num(), Made.Num());
     const TSharedRef<FJsonObject> Reply = MakeShared<FJsonObject>();
     McpValidateDelta::AddWarnings(TEXT("journal-validates-test"), Reply);
-    Reply->TryGetStringArrayField(TEXT("warnings"), Said);
-    TestFalse(TEXT("none is said to be left out"), Said.ContainsByPredicate([](const FString& Each) { return Each.Contains(TEXT("not validated")); }));
+    TestFalse(TEXT("none is said to be left out"), Reply->HasField(TEXT("assetsNotValidated")));
     EndRequest();
     State.Entries.RemoveAll([](const FJournalEntry& Kept) { return Kept.Path.Contains(TEXT("McpJournalValidates")); });
     Reindex(State);
