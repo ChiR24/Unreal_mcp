@@ -95,7 +95,7 @@ struct FKeptFile
 	bool Saving(const FFileState& Was);
 	/** After that save: whether it wrote, and what (a package file is this call's only when the hash the save gave the
 	 *  package is the one in the file's header, read through the open its stamp is taken from). */
-	void Saved(bool bOk, const UPackage* Package);
+	void Saved(bool bOk, UPackage* Package);
 };
 
 /** The file at Path kept as it is (none there is kept as none). False, OutWhy saying so, when a file there cannot be read. */

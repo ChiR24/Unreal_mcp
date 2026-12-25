@@ -11,14 +11,16 @@
 
 /** True when Head, the start of a package file, is the file Package's last save wrote; false when it is not, or when
  *  that cannot be shown (no save gave the package a hash, the header does not read, or the engine keeps no such hash). */
-inline bool McpPackageFileIsLastSave(const TArray<uint8>& Head, const UPackage& Package)
+inline bool McpPackageFileIsLastSave(const TArray<uint8>& Head, UPackage& Package)
 {
 #if ENGINE_MAJOR_VERSION > 5 || ENGINE_MINOR_VERSION >= 5
-	if (Package.GetSavedHash().IsZero()) return false;
+	// UE 5.5 exposes GetSavedHash only on mutable packages.
+	const auto SavedHash = Package.GetSavedHash();
+	if (SavedHash.IsZero()) return false;
 	FMemoryReader Reader(Head);
 	FPackageFileSummary Summary;
 	Reader << Summary;
-	return !Reader.IsError() && Summary.GetSavedHash() == Package.GetSavedHash();
+	return !Reader.IsError() && Summary.GetSavedHash() == SavedHash;
 #else
 	return false;
 #endif

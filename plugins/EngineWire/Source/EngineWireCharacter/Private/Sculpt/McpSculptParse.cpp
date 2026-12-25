@@ -14,7 +14,10 @@ bool ReadPoint(const TSharedPtr<FJsonValue>& V, FVector3d& Out)
 	if (V.IsValid() && V->TryGetObject(O) && O)
 	{
 		Out = FVector3d::ZeroVector;
-		return (*O)->TryGetNumberField(TEXT("x"), Out.X) & (*O)->TryGetNumberField(TEXT("y"), Out.Y) & (*O)->TryGetNumberField(TEXT("z"), Out.Z);
+		const bool bHasX = (*O)->TryGetNumberField(TEXT("x"), Out.X);
+		const bool bHasY = (*O)->TryGetNumberField(TEXT("y"), Out.Y);
+		const bool bHasZ = (*O)->TryGetNumberField(TEXT("z"), Out.Z);
+		return bHasX && bHasY && bHasZ;
 	}
 	if (V.IsValid() && V->TryGetArray(A) && A && A->Num() == 3)
 	{

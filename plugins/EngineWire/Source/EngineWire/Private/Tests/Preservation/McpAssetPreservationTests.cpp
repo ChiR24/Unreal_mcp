@@ -26,7 +26,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
-#include "Settings/LevelEditorViewportSettings.h"
+#include "WorldPartition/WorldPartitionEditorPerProjectUserSettings.h"
 #include "Safety/McpSafeOperationsUnsavedLevels.h"
 #include "Tests/PathGate/McpPathGateFixture.h"
 #include "Tests/McpTestFixtures.h"
@@ -91,9 +91,9 @@ bool FMcpPreserveAsset::RunTest(const FString&)
     TestFalse(TEXT("dirty output retained"), McpMoveStagedToOutput(Staged, F.PathOf(Dest), UPhysicalMaterial::StaticClass(), nullptr, bReplaced, Why, Code));
     TestTrue(TEXT("unchanged after refusal"), !bReplaced && Staged->GetOutermost() == GetTransientPackage() && Dest->GetPathName() == Path);
     TestEqual(TEXT("dirty output did not reach save"), Code, FString(TEXT("REPLACE_FAILED")));
-    const auto* Map = FindFProperty<FMapProperty>(ULevelEditorViewportSettings::StaticClass(), TEXT("EditorViews"));
+    const auto* Map = FindFProperty<FMapProperty>(UWorldPartitionEditorPerProjectUserSettings::StaticClass(), TEXT("PerWorldEditorSettings"));
     if (!TestNotNull(TEXT("real editor settings map"), Map)) return false;
-    TMap<TSoftObjectPtr<UWorld>, FLevelEditorViewporEditorViews> Views;
+    TMap<TSoftObjectPtr<UWorld>, FWorldPartitionPerWorldSettings> Views;
     const FSoftObjectPath From(TEXT("/Game/Maps/Source.Source")), To(TEXT("/Game/Maps/Destination.Destination"));
     Views.Add(TSoftObjectPtr<UWorld>(From));
     Views.Add(TSoftObjectPtr<UWorld>(To));
@@ -212,7 +212,11 @@ bool FMcpPreserveReadOnlyMaterial::RunTest(const FString&)
     auto* Part = CastChecked<UInstancedStaticMeshComponent>(Node->ComponentTemplate);
     Part->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
     Part->SetMaterial(0, Material);
+#if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS
+    Material->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+#else
     Material->bUsedWithInstancedStaticMeshes = true;
+#endif
     McpSafeCompileBlueprint(BP);
     Material->GetOutermost()->SetDirtyFlag(true);
     TestTrue(TEXT("usage is pending"), !McpSystemControlHandlers::McpMissingMaterialUsage(BP).IsEmpty());
