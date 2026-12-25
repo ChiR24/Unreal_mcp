@@ -3,6 +3,7 @@
 #include "Containers/Ticker.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
 #include "MaterialShared.h"
+#include "Misc/App.h"
 #include "RHI.h"
 
 namespace McpMaterialAuthoringHandlers
@@ -11,7 +12,8 @@ static TArray<FString> FinishedCompileErrors(UMaterial* Material)
 {
   FMaterialResource *Resource = Material ? MCP_GET_MATERIAL_RESOURCE(Material) : nullptr;
   if (!Resource) {
-    return Material ? TArray<FString>{TEXT("No material resource was available to verify compilation.")} : TArray<FString>();
+    // An editor without rendering (-nullrhi) makes no shaders at all, so none of them failed.
+    return Material && FApp::CanEverRender() ? TArray<FString>{TEXT("No material resource was available to verify compilation.")} : TArray<FString>();
   }
   Resource->FinishCompilation(); // returns at once when nothing is left to compile
   TArray<FString> Errors = Resource->GetCompileErrors();
@@ -64,7 +66,9 @@ void McpWhenMaterialCompiled(UEngineWireSubsystem* Bridge, const FString& Reques
         if (Self) {
           Self->RunLatentReply(RequestId, TEXT("manage_asset compile_material"), [Self, RequestId, Socket, Compiling, Then, Path, Changed]() {
             if (*Changed || (Compiling.IsValid() && Compiling->GetPathName() != Path)) {
-              Self->SendAutomationError(Socket, RequestId, TEXT("Material changed during compilation; not saved."), TEXT("CONFLICT")); return;
+              Self->SendAutomationError(Socket, RequestId, TEXT("What this call did stands in the material, but something else changed it while its shaders ")
+                  TEXT("compiled, so it was not saved. Do not send the call again: compile_material compiles and saves it."), TEXT("CONFLICT"));
+              return;
             }
             if (UMaterial *Compiled = Compiling.Get()) {
               Then(*Self, *Compiled, FinishedCompileErrors(Compiled));
@@ -108,6 +112,9 @@ bool HandleCompileMaterial(UEngineWireSubsystem* Bridge, const FString& RequestI
       if (bMaterial) {
         Result->SetBoolField(TEXT("compiled"), Errors.Num() == 0);
         Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
+        if (!FApp::CanEverRender()) {
+          McpHandlerUtils::AppendWarning(Result, TEXT("This editor runs without rendering (-nullrhi): no shader was compiled, so nothing here says whether the material draws."));
+        }
       }
       // saved echoed the request; it reports whether the save went through.
       const bool bSaved = bSave && Errors.IsEmpty() && McpSafeAssetSave(&Host);

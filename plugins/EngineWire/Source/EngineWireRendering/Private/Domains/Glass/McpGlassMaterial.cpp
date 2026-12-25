@@ -3,6 +3,7 @@
 // caustic texture (McpGlass.h).
 #include "Domains/Glass/McpGlass.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/McpBuiltMaterial.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
@@ -21,7 +22,6 @@
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "RenderUtils.h"
-#include "ShaderCompiler.h"
 #include "TextureCompiler.h"
 #include "UObject/Package.h"
 #include "UObject/SoftObjectPath.h"
@@ -145,52 +145,10 @@ void BuildCaustic(UMaterial &M) {
 }
 
 UMaterial *Parent(const TCHAR *Name, void (*Build)(UMaterial &), FString &OutWhy) {
-  const FString PackageName = FString(Folder) / Name;
-  UMaterial *M = LoadObject<UMaterial>(nullptr, *(PackageName + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-  float Version = -1;
-  if (M) {
-    if (M->GetOutermost()->IsDirty()) { OutWhy = TEXT("The existing material has unsaved changes."); return nullptr; }
-    for (UMaterialExpression *E : MCP_GET_MATERIAL_EXPRESSIONS(M)) {
-      const UMaterialExpressionScalarParameter *P = Cast<UMaterialExpressionScalarParameter>(E);
-      Version = P && P->ParameterName == TEXT("GraphVersion") ? P->DefaultValue : Version;
-    }
-  } else {
-    FString Code;
-    UPackage *Package = McpCreatePackageForNewAsset(PackageName, OutWhy, Code);
-    if (!Package) {
-      return nullptr;
-    }
-    M = NewObject<UMaterial>(Package, FName(Name), RF_Public | RF_Standalone | RF_Transactional);
-    FAssetRegistryModule::AssetCreated(M);
-  }
-  if (Version < 0 && FPackageName::DoesPackageExist(PackageName)) { OutWhy = TEXT("Existing material has no generator version."); return nullptr; }
-  if (Version != GraphVersion) {
-    M->Modify();
-    MCP_GET_MATERIAL_EXPRESSIONS(M).Empty();
-    Build(*M);
-    Scalar(*M, TEXT("GraphVersion"), GraphVersion, 900); // read back above from the graph, drawn into nothing
-    M->PreEditChange(nullptr);
-    M->PostEditChange();
-  }
-  // A rebuild whose save failed is current in memory alone: it is saved on the next call, before an instance of it is.
-  if (GShaderCompilingManager) {
-    GShaderCompilingManager->FinishAllCompilation();
-  }
-  const FMaterialResource *Resource = MCP_GET_MATERIAL_RESOURCE(M);
-  if (!Resource || !Resource->IsCompilationFinished() || !Resource->GetGameThreadShaderMap()) {
-    OutWhy = FString::Printf(TEXT("%s has no completed shader map; not saved."), *PackageName); return nullptr;
-  }
-  if (Resource->GetCompileErrors().Num() > 0) {
-    OutWhy = FString::Printf(TEXT("%s did not compile: %s"), *PackageName, *Resource->GetCompileErrors()[0]);
-    return nullptr;
-  }
-  if (M->GetOutermost()->IsDirty()) {
-    if (!McpSafeAssetSave(M)) {
-      OutWhy = FString::Printf(TEXT("%s could not be saved"), *PackageName);
-      return nullptr;
-    }
-  }
-  return M;
+  return McpBuiltMaterial::Get(Folder, Name, GraphVersion, [Build](UMaterial &M) {
+    Build(M);
+    Scalar(M, TEXT("GraphVersion"), GraphVersion, 900); // read back from the graph, drawn into nothing
+  }, OutWhy);
 }
 
 // Whether Tex is the dark default as written below: 4 x 4 linear half-float zeros, one mip, read linear.
