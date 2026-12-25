@@ -2,6 +2,7 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Domains/ControlActor/Placement/Coplanar/McpCoplanarFaces.h"
 #include "Domains/ControlActor/Placement/McpSpawnRepeat.h"
+#include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
 #include "Physics/Experimental/PhysInterface_Chaos.h"
 
 // spawn_batch: place many actors in one request. Each item runs through the
@@ -119,7 +120,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBatch(
     FString ActorPath;
     if (!Reply.bSuccess || !Reply.Result.IsValid() ||
         !Reply.Result->TryGetStringField(TEXT("actorPath"), ActorPath)) {
-      const FString Error = Reply.Message.IsEmpty() ? TEXT("spawn failed") : Reply.Message;
+      const FString Error = (Reply.Message.IsEmpty() ? TEXT("spawn failed") : Reply.Message) + McpAssetNotFoundGuidance::Hint(Reply.ErrorCode, Item);
       Entry->SetBoolField(TEXT("success"), false);
       Entry->SetStringField(TEXT("error"), Error);
       Entry->SetStringField(TEXT("errorCode"), Reply.ErrorCode);

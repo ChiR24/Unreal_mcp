@@ -70,6 +70,8 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("two top-level forms, comment lines skipped"), Parse(TEXT("; only a comment\n(event A)\n(event B)"), Error).Num() == 2);
     TestTrue(TEXT("an unclosed paren is refused"), Parse(TEXT("(event A"), Error).Num() == 0 && Error == TEXT("Line 1: unclosed parenthesis"));
     TestTrue(TEXT("a stray close paren is refused"), Parse(TEXT(")"), Error).Num() == 0 && Error == TEXT("Line 1: unexpected )"));
+    TestTrue(TEXT("one behind a finished form is told of with that form"), Parse(TEXT("(let a 1)\n(return (list a 2)))"), Error).Num() == 0 &&
+             Error == TEXT("Line 2: one ) too many: (return ...), begun on line 2, was closed before it"));
     TestTrue(TEXT("an unterminated string is refused with its line"), Parse(TEXT("(a\n\"open)"), Error).Num() == 0 && Error.StartsWith(TEXT("Line 2: unterminated string")));
     TestTrue(TEXT("lists nested past the bound are refused, not recursed into"),
              Parse(FString::ChrN(5000, TEXT('(')) + FString::ChrN(5000, TEXT(')')), Error).Num() == 0 && Error.Contains(TEXT("nested deeper")));

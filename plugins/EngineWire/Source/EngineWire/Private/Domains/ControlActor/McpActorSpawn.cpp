@@ -106,7 +106,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
     SendStandardErrorResponse(
         this, Socket, RequestId, TEXT("MESH_NOT_FOUND"),
         FString::Printf(TEXT("Requested mesh could not be loaded as a static or "
-                             "skeletal mesh: %s"),
+                             "skeletal mesh: %s."),
                         *MeshPath));
     return true;
   }

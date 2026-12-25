@@ -257,6 +257,14 @@ bool ParseSExpr(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError
     }
     for (int32 Pos = 0; Pos < Tokens.Num();)
     {
+        // "unexpected )" sent a script of one line back whole, with no word of where: nothing is open, so one was closed too much.
+        if (OutForms.Num() > 0 && ParseParts::IsClose(Tokens[Pos]))
+        {
+            const FSExpr& Done = OutForms.Last();
+            OutError = FString::Printf(TEXT("Line %d: one ) too many: (%s ...), begun on line %d, was closed before it"), Tokens[Pos].Atom.Line,
+                                       Done.Items.Num() > 0 ? *Done.Items[0].Text : TEXT(""), Done.Line);
+            return false;
+        }
         if (!ParseParts::ReadForm(Tokens, Pos, Tags, OutForms.AddDefaulted_GetRef(), OutError))
         {
             return false;

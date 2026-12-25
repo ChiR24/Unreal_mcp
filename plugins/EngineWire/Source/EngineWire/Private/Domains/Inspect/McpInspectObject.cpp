@@ -142,7 +142,7 @@ bool HandleInspectObjectAction(
     if (!Wanted.IsEmpty())
     {
         Bridge.SendAutomationError(RequestingSocket, RequestId,
-            FString::Printf(TEXT("%s is a %s, not %s; use inspect_object for any object"),
+            FString::Printf(TEXT("%s is a %s, not %s; without objectKind it is read as what it is"),
                             *ObjectPath, *TargetObject->GetClass()->GetName(), *Wanted),
             TEXT("TYPE_MISMATCH"));
         return true;
