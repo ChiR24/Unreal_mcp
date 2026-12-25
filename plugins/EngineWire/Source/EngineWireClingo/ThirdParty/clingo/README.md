@@ -13,8 +13,10 @@ users include only `libclingo/clingo.h`, whose functions it exports (`CLINGO_BUI
 Changes from upstream:
 
 - For Win64, use the container's pointer type instead of the deprecated allocator member, initialize the solver
-  iterator, remove a return after exit and separate operator detection from assignment. The MSVC settings in
-  potassco/platform.h apply to clingo's own compilation units, including its generated lexer and parser.
+  iterator and separate operator detection from assignment. The MSVC settings in potassco/platform.h apply to
+  clingo's own compilation units, including its generated lexer and parser.
+- `potassco/application.h` declares `Application::exit` with `POTASSCO_ATTR_NORETURN`: it calls `_exit`, so
+  `onSignal` needs no unreachable return and compilers can see that it never falls through.
 
 - The parser and lexer sources are the prebuilt ones from `libgringo/gen`, so no bison or re2c is needed. The
   `#line` directives bison and re2c wrote into them are removed (what `bison --no-lines` and `re2c -i` write): they
