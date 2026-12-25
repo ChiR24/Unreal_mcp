@@ -316,7 +316,7 @@ Those receipts are the leaves of a hash tree. Keep the root that came with any r
 
 ## Everything you can ask for
 
-A tower for each capability in v0.6.1-beta-c, a floor for each action behind it. A red roof needs a grant first.
+A tower for each capability in v0.6.1-beta-d, a floor for each action behind it. A red roof needs a grant first.
 
 | Ask for | And your AI can |
 | --- | --- |
