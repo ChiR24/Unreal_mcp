@@ -14,6 +14,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshResources.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportNormalsTest, "EngineWire.AssetWorkflow.ImportOverNormals", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -83,7 +84,7 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
     There->OnPostMeshBuild().AddLambda([Builds](UStaticMesh*) { ++*Builds; });
     Daily->Start(TEXT(R"((let made (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true :nanite true))
 (let seen (inspect.inspect_object :objectKind "mesh" :objectPath made.assetPath))
-(return (list made.assetPath made.mesh.triangles seen.naniteTriangleCount (len made.mesh.materials) (if (> made.mesh.size.x 0) "sized" "flat"))))"), {TEXT("asset.import")});
+(return (list made.assetPath made.mesh.triangles seen.naniteTriangleCount (len made.mesh.materials) made.mesh.collisionShapes (if (> made.mesh.size.x 0) "sized" "flat"))))"), {TEXT("asset.import")});
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, Builds, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
@@ -93,9 +94,10 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the import answers"), Daily->IsDone());
         const FString Said = Daily->Finish();
         TestTrue(TEXT("the asset is where it was"), Said.Contains(TEXT("/SM_") + Daily->Name));
-        TestTrue(TEXT("and the answer says what mesh it is now: ") + Said, Said.EndsWith(TEXT(" 2 2 1 sized")));
-        const UStaticMesh* Mesh = Daily->Asset<UStaticMesh>(TEXT("SM_"));
+        TestTrue(TEXT("and the answer says what mesh it is now: ") + Said, Said.EndsWith(TEXT(" 2 2 1 1 sized")));
+        UStaticMesh* const Mesh = Daily->Asset<UStaticMesh>(TEXT("SM_"));
         const FStaticMeshRenderData* Drawn = Mesh ? Mesh->GetRenderData() : nullptr;
+        TestTrue(TEXT("the file has no collision, so the cube's box stays alone"), Mesh && Mesh->GetBodySetup() && Mesh->GetBodySetup()->AggGeom.BoxElems.Num() == 1);
         if (TestTrue(TEXT("a mesh with something to draw"), Drawn && Drawn->LODResources.Num() > 0 && Drawn->LODResources[0].GetNumTriangles() == 2))
         {
             const FStaticMeshVertexBuffer& Corners = Drawn->LODResources[0].VertexBuffers.StaticMeshVertexBuffer;
@@ -106,6 +108,11 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
             TestFalse(TEXT("the mesh computes none from now on"), Mesh->GetSourceModel(0).BuildSettings.bRecomputeNormals);
             TestTrue(TEXT("it has the Nanite the call asked for"), MCP_STATIC_MESH_NANITE_ENABLED(Mesh));
             AddInfo(FString::Printf(TEXT("built %d time(s)"), *Builds));
+            {
+                const McpMeshCollision::FBeforeImport Shapes(Mesh);
+                Mesh->GetBodySetup()->AggGeom.SphereElems.AddDefaulted(); // as the importer adds a shape out of the file
+            }
+            TestTrue(TEXT("a shape out of the file takes the place of the old"), Mesh->GetBodySetup()->AggGeom.SphereElems.Num() == 1 && Mesh->GetBodySetup()->AggGeom.BoxElems.Num() == 0);
         }
         IFileManager::Get().Delete(*File, false, true, true);
         return true;

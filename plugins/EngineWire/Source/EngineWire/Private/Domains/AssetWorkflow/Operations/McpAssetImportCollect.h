@@ -5,6 +5,7 @@
 #include "AssetImportTask.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
 #include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
+#include "Domains/AssetWorkflow/Optimization/McpAssetMeshCollision.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "HAL/IConsoleManager.h"
 #include "Safety/McpMissingReferences.h"
@@ -57,10 +58,14 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   Task->Factory = ImportData->Factory;
   // Everything the file makes lands in DestPath itself, not in folders an Interchange pipeline adds below it.
   const FMcpImportIntoFolder IntoFolder(*Task, Nanite, MaterialPrefix);
-  if (Task->bReplaceExisting) {
-    McpMendImportNotes(LoadObject<UObject>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), *DestPath, *DestName, *DestName), nullptr, LOAD_NoWarn | LOAD_Quiet));
+  UObject *const There = Task->bReplaceExisting
+      ? LoadObject<UObject>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), *DestPath, *DestName, *DestName), nullptr, LOAD_NoWarn | LOAD_Quiet)
+      : nullptr;
+  McpMendImportNotes(There);
+  {
+    const McpMeshCollision::FBeforeImport Shapes(There);
+    AssetTools.ImportAssetTasks({Task});
   }
-  AssetTools.ImportAssetTasks({Task});
   OutClashes = IntoFolder.Clashes();
   OutNoMaterial = IntoFolder.NoMaterial();
   TArray<UObject *> Imported;

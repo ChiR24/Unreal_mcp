@@ -5,6 +5,7 @@
 // simple collision with one shape fitted to its bounds (box, sphere or capsule), makes its render triangles the
 // collision (complex), or removes it (none); then it rebuilds the physics of every placed copy and saves the mesh.
 
+#include "Domains/AssetWorkflow/Optimization/McpAssetMeshCollision.h"
 #include "EngineWireSubsystem.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
@@ -48,6 +49,45 @@ void AddFittedShape(UBodySetup& BodySetup, const FBox& Bounds, const FString& Ty
     }
 }
 } // namespace
+
+int32 Refresh(UStaticMesh& Mesh)
+{
+    // A body already built ignores CreatePhysicsMeshes until it is invalidated (the converted-mesh fall-through bug).
+    Mesh.GetBodySetup()->InvalidatePhysicsData();
+    Mesh.GetBodySetup()->CreatePhysicsMeshes();
+    Mesh.CreateNavCollision(true);
+    int32 Refreshed = 0; // as the static mesh editor does after a collision change
+    for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+    {
+        if (It->GetStaticMesh() == &Mesh && It->IsPhysicsStateCreated())
+        {
+            It->RecreatePhysicsState();
+            ++Refreshed;
+        }
+    }
+    return Refreshed;
+}
+
+FBeforeImport::FBeforeImport(UObject* Asset) : Mesh(Cast<UStaticMesh>(Asset))
+{
+    if (UBodySetup* const Body = Mesh.IsValid() ? Mesh->GetBodySetup() : nullptr)
+    {
+        Old = Body->AggGeom;
+        Body->AggGeom.EmptyElements();
+    }
+}
+
+FBeforeImport::~FBeforeImport()
+{
+    UBodySetup* const Body = Old.GetElementCount() > 0 ? Mesh->GetBodySetup() : nullptr;
+    // A hull the importer fitted itself is marked as made by the engine; a shape out of the file is not.
+    const auto Brought = [](const auto& Shapes) { return Shapes.ContainsByPredicate([](const FKShapeElem& Shape) { return !Shape.bIsGenerated; }); };
+    if (Body && !Brought(Body->AggGeom.BoxElems) && !Brought(Body->AggGeom.SphereElems) && !Brought(Body->AggGeom.SphylElems) && !Brought(Body->AggGeom.ConvexElems))
+    {
+        Body->AggGeom = Old;
+        Refresh(*Mesh);
+    }
+}
 
 bool HandleSetMeshCollision(UEngineWireSubsystem* Bridge, const FString& RequestId,
                             const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
@@ -93,20 +133,7 @@ bool HandleSetMeshCollision(UEngineWireSubsystem* Bridge, const FString& Request
     // complex: the render triangles answer every query; none: no shapes, and nothing stands in for the triangles either.
     BodySetup->CollisionTraceFlag = Type == TEXT("complex") ? CTF_UseComplexAsSimple : Type == TEXT("none") ? CTF_UseSimpleAsComplex : CTF_UseDefault;
     AddFittedShape(*BodySetup, Mesh->GetBoundingBox(), Type);
-    // A body already built ignores CreatePhysicsMeshes until it is invalidated (the converted-mesh fall-through bug).
-    BodySetup->InvalidatePhysicsData();
-    BodySetup->CreatePhysicsMeshes();
-    Mesh->CreateNavCollision(true);
-    // As the static mesh editor does after a collision change: placed copies keep their old bodies until rebuilt.
-    int32 Refreshed = 0;
-    for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
-    {
-        if (It->GetStaticMesh() == Mesh && It->IsPhysicsStateCreated())
-        {
-            It->RecreatePhysicsState();
-            ++Refreshed;
-        }
-    }
+    const int32 Refreshed = Refresh(*Mesh);
     Mesh->MarkPackageDirty();
     const bool bSaved = bSave && SaveLoadedAssetThrottled(Asset);
 
