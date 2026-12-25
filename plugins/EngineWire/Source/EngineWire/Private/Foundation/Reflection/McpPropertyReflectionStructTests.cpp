@@ -77,6 +77,9 @@ bool FMcpStructJsonTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a list of bytes is a colour"), Bytes(StructJsonForEngine(StructFields(Place({96, 255, 176}), Color), Color)), FString(TEXT("{\"R\":96,\"G\":255,\"B\":176}")));
     TestEqual(TEXT("one from 0 to 1 too"), Bytes(StructJsonForEngine(StructFields(Place({1, 0.2, 0, 0.6}), Color), Color)), FString(TEXT("{\"R\":255,\"G\":51,\"B\":0,\"A\":153}")));
     TestFalse(TEXT("two numbers are none"), StructFields(Place({1, 2}), Color).IsValid());
+    const TSharedPtr<FJsonObject> Green = MakeShared<FJsonObject>();
+    Green->SetNumberField(TEXT("g"), 1.0);
+    TestEqual(TEXT("one channel is that one alone"), Bytes(StructJsonForEngine(Green, Color)), FString(TEXT("{\"G\":255}")));
 
     // A whole number JSON cannot hold goes as text both ways; as a number it would be another one.
     FBPVariableDescription Variable, Copy;

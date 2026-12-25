@@ -92,12 +92,10 @@ TSharedRef<FJsonObject> StructJsonForEngine(const TSharedPtr<FJsonObject>& Sent,
     FColor Bytes(0, 0, 0, 255);
     if (Struct == TBaseStructure<FColor>::Get() && TryImportNormalizedColor(Sent, Bytes))
     {
-        Out->SetNumberField(TEXT("R"), Bytes.R);
-        Out->SetNumberField(TEXT("G"), Bytes.G);
-        Out->SetNumberField(TEXT("B"), Bytes.B);
-        if (Sent->HasField(TEXT("A")) || Sent->HasField(TEXT("a")))
+        for (const auto& Field : Sent->Values) // the channels sent, and no other
         {
-            Out->SetNumberField(TEXT("A"), Bytes.A);
+            const FString Name = FString(*Field.Key).ToUpper();
+            Out->SetNumberField(Name, Name == TEXT("R") ? Bytes.R : Name == TEXT("G") ? Bytes.G : Name == TEXT("B") ? Bytes.B : Bytes.A);
         }
         return Out;
     }
