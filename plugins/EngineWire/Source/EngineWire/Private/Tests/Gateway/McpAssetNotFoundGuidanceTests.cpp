@@ -7,7 +7,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/AutomationTest.h"
+#include "Testing/McpIsolatedTest.h"
 
 namespace
 {
@@ -78,10 +80,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // An actor that is not there: a label is looked for by name, a role of the running game (PlayerPawn) is explained, since no
-// actor is labelled so.
+// actor is labelled so, and one that several share is answered with the names that reach each.
 bool FMcpActorNotFoundGuidanceTest::RunTest(const FString& Parameters)
 {
-	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
 	const auto Guided = [](const TCHAR* Name)
 	{
 		const TSharedPtr<FJsonObject> Receipt = MakeShared<FJsonObject>();
@@ -101,6 +103,14 @@ bool FMcpActorNotFoundGuidanceTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> Role = Guided(TEXT("playerpawn"));
 	TestTrue(TEXT("a role is explained"), Said(Role).Contains(TEXT("running game")));
 	TestFalse(TEXT("and not searched for"), Role->HasField(TEXT("nextCall")));
+
+	UWorld* World = McpHandlerUtils::GetEditorWorld();
+	AActor* Twins[] = {World->SpawnActor<AActor>(), World->SpawnActor<AActor>()};
+	for (AActor* Twin : Twins) Twin->SetActorLabel(TEXT("McpGuidanceTwin"));
+	const TSharedPtr<FJsonObject> Shared = Guided(TEXT("mcpguidancetwin"));
+	TestTrue(TEXT("a name two actors share is answered with the name of each: ") + Said(Shared), Said(Shared).Contains(Twins[0]->GetName() + TEXT(", ") + Twins[1]->GetName()));
+	TestFalse(TEXT("and not searched for either"), Shared->HasField(TEXT("nextCall")));
+	for (AActor* Twin : Twins) World->DestroyActor(Twin);
 	return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS

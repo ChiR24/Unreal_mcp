@@ -8,6 +8,6 @@
 namespace McpActorNotFoundGuidance
 {
 /** On a Receipt refused ACTOR_NOT_FOUND for the actorName in Arguments: a suggestion saying so, and that find as its
- *  nextCall. */
+ *  nextCall; of a name several actors share, the names that reach each. Game thread. */
 void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& Arguments);
 } // namespace McpActorNotFoundGuidance
