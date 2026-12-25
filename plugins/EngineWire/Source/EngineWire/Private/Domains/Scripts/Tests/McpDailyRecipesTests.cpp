@@ -85,17 +85,22 @@ bool FMcpDailyRecipesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("the sprint and the jump key"), Released, 2);
 
     AActor* Stands = Daily.World->SpawnActor<AActor>(Hero->GeneratedClass, FTransform(FVector(0.0, 0.0, 300000.0)));
-    const FDoubleProperty* Health = Stands ? FindFProperty<FDoubleProperty>(Stands->GetClass(), TEXT("Health")) : nullptr;
+    // The plugin's Float is a float in a variable and in an input alike; the editor's own is a double.
+    const FNumericProperty* Health = Stands ? FindFProperty<FNumericProperty>(Stands->GetClass(), TEXT("Health")) : nullptr;
     UFunction* Heal = Stands ? Stands->FindFunction(TEXT("Heal")) : nullptr;
-    if (TestTrue(TEXT("one of them stands in the level, with Health and Heal"), Health && Heal && Heal->ParmsSize == sizeof(double)))
+    const FNumericProperty* By = Heal ? CastField<FNumericProperty>(Heal->PropertyLink) : nullptr;
+    if (TestTrue(TEXT("one of them stands in the level, with Health and Heal"), Health && Health->IsFloatingPoint() && By && By->IsFloatingPoint()))
     {
         Stands->SetActorLabel(Daily.Name + TEXT("_A")); // the test's end takes it away
-        const auto Healed = [Stands, Health, Heal](double Amount)
+        const auto Healed = [Stands, Health, Heal, By](double Amount)
         {
             const FEditorScriptExecutionGuard Runs;
-            Health->SetPropertyValue_InContainer(Stands, 50.0);
-            Stands->ProcessEvent(Heal, &Amount);
-            return Health->GetPropertyValue_InContainer(Stands);
+            Health->SetFloatingPointPropertyValue(Health->ContainerPtrToValuePtr<void>(Stands), 50.0);
+            TArray<uint8> Given;
+            Given.SetNumZeroed(Heal->ParmsSize);
+            By->SetFloatingPointPropertyValue(By->ContainerPtrToValuePtr<void>(Given.GetData()), Amount);
+            Stands->ProcessEvent(Heal, Given.GetData());
+            return Health->GetFloatingPointPropertyValue(Health->ContainerPtrToValuePtr<void>(Stands));
         };
         TestEqual(TEXT("20 more than 50"), Healed(20.0), 70.0);
         TestEqual(TEXT("a heal of less than nothing hurts nobody"), Healed(-30.0), 50.0);

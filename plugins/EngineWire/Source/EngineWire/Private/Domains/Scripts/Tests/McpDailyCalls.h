@@ -23,6 +23,7 @@ struct FMcpDaily
 
     ~FMcpDaily()
     {
+        bStops = false; // what takes the assets away is a script too
         for (const TCHAR* End : {TEXT("_A"), TEXT("_B"), TEXT("_P"), TEXT("_Q"), TEXT("_S")})
         {
             if (AActor* Left = Actor<AActor>(End))
@@ -85,8 +86,8 @@ struct FMcpDaily
             return FString();
         }
         ErrorCode = Reply.ErrorCode;
-        Test.TestTrue(FString::Printf(TEXT("%s (%s)"), bStops ? TEXT("the script stops") : TEXT("every step runs"), *Reply.Message), Reply.bSuccess != bStops);
         Changed = McpHandlerUtils::GetStringArrayField(Reply.Result, TEXT("changedPackages"));
+        Test.TestTrue(FString::Printf(TEXT("%s (%s)"), bStops ? TEXT("the script stops") : TEXT("every step runs"), *Reply.Message), Reply.bSuccess != bStops);
         FString Said = bStops ? Reply.Message : FString();
         const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
         if (Reply.Result.IsValid() && Reply.Result->TryGetArrayField(TEXT("returned"), Values))
@@ -119,6 +120,6 @@ struct FMcpDaily
     bool bOff = false;
     bool bStops = false; // a script that is to stop: ErrorCode says over what
     FString ErrorCode;
-};
     TArray<FString> Changed; // the packages the last script says it changed
+};
 #endif

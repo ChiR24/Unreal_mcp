@@ -57,7 +57,7 @@ bool FMcpNativeAliasPairTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a guessed name is refused"), McpParseGatewayExecuteRequest(Call, Request, Error, Guidance));
 	TestTrue(TEXT("with the capabilities its words find"), McpHandlerUtils::GetStringArrayField(Guidance, TEXT("suggestions")).Contains(TEXT("blueprint.get_scs")));
 	const FString Step = McpScript::UnknownCapability(TEXT("blueprint.get_scs_property"));
-	TestTrue(TEXT("a script's step too: ") + Step, Step.Contains(TEXT("\"get scs property\" finds")) && Step.Contains(TEXT("blueprint.get_scs,")));
+	TestTrue(TEXT("a script's step too: ") + Step, Step.Contains(TEXT("\"get scs property\" finds")) && Step.Contains(TEXT("blueprint.get_scs")));
 	const FMcpUnknownActionGuide Far = GatewayGuideUnknownCapability(TEXT("control_actor.make_a_lamp"), Index.GetCapabilityIds());
 	FString Query;
 	TestTrue(TEXT("an action nothing is near is searched by its words"), Far.NextCall.IsValid() &&

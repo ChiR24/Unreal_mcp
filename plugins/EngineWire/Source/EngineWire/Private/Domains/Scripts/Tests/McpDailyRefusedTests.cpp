@@ -65,14 +65,14 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
 (let found (blueprint.inspect_graph :blueprintPath "/Game/DAILY/BP_DAILY" :info "functions" :words "print string" :limit 3))
 (return (list (len there) (if (and (> (len found.functions) 0) (< (len found.functions) 4)) "found" "none")))
 )ew")), FString(TEXT("1 found")));
-    // Of a copy whose one variable took and whose other is none, a batch says that it changed.
+    // Of a copy whose one variable took and whose other got a word that is no value of it, a batch says that it changed.
     Daily.Run(TEXT(R"ew(
 (blueprint.edit_variable :edit "add_variable" :blueprintPath "/Game/DAILY/BP_DAILY" :variableName "Charge" :variableType "Float" :instanceEditable true)
 (control_actor.spawn :spawnKind "blueprint" :blueprintPath "/Game/DAILY/BP_DAILY" :actorName "DAILY_A" :location (list 0 0 300000))
 )ew"));
     TSharedPtr<FJsonObject> Batch;
     FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString::Printf(
-        TEXT(R"({"subAction":"set_blueprint_variables","actors":[{"actorName":"%s_A","variables":{"Charge":7,"Charg":1}}]})"), *Daily.Name)), Batch);
+        TEXT(R"({"subAction":"set_blueprint_variables","actors":[{"actorName":"%s_A","variables":{"Charge":7,"bHidden":"perhaps"}}]})"), *Daily.Name)), Batch);
     const FMcpCapturedResponse Part = McpCaptureResponse(TEXT("daily-variables"), [&] { GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(TEXT("daily-variables"), TEXT("control_actor"), Batch, nullptr); }, false);
     const TArray<TSharedPtr<FJsonValue>>* Affected = nullptr;
     TestTrue(FString::Printf(TEXT("a copy changed in part is among the changed (%s)"), *Part.Message),

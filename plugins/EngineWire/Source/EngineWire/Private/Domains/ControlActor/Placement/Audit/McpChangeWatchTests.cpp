@@ -90,8 +90,9 @@ bool FMcpChangeWatchTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("which is said once"), Replied());
 
     // A step that describes the placement tells it in its own reply: said again only when it is another by the end.
-    McpChangeWatch::Begin(Script);
     To(50.0);
+    McpChangeWatch::Begin(Script);
+    To(60.0);
     McpPlacement::DescribePlacement(Cube, MakeShared<FJsonObject>());
     McpChangeWatch::Keep(Script);
     McpChangeWatch::End();

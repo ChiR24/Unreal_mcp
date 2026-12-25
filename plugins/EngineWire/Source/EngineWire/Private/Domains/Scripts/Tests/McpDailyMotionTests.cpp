@@ -42,7 +42,8 @@ bool FMcpDailyClipsTest::RunTest(const FString& Parameters)
     }
     TestEqual(TEXT("past the end, or on a track nobody has, is refused"), Read, FString(TEXT("refused refused refused")));
 #if WITH_EDITORONLY_DATA
-    TestTrue(TEXT("two notifies, each on a track the clip has"), Clip->Notifies.Num() == 2 && Clip->AnimNotifyTracks.Num() == 3 && Clip->Notifies[0].TrackIndex == 2 && Clip->Notifies[1].TrackIndex == 1);
+    // In the order they play: the state from frame 1 comes before the step at half a second.
+    TestTrue(TEXT("two notifies, each on a track the clip has"), Clip->Notifies.Num() == 2 && Clip->AnimNotifyTracks.Num() == 3 && Clip->Notifies[0].TrackIndex == 1 && Clip->Notifies[1].TrackIndex == 2);
 #endif
     return true;
 }

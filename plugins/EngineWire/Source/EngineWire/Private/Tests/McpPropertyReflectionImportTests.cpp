@@ -71,10 +71,10 @@ bool FMcpPropertyReflectionRejectsInvalidEnumNumbersTest::RunTest(const FString 
         bAccepted ? TestTrue(What, bResult) : TestFalse(What, bResult);
     };
     Expect(TEXT("Fractional enum values are rejected"), false, Component, SourceTypeProperty, MakeShared<FJsonValueNumber>(1.5));
-    TestTrue(TEXT("Fractional enum error explains the integer requirement"), Error.Contains(TEXT("integer")));
+    TestTrue(TEXT("Fractional enum error asks for a whole number"), Error.Contains(TEXT("whole number")));
 
     Expect(TEXT("Out-of-range enum values are rejected"), false, Component, SourceTypeProperty, MakeShared<FJsonValueNumber>(9223372036854775808.0));
-    TestTrue(TEXT("Out-of-range enum error explains the int64 requirement"), Error.Contains(TEXT("int64")));
+    TestTrue(TEXT("Out-of-range enum error names the limit"), Error.Contains(TEXT("2^53")));
 
     Expect(TEXT("Valid numeric enum values remain supported"), true, Component, SourceTypeProperty, MakeShared<FJsonValueNumber>(0.0));
 
