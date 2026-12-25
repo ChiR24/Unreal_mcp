@@ -9,7 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 🏷️ [Unreleased]
 
-_Nothing yet._
+<details>
+<summary><b>✨ Added</b></summary>
+
+- **Saved levels**: `control_actor` `list` takes `levelPath` and reads a level that is not open from its file, with every filter and `propertyNames`.
+- **Imports**: `materialPrefix` puts the project's own materials on a model in place of the file's, and the answer says what mesh it is now (triangles, size, collision, each slot's material).
+- **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots.
+
+</details>
+
+<details>
+<summary><b>🔧 Fixed</b></summary>
+
+- **Editor crash**: an import over an asset whose import notes are empty, as old kits have them (UE 5.7 on).
+- **Undo history**: `get_level_details` cleared it when it read a level that is not open.
+- **Long scripts** (`run_script`) are no longer stopped and undone once they have held the editor for 25 seconds in all: they let it go for a second between two calls and go on until `deadlineMs`. What a loop's steps warn of alike is one line.
+- **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone.
+- **Imports over a model** leave it the file's collision, or its own where the file has none: the old shape stayed around the new model, unseen.
+- **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).
+- **Memory**: a long set of imports lets go of the finished models nothing uses.
+- **Nanite meshes**: `inspect_object` gives their own triangle count (`naniteTriangleCount`) beside the fallback's, and a translucent material given to one is warned of.
+
+</details>
 
 ---
 

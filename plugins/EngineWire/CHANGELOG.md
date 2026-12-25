@@ -6,7 +6,19 @@ All notable changes to the EngineWire plugin (formerly McpAutomationBridge) will
 
 ## [Unreleased]
 
-_Nothing yet._
+Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in the root `CHANGELOG.md`.
+
+### Added
+- **Saved levels** (`Domains/Level/World/McpLevelFile.cpp`): a level read from its file, never made a world; `control_actor list` and `get_level_details` share it.
+- **Materials of the project on an import** (`McpImportIntoFolder.cpp`): with `materialPrefix` the file's are not made, nor a texture only they read.
+- **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value, also from `Saved/Imports`.
+
+### Fixed
+- **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
+- **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.
+- **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back whole; a step that answers later joins `NotUndone` when it left no undo step.
+- **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
+- **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` lets go of saved meshes nothing uses as an import begins; past half the machine's memory the history goes too where it is what holds one, and the reply says so.
 
 ## [0.6.1-beta-d] - 2026-12-25
 
