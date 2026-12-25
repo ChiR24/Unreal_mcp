@@ -66,10 +66,8 @@ bool HandleAnimationSetupPhysicsSimulationAction(FActionContext &Context,
             Message =
                 FString::Printf(TEXT("Actor '%s' has a SkeletalMeshComponent "
                                      "but no SkeletalMesh asset assigned."),
-                                *FoundActor->GetName());
+                                *ActorName);
             ErrorCode = TEXT("ACTOR_SKELETAL_MESH_ASSET_NULL");
-            UE_LOG(LogEngineWireSubsystem, Error, TEXT("%s"),
-                   *Message);
           }
         } else if (SimulatePlacedProp(Context, FoundActor, Payload)) {
           return false;
@@ -78,14 +76,12 @@ bool HandleAnimationSetupPhysicsSimulationAction(FActionContext &Context,
               TEXT("Actor '%s' has no body physics can move: that takes a skeletal mesh, or a part with a simple collision shape "
                    "(manage_geometry generate_collision, or the static mesh's own) whose collision has physics "
                    "(control_actor set_actor_collision, profile PhysicsActor). Nothing was changed."),
-              *FoundActor->GetName());
+              *ActorName);
           ErrorCode = TEXT("ACTOR_NO_SKELETAL_MESH_COMPONENT");
-          UE_LOG(LogEngineWireSubsystem, Error, TEXT("%s"), *Message);
         }
       } else {
         Message = FString::Printf(TEXT("Actor '%s' not found."), *ActorName);
         ErrorCode = TEXT("ACTOR_NOT_FOUND");
-        UE_LOG(LogEngineWireSubsystem, Error, TEXT("%s"), *Message);
       }
 
       if (!TargetMesh) {

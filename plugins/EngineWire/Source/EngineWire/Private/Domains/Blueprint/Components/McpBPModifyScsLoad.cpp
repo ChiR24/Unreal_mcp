@@ -40,9 +40,6 @@ bool LoadModifyScsBlueprint(const FBlueprintActionContext &Context,
   FString LocalLoadError;
   LocalBP = LoadBlueprintAsset(State.NormalizedBlueprintPath, LocalNormalized, LocalLoadError);
   if (!LocalBP) {
-    UE_LOG(LogEngineWireSubsystem, Error,
-           TEXT("SCS application failed to load blueprint %s: %s"),
-           *State.NormalizedBlueprintPath, *LocalLoadError);
     Failure->SetStringField(TEXT("error"), LocalLoadError);
     Bridge.SendAutomationResponse(RequestingSocket, RequestId, false, LocalLoadError,
                                   Failure, TEXT("BLUEPRINT_NOT_FOUND"));
@@ -51,8 +48,6 @@ bool LoadModifyScsBlueprint(const FBlueprintActionContext &Context,
     if (LocalSCS) {
       return true;
     }
-    UE_LOG(LogEngineWireSubsystem, Error,
-           TEXT("SCS unavailable for blueprint %s"), *State.NormalizedBlueprintPath);
     Failure->SetStringField(TEXT("error"), TEXT("SCS_UNAVAILABLE"));
     Bridge.SendAutomationResponse(RequestingSocket, RequestId, false,
                                   TEXT("SCS_UNAVAILABLE"), Failure,

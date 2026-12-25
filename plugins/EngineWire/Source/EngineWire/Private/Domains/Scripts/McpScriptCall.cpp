@@ -296,7 +296,7 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
             Said->SetStringField(TEXT("errorCode"), Reply.ErrorCode);
             StepDetail = McpJsonRpcReplyFields::CompactDetail(McpJsonRpcReplyFields::Without(Reply.Result, TEXT("warnings")), Said);
         }
-        bStepFailed = !Reply.bSuccess && NewErrors <= 0 && Remember(Failed);
+        bStepFailed = !Reply.bSuccess && Remember(Failed); // whatever was logged beside it: its answer is the error
         return Fail(Step.Line, Step.ErrorCode, FString::Printf(TEXT("%s failed: %s"), *Step.Capability, *Step.Message));
     }
     // What a direct execute returns: masked first, while each value stands beside its name, then the declared output fields,

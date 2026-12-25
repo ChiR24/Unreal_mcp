@@ -208,8 +208,9 @@ TSharedPtr<FJsonValue> FRunner::Unsent(const FString& Path, const FNames& Names)
     return MakeShared<FJsonValueNull>();
 }
 
-// Only a step's own answer, or a value that is not there: a refused parameter is a mistake in the script, and an engine error,
-// a change outside the caller's paths, the step budget and the deadline end the run wherever they are met.
+// Only a step's own answer, or a value that is not there: a refused parameter is a mistake in the script, and an engine error
+// under a step that answered success, a change outside the caller's paths, the step budget and the deadline end the run
+// wherever they are met.
 bool FRunner::Caught()
 {
     if (ErrorCode != TEXT("SCRIPT_VALUE") && (!bStepFailed || !Contained()))

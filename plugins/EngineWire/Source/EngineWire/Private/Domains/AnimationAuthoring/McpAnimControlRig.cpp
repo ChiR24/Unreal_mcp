@@ -75,7 +75,6 @@ UBlueprint* CreateControlRigBlueprint(
             TEXT("Asset exists at path but is not a ControlRigBlueprint (is %s). "
                  "Cannot create ControlRigBlueprint at this path."),
             *Existing->GetClass()->GetName());
-        UE_LOG(LogEngineWireSubsystem, Error, TEXT("%s"), *OutError);
         return nullptr;
     }
 
