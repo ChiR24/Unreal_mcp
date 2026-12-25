@@ -121,6 +121,24 @@ bool FMcpMeshCheckTest::RunTest(const FString& Parameters)
     const McpMeshCheck::FReport Same = Fan({true, true});
     TestTrue(TEXT("two that run it the same way: a seam with a side flipped"), Same.SeamEdges == 1 && Same.OpenEdges == 4 && Same.FlippedEdges == 1);
 
+    // Triangles apart from each other, the last Collapsed of them with two corners at one place.
+    const auto Problem = [](int32 Triangles, int32 Collapsed, bool bSlowBuild)
+    {
+        TArray<FVector3f> Positions;
+        TArray<int32> Corners;
+        for (int32 Index = 0; Index < Triangles; ++Index)
+        {
+            const float X = static_cast<float>(Index), Up = Index < Triangles - Collapsed ? 1.0f : 0.0f;
+            Corners.Append({Positions.Num(), Positions.Num() + 1, Positions.Num() + 2});
+            Positions.Append({FVector3f(X, 0.0f, 0.0f), FVector3f(X, 1.0f, 0.0f), FVector3f(X, 1.0f, Up)});
+        }
+        return McpMeshCheck::CollapsedProblem(Positions, Corners, bSlowBuild);
+    };
+    TestTrue(TEXT("a mesh with a few collapsed triangles is not spoken of"), Problem(12000, 0, true).IsEmpty() && Problem(12000, 900, true).IsEmpty());
+    TestTrue(TEXT("a fourth of it collapsed is, slow or not"), Problem(12000, 3000, false).StartsWith(TEXT("3000 of its 12000 triangles")));
+    TestTrue(TEXT("a hundredth of a large one is where its build keeps them"),
+             Problem(250000, 2500, true).Contains(TEXT("slow")) && Problem(250000, 2500, false).IsEmpty());
+
     TestEqual(TEXT("a corner past the positions reads nothing"), McpMeshCheck::Analyze({FVector3f::ZeroVector}, {0, 0, 1}).Triangles, 0);
     return true;
 }

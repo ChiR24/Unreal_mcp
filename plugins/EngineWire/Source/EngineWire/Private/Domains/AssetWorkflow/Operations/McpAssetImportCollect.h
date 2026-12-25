@@ -87,6 +87,10 @@ inline TSet<FString> McpPackagesOf(const TArray<UObject *> &Objects) {
 inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const TSet<FString> &MadePackages,
                                    const FString &PrimaryWas, const FString &PrimaryIs, const TSharedPtr<FJsonObject> &Resp) {
   for (const FMcpImportClash &Each : Clashes) {
+    if (Each.bNormals) {
+      McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("%s was set to compute its own normals, so it would not have been shaded as in the file: it uses the file's normals now. manage_geometry configure_mesh_lods (lodOp set_settings, lodIndex 0, recomputeNormals true) sets it back."), *Each.Taken));
+      continue;
+    }
     const FString Made = !PrimaryIs.IsEmpty() && Each.Made == PrimaryWas ? PrimaryIs : Each.Made;
     const bool bMade = !Each.Made.IsEmpty() && MadePackages.Contains(Each.Made);
     const FString Held = MadePackages.Contains(Each.Taken)

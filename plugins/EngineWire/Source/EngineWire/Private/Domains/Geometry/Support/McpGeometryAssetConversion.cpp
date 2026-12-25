@@ -99,7 +99,7 @@ bool HandleConvertToStaticMesh(UEngineWireSubsystem* Self, const FString& Reques
     }
 
     FGeometryScriptCreateNewStaticMeshAssetOptions CreateOptions;
-    CreateOptions.bEnableRecomputeNormals = true;
+    CreateOptions.bEnableRecomputeNormals = LacksNormals(Target->Mesh);
     CreateOptions.bEnableRecomputeTangents = true;
     CreateOptions.bEnableNanite = bNanite;
 #if MCP_HAS_GEOMETRY_SCRIPT_NEW_MESH_NANITE_SETTINGS

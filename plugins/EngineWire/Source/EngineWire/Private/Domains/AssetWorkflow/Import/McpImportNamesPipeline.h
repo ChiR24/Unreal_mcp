@@ -16,6 +16,7 @@
 // material the file's own material pipeline matched by name (Reused), not made because the file's meshes use the one
 // there. With overwrite (Earlier), an asset sent back to the free name an earlier import of the same file gave it: Made
 // is that asset, Taken the asset's own place. Made is what the pipeline planned; the caller checks what the import made.
+// Of a mesh written over another (Normals), Taken is that mesh, which was set to compute its normals and takes the file's now.
 struct FMcpImportClash
 {
     FString Kind;         // the asset's class, e.g. StaticMesh
@@ -24,6 +25,7 @@ struct FMcpImportClash
     FString Made;         // the package the file's asset is to be made as
     bool bReused = false;
     bool bEarlier = false;
+    bool bNormals = false;
 };
 
 /** What one import's names pipeline found, held by the call: Interchange runs a copy of the pipeline, and a reference
@@ -48,6 +50,11 @@ public:
  * under a free name is replaced there too, even once its own name is free, never at another asset's own place. A
  * material the file's material pipeline matched by name to one already there (Interchange's Reuse Existing Materials)
  * is not made at all, and is only reported. All goes to Report.
+ *
+ * Once a static mesh is made and before it is built, one written over another takes the file's normals, as a mesh made
+ * new does: the engine keeps the build settings of the mesh there, and one set to compute its normals (as
+ * convert_to_static_mesh once left every mesh) threw the file's away at each build, which for a Nanite mesh with many
+ * triangles of no area took minutes as well.
  */
 UCLASS(Transient, NotBlueprintable, HideDropdown)
 class UMcpImportNamesPipeline : public UInterchangePipelineBase
@@ -81,5 +88,7 @@ public:
 protected:
     virtual void ExecutePipeline(UInterchangeBaseNodeContainer* BaseNodeContainer, const TArray<UInterchangeSourceData*>& SourceDatas,
                                  const FString& ContentBasePath) override;
+    virtual void ExecutePostFactoryPipeline(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FString& NodeKey, UObject* CreatedAsset,
+                                            bool bIsAReimport) override;
 #endif
 };

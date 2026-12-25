@@ -95,6 +95,24 @@ void RecomputeMeshNormals(UDynamicMesh* Mesh, const FGeometryScriptCalculateNorm
 #endif
 }
 
+bool LacksNormals(const UDynamicMesh* Mesh)
+{
+    const UE::Geometry::FDynamicMesh3& Read = Mesh->GetMeshRef();
+    const UE::Geometry::FDynamicMeshNormalOverlay* Normals = Read.HasAttributes() ? Read.Attributes()->PrimaryNormals() : nullptr;
+    if (!Normals)
+    {
+        return true;
+    }
+    for (const int32 Triangle : Read.TriangleIndicesItr())
+    {
+        if (!Normals->IsSetTriangle(Triangle))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 int32 ClampSegments(int32 Value, int32 Default)
 {
     return FMath::Clamp(Value <= 0 ? Default : Value, 1, MAX_SEGMENTS);

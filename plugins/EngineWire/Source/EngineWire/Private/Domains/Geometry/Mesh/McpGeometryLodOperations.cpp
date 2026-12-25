@@ -102,7 +102,7 @@ bool HandleGenerateLODsGeometry(UEngineWireSubsystem* Self, const FString& Reque
     }
     const bool bReplacing = McpAssetExists(TargetPath);
     FGeometryScriptCreateNewStaticMeshAssetOptions AssetOptions;
-    AssetOptions.bEnableRecomputeNormals = true;
+    AssetOptions.bEnableRecomputeNormals = LacksNormals(Target->Mesh);
     AssetOptions.bEnableRecomputeTangents = true;
     AssetOptions.bEnableNanite = false;
     FMcpGeometryScriptOutcome Outcome = EGeometryScriptOutcomePins::Failure;

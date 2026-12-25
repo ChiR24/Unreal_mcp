@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
@@ -84,6 +85,19 @@ bool ReadSkeletalTriangles(const USkeletalMesh& Mesh, TArray<FVector3f>& OutPosi
     }
     return true;
 }
+
+// Whether a mesh's build works out tangents with its collapsed triangles still in: the engine then looks through every
+// other triangle for each of them. A Nanite build leaves them out unless it computes the normals too, another build once
+// its settings remove them.
+bool BuildKeepsCollapsed(const UStaticMesh* Mesh)
+{
+    if (!Mesh || Mesh->GetNumSourceModels() == 0)
+    {
+        return false;
+    }
+    const FMeshBuildSettings& Settings = Mesh->GetSourceModel(0).BuildSettings;
+    return MCP_STATIC_MESH_NANITE_ENABLED(Mesh) ? Settings.bRecomputeNormals : !Settings.bRemoveDegenerates;
+}
 } // namespace
 
 void ReadDescriptionTriangles(const FMeshDescription& Description, TArray<FVector3f>& OutPositions, TArray<int32>& OutCorners)
@@ -160,6 +174,30 @@ bool ReadSourceTriangles(const UObject* Mesh, TArray<FVector3f>& OutPositions, T
     return Skeletal && ReadSkeletalTriangles(*Skeletal, OutPositions, OutCorners, MaxTriangles);
 }
 
+// A quad at a cone's tip or a disc's centre is two triangles, one of them with two corners at one place: shapes made by
+// code are full of them. A prop of 150,000 triangles, 57,000 of them such, held the editor for two minutes at each import.
+FString CollapsedProblem(const TArray<FVector3f>& Positions, const TArray<int32>& Corners, bool bSlowBuild)
+{
+    const int32 Triangles = Corners.Num() / 3;
+    int32 Collapsed = 0;
+    for (int32 Triangle = 0; Triangle < Triangles; ++Triangle)
+    {
+        const FVector3f& A = Positions[Corners[Triangle * 3]];
+        const FVector3f& B = Positions[Corners[Triangle * 3 + 1]];
+        const FVector3f& C = Positions[Corners[Triangle * 3 + 2]];
+        Collapsed += A == B || B == C || C == A ? 1 : 0;
+    }
+    // Half a billion pairs hold a build up for some ten seconds.
+    const bool bSlow = bSlowBuild && static_cast<int64>(Collapsed) * Triangles > 500000000;
+    if (!bSlow && (Collapsed < 2000 || Collapsed < Triangles / 10))
+    {
+        return FString();
+    }
+    return FString::Printf(TEXT("%d of its %d triangles have two corners at one place: they draw nothing, take memory%s. Leave "
+        "them out where the file is made and import again, unless a material moves their corners apart."), Collapsed, Triangles,
+        bSlow ? TEXT(" and make every import and build of the mesh slow") : TEXT(""));
+}
+
 // A character exported from a tool that draws both sides of every face (Blender) looked right there with its head
 // wound inside out, and showed the inside of its head in Unreal: nothing in the import reply said so.
 void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJsonObject>& Result)
@@ -195,6 +233,10 @@ void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJ
             McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("%s has %d inside-out part(s): their faces point "
                 "inward, so the renderer culls the side you look at and shows the far inner wall. Flip their normals in the "
                 "source and import again; inspect.check_mesh with meshPath %s lists them."), *Path, InsideOut, *Path));
+        }
+        if (const FString Collapsed = CollapsedProblem(Positions, Corners, BuildKeepsCollapsed(Cast<UStaticMesh>(Asset))); !Collapsed.IsEmpty())
+        {
+            McpHandlerUtils::AppendWarning(Result, Asset->GetPackage()->GetName() + TEXT(": ") + Collapsed);
         }
     }
 }

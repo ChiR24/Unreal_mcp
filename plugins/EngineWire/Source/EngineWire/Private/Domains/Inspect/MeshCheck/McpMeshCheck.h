@@ -51,6 +51,11 @@ ENGINEWIRE_API bool ReadSourceTriangles(const UObject* Mesh, TArray<FVector3f>& 
 /** The report as JSON, as check_mesh answers it. */
 ENGINEWIRE_API TSharedPtr<FJsonObject> ToJson(const FReport& Report);
 
-/** Appends to Result's warnings one line per static or skeletal mesh among Assets that has inside-out parts. */
+/** What to say of a mesh for its triangles with two corners at one place, or nothing: when they are a tenth of it and
+ *  thousands, or when its build keeps them (bSlowBuild) and they are enough to hold it up. */
+FString CollapsedProblem(const TArray<FVector3f>& Positions, const TArray<int32>& Corners, bool bSlowBuild);
+
+/** Appends to Result's warnings one line per static or skeletal mesh among Assets that has inside-out parts, and one per
+ *  mesh with many triangles that draw nothing (CollapsedProblem). */
 void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJsonObject>& Result);
 } // namespace McpMeshCheck

@@ -271,4 +271,30 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
         }
     }
 }
+
+void UMcpImportNamesPipeline::ExecutePostFactoryPipeline(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FString& NodeKey, UObject* CreatedAsset,
+                                                         bool bIsAReimport)
+{
+    (void)bIsAReimport;
+    // By the attribute's name: the mesh factory node's class lives in the Interchange plugin, which EngineWire does not link.
+    UStaticMesh* Mesh = Cast<UStaticMesh>(CreatedAsset);
+    const UInterchangeBaseNode* Node = Mesh && BaseNodeContainer ? BaseNodeContainer->GetNode(NodeKey) : nullptr;
+    bool bCompute = true;
+    if (!Node || !Node->GetBooleanAttribute(TEXT("RecomputeNormals"), bCompute) || bCompute)
+    {
+        return;
+    }
+    bool bComputed = false;
+    for (int32 Lod = 0; Lod < Mesh->GetNumSourceModels(); ++Lod)
+    {
+        bComputed |= Mesh->GetSourceModel(Lod).BuildSettings.bRecomputeNormals;
+        Mesh->GetSourceModel(Lod).BuildSettings.bRecomputeNormals = false;
+    }
+    if (bComputed && Report != nullptr)
+    {
+        FMcpImportClash Clash{Mesh->GetClass()->GetName(), Node->GetDisplayLabel(), Mesh->GetPackage()->GetName(), Mesh->GetPackage()->GetName()};
+        Clash.bNormals = true;
+        Report->Clashes.Add(Clash);
+    }
+}
 #endif

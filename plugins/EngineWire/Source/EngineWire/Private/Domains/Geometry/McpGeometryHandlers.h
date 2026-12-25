@@ -116,6 +116,10 @@ UE::Geometry::FDynamicMeshUVOverlay* ExistingUvLayerOrReply(UEngineWireSubsystem
 // Moves every vertex to Move(position) in one mesh edit; returns how many moved.
 int32 DeformVertices(UDynamicMesh* Mesh, TFunctionRef<FVector(const FVector&)> Move);
 void RecomputeMeshNormals(UDynamicMesh* Mesh, const FGeometryScriptCalculateNormalsOptions& Options = FGeometryScriptCalculateNormalsOptions());
+// Whether a triangle of the mesh has no normals (append_triangle gives none): only such a mesh is baked into an asset that
+// computes its normals at every build. Always computed, the asset lost what the actor shows: an imported part's own
+// normals, weighted ones from recalculate_normals, a leaf card's that point up. What moves vertices refreshes them.
+bool LacksNormals(const UDynamicMesh* Mesh);
 // Optional triangleIndices or region -> mesh selection; false after replying INVALID_SELECTION on bad
 // ids, INVALID_REGION on a malformed region and REGION_EMPTY when it matches nothing. OutTriangleIds, when given,
 // receives the selected ids (unique) and stays untouched when nothing was selected.

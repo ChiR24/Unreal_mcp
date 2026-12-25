@@ -30,6 +30,7 @@ bool ApplySmoothing(UEngineWireSubsystem* Self, const FString& RequestId, const 
     SmoothOptions.NumIterations = Iterations;
     SmoothOptions.Alpha = Step;
     UGeometryScriptLibrary_MeshDeformFunctions::ApplyIterativeSmoothingToMesh(Target->Mesh, FGeometryScriptMeshSelection(), SmoothOptions, nullptr);
+    RecomputeMeshNormals(Target->Mesh); // the engine's smoothing leaves the normals of the old shape
     Target->Component->NotifyMeshUpdated();
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();

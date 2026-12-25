@@ -1,6 +1,7 @@
 #include "Domains/Geometry/McpGeometryHandlers.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
+#include "DynamicMesh/MeshNormals.h"
 
 namespace McpGeometryHandlers
 {
@@ -68,7 +69,23 @@ bool HandleSetVertexPosition(UEngineWireSubsystem* Self, const FString& RequestI
     const TOptional<FMcpGeometryTarget> Target = ResolveVertex(Self, RequestId, Payload, Socket, VertexIndex);
     if (!Target) return true;
     const FVector Position = ExtractVectorField(Payload, TEXT("position"), FVector::ZeroVector);
-    Target->Mesh->GetMeshRef().SetVertex(VertexIndex, Position);
+    UE::Geometry::FDynamicMesh3& Moved = Target->Mesh->GetMeshRef();
+    Moved.SetVertex(VertexIndex, Position);
+    // The faces round it have turned: their normals turn with them, and every other normal of the mesh stays as it is.
+    if (UE::Geometry::FDynamicMeshNormalOverlay* Normals = Moved.HasAttributes() ? Moved.Attributes()->PrimaryNormals() : nullptr)
+    {
+        TSet<int32> Around;
+        for (const int32 Triangle : Moved.VtxTrianglesItr(VertexIndex))
+        {
+            const UE::Geometry::FIndex3i Corners = Normals->GetTriangle(Triangle); // -1 each where the triangle has none
+            Around.Append({Corners.A, Corners.B, Corners.C});
+        }
+        Around.Remove(INDEX_NONE);
+        for (const int32 Normal : Around)
+        {
+            Normals->SetElement(Normal, FVector3f(UE::Geometry::FMeshNormals::ComputeOverlayNormal(Moved, Normals, Normal)));
+        }
+    }
     Target->Component->NotifyMeshUpdated();
     return SendVertexPosition(Self, RequestId, Socket, Payload, VertexIndex, Position, TEXT("Vertex position set"));
 }

@@ -137,6 +137,7 @@ bool HandleNoiseDeform(UEngineWireSubsystem* Self, const FString& RequestId,
     UGeometryScriptLibrary_MeshDeformFunctions::ApplyPerlinNoiseToMesh(
         Mesh, Selection, NoiseOptions, nullptr);
 #endif
+    RecomputeMeshNormals(Mesh); // the engine's noise leaves the normals of the old shape
 
     DMC->NotifyMeshUpdated();
 
