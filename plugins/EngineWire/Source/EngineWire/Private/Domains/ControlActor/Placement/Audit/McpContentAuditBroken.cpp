@@ -52,12 +52,13 @@ bool ReadsStoredTangents(const UStaticMeshComponent& Part)
 
 // The share of LOD 0's surface whose UV winding disagrees with its corners' stored binormal sign, by area: slivers no eye
 // finds are many of a mesh's triangles. -1 when it keeps no CPU copy of its vertices or is too large to read. Cached per
-// mesh and render data.
+// mesh and what it was built from.
 double FlippedUvShare(const UStaticMesh& Mesh)
 {
-    static TMap<TObjectKey<UStaticMesh>, TPair<const void*, double>> Cache;
+    static TMap<TObjectKey<UStaticMesh>, TPair<FString, double>> Cache;
     const FStaticMeshRenderData* Render = Mesh.GetRenderData();
-    if (const TPair<const void*, double>* Known = Cache.Find(&Mesh); Known && Known->Key == Render)
+    const FString Built = Render ? Render->DerivedDataKey : FString();
+    if (const TPair<FString, double>* Known = Cache.Find(&Mesh); Known && Known->Key == Built && !Built.IsEmpty()) // built at runtime: no key
     {
         return Known->Value;
     }
@@ -95,7 +96,7 @@ double FlippedUvShare(const UStaticMesh& Mesh)
         }
         Share = Judged > 0.0 ? Flipped / Judged : 0.0;
     }
-    Cache.Add(&Mesh, {Render, Share});
+    Cache.Add(&Mesh, {Built, Share});
     return Share;
 }
 
