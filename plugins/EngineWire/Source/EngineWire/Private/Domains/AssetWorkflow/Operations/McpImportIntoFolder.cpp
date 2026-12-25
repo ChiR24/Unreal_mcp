@@ -9,6 +9,7 @@
 #include "Core/Compatibility/McpInterchangeCompat.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "InterchangeAssetImportData.h"
 #include "InterchangeManager.h"
 #include "InterchangePipelineBase.h"
 #include "InterchangeProjectSettings.h"
@@ -102,6 +103,18 @@ void Dress(UObject* Mesh, const FString& Prefix)
 }
 } // namespace McpImportMaterials
 #endif
+
+void McpMendImportNotes(UObject* Asset)
+{
+    (void)Asset;
+#if MCP_IMPORT_INTO_FOLDER
+    const UInterchangeAssetImportData* Notes = Asset ? UInterchangeAssetImportData::GetFromObject(Asset) : nullptr;
+    if (Notes && !Notes->GetNodeContainer())
+    {
+        Notes->SetNodeContainer(NewObject<UInterchangeBaseNodeContainer>());
+    }
+#endif
+}
 
 FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite, const FString& MaterialPrefix)
 {

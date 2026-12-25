@@ -35,6 +35,10 @@ private:
     TWeakObjectPtr<UMcpImportClashes> Found;
 };
 
+// The importer reads the notes an earlier import left with the asset it writes over, and closes the editor where they hold no
+// nodes, as those of a mesh of an old kit did (UE 5.7 to 5.9): such notes get an empty set. Nothing for any other asset.
+void McpMendImportNotes(UObject* Asset);
+
 #if MCP_IMPORT_INTO_FOLDER
 /**
  * manage_asset import's materialPrefix: the project's own materials on what a file holds, in place of the file's. Hundreds

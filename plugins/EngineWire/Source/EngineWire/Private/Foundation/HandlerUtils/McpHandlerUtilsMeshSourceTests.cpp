@@ -2,7 +2,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "HAL/FileManager.h"
 #include "MeshDescription.h"
 #include "Misc/AutomationTest.h"
@@ -11,8 +13,11 @@
 #include "Misc/ScopeExit.h"
 #include "Safety/McpSafeOperations.h"
 #include "StaticMeshAttributes.h"
+#include "Testing/McpIsolatedTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMeshSourceTest, "EngineWire.Foundation.MeshSource",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpIdleMeshesTest, "EngineWire.Foundation.IdleMeshes",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // Of two sources read the older goes and the newer stays, and both read the same afterwards; a mesh a call saved is let go
@@ -80,4 +85,39 @@ bool FMcpMeshSourceTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Of four meshes a call saved, the one nothing uses goes and is there again when it is asked for. The one in the level and the
+// one changed since stay as they are; the one a step of the undo history changed stays until that history goes.
+bool FMcpIdleMeshesTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	if (!McpRequireIsolatedTest(*this)) return false;
+	FMcpDaily Daily(*this);
+	Daily.Run(TEXT(R"ew(
+(for one (list "IDLE" "USED" "OPEN" "DONE") (asset.duplicate :sourcePath "/Engine/BasicShapes/Cone" :destinationPath (+ "/Game/DAILY/" one "_DAILY")))
+(control_actor.spawn :spawnKind "class" :meshPath "/Game/DAILY/USED_DAILY" :actorName "DAILY_A" :location (list 0 0 300000))
+)ew"));
+	const TWeakObjectPtr<UStaticMesh> Idle = Daily.Asset<UStaticMesh>(TEXT("IDLE_")), Used = Daily.Asset<UStaticMesh>(TEXT("USED_"));
+	const TWeakObjectPtr<UStaticMesh> Open = Daily.Asset<UStaticMesh>(TEXT("OPEN_")), Done = Daily.Asset<UStaticMesh>(TEXT("DONE_"));
+	if (Daily.bOff || !TestTrue(TEXT("four meshes"), Idle.IsValid() && Used.IsValid() && Open.IsValid() && Done.IsValid()))
+	{
+		return Daily.bOff;
+	}
+	GEditor->ResetTransaction(FText::FromString(TEXT("idle meshes test")));
+	Daily.Run(TEXT(R"((asset.process_asset :process "mesh_collision" :assetPath "/Game/DAILY/DONE_DAILY" :collisionType "none"))"));
+	Open->GetPackage()->SetDirtyFlag(true);
+	const auto StaysLoaded = [](const TWeakObjectPtr<UStaticMesh>& Mesh) { return Mesh.IsValid() && Mesh->HasAnyFlags(RF_Standalone); };
+	McpHandlerUtils::UnloadIdleMeshes(MAX_uint64 / 2);
+	TestTrue(TEXT("nothing goes before the editor has grown"), Idle.IsValid());
+	TestFalse(TEXT("the undo history stays as a rule"), McpHandlerUtils::UnloadIdleMeshes(0));
+	TestFalse(TEXT("the idle one goes"), Idle.IsValid());
+	TestTrue(TEXT("the one in the level stays"), StaysLoaded(Used) && Used->GetPackage()->IsFullyLoaded());
+	TestTrue(TEXT("and the one changed since"), StaysLoaded(Open));
+	TestTrue(TEXT("and the one an undo would change back"), StaysLoaded(Done));
+	const UStaticMesh* const Again = Daily.Asset<UStaticMesh>(TEXT("IDLE_"));
+	TestTrue(TEXT("asked for, the idle one is read again"), Again && Again->GetNumTriangles(0) > 0 && Again->GetNumTriangles(0) == Used->GetNumTriangles(0));
+	TestTrue(TEXT("where memory is short that history goes"), McpHandlerUtils::UnloadIdleMeshes(0, 0));
+	TestFalse(TEXT("and the mesh it held"), Done.IsValid());
+	Open->GetPackage()->SetDirtyFlag(false);
+	return true;
+}
 #endif // WITH_DEV_AUTOMATION_TESTS

@@ -193,6 +193,7 @@ int32 JsonDepth(const FString& Text) {
 
 // The file's value under data. The reply's own masking walks it by its keys, as it does every reply and script step.
 bool SendJson(const FReadReply& Reply, const TArray<uint8>& Bytes, const FString& Path, const TSharedPtr<FJsonObject>& Resp) {
+  // mcp-cap: input (a larger file is refused with FILE_TOO_LARGE; nothing is cut from it)
   if (Bytes.Num() > MaxJsonBytes) {
     return Reply.Fail(FString::Printf(TEXT("%s is %d bytes; a JSON file of at most 8 MB is read as its value."), *Path, Bytes.Num()), TEXT("FILE_TOO_LARGE"));
   }

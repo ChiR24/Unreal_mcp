@@ -9,6 +9,22 @@
 #include "UObject/Package.h"
 #include "UObject/PackageFileSummary.h"
 
+namespace McpCompat
+{
+// UPackage::MarkAsUnloaded, from UE 5.2 on; before it the engine's own Unload set the field it sets.
+template <typename TPackage>
+auto MarkAsUnloaded(TPackage& Package, int) -> decltype(Package.MarkAsUnloaded())
+{
+	Package.MarkAsUnloaded();
+}
+
+template <typename TPackage>
+void MarkAsUnloaded(TPackage& Package, long)
+{
+	Package.bHasBeenFullyLoaded = false;
+}
+}
+
 /** True when Head, the start of a package file, is the file Package's last save wrote; false when it is not, or when
  *  that cannot be shown (no save gave the package a hash, the header does not read, or the engine keeps no such hash). */
 inline bool McpPackageFileIsLastSave(const TArray<uint8>& Head, UPackage& Package)

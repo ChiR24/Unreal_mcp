@@ -57,6 +57,9 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   Task->Factory = ImportData->Factory;
   // Everything the file makes lands in DestPath itself, not in folders an Interchange pipeline adds below it.
   const FMcpImportIntoFolder IntoFolder(*Task, Nanite, MaterialPrefix);
+  if (Task->bReplaceExisting) {
+    McpMendImportNotes(LoadObject<UObject>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), *DestPath, *DestName, *DestName), nullptr, LOAD_NoWarn | LOAD_Quiet));
+  }
   AssetTools.ImportAssetTasks({Task});
   OutClashes = IntoFolder.Clashes();
   OutNoMaterial = IntoFolder.NoMaterial();

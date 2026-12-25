@@ -8,6 +8,7 @@
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
+#include "InterchangeAssetImportData.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/Base64.h"
 #include "Misc/FileHelper.h"
@@ -61,7 +62,7 @@ FString McpLeaningPlate(bool bPainted = false)
 
 // A file imported over a mesh that computes its normals, as convert_to_static_mesh once left every mesh: the file's normals
 // are the ones drawn, where the engine keeps that mesh's build settings and computes them away. Its Nanite, off there, is on
-// as the call asks.
+// as the call asks. And its import notes hold nothing, over which the engine's importer closed the editor.
 bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
 {
     if (!McpRequireIsolatedTest(*this)) return false;
@@ -77,6 +78,7 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
     }
     There->GetSourceModel(0).BuildSettings.bRecomputeNormals = true;
     MCP_STATIC_MESH_NANITE_SETTINGS(There).bEnabled = false;
+    There->SetAssetImportData(NewObject<UInterchangeAssetImportData>(There));
     const TSharedRef<int32> Builds = MakeShared<int32>(0);
     There->OnPostMeshBuild().AddLambda([Builds](UStaticMesh*) { ++*Builds; });
     Daily->Start(TEXT(R"((let made (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true :nanite true))

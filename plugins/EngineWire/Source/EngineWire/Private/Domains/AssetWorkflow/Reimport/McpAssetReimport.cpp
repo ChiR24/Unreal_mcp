@@ -8,6 +8,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
+#include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "EditorReimportHandler.h"
 #include "EngineWireSubsystem.h"
@@ -114,6 +115,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 		// window either: an FBX reimport opens one for its messages otherwise.
 		const FMcpNoMessageLogWindow NoLogWindow;
 		McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
+		McpMendImportNotes(Plan.Asset);
 		const bool bDone = FReimportManager::Instance()->Reimport(Plan.Asset, false, false, OverrideFile, nullptr, INDEX_NONE,
 			!OverrideFile.IsEmpty(), true);
 		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();

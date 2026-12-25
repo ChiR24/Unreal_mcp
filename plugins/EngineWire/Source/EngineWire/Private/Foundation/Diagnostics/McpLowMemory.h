@@ -15,20 +15,31 @@ inline const TCHAR* WayOut()
     return TEXT("Save everything (control_editor save_all) and restart the editor (control_editor restart_editor): that gives back what this session imported and built.");
 }
 
+// What this editor holds: on Windows what it committed (its working set says nothing: 6 GB of 47 when that editor closed),
+// elsewhere what of it is in memory, since what a program only reserved counts as virtual there.
+inline uint64 EditorHolds(const FPlatformMemoryStats& Memory = FPlatformMemory::GetStats())
+{
+#if PLATFORM_WINDOWS
+    return Memory.UsedVirtual;
+#else
+    return Memory.UsedPhysical;
+#endif
+}
+
 // Why What (it takes much memory) is not started: hardly any is left. Empty otherwise.
 inline FString Refusal(const FString& What, const FPlatformMemoryStats& Memory = FPlatformMemory::GetStats())
 {
-    // Windows ends a program at the memory it may commit; its working set says nothing (6 GB of 47 when that editor
-    // closed). macOS grows its swap and Linux lends more than it has: there the share of the machine it holds counts.
+    // Windows ends a program at the memory it may commit. macOS grows its swap and Linux lends more than it has: there the
+    // share of the machine it holds counts.
 #if PLATFORM_WINDOWS
-    const uint64 Held = Memory.UsedVirtual, Free = Memory.AvailableVirtual;
+    const uint64 Free = Memory.AvailableVirtual;
     const bool bNearlyOut = Free < 2 * GB;
 #else
-    const uint64 Held = Memory.UsedPhysical, Free = Memory.AvailablePhysical;
-    const bool bNearlyOut = Held >= Memory.TotalPhysical / 10 * 9;
+    const uint64 Free = Memory.AvailablePhysical;
+    const bool bNearlyOut = EditorHolds(Memory) >= Memory.TotalPhysical / 10 * 9;
 #endif
     return !bNearlyOut ? FString() : FString::Printf(TEXT("%s was not started: %.1f GB of memory are left, the editor holds %.1f GB, and out of memory it closes at once, with what is unsaved. %s"),
-        *What, double(Free) / GB, double(Held) / GB, WayOut());
+        *What, double(Free) / GB, double(EditorHolds(Memory)) / GB, WayOut());
 }
 
 // What a caller is told while Free bytes are left and this editor holds Held of the machine's Physical memory. Empty while
