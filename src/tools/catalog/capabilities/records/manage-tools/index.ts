@@ -426,7 +426,7 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     exampleInput: { action: 'revoke_consent_window' },
     exampleOutput: { success: true, message: '0 consent window(s) closed.', closed: 0 },
   },
-  // Remote access (Project Settings > Plugins > EngineWire Remote Access): cloud AI apps sign in through the editor's
+  // Remote access (Project Settings > Plugins > EngineWire, In the cloud): cloud AI apps sign in through the editor's
   // public address. Only the owner's token (admin) reads or changes it; an app signed in remotely never holds admin.
   {
     action: 'get_remote_access',

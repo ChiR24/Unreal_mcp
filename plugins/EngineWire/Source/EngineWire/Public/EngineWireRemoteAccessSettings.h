@@ -8,7 +8,8 @@
  * Remote access: AI apps that run in the cloud (ChatGPT, claude.ai, an API agent) reach this editor through a tunnel
  * such as OpenTunnel or Cloudflare Tunnel that forwards a public https address to a port on this machine.
  *
- * Like the rest of EngineWire's security settings, these are yours to set: no automation call changes them.
+ * Like the rest of EngineWire's security settings, these are yours to set: no automation call changes them. They stand on
+ * EngineWire's one settings page (Private/UI/McpSettingsPage.h), not on a page of their own.
  */
 UCLASS(config=Game, defaultconfig, meta = (DisplayName = "EngineWire Remote Access"))
 class ENGINEWIRE_API UEngineWireRemoteAccessSettings : public UDeveloperSettings
@@ -42,14 +43,14 @@ public:
      *  The visitor's encryption ends in this editor, so the tunnel service sees only ciphertext, and the address is a
      *  long random name that no certificate log lists. Used only while Public URL is empty. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Use Built-In Tunnel", EditCondition = "bAllowRemoteClients || bAllowRemoteClientsThisRun"))
+        meta = (DisplayName = "Use Built-In Tunnel"))
     bool bUseBuiltInTunnel = true;
 
     /** The OpenTunnel server the built-in tunnel uses: the free hosted one, or one you run yourself, at an https address
      *  (also on this machine: the tunnel reaches its server only over TLS). A new server gives a new address, and
      *  connected apps sign in again. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Tunnel Server", EditCondition = "(bAllowRemoteClients || bAllowRemoteClientsThisRun) && bUseBuiltInTunnel"))
+        meta = (DisplayName = "Tunnel Server"))
     FString TunnelServer = TEXT("https://opentunnel.xyz");
 
     /** Your own tunnel's https address, with no path, e.g. https://unreal.example.com (Cloudflare Tunnel, ngrok, the
@@ -57,20 +58,19 @@ public:
      *  another host is refused, and every sign-in is bound to this address: when it changes, connected apps sign in
      *  again. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Public URL", EditCondition = "bAllowRemoteClients || bAllowRemoteClientsThisRun"))
+        meta = (DisplayName = "Public URL"))
     FString PublicUrl;
 
     /** The port the tunnel forwards to, on 127.0.0.1. Must differ from the WebSocket ports and from native MCP's port:
      *  the Native MCP Port, or MCP_NATIVE_PORT where the editor's environment sets it. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Remote Access Port", EditCondition = "bAllowRemoteClients || bAllowRemoteClientsThisRun",
-            ClampMin = "1", ClampMax = "65535"))
+        meta = (DisplayName = "Remote Access Port", ClampMin = "1", ClampMax = "65535"))
     int32 RemoteAccessPort = 3001;
 
     /** Apps sign in with OAuth 2.1: each one opens an EngineWire page where you approve it, in the editor or with a
      *  capability token, and choose its scopes and folders. ChatGPT needs this. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Allow OAuth Sign-In", EditCondition = "bAllowRemoteClients || bAllowRemoteClientsThisRun"))
+        meta = (DisplayName = "Allow OAuth Sign-In"))
     bool bAllowOAuth = true;
 
     /** Apps may register themselves before signing in (OAuth Dynamic Client Registration, claude.ai's "automatic
@@ -78,32 +78,29 @@ public:
      *  client metadata document (ChatGPT, Claude) do not need this. Turned off, an app that registered itself can neither
      *  sign in nor renew its sign-in, so it stops within Access Token Minutes; Tools > Connect AI Apps signs it out at once. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Allow Self-Registered Apps", EditCondition = "(bAllowRemoteClients || bAllowRemoteClientsThisRun) && bAllowOAuth"))
+        meta = (DisplayName = "Allow Self-Registered Apps"))
     bool bAllowDynamicRegistration = true;
 
     /** A scoped capability token also works remotely, sent as Authorization: Bearer <token> (claude.ai's API key option,
      *  API agents). Its scopes, folders and quotas apply as they do locally. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Accept Scoped Tokens", EditCondition = "bAllowRemoteClients || bAllowRemoteClientsThisRun"))
+        meta = (DisplayName = "Accept Scoped Tokens"))
     bool bAllowScopedTokens = true;
 
     /** Minutes an OAuth access token lasts; an app renews it with its refresh token without asking you again. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Access Token Minutes", EditCondition = "(bAllowRemoteClients || bAllowRemoteClientsThisRun) && bAllowOAuth",
-            ClampMin = "5", ClampMax = "1440"))
+        meta = (DisplayName = "Access Token Minutes", ClampMin = "5", ClampMax = "1440"))
     int32 AccessTokenMinutes = 60;
 
     /** Days an approved app stays signed in without being used. Each use starts the count again. */
     UPROPERTY(config, EditAnywhere, Category = "Remote Access",
-        meta = (DisplayName = "Sign-In Days", EditCondition = "(bAllowRemoteClients || bAllowRemoteClientsThisRun) && bAllowOAuth",
-            ClampMin = "1", ClampMax = "365"))
+        meta = (DisplayName = "Sign-In Days", ClampMin = "1", ClampMax = "365"))
     int32 SignInDays = 30;
 
     /** Whether remote clients may reach this editor now: allowed in the settings and switched on on this machine, or for
      *  this run by ENGINEWIRE_REMOTE_URL. */
     bool AllowsRemoteClients() const;
 
-    virtual FName GetCategoryName() const override { return FName(TEXT("Plugins")); }
-    virtual FText GetSectionText() const override;
+    virtual bool SupportsAutoRegistration() const override { return false; }
     virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 };

@@ -1,6 +1,5 @@
 #include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
 #include "EngineWireSettings.h"
-#include "EngineWireRemoteAccessSettings.h"
 #include "Core/Swarm/McpSwarm.h"
 #include "Domains/Inspect/World/McpWorldGraph.h"
 #include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
@@ -15,18 +14,9 @@
 #include "Modules/ModuleManager.h"
 #include "Engine/Engine.h"
 #include "ToolMenus.h"
+#include "UI/McpSettingsPage.h"
 #include "UI/SMcpStatusBarWidget.h"
-#include "UI/SMcpConnectAppsPanel.h"
-#include "Framework/Docking/TabManager.h"
-#include "Widgets/Docking/SDockTab.h"
-#include "Framework/Application/SlateApplication.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
-#include "DetailCategoryBuilder.h"
-#include "DetailLayoutBuilder.h"
-#include "DetailWidgetRow.h"
-#include "IDetailCustomization.h"
-#include "IPropertyUtilities.h"
-#include "PropertyEditorModule.h"
 
 // Save current LOCTEXT_NAMESPACE if defined, then set our own
 #pragma push_macro("LOCTEXT_NAMESPACE")
@@ -34,24 +24,6 @@
 #define LOCTEXT_NAMESPACE "FEngineWireModule"
 
 DEFINE_LOG_CATEGORY_STATIC(LogEngineWire, Log, All);
-
-// Remote access and its one-time link, first on the settings pages named here (Project Settings > Plugins).
-class FMcpConnectAppsOnSettingsPage final : public IDetailCustomization
-{
-public:
-    static constexpr const TCHAR* Pages[] = {TEXT("EngineWireSettings"), TEXT("EngineWireRemoteAccessSettings")};
-
-    virtual void CustomizeDetails(IDetailLayoutBuilder& Page) override
-    {
-        Page.EditCategory("Remote Access", FText::GetEmpty(), ECategoryPriority::Important)
-            .AddCustomRow(LOCTEXT("ConnectAppsSearch", "Connect AI apps: Allow Remote Clients, one-time link, remote URL, OpenTunnel tunnel, ChatGPT, Claude"))
-            .WholeRowContent()[SNew(SMcpConnectAppsPanel)
-                .OnResized(FSimpleDelegate::CreateSP(Page.GetPropertyUtilities(), &IPropertyUtilities::RequestRefresh))];
-        // The Remote Access page's own row for the switch the panel already has.
-        Page.HideProperty(GET_MEMBER_NAME_CHECKED(UEngineWireRemoteAccessSettings, bAllowRemoteClients),
-            UEngineWireRemoteAccessSettings::StaticClass());
-    }
-};
 
 class FEngineWireModule final : public IModuleInterface
 {
@@ -152,17 +124,7 @@ public:
 
         UToolMenus::UnRegisterStartupCallback(this);
         UToolMenus::UnregisterOwner(this);
-        if (FSlateApplication::IsInitialized())
-        {
-            FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(SMcpConnectAppsPanel::TabId);
-        }
-        if (FPropertyEditorModule* Details = FModuleManager::GetModulePtr<FPropertyEditorModule>("PropertyEditor"))
-        {
-            for (const TCHAR* Page : FMcpConnectAppsOnSettingsPage::Pages)
-            {
-                Details->UnregisterCustomClassLayout(Page);
-            }
-        }
+        McpSettingsPage::Unregister();
     }
 
 private:
@@ -184,28 +146,16 @@ private:
             FText::GetEmpty(),
             true, false));
 
-        // Tools > Connect AI Apps: remote access for ChatGPT and claude.ai (UI/SMcpConnectAppsPanel.h).
-        FGlobalTabmanager::Get()->RegisterNomadTabSpawner(SMcpConnectAppsPanel::TabId, FOnSpawnTab::CreateLambda(
-            [](const FSpawnTabArgs&) { return SNew(SDockTab).TabRole(ETabRole::NomadTab)[SNew(SMcpConnectAppsPanel)]; }))
-            .SetDisplayName(LOCTEXT("ConnectAppsTab", "Connect AI Apps"))
-            .SetMenuType(ETabSpawnerMenuType::Hidden);
+        // Tools > Connect AI Apps opens EngineWire's settings page, which starts with the ways in.
+        McpSettingsPage::Register();
         if (UToolMenu* Tools = UToolMenus::Get()->ExtendMenu("LevelEditor.MainMenu.Tools"))
         {
             FToolMenuSection* Found = Tools->FindSection("EngineWire");
             FToolMenuSection& ToolsSection = Found ? *Found : Tools->AddSection("EngineWire", LOCTEXT("EngineWireSection", "EngineWire"));
             ToolsSection.AddMenuEntry(
                 "EngineWireConnectApps", LOCTEXT("ConnectApps", "Connect AI Apps"),
-                LOCTEXT("ConnectAppsTip", "Let ChatGPT or claude.ai use this editor: a one-time link per app, and sign-outs"),
-                FSlateIcon(), FUIAction(FExecuteAction::CreateLambda(
-                    [] { FGlobalTabmanager::Get()->TryInvokeTab(SMcpConnectAppsPanel::TabId); })));
-        }
-        for (const TCHAR* Page : FMcpConnectAppsOnSettingsPage::Pages)
-        {
-            FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor").RegisterCustomClassLayout(Page,
-                FOnGetDetailCustomizationInstance::CreateLambda([]() -> TSharedRef<IDetailCustomization>
-                {
-                    return MakeShared<FMcpConnectAppsOnSettingsPage>();
-                }));
+                LOCTEXT("ConnectAppsTip", "Let Claude Code, ChatGPT and other AI apps work in this editor: opens EngineWire's settings"),
+                FSlateIcon(), FUIAction(FExecuteAction::CreateStatic(&McpSettingsPage::Open)));
         }
     }
 

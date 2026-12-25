@@ -86,9 +86,10 @@ A capability whose engine plugin is missing returns an error naming it; everythi
 
 ### Route A: native HTTP (no Node.js)
 
-1. **Enable Native MCP Server** is on by default (**Edit › Project Settings › Plugins › EngineWire**, port `3000`); the status bar reads **`MCP :3000 (0)`**. Fab's 0.6.0 build ships with it off: tick it and restart the editor.
-2. Read the capability token the plugin generated at `<YourProject>/Saved/MCP/capability-token`. Treat it like a password.
-3. Add the server to your client, sending the token in the `X-MCP-Capability-Token` header.
+1. The server is on by default, on port `3000`: the status bar reads **`MCP :3000 (0)`**. If it reads **`MCP off`**, click it, turn on the switch at the top of the page that opens, and restart the editor.
+2. On the same page, **Copy for Claude Code** gives the command to run once in your project folder, and **Copy for Cursor and others** the entry for your client's MCP configuration, with the port and the token filled in. The next steps do it by hand.
+3. Read the capability token the plugin generated at `<YourProject>/Saved/MCP/capability-token`. Treat it like a password.
+4. Add the server to your client, sending the token in the `X-MCP-Capability-Token` header.
 
    **Claude Code:**
 
@@ -111,7 +112,7 @@ A capability whose engine plugin is missing returns an error naming it; everythi
 
    Other clients: [Connecting Clients](https://github.com/ChiR24/Unreal_mcp/wiki/Connecting-Clients).
 
-4. When the client connects, the count in the status bar goes up: **`MCP :3000 (1)`**.
+5. When the client connects, the count in the status bar goes up: **`MCP :3000 (1)`**.
 
 ### Route B: stdio (Node.js)
 
@@ -137,7 +138,7 @@ Add this to your client's MCP configuration, for example Claude Desktop's `claud
 
 Remote access lists `unreal` and `unreal_look`. The latter runs only actions classified as `read`; parameters can still require additional permissions. Local clients see only `unreal`.
 
-ChatGPT, claude.ai and other apps that run in the cloud cannot reach `127.0.0.1`. **Connect AI apps**, first in Project Settings › Plugins › EngineWire (and in **Tools › Connect AI Apps**), gives the editor a public https address through a built-in tunnel ([OpenTunnel](https://opentunnel.xyz), nothing to install) and makes a one-time link per app; remote access is off by default. A saved project setting needs a local switch on this machine. To enable it for one run only, use **Allow Remote Clients For This Run** or supply `ENGINEWIRE_REMOTE_URL` at launch. A remote app never gets `admin`, Python, C++ or a build. Paste the link in ChatGPT under **Plugins › Add › Add custom MCP server**, or in Claude under **Customize › Connectors › + Add › Add custom connector**, with OAuth as the sign-in. [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md) has every step with pictures.
+ChatGPT, claude.ai and other apps that run in the cloud cannot reach `127.0.0.1`. The card **In the cloud** in Project Settings › Plugins › EngineWire (**Tools › Connect AI Apps** opens it) gives the editor a public https address through a built-in tunnel ([OpenTunnel](https://opentunnel.xyz), nothing to install) and makes a one-time link per app; remote access is off by default. A saved project setting needs a local switch on this machine. To enable it for one run only, use **Allow Remote Clients For This Run** or supply `ENGINEWIRE_REMOTE_URL` at launch. A remote app never gets `admin`, Python, C++ or a build. Paste the link in ChatGPT under **Plugins › Add › Add custom MCP server**, or in Claude under **Customize › Connectors › + Add › Add custom connector**, with OAuth as the sign-in. [Remote access](https://github.com/ChiR24/Unreal_mcp/blob/dev/docs/remote-access.md) has every step with pictures.
 
 ### Try it
 
@@ -157,14 +158,14 @@ Both routes negotiate MCP protocol versions `2025-11-25`, `2025-06-18` and `2025
 
 ### Plugin settings
 
-**Edit › Project Settings › Plugins › EngineWire**, saved in `Config/DefaultGame.ini`. Restart the editor after changing connection or security settings.
+**Edit › Project Settings › Plugins › EngineWire**, saved in `Config/DefaultGame.ini`. The first line switches EngineWire on and off, a card each connects apps on this computer and in the cloud, and **Notes for your AI** tells every app about your project. Every other setting is under **Advanced**, which most projects never need. The editor says so when a change needs a restart.
 
 | Setting | Default | |
 |---------|---------|---|
-| **Enable Native MCP Server** | on (off in Fab's 0.6.0 build) | Serve MCP over Streamable HTTP at `/mcp`; both routes use it |
+| **Enable Native MCP Server** | on (off in Fab's 0.6.0 build) | The switch in the first line: serve MCP over Streamable HTTP at `/mcp`; both routes use it |
 | **Native MCP Port** | `3000` | Must differ from the WebSocket ports. The `MCP_NATIVE_PORT` environment variable of the editor process overrides it, for example to run several editors at once: an editor does not share a port another one listens on, it says so and serves no client. `0` gives the project a port of its own (49152-65535, from its path; the next free one when taken). Whatever the port, the editor writes it to `Saved/MCP/endpoint.json` once it listens. |
 | **Load All Tools on Start** | on | When off, only the `core` internal tools start enabled; `configure` can enable the rest |
-| **Server Instructions** | empty | Your own text in the instructions AI clients receive when they connect, ahead of the default rules; keep it short, some clients cut the whole at about 2,000 characters |
+| **Notes for your AI** | empty | What every AI app should know about your project, in the instructions it receives when it connects, ahead of the default rules; keep it short, some clients cut the whole at about 2,000 characters |
 | **Listen Host** | `127.0.0.1` | Bind address for both listeners |
 | **Always Listen** | off | Start the WebSocket listener when the editor starts, for a client of that protocol (`bridge_hello`, then `automation_request`), such as another plugin's client of actions it registered with `RegisterHandler`; neither route uses it |
 | **Listen Ports** | `8090,8091` | The WebSocket listener's ports; one that another program has is tried for half a minute, then not again until the editor is started again |

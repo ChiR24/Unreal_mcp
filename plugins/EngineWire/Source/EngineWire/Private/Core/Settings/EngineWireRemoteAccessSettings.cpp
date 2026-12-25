@@ -5,11 +5,6 @@
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "Widgets/Notifications/SNotificationList.h"
 
-FText UEngineWireRemoteAccessSettings::GetSectionText() const
-{
-    return NSLOCTEXT("EngineWire", "RemoteAccessSection", "EngineWire Remote Access");
-}
-
 bool UEngineWireRemoteAccessSettings::AllowsRemoteClients() const
 {
     return bAllowRemoteClientsThisRun || (bAllowRemoteClients && McpRemoteConfig::IsOnForThisMachine());

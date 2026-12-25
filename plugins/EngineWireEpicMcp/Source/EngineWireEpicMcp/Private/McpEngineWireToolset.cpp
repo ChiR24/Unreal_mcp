@@ -106,7 +106,7 @@ FString FMcpEngineWireToolset::ResolveProfileToken(FString& OutReason)
 	const FString Profile = Settings->EpicMcpToolsetProfile.TrimStartAndEnd();
 	if (Profile.IsEmpty())
 	{
-		OutReason = TEXT("no EngineWire Toolset Profile is set (Project Settings > Plugins > EngineWire > Epic MCP): name "
+		OutReason = TEXT("no EngineWire Toolset Profile is set (Project Settings > Plugins > EngineWire > Advanced > Epic MCP): name "
 			"the Scoped Tokens profile whose scopes Epic's clients get.");
 		return FString();
 	}

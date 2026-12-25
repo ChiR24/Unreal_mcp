@@ -74,7 +74,7 @@ The proxy (`src/proxy/native-proxy.ts`) answers `initialize` and `ping` itself. 
 - **`unreal_look` is routed for any caller**, listed or not: it runs search, describe and execute like `unreal`, and refuses with `READ_ONLY_TOOL`, before anything is queued, `configure` and an execute of a capability whose effect is not `read`.
 - **The annotation is a hint, not authorization.** The client decides whether to ask for confirmation. The plugin checks the record's declared effect and still enforces the scopes and consent required by the actual parameters. An action classified as `read` may change transient state such as the editor camera.
 - **`notifications/tools/list_changed`** can come from the proxy when the editor's listing differs from the one already shown to the client. Changing which internal actions are enabled does not change the native listing.
-- **`initialize` instructions.** The plugin inserts the project's **Server Instructions** between the area list and the rules in `Resources/MCP/server-info.json`. The proxy uses the cached instructions plus a line about itself, or its own note if no instructions are available. The built-in text and proxy line fit within 2,048 characters; project text can push the result past a client's cutoff.
+- **`initialize` instructions.** The plugin inserts the project's **Notes for your AI** (`NativeMCPInstructions` in the settings) between the area list and the rules in `Resources/MCP/server-info.json`. The proxy uses the cached instructions plus a line about itself, or its own note if no instructions are available. The built-in text and proxy line fit within 2,048 characters; project text can push the result past a client's cutoff.
 
 ### A call to any other name
 

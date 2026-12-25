@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 </details>
 
 <details>
+<summary><b>🔄 Changed</b></summary>
+
+- **One settings page**: Project Settings lists EngineWire once, not three times. It opens with an on/off switch and two cards: **On this computer** copies the setup for Claude Code, Cursor and others, **In the cloud** lets ChatGPT and claude.ai in. Every other setting is under **Advanced**, and the editor says when one needs a restart. What a project has saved stays as it is; **Tools › Connect AI Apps** opens this page.
+
+</details>
+
+<details>
 <summary><b>🔧 Fixed</b></summary>
 
 - **Editor crash**: an import over an asset whose import notes are empty, as old kits have them (UE 5.7 on).

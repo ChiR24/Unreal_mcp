@@ -9,17 +9,12 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/SBoxPanel.h"
-#include "ISettingsModule.h"
-#include "Modules/ModuleManager.h"
+#include "UI/McpSettingsPage.h"
 
-namespace
-{
-// The native transport while it serves /mcp, else null.
-FMcpNativeTransport* RunningTransport()
+FMcpNativeTransport* SMcpStatusBarWidget::RunningTransport()
 {
 	const UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	return Subsystem && Subsystem->NativeTransport && Subsystem->NativeTransport->IsRunning() ? Subsystem->NativeTransport.Get() : nullptr;
-}
 }
 
 void SMcpStatusBarWidget::Construct(const FArguments& InArgs)
@@ -59,11 +54,7 @@ void SMcpStatusBarWidget::Construct(const FArguments& InArgs)
 
 FReply SMcpStatusBarWidget::OnClicked()
 {
-	ISettingsModule* SettingsModule = FModuleManager::LoadModulePtr<ISettingsModule>("Settings");
-	if (SettingsModule)
-	{
-		SettingsModule->ShowViewer("Project", "Plugins", "EngineWireSettings");
-	}
+	McpSettingsPage::Open();
 	return FReply::Handled();
 }
 

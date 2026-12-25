@@ -102,6 +102,8 @@ The plugin made a token for your project: `<YourProject>/Saved/MCP/capability-to
 claude mcp add -t http unreal-engine http://127.0.0.1:3000/mcp -H "X-MCP-Capability-Token: <token>"
 ```
 
+Versions after 0.6.1 fill in the port and the token for you: **Tools › Connect AI Apps**, then **Copy for Claude Code**, or **Copy for Cursor and others** for the entry below.
+
 Other local clients use the same address and header, or start a stdio proxy that reads the project token:
 
 | Your client | Do this |
@@ -281,7 +283,7 @@ The whole model is in [Security and receipts](https://github.com/ChiR24/Unreal_m
 
 ChatGPT and claude.ai run in the cloud and cannot reach your machine. You can let one in:
 
-1. In the editor, open **Tools › Connect AI Apps** and tick what the app may do: look, make changes, delete things. Name one folder if it should stay there.
+1. In the editor, open **Tools › Connect AI Apps** and choose what the app may do: look, make changes, delete things. Name one folder if it should stay there.
 2. Click for a one-time link, and paste it into the app as its server address within 10 minutes.
 3. Start a new chat and ask for editor work.
 

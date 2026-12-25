@@ -34,8 +34,8 @@ Door 3000 beside it stays what it was: for programs on your own machine.
 
 You let an app in with a **one-time link**:
 
-1. You tick what the app may do, and the editor makes a link: its public address and a random code. The link stands for
-   exactly what you ticked and works for 10 minutes. The editor itself keeps only a hash of the code.
+1. You choose what the app may do, and the editor makes a link: its public address and a random code. The link stands for
+   exactly what you chose and works for 10 minutes. The editor itself keeps only a hash of the code.
 2. You paste the link into the app as its server address, and the app starts its sign-in with it.
 3. The first app to do so is approved at once, and the link is used up. Anyone who tries it later gets a page that asks
    for your approval instead.
@@ -49,20 +49,19 @@ runs it in the open project. So the editor has to be open, and each project has 
 
 ### 1. In the editor: make a link
 
-1. Open your project and click the **MCP** item in the status bar. Project Settings opens at Plugins, **EngineWire**, which
-   starts with **Connect AI apps**. The same panel is on the **EngineWire Remote Access** page and in
-   **Tools > Connect AI Apps**.
+1. Open your project and click the **MCP** item in the status bar, or **Tools > Connect AI Apps**. Project Settings opens at
+   Plugins, **EngineWire**, which starts with the two ways in. Apps on the web come in through the card **In the cloud**.
 
-   <img src="../Public/remote-access/editor-page.png" alt="Project Settings, Plugins, EngineWire: Connect AI apps comes first, with the boxes Look, Make changes and Delete things and the button Switch on and make a one-time link" width="760">
+   <img src="../Public/remote-access/editor-page.png" alt="Project Settings, Plugins, EngineWire: a first line that says EngineWire is on, and below it two cards, On this computer and In the cloud. The second has a switch, the choice Only look, Make changes or Also delete, and the button Switch on and make a one-time link" width="760">
 
-2. Tick what the next app may do (look; make changes; delete things) and, if you like, type the one folder it may touch,
-   such as `/Game/Levels`.
+2. Choose what the next app may do (**Only look**, **Make changes** or **Also delete**) and, if you like, type the one folder
+   it may touch, such as `/Game/Levels`.
 3. Click **Switch on and make a one-time link** (**Make a one-time link** once remote access is on). Within a few seconds
    the editor has its address and the link shows, with the minutes it has left. Click **Copy**.
 
-   <img src="../Public/remote-access/editor-link.png" alt="The panel with a one-time link, a Copy button, the minutes left and a sentence that says what the link allows" width="760">
+   <img src="../Public/remote-access/editor-link.png" alt="The card with a one-time link, the buttons Copy and Cancel, the minutes left and a sentence that says what the link allows" width="760">
 
-   The text below the link says what it allows: a box you tick or clear afterwards counts for the next link, not for this
+   The text below the link says what it allows: a choice you change afterwards counts for the next link, not for this
    one. Give the link to nobody else: whoever uses it first is let in.
 
 ### 2. In the app: paste the link
@@ -119,10 +118,10 @@ the plain address, `https://<your address>/mcp` (**Accept Scoped Tokens**;
 
 ### 3. Check that it worked
 
-The panel names the app that connected and lists it, and the status bar's **MCP** item reads **remote on**. As a first
+The card names the app that connected and lists it, and the status bar's **MCP** item reads **remote on**. As a first
 request, try *"List the actors in the current level."*
 
-<img src="../Public/remote-access/editor-connected.png" alt="The panel after ChatGPT signed in: ChatGPT is connected, and it is listed with what it may do, when it was last used and a Sign out button" width="760">
+<img src="../Public/remote-access/editor-connected.png" alt="The card after ChatGPT signed in: ChatGPT is connected, and it is listed with what it may do, when it was last used and a Sign out button" width="760">
 
 Each further app needs a link of its own. **Sign out** beside an app ends what it has open within a second: its sessions,
 notification streams and calls (one still waiting to start never runs), and a call of its own kept running as a task is
@@ -167,7 +166,7 @@ code, query strings, tokens, session ids, a search's words and a call's paramete
 
 ## What a remote app can and cannot do
 
-**What you ticked, and no more.** It gets the scopes and folder you chose: `read`, `write` and `destructive`, never
+**What you chose, and no more.** It gets the scopes and folder you chose: `read`, `write` and `destructive`, never
 `admin`. A call outside them is refused (`SCOPE_NOT_GRANTED`, `PATH_NOT_PERMITTED`).
 
 **Nothing that runs code of its own on your computer.** Whatever its scopes, it is refused these (`REMOTE_NOT_PERMITTED`),
@@ -244,15 +243,15 @@ the public address and the tunnel shows as failed until a newer certificate come
 The saved **Allow Remote Clients** setting lives in the project's `Config/DefaultGame.ini`, which source control shares. It lets apps in
 only on a machine where it was switched on in the editor. That is recorded in `Saved/MCP/remote-access-switch.txt`, which
 source control leaves out; if that file cannot be written, the editor says that the switch holds for that run only. A
-teammate's checkout of a project that has it on stays closed, with no tunnel, until they switch it on in **Connect AI apps**
-themselves.
+teammate's checkout of a project that has it on stays closed, with no tunnel, until they switch it on in
+**Tools > Connect AI Apps** themselves.
 
 Setting `ENGINEWIRE_REMOTE_URL` to a URL when launching the editor allows access for that run only. Untick **Allow Remote Clients For This Run** to end that allowance. The saved setting is independent.
 
 An editor where remote access was used before, on a machine with no such record yet, counts as switched on: apps signed in
 or registered there, or the built-in tunnel ran (all kept in `Saved/MCP`). Otherwise, with Allow Remote Clients on, the
 Output Log says at start that it is not switched on on this machine. Scoped tokens alone leave no such sign, so an editor
-used only with them is switched on again in **Connect AI apps**.
+used only with them is switched on again in **Tools > Connect AI Apps**.
 
 ### Two doors
 
@@ -302,14 +301,15 @@ client that may see the editor's windows (`read_editor_ui`, a window screenshot)
 
 ## Settings
 
-Project Settings, Plugins, **EngineWire Remote Access** (yours alone: no settings action reads or writes them, and
-`simulate_input` refuses a click or a key press on them, on **Connect AI apps** and on the notifications that ask you to
-approve an app or a consent window).
+Project Settings, Plugins, **EngineWire**: the switch is on the card **In the cloud**, the rest under **Advanced**, **Remote
+Access**. They are yours alone: no settings action reads or writes them, and `simulate_input` refuses a click or a key press
+on that page and on the notifications that ask you to approve an app or a consent window. Those under **Advanced** can be
+set while remote access is off, so your own **Public URL** is in place before anything opens.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Allow Remote Clients | off | The switch in **Connect AI apps**, first on this page. It counts only on a machine where it was switched on ([above](#one-machine-at-a-time)). Switching it off ends every connect link not used yet |
-| Allow Remote Clients For This Run | off | Shown only while on. `ENGINEWIRE_REMOTE_URL` set to your tunnel's https address alone (`https://host`, without the `/mcp` path apps connect to) turns it on when the editor starts, with that address. It is never saved: the next start without the variable follows Allow Remote Clients. Unticking it ends only this run's allowance (remote access stays on while Allow Remote Clients is on); setting Allow Remote Clients, here or in **Connect AI apps**, takes over for the rest of the run |
+| Allow Remote Clients | off | The switch on the card **In the cloud**. It counts only on a machine where it was switched on ([above](#one-machine-at-a-time)). Switching it off ends every connect link not used yet |
+| Allow Remote Clients For This Run | off | Shown only while on. `ENGINEWIRE_REMOTE_URL` set to your tunnel's https address alone (`https://host`, without the `/mcp` path apps connect to) turns it on when the editor starts, with that address. It is never saved: the next start without the variable follows Allow Remote Clients. Unticking it ends only this run's allowance (remote access stays on while Allow Remote Clients is on); setting Allow Remote Clients takes over for the rest of the run |
 | Use Built-In Tunnel | on | Used while Public URL is empty |
 | Tunnel Server | `https://opentunnel.xyz` | The free hosted OpenTunnel server, or your own (https only) |
 | Public URL | empty | Your own tunnel's https address (Cloudflare Tunnel, ngrok, the OpenTunnel CLI) forwarding to the Remote Access Port |

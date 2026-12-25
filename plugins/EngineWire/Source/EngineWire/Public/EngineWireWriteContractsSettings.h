@@ -6,7 +6,7 @@
 #include "EngineWireWriteContractsSettings.generated.h"
 
 /** Write contracts mined from live runs (system_control mine_write_contracts): recording the observations they are
- *  mined from, and judging each write against them. */
+ *  mined from, and judging each write against them. On EngineWire's one settings page (Private/UI/McpSettingsPage.h). */
 UCLASS(config=Game, defaultconfig, meta = (DisplayName = "EngineWire Write Contracts"))
 class ENGINEWIRE_API UEngineWireWriteContractsSettings : public UDeveloperSettings
 {
@@ -25,5 +25,5 @@ public:
     UPROPERTY(config, EditAnywhere, Category = "Write Contracts", meta = (DisplayName = "Check Write Contracts"))
     bool bCheckWriteContracts = true;
 
-    virtual FName GetCategoryName() const override { return FName(TEXT("Plugins")); }
+    virtual bool SupportsAutoRegistration() const override { return false; }
 };

@@ -74,7 +74,7 @@ TSharedPtr<FJsonObject> RemoteAccessStatus()
 	Out->SetStringField(TEXT("message"), Config.bEnabled && bListening && bTunnelUp ? FString::Printf(TEXT("Remote access is on at %s."), *Url)
 		: Config.bEnabled && !Problem.IsEmpty() ? FString::Printf(TEXT("Remote access is set up for %s but cannot be reached: %s"), *Url, *Problem)
 		: Config.bEnabled ? FString::Printf(TEXT("Remote access is connecting at %s.%s"), *Url, *TunnelNote)
-		: Problem.IsEmpty() ? FString(TEXT("Remote access is off (Project Settings > Plugins > EngineWire Remote Access)."))
+		: Problem.IsEmpty() ? FString(TEXT("Remote access is off (Project Settings > Plugins > EngineWire, In the cloud)."))
 		: TEXT("Remote access is not ready: ") + Problem + TunnelNote);
 	return Out;
 }
@@ -118,7 +118,7 @@ TSharedPtr<FJsonObject> CreateConnectLink(const TSharedPtr<FJsonObject>& Args)
 	if (!Config.bEnabled || !Config.bOAuth)
 	{
 		return RemoteToolRefusal(TEXT("REMOTE_ACCESS_OFF"), Config.bEnabled ? TEXT("OAuth sign-in is off (Allow OAuth Sign-In).")
-			: Config.Problem.IsEmpty() ? TEXT("Remote access is off: turn on Allow Remote Clients in Project Settings > Plugins > EngineWire Remote Access.")
+			: Config.Problem.IsEmpty() ? TEXT("Remote access is off: switch it on in Project Settings > Plugins > EngineWire, In the cloud.")
 			: Config.Problem);
 	}
 	const int32 Seconds = FMath::RoundToInt(Minutes * 60.0);

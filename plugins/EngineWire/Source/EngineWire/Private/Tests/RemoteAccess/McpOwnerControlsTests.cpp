@@ -4,8 +4,6 @@
 #include "EngineWireRemoteAccessSettings.h"
 #include "GeneralProjectSettings.h"
 #include "IDetailRootObjectCustomization.h"
-#include "IDetailTreeNode.h"
-#include "IPropertyRowGenerator.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
 #include "Misc/AutomationTest.h"
@@ -18,8 +16,8 @@
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Text/STextBlock.h"
 
-// The owner's controls for remote access: first on both of EngineWire's settings pages, and never pressed by a tool
-// call's simulated click or key, which any other settings page still takes.
+// The owner's controls for remote access (the card on EngineWire's settings page, UI/McpSettingsPageTests.cpp): never
+// pressed by a tool call's simulated click or key, which any other settings page still takes.
 
 namespace McpOwnerControlsTest
 {
@@ -89,39 +87,10 @@ bool FMcpOwnerControlsPressTest::RunTest(const FString& Parameters)
 		return McpOwnerOnly::Holds(Inside);
 	};
 	TestTrue(TEXT("so is EngineWire's settings page"), IsOwners(UEngineWireSettings::StaticClass()));
-	TestTrue(TEXT("and its Remote Access page"), IsOwners(UEngineWireRemoteAccessSettings::StaticClass()));
+	TestTrue(TEXT("and any panel that shows its remote access settings"), IsOwners(UEngineWireRemoteAccessSettings::StaticClass()));
 	TestFalse(TEXT("but not the project's own page in the same panel"), IsOwners(UGeneralProjectSettings::StaticClass()));
 	TestTrue(TEXT("while a list of every page is, since it shows EngineWire's"), IsOwners(nullptr));
 	TestFalse(TEXT("a point over no widget is no one's"), McpOwnerOnly::Holds(nullptr));
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpOwnerControlsPagesTest, "EngineWire.RemoteAccess.OwnerControls.FirstOnSettingsPages",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FMcpOwnerControlsPagesTest::RunTest(const FString& Parameters)
-{
-	const TSharedRef<IPropertyRowGenerator> Page = FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor")
-		.CreatePropertyRowGenerator(FPropertyRowGeneratorArgs());
-	const TArray<UObject*> Pages = { GetMutableDefault<UEngineWireSettings>(), GetMutableDefault<UEngineWireRemoteAccessSettings>() };
-	for (UObject* Settings : Pages)
-	{
-		Page->SetObjects({ Settings });
-		TArray<TSharedRef<IDetailTreeNode>> Rows;
-		if (Page->GetRootTreeNodes().Num() > 0)
-		{
-			Page->GetRootTreeNodes()[0]->GetChildren(Rows);
-		}
-		const TSharedPtr<SWidget> First = Rows.Num() > 0 ? Rows[0]->CreateNodeWidgets().WholeRowWidget : nullptr;
-		TestTrue(FString::Printf(TEXT("%s opens with Connect AI Apps"), *Settings->GetClass()->GetName()),
-			First.IsValid() && First->GetType() == TEXT("SMcpConnectAppsPanel"));
-		if (Settings->IsA<UEngineWireRemoteAccessSettings>())
-		{
-			const auto HasRow = [&Rows](FName Name) { return Rows.ContainsByPredicate([Name](const TSharedRef<IDetailTreeNode>& Row) { return Row->GetNodeName() == Name; }); };
-			TestTrue(TEXT("its other settings follow"), HasRow(TEXT("bUseBuiltInTunnel")));
-			TestFalse(TEXT("but not a second switch beside the panel's"), HasRow(TEXT("bAllowRemoteClients")));
-		}
-	}
 	return true;
 }
 

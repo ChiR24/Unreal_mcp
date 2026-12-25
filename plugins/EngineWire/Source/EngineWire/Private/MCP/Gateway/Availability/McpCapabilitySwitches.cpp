@@ -16,7 +16,7 @@ bool EpicMcpOn() { return McpEpicMcp::IntegrationOn(); }
 
 FString EpicMcpHow()
 {
-	return FString::Printf(TEXT("Turn on Use Epic's Unreal MCP (Project Settings > Plugins > EngineWire > Epic MCP, "
+	return FString::Printf(TEXT("Turn on Use Epic's Unreal MCP (Project Settings > Plugins > EngineWire > Advanced > Epic MCP, "
 		"bEnableEpicMcp in DefaultGame.ini), or start the editor with %s=1 in its environment, which overrides the setting."),
 		McpEpicMcp::IntegrationEnvVar());
 }

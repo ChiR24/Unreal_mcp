@@ -78,7 +78,7 @@ TArray<FString> CleanPaths(const FString& Typed)
 
 FString InWords(const FMcpRemoteChoice& Choice)
 {
-	// The words of the tick boxes in Connect AI apps.
+	// The words of the choice on the settings page (UI/SMcpConnectAppsPanel).
 	TArray<FString> May;
 	if (Choice.Scopes.Contains(TEXT("read"))) May.Add(TEXT("look"));
 	if (Choice.Scopes.Contains(TEXT("write"))) May.Add(TEXT("make changes"));

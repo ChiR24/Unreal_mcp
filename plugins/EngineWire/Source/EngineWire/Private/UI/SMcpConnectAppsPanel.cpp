@@ -1,23 +1,17 @@
 #include "UI/SMcpConnectAppsPanel.h"
 
 #include "Algo/MaxElement.h"
+#include "Core/Subsystem/McpNativePort.h"
 #include "EngineWireRemoteAccessSettings.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/RemoteAccess/McpRemoteConfig.h"
 #include "MCP/RemoteAccess/OAuth/McpRemoteStore.h"
-#include "Styling/CoreStyle.h"
 #include "UI/McpOwnerOnly.h"
+#include "UI/McpSettingsLook.h"
 #include "Widgets/Input/SButton.h"
-#include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
-#include "Widgets/Layout/SBox.h"
-#include "Widgets/Layout/SScrollBox.h"
-#include "Widgets/Layout/SSeparator.h"
-#include "Widgets/SBoxPanel.h"
-#include "Widgets/Text/STextBlock.h"
-
-const FName SMcpConnectAppsPanel::TabId(TEXT("EngineWireConnectApps"));
+#include "Widgets/Input/SSegmentedControl.h"
 
 namespace
 {
@@ -34,28 +28,6 @@ FString ConnectAppsLine(const FMcpRemoteGrant& App)
 		*FText::AsDateTime(FDateTime::FromUnixTimestamp(App.LastUsedAt), EDateTimeStyle::Medium, EDateTimeStyle::Short).ToString());
 }
 
-TSharedRef<STextBlock> ConnectAppsText(const TAttribute<FText>& Text, bool bHeading = false)
-{
-	return SNew(STextBlock).Text(Text).AutoWrapText(true)
-		.Font(bHeading ? FCoreStyle::GetDefaultFontStyle("Bold", 12) : FCoreStyle::GetDefaultFontStyle("Regular", 10));
-}
-
-TSharedRef<SWidget> ConnectAppsCheck(const FString& Label, TFunction<bool()> Get, TFunction<void(bool)> Set, bool bEnabled = true)
-{
-	return SNew(SCheckBox)
-		.IsEnabled(bEnabled)
-		.IsChecked_Lambda([Get]() { return Get() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-		.OnCheckStateChanged_Lambda([Set](ECheckBoxState State) { Set(State == ECheckBoxState::Checked); })
-		[
-			SNew(STextBlock).Text(FText::FromString(Label))
-		];
-}
-
-TAttribute<EVisibility> ConnectAppsShownIf(TFunction<bool()> Test)
-{
-	return TAttribute<EVisibility>::CreateLambda([Test]() { return Test() ? EVisibility::Visible : EVisibility::Collapsed; });
-}
-
 bool ConnectAppsAllowed()
 {
 	return GetDefault<UEngineWireRemoteAccessSettings>()->AllowsRemoteClients();
@@ -65,60 +37,55 @@ bool ConnectAppsAllowed()
 void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 {
 	SetTag(McpOwnerOnly::Tag);
-	OnResized = InArgs._OnResized;
-	// The setting's own name and tooltip: on the Remote Access page this switch stands in for its row.
-	const TSharedRef<SWidget> Switch = ConnectAppsCheck(TEXT("Allow Remote Clients: AI apps in the cloud may use this editor"),
-		&ConnectAppsAllowed, [this](bool bOn) { SetAllowed(bOn); });
-	Switch->SetToolTipText(FindFProperty<FBoolProperty>(UEngineWireRemoteAccessSettings::StaticClass(),
-		GET_MEMBER_NAME_CHECKED(UEngineWireRemoteAccessSettings, bAllowRemoteClients))->GetToolTipText());
+	using namespace McpSettingsLook;
+	const auto Say = [](const TCHAR* Text) { return FText::FromString(Text); };
+	const TSharedRef<SWidget> OnOff = Switch(FindFProperty<FBoolProperty>(UEngineWireRemoteAccessSettings::StaticClass(),
+		GET_MEMBER_NAME_CHECKED(UEngineWireRemoteAccessSettings, bAllowRemoteClients)), &ConnectAppsAllowed, [this](bool bOn) { SetAllowed(bOn); });
 	ChildSlot
 	[
-		SNew(SScrollBox)
-		+ SScrollBox::Slot().Padding(12.f)
-		[
+		Card(Say(TEXT("In the cloud")), Say(TEXT("ChatGPT, claude.ai and other apps on the web")),
+			[]() { return McpRemoteConfig::Get().bEnabled; }, OnOff,
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
-			[ ConnectAppsText(FText::FromString(TEXT("Connect AI apps")), true) ]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)
-			[ ConnectAppsText(FText::FromString(TEXT("Let ChatGPT, claude.ai or another AI app in the cloud work in this editor. "
-				"One click gives the editor its own https address through a free tunnel (OpenTunnel, nothing to install) and makes "
-				"a link that signs in one app. No app gets Python, C++ or these settings, whatever access you give it."))) ]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
-			[ Switch ]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
-			// Allowed in the project's settings alone, the status says why this machine lets no app in.
-			[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]()
-				{ return FText::FromString(ConnectAppsAllowed() || GetDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients
-					? ConnectAppsField(Status, TEXT("message")) : FString(TEXT("Off."))); })) ]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
-			[ ConnectAppsText(FText::FromString(TEXT("The next app may:"))) ]
 			+ SVerticalBox::Slot().AutoHeight()
+			// Allowed in the project's settings alone, the status says why this machine lets no app in.
+			[ Words(TAttribute<FText>::CreateLambda([this]()
+				{ return FText::FromString(ConnectAppsAllowed() || GetDefault<UEngineWireRemoteAccessSettings>()->bAllowRemoteClients
+					? ConnectAppsField(Status, TEXT("message")) : FString(TEXT("Off: nothing on the internet reaches this editor."))); })) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f, 0.f, 6.f)
+			[ Quiet(Say(TEXT("The next app may"))) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 12.f, 0.f)
-				[ ConnectAppsCheck(TEXT("Look"), []() { return true; }, [](bool) {}, false) ]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 12.f, 0.f)
-				[ ConnectAppsCheck(TEXT("Make changes"), [this]() { return bWrite; }, [this](bool bOn) { bWrite = bOn; }) ]
-				+ SHorizontalBox::Slot().AutoWidth()
-				[ ConnectAppsCheck(TEXT("Delete things"), [this]() { return bDestructive; }, [this](bool bOn) { bDestructive = bOn; }) ]
+				SNew(SSegmentedControl<int32>)
+				.Value_Lambda([this]() { return Access; })
+				.OnValueChanged_Lambda([this](int32 Chosen) { Access = Chosen; })
+				+ SSegmentedControl<int32>::Slot(0).Text(Say(TEXT("Only look")))
+				.ToolTip(Say(TEXT("Read the project and take pictures of it.")))
+				+ SSegmentedControl<int32>::Slot(1).Text(Say(TEXT("Make changes")))
+				.ToolTip(Say(TEXT("Look, build and edit.")))
+				+ SSegmentedControl<int32>::Slot(2).Text(Say(TEXT("Also delete")))
+				.ToolTip(Say(TEXT("Look, build, edit and delete.")))
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
 			[
 				SNew(SEditableTextBox)
-				.HintText(FText::FromString(TEXT("Only in this folder (optional), e.g. /Game/Levels")))
+				.HintText(Say(TEXT("Only in this folder (optional), e.g. /Game/Levels")))
 				.OnTextChanged_Lambda([this](const FText& Text) { Folder = Text.ToString().TrimStartAndEnd(); })
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f).HAlign(HAlign_Left)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f).HAlign(HAlign_Left)
 			[
 				SNew(SButton)
+				.ButtonStyle(&FAppStyle::Get().GetWidgetStyle<FButtonStyle>("PrimaryButton"))
+				.ToolTipText(Say(TEXT("A link that signs in one app, for 10 minutes. No app gets Python, C++ or these settings, ")
+					TEXT("whatever you allow.")))
 				.Text_Lambda([]() { return FText::FromString(ConnectAppsAllowed() ? TEXT("Make a one-time link")
 					: TEXT("Switch on and make a one-time link")); })
+				.IsEnabled_Lambda([]() { return McpNativePort::Listening() > 0; }) // else there is nothing to link to
 				.OnClicked(this, &SMcpConnectAppsPanel::MakeLink)
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
 			[
 				SNew(SHorizontalBox)
-				.Visibility(ConnectAppsShownIf([this]() { return !Link.IsEmpty(); }))
+				.Visibility(ShownIf([this]() { return !Link.IsEmpty(); }))
 				+ SHorizontalBox::Slot().FillWidth(1.f)
 				[ SNew(SEditableTextBox).IsReadOnly(true).Text_Lambda([this]() { return FText::FromString(Link); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().Padding(6.f, 0.f)
@@ -126,50 +93,41 @@ void SMcpConnectAppsPanel::Construct(const FArguments& InArgs)
 					SNew(SButton).OnClicked(this, &SMcpConnectAppsPanel::CopyLink)
 					.Text_Lambda([this]() { return FText::FromString(bCopied ? TEXT("Copied") : TEXT("Copy")); })
 				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(SButton).Text(Say(TEXT("Cancel"))).ToolTipText(Say(TEXT("Nobody can use the link any more.")))
+					.OnClicked_Lambda([this]() { McpRemoteStore::ClearLinks(); Link.Reset(); LinkMessage.Reset(); return FReply::Handled(); })
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.f, 0.f, 0.f, 0.f)
 				[
 					SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(FString::Printf(TEXT("%d min left"),
 						FMath::Max(1, FMath::CeilToInt32((LinkEnds - FPlatformTime::Seconds()) / 60.0)))); })
 				]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 0.f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
 			[
-				SNew(SBox).Visibility(ConnectAppsShownIf([this]() { return !Message().IsEmpty(); }))
-				[ ConnectAppsText(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(Message()); })) ]
+				SNew(SBox).Visibility(ShownIf([this]() { return !Message().IsEmpty(); }))
+				[ Words(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(Message()); })) ]
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				// Nothing to list or sign out while remote access is off and no app was ever let in.
 				SNew(SVerticalBox)
-				.Visibility(ConnectAppsShownIf([this]() { return AppsListed > 0 || ConnectAppsAllowed(); }))
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f)
-				[ SNew(SSeparator) ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
-				[ ConnectAppsText(FText::FromString(TEXT("Connected apps")), true) ]
+				.Visibility(ShownIf([this]() { return AppsListed > 0; }))
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f, 0.f, 4.f)
+				[ Quiet(Say(TEXT("Connected apps"))) ]
 				+ SVerticalBox::Slot().AutoHeight()
 				[ SAssignNew(AppsBox, SVerticalBox) ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f).HAlign(HAlign_Left)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f).HAlign(HAlign_Right)
 				[
 					SNew(SButton)
-					.Text(FText::FromString(TEXT("Sign out every app and cancel open links")))
+					.Visibility(ShownIf([this]() { return AppsListed > 1; }))
+					.Text(Say(TEXT("Sign out every app and cancel open links")))
 					.OnClicked(this, &SMcpConnectAppsPanel::SignOut, FString())
 				]
-			]
-		]
+			])
 	];
 	Refresh(0.0, 0.f);
 	RegisterActiveTimer(1.f, FWidgetActiveTimerDelegate::CreateSP(this, &SMcpConnectAppsPanel::Refresh));
-}
-
-void SMcpConnectAppsPanel::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
-{
-	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
-	const float Height = static_cast<float>(GetDesiredSize().Y);
-	if (Height != ShownHeight)
-	{
-		ShownHeight = Height;
-		OnResized.ExecuteIfBound();
-	}
 }
 
 EActiveTimerReturnType SMcpConnectAppsPanel::Refresh(double CurrentTime, float DeltaTime)
@@ -201,18 +159,14 @@ EActiveTimerReturnType SMcpConnectAppsPanel::Refresh(double CurrentTime, float D
 	AppsShown = Shown;
 	AppsListed = Apps.Num();
 	AppsBox->ClearChildren();
-	if (Apps.Num() == 0)
-	{
-		AppsBox->AddSlot().AutoHeight()[ ConnectAppsText(FText::FromString(TEXT("None yet."))) ];
-	}
 	for (const FMcpRemoteGrant& App : Apps)
 	{
 		AppsBox->AddSlot().AutoHeight().Padding(0.f, 2.f)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
-			[ ConnectAppsText(FText::FromString(ConnectAppsLine(App))) ]
-			+ SHorizontalBox::Slot().AutoWidth()
+			[ McpSettingsLook::Words(FText::FromString(ConnectAppsLine(App))) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
 				SNew(SButton).Text(FText::FromString(TEXT("Sign out")))
 				.OnClicked(this, &SMcpConnectAppsPanel::SignOut, App.Id)
@@ -242,8 +196,8 @@ FReply SMcpConnectAppsPanel::MakeLink()
 	bLinkWanted = false;
 	bCopied = false;
 	TArray<TSharedPtr<FJsonValue>> Scopes = { MakeShared<FJsonValueString>(TEXT("read")) };
-	if (bWrite) Scopes.Add(MakeShared<FJsonValueString>(TEXT("write")));
-	if (bDestructive) Scopes.Add(MakeShared<FJsonValueString>(TEXT("destructive")));
+	if (Access > 0) Scopes.Add(MakeShared<FJsonValueString>(TEXT("write")));
+	if (Access > 1) Scopes.Add(MakeShared<FJsonValueString>(TEXT("destructive")));
 	const TSharedPtr<FJsonObject> Args = MakeShared<FJsonObject>();
 	Args->SetArrayField(TEXT("scopes"), Scopes);
 	if (!Folder.IsEmpty()) Args->SetArrayField(TEXT("folders"), { MakeShared<FJsonValueString>(Folder) });

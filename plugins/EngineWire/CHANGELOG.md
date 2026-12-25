@@ -14,6 +14,12 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Unload** (`McpAssetUnload.cpp`): assets with a class, a level, unsaved changes or an open editor stay without being tried; `WhoHolds` names what holds the others.
 - **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value, also from `Saved/Imports`.
 
+### Changed
+- **One settings page** (`UI/McpSettingsPage`) shows all three settings objects. `UEngineWireRemoteAccessSettings` and `UEngineWireWriteContractsSettings` have no page of their own any more and keep their config sections; Import and Export at the top of the page take all three along. The Connect AI Apps window is gone; its menu entry opens the page.
+- **Restarts**: settings read only as the editor starts carry `ConfigRestartRequired`.
+- **Remote access settings** can be set while remote access is off, so your own Public URL is in place before it is switched on.
+- **Names**: Server Instructions is called Notes for your AI (`NativeMCPInstructions`), and the setting categories are new.
+
 ### Fixed
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
 - **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.

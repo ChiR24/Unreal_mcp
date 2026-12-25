@@ -496,7 +496,7 @@ A file an engine exporter opens itself is checked before the engine writes it: `
 
 ## Scoped tokens and quota
 
-The token the plugin makes for your project carries every scope, `Admin` included. A scoped token carries less. To make one, open **Project Settings > Plugins > EngineWire > Security > Scoped Tokens** and add an entry to **Scoped Capability Tokens** (`FMcpScopedCapabilityToken` in `Public/McpCapabilityScopes.h`, `EngineWireSettings.h#ScopedCapabilityTokens`):
+The token the plugin makes for your project carries every scope, `Admin` included. A scoped token carries less. To make one, open **Project Settings > Plugins > EngineWire > Advanced > Safety** and add an entry to **Scoped Capability Tokens** (`FMcpScopedCapabilityToken` in `Public/McpCapabilityScopes.h`, `EngineWireSettings.h#ScopedCapabilityTokens`):
 
 | Field | What goes in |
 | --- | --- |
