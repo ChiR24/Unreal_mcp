@@ -7,6 +7,7 @@
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
 #include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "EditorFramework/AssetImportData.h"
 #include "Engine/SkeletalMesh.h"
@@ -139,6 +140,7 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
     {
         return;
     }
+    if (!MaterialPrefix.IsEmpty() && Report != nullptr) McpImportMaterials::Use(*BaseNodeContainer, MaterialPrefix, Report->NoMaterial);
     TArray<FPlace> Places;
     BaseNodeContainer->IterateNodesOfType<UInterchangeFactoryBaseNode>([this, &Places, &ContentBasePath](const FString&, UInterchangeFactoryBaseNode* Node) {
         FSoftObjectPath Existing;
@@ -278,6 +280,7 @@ void UMcpImportNamesPipeline::ExecutePostFactoryPipeline(const UInterchangeBaseN
                                                          bool bIsAReimport)
 {
     (void)bIsAReimport;
+    McpImportMaterials::Dress(CreatedAsset, MaterialPrefix); // before Nanite is judged by them
     // By the attribute's name: the mesh factory node's class lives in the Interchange plugin, which EngineWire does not link.
     UStaticMesh* Mesh = Cast<UStaticMesh>(CreatedAsset);
     if (Mesh && Nanite != INDEX_NONE)

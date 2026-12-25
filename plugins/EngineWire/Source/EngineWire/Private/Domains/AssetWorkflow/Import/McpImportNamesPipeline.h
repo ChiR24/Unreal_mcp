@@ -37,6 +37,9 @@ class UMcpImportClashes : public UObject
 
 public:
     TArray<FMcpImportClash> Clashes;
+
+    /** With materialPrefix: the file's materials the project has none for (McpImportIntoFolder.h). */
+    TArray<FString> NoMaterial;
 };
 
 /**
@@ -77,6 +80,10 @@ public:
     /** The call's nanite: 1 on, 0 off, INDEX_NONE as the importer has it (on for a new mesh, one written over as it was). */
     UPROPERTY()
     int32 Nanite = INDEX_NONE;
+
+    /** The call's materialPrefix, empty for none: where the project's materials for the file's are (McpImportIntoFolder.h). */
+    UPROPERTY()
+    FString MaterialPrefix;
 
     /** Where the assets whose place was taken are listed. */
     UPROPERTY()

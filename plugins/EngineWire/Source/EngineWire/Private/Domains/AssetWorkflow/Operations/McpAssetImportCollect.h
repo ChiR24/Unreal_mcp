@@ -38,10 +38,12 @@ struct FMcpNoBrowserSync {
 
 // Imported as DestName itself (the task's destination name), not under the source file's name and renamed after: an
 // asset beside it that merely has the file's name is then no target of the importer's. Nanite is the call's (1, 0, or
-// INDEX_NONE for none given). OutClashes names each asset of the file whose place was taken.
+// INDEX_NONE for none given), and so is MaterialPrefix (McpImportIntoFolder.h). OutClashes names each asset of the file whose
+// place was taken, OutNoMaterial each of its materials the project has none for.
 inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomatedAssetImportData *ImportData,
                                              const FString &DestPath, const FString &DestName, int32 Nanite,
-                                             TArray<FMcpImportClash> &OutClashes) {
+                                             const FString &MaterialPrefix, TArray<FMcpImportClash> &OutClashes,
+                                             TArray<FString> &OutNoMaterial) {
   const FMcpNoMessageLogWindow NoLogWindow;
   const FMcpNoBrowserSync NoBrowserSync;
   const TSet<FString> Before = McpAssetPathsIn(DestPath);
@@ -54,9 +56,10 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   Task->bSave = false;
   Task->Factory = ImportData->Factory;
   // Everything the file makes lands in DestPath itself, not in folders an Interchange pipeline adds below it.
-  const FMcpImportIntoFolder IntoFolder(*Task, Nanite);
+  const FMcpImportIntoFolder IntoFolder(*Task, Nanite, MaterialPrefix);
   AssetTools.ImportAssetTasks({Task});
   OutClashes = IntoFolder.Clashes();
+  OutNoMaterial = IntoFolder.NoMaterial();
   TArray<UObject *> Imported;
   for (const FString &Path : Task->ImportedObjectPaths) {
     if (UObject *Object = FSoftObjectPath(Path).TryLoad()) {

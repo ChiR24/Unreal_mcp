@@ -8,13 +8,16 @@
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/Base64.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "StaticMeshResources.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportNormalsTest, "EngineWire.AssetWorkflow.ImportOverNormals", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportReusedTest, "EngineWire.AssetWorkflow.ImportReusedMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportOwnMaterialsTest, "EngineWire.AssetWorkflow.ImportOwnMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // The materials a file shares with those already in the folder are told of in one sentence, not one each.
 bool FMcpImportReusedTest::RunTest(const FString& Parameters)
@@ -35,20 +38,24 @@ bool FMcpImportReusedTest::RunTest(const FString& Parameters)
 
 namespace
 {
-// A flat plate of one metre as a glTF file, its normals leaning 45 degrees from up.
-FString McpLeaningPlate()
+// A flat plate of one metre as a glTF file, its normals leaning 45 degrees from up. bPainted: twice, once in the material Rust,
+// which reads a texture, and once in the material Foo bar.
+FString McpLeaningPlate(bool bPainted = false)
 {
     const float L = FMath::Sqrt(0.5f);
     const float Numbers[] = {0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0, L, L, 0, L, L, 0, L, L, 0, L, L, 0}; // four places, four normals
     const uint16 Corners[] = {0, 1, 2, 0, 2, 3};
     TArray<uint8> Bytes(reinterpret_cast<const uint8*>(Numbers), sizeof(Numbers));
     Bytes.Append(reinterpret_cast<const uint8*>(Corners), sizeof(Corners));
-    return FString(TEXT(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"name":"Plate"}],
-"meshes":[{"name":"Plate","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2}]}],
+    const TCHAR* const Paint = TEXT(R"("meshes":[{"name":"Plate","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0},{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":1}]}],
+"materials":[{"name":"Rust","pbrMetallicRoughness":{"baseColorTexture":{"index":0}}},{"name":"Foo bar"}],"textures":[{"source":0}],
+"images":[{"name":"RustMap","uri":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}],)");
+    const TCHAR* const Bare = TEXT(R"("meshes":[{"name":"Plate","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2}]}],)");
+    return FString(TEXT(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"name":"Plate"}],)")) + (bPainted ? Paint : Bare) + TEXT(R"(
 "accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[0,0,0],"max":[1,0,1]},
 {"bufferView":1,"componentType":5126,"count":4,"type":"VEC3"},{"bufferView":2,"componentType":5123,"count":6,"type":"SCALAR"}],
 "bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":48},{"buffer":0,"byteOffset":96,"byteLength":12}],
-"buffers":[{"byteLength":108,"uri":"data:application/octet-stream;base64,)")) + FBase64::Encode(Bytes) + TEXT("\"}]}");
+"buffers":[{"byteLength":108,"uri":"data:application/octet-stream;base64,)") + FBase64::Encode(Bytes) + TEXT("\"}]}");
 }
 } // namespace
 
@@ -95,6 +102,46 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
             TestTrue(TEXT("it has the Nanite the call asked for"), MCP_STATIC_MESH_NANITE_ENABLED(Mesh));
             AddInfo(FString::Printf(TEXT("built %d time(s)"), *Builds));
         }
+        IFileManager::Get().Delete(*File, false, true, true);
+        return true;
+    }));
+    return true;
+}
+
+// With materialPrefix a file's Rust is the project's MI_Rust: on a mesh made new and on one written over, which the importer
+// leaves its old materials. The file's own Rust is not made then, nor its texture; Foo bar, which the project has not, is.
+bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    const FString File = FPaths::ProjectSavedDir() / TEXT("SM_") + Daily->Name + TEXT(".gltf");
+    TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpLeaningPlate(true), *File));
+    Daily->Start(TEXT(R"ew((material.create_material :kind "material" :name "MI_Rust" :path "/Game/DAILY/Mats")
+(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Old/SM_DAILY.SM_DAILY")
+(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Old/SM_DAILY.SM_DAILY" :overwrite true :materialPrefix "/Game/DAILY/Mats/MI_")
+(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/New/SM_DAILY.SM_DAILY" :materialPrefix "/Game/DAILY/Mats/MI_")
+(return (list "through")))ew"), {TEXT("asset.import")});
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
+    {
+        if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 120.0)
+        {
+            return false;
+        }
+        TestEqual(TEXT("three imports"), Daily->IsDone() ? Daily->Finish() : FString(), FString(Daily->bOff ? TEXT("") : TEXT("through")));
+        const FString Root = TEXT("/Game/") + Daily->Name;
+        for (const TCHAR* Folder : {TEXT("/Old"), TEXT("/New")})
+        {
+            const UStaticMesh* Mesh = Daily->bOff ? nullptr : LoadObject<UStaticMesh>(nullptr, *(Root + Folder + TEXT("/SM_") + Daily->Name));
+            FString Worn;
+            for (const FStaticMaterial& Slot : Mesh ? Mesh->GetStaticMaterials() : TArray<FStaticMaterial>())
+            {
+                Worn += (Slot.MaterialInterface ? Slot.MaterialInterface->GetPathName().RightChop(Root.Len()) : TEXT("none")) + TEXT(" ");
+            }
+            TestEqual(FString(TEXT("what the mesh wears in ")) + Folder, Worn, FString::Printf(TEXT("/Mats/MI_Rust.MI_Rust %s/Foo_bar.Foo_bar "), Folder));
+        }
+        TestTrue(TEXT("without the option the file's own are made"), FPackageName::DoesPackageExist(Root + TEXT("/Old/Rust")) && FPackageName::DoesPackageExist(Root + TEXT("/Old/RustMap")));
+        TestFalse(TEXT("with it no Rust"), FPackageName::DoesPackageExist(Root + TEXT("/New/Rust")));
+        TestFalse(TEXT("and no texture of its"), FPackageName::DoesPackageExist(Root + TEXT("/New/RustMap")));
         IFileManager::Get().Delete(*File, false, true, true);
         return true;
     }));

@@ -82,6 +82,18 @@ bool UEngineWireSubsystem::HandleImportAsset(
   const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
   const int32 Nanite = !Payload->HasField(TEXT("nanite")) ? INDEX_NONE : GetJsonBoolField(Payload, TEXT("nanite"), true) ? 1 : 0;
 
+  FString MaterialPrefix = GetJsonStringField(Payload, TEXT("materialPrefix")).TrimStartAndEnd();
+  if (!MaterialPrefix.IsEmpty()) {
+    const FString Safe = SanitizeProjectRelativePath(MaterialPrefix);
+    if (Safe.IsEmpty() || FbxOptions.Any() || !MCP_IMPORT_INTO_FOLDER) {
+      SendAutomationError(Socket, RequestId, Safe.IsEmpty() ? McpPathRefusalMessage(TEXT("materialPrefix"), MaterialPrefix)
+          : FString(TEXT("materialPrefix goes with a plain import, without skeleton or animation options, on UE 5.7 and later.")),
+          Safe.IsEmpty() ? TEXT("INVALID_PATH") : FbxOptions.Any() ? TEXT("INVALID_ARGUMENT") : TEXT("FEATURE_UNAVAILABLE"));
+      return true;
+    }
+    MaterialPrefix = MaterialPrefix.EndsWith(TEXT("/")) && !Safe.EndsWith(TEXT("/")) ? Safe + TEXT("/") : Safe;
+  }
+
   FString DestPath = FPaths::GetPath(SafeDestPath);
   FString DestName = FPaths::GetBaseFilename(SafeDestPath);
 
@@ -111,7 +123,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
     TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
     RunOutsideTicker(RequestId, TEXT("manage_asset import"),
         [WeakThis, RequestId, ResolvedSourcePath, DestPath, DestName, Socket, Nanite,
-         FbxOptions, bOverwrite, bSave, Staged]() {
+         MaterialPrefix, FbxOptions, bOverwrite, bSave, Staged]() {
           UEngineWireSubsystem *StrongThis = WeakThis.Get();
           if (!StrongThis) {
             return;
@@ -147,12 +159,12 @@ bool UEngineWireSubsystem::HandleImportAsset(
                                                SetupError, Way, SetupCode);
             return;
           }
-          TArray<FString> ImporterLines;
+          TArray<FString> ImporterLines, NoMaterial;
           TArray<UObject *> ImportedAssets;
           TArray<FMcpImportClash> Clashes;
           {
             FMcpImportLogCapture Capture;
-            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Nanite, Clashes);
+            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Nanite, MaterialPrefix, Clashes, NoMaterial);
             ImporterLines = Capture.Take();
           }
 
@@ -198,6 +210,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
             // After McpDescribeImport, which sets the warnings: a mesh wound inside out is added to them.
             McpMeshCheck::AppendInsideOutWarnings(ImportedAssets, Resp);
             McpAppendClashWarnings(Clashes, MadePackages, PrimaryWas, PrimaryIs, Resp);
+            if (NoMaterial.Num() > 0) {
+              McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("The project has no material %s<name> for %s: the file's own were made for these."),
+                                                                   *MaterialPrefix, *FString::Join(NoMaterial, TEXT(", "))));
+            }
             const bool bSaved = Problem.IsEmpty() && bSave && McpSaveImports(ImportedAsset, Asset, ImportedAssets);
             Resp->SetBoolField(TEXT("saved"), bSaved);
             if (Problem.IsEmpty() && (!ImportedAsset || (bSave && !bSaved))) {
