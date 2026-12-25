@@ -12,12 +12,29 @@
 #include "CoreGlobals.h"
 #include "Exporters/Exporter.h"
 #include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
 #include "UObject/GCObjectScopeGuard.h"
+#include <string_view>
 
 // What the exporters log while they run reaches the reply's warnings through the request's own log capture; what the glTF
 // exporter notes of each material and mesh section is said once instead (MaterialNotes).
 namespace McpMeshExport
 {
+// The glTF exporter divides by a refraction its baking may give as 0 and writes "ior":inf, over which a reader refuses the whole
+// file as no JSON. In its place goes the refraction glTF takes where none is written, in as many bytes. True when one was there.
+bool MendRefraction(TArray<uint8>& File)
+{
+    static const char Broken[] = "\"ior\":inf";
+    const std::string_view Text(reinterpret_cast<const char*>(File.GetData()), File.Num());
+    bool bMended = false;
+    for (size_t At = Text.find(Broken); At != std::string_view::npos; At = Text.find(Broken, At + 1))
+    {
+        FMemory::Memcpy(File.GetData() + At + 6, "1.5", 3);
+        bMended = true;
+    }
+    return bMended;
+}
+
 namespace
 {
 constexpr int32 McpMaxListedFiles = 50;
@@ -113,6 +130,11 @@ void ExportAndReply(UEngineWireSubsystem* Bridge, const FString& RequestId, TSha
         // warning, unless the editor runs unattended: this call is unattended.
         TGuardValue<bool> Unattended(GIsAutomationTesting, true);
         bExported = UExporter::RunAssetExportTask(Task);
+    }
+    TArray<uint8> Content;
+    if (Format.StartsWith(TEXT("gl")) && FFileHelper::LoadFileToArray(Content, *File, FILEREAD_Silent) && MendRefraction(Content))
+    {
+        FFileHelper::SaveArrayToFile(Content, *File);
     }
     const FString Notes = MaterialNotes(*Bridge, BakeSize.IsSet() && BakeSize.GetValue() == 0);
 
