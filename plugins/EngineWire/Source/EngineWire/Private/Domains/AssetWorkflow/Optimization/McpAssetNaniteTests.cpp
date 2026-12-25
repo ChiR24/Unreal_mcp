@@ -30,7 +30,8 @@ bool FMcpNaniteListTest::RunTest(const FString& Parameters)
         }
         MCP_STATIC_MESH_NANITE_SETTINGS(Mesh).bEnabled = false;
     }
-    Daily->Start(TEXT(R"((let on (try (asset.nanite_rebuild_mesh :assetPaths (list "/Game/DAILY/SM_DAILY" "/Game/DAILY/None" "/Game/DAILY/CO_DAILY")) "partly"))
+    Daily->Start(TEXT(R"((material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
+(let on (try (asset.nanite_rebuild_mesh :assetPaths (list "/Game/DAILY/SM_DAILY" "/Game/DAILY/None" "/Game/DAILY/CO_DAILY")) "partly"))
 (return (list on)))"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, From = FPlatformTime::Seconds()]() -> bool
     {
@@ -40,6 +41,10 @@ bool FMcpNaniteListTest::RunTest(const FString& Parameters)
         }
         TestTrue(TEXT("the script answers"), Daily->IsDone());
         TestEqual(TEXT("the call says that one failed"), Daily->Finish(), FString(TEXT("partly")));
+        for (const TCHAR* Which : {TEXT("M_"), TEXT("SM_"), TEXT("CO_")}) // made before the wait, and changed in it
+        {
+            TestTrue(FString(TEXT("the script names what it changed: ")) + Which, Daily->Changed.Contains(TEXT("/Game/") + Daily->Name + TEXT("/") + Which + Daily->Name));
+        }
         for (const TCHAR* Which : {TEXT("SM_"), TEXT("CO_")})
         {
             const UStaticMesh* Mesh = Daily->Asset<UStaticMesh>(Which);

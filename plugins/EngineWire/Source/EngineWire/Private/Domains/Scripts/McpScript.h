@@ -159,6 +159,7 @@ public:
     // Assets a step changed while leaving no undo step (not every handler records a transaction), as packages: a
     // rollback does not reach them (McpScriptRollback.cpp).
     TArray<FString> NotUndone;
+    TArray<FString> Changed; // the assets changed before and in a wait, as packages: the reply sees its own turn alone
 
 private:
     UEngineWireSubsystem& Subsystem;

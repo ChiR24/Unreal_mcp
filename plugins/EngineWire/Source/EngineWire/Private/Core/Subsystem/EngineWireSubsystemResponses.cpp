@@ -127,10 +127,11 @@ void UEngineWireSubsystem::SendAutomationResponse(
         TSharedPtr<FJsonObject> StepResult = Result;
         const bool bOwnBrackets = bProcessingAutomationRequest && McpChangeJournal::JournalState().RequestId == RequestId;
         // What a step that answers later changed in brackets of its own is judged with its script's reply, or here.
-        if (bOwnBrackets && bSuccess && !McpChangeWatch::KeepForScript(RequestId))
+        if (bOwnBrackets)
         {
-            if (!StepResult.IsValid()) { StepResult = MakeShared<FJsonObject>(); }
-            McpChangeWatch::AddWarnings(RequestId, StepResult);
+            if (bSuccess && !StepResult.IsValid()) { StepResult = MakeShared<FJsonObject>(); }
+            if (bSuccess && !McpChangeWatch::KeepForScript(RequestId)) { McpChangeWatch::AddWarnings(RequestId, StepResult); }
+            McpChangeJournal::AddChangedPackages(RequestId, StepResult); // a failed one's too: a list changed those before the one that failed
         }
         if (HeldCaller) { McpReplyScope::Confine(*HeldCaller, RequestId, StepMessage, StepResult); }
         if (Capture.TryCapture(RequestId, bSuccess, StepMessage, StepResult, ErrorCode, bProcessingAutomationRequest,
@@ -201,6 +202,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
         McpChangeJournal::AddUserChangeWarning(RequestId, EffectiveResult);
         McpChangeJournal::AddRestartNotice(RequestId, EffectiveResult);
         McpValidateDelta::AddWarnings(RequestId, EffectiveResult);
+        const bool bEarlier = EffectiveResult->HasField(TEXT("changedPackages")); // in brackets of this call before these, whose undo steps are counted
         McpChangeJournal::AddChangedPackages(RequestId, EffectiveResult);
         // A request that changed assets and left no undo step says so. Silent, its reply read as undoable like any
         // other: a component added to a Blueprint was once edited outside any transaction, and the undo sent after
@@ -208,7 +210,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
         // undo step held all it did and kept none set what was there already.
         if (bUndoKnown && EffectiveResult->HasField(TEXT("changedPackages")) && !EffectiveResult->HasField(TEXT("undo")))
         {
-            const bool bOutside = McpChangeJournal::ChangedOutsideUndo(McpChangeJournal::JournalState().WarnUntil).Num() > 0;
+            const bool bOutside = bEarlier || McpChangeJournal::ChangedOutsideUndo(McpChangeJournal::JournalState().WarnUntil).Num() > 0;
             const TSharedRef<FJsonObject> Undo = MakeShared<FJsonObject>();
             Undo->SetBoolField(TEXT("undoable"), false);
             Undo->SetStringField(TEXT("reasonCode"), bOutside ? TEXT("NO_UNDO_STEP") : TEXT("NOTHING_CHANGED"));

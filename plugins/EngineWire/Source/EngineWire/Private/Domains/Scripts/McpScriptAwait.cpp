@@ -5,11 +5,13 @@
 #include "Core/Requests/McpUndoLedger.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
+#include "Core/Journal/McpChangeJournal.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Domains/Inspect/Look/McpLook.h"
 #include "Domains/Play/McpPlaySession.h"
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
 
@@ -30,9 +32,11 @@ namespace McpScript
 namespace ScriptAwaitParts
 {
 // What this bracket's reply would have said of the steps it ran, which a reply sent in a later bracket cannot see: the
-// warnings the engine logged and Data Validation of their assets. The actors they changed are judged once, with that reply.
+// warnings the engine logged, Data Validation of their assets and which those are. The actors they changed are judged once,
+// with that reply.
 void KeepWhatWasSaid(UEngineWireSubsystem& Subsystem, FRunner& Runner, const FString& RequestId)
 {
+    McpChangeJournal::AssetsChangedBy(RequestId, Runner.Changed);
     const TSharedPtr<FJsonObject> Said =
         EngineWireSubsystemResponse::McpBuildEnrichedResponseResult(nullptr, FString(), false, Subsystem.CopyErrorCapture());
     McpChangeWatch::Keep(RequestId);
@@ -115,6 +119,7 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
             // that came meanwhile is the step's answer. None: Resume gives the step up (its reply is dropped when it comes).
             FMcpResponseCaptureRegistry& Captured = FMcpResponseCaptureRegistry::Get();
             const FMcpCapturedResponse Reply = Captured.HasReply(Run->Runner.Waiting) ? Captured.End(Run->Runner.Waiting) : FMcpCapturedResponse();
+            Run->Runner.Changed.Append(McpHandlerUtils::GetStringArrayField(Reply.Result, TEXT("changedPackages")));
             if (Run->Runner.Resume(Reply))
             {
                 Pass(*Self, Run);

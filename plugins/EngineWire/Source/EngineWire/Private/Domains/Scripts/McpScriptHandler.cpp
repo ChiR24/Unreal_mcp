@@ -219,6 +219,7 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     if (bRan)
     {
         RestorePoint(Subsystem, RequestId, TEXT("end"));
+        if (Runner.Changed.Num() > 0) { Result->SetArrayField(TEXT("changedPackages"), McpHandlerUtils::ToJsonStringArray(TSet<FString>(Runner.Changed).Array())); }
         if (Runner.Returned.IsValid())
         {
             Result->SetField(TEXT("returned"), Runner.Returned);

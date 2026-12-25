@@ -294,7 +294,7 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
             Said->SetBoolField(TEXT("success"), false);
             Said->SetStringField(TEXT("message"), Reply.Message);
             Said->SetStringField(TEXT("errorCode"), Reply.ErrorCode);
-            StepDetail = McpJsonRpcReplyFields::CompactDetail(McpJsonRpcReplyFields::Without(Reply.Result, TEXT("warnings")), Said);
+            StepDetail = McpJsonRpcReplyFields::CompactDetail(McpJsonRpcReplyFields::Without(McpJsonRpcReplyFields::Without(Reply.Result, TEXT("warnings")), TEXT("changedPackages")), Said);
         }
         bStepFailed = !Reply.bSuccess && Remember(Failed); // whatever was logged beside it: its answer is the error
         return Fail(Step.Line, Step.ErrorCode, FString::Printf(TEXT("%s failed: %s"), *Step.Capability, *Step.Message));
