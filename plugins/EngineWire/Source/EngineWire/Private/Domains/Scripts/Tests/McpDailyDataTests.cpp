@@ -105,6 +105,9 @@ bool FMcpDailySavedTest::RunTest(const FString& Parameters)
     const UFoliageType* Type = Daily.Asset<UFoliageType>(TEXT("FT_"));
     TestTrue(TEXT("a foliage type given a new least size keeps its largest"), Type && Type->ScaleX.Min == 1.5f && Type->ScaleX.Max == 2.0f);
     TestEqual(TEXT("a density of 0 paints nothing and says so"), Bushes, FString(TEXT("refused")));
+    Daily.bStops = true;
+    TestTrue(TEXT("a step that names no asset is told the nearest, as a direct call is"),
+             Daily.Run(TEXT(R"((inspect.inspect_object :objectPath "/Game/DAILY/Types/FT_DAILY"))")).Contains(TEXT("nearest names: /Game/") + Daily.Name + TEXT("/FT_")));
     return true;
 }
 #endif

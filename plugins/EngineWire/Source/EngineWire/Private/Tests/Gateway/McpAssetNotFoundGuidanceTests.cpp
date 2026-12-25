@@ -64,6 +64,9 @@ bool FMcpAssetNotFoundGuidanceTest::RunTest(const FString& Parameters)
 	McpAssetNotFoundGuidance::Add(Done, Arguments);
 	TestFalse(TEXT("a success is left alone"), Done->HasField(TEXT("suggestions")));
 
+	TestTrue(TEXT("a script's step is told it in one line"), McpAssetNotFoundGuidance::Hint(TEXT("ASSET_NOT_FOUND"), Arguments).StartsWith(TEXT(" No asset is at /Game/NoSuchFolder/WBP_NoSuchMenu")));
+	TestTrue(TEXT("and nothing of another refusal"), McpAssetNotFoundGuidance::Hint(TEXT("INVALID_ARGUMENT"), Arguments).IsEmpty());
+
 	TestEqual(TEXT("an empty name has no neighbours"), McpAssetNotFoundGuidance::Nearest(TEXT("/Game/__")).Num(), 0);
 	return true;
 }

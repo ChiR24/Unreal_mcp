@@ -9,6 +9,7 @@
 #include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
+#include "MCP/Execute/Guidance/McpAssetNotFoundGuidance.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeGatewayValidation.h"
 #include "MCP/Protocol/McpJsonRpcReplyFields.h"
@@ -176,8 +177,12 @@ bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FSt
         Steps.Last().Message = TEXT("no handler takes it");
         return Fail(Line, Steps.Last().ErrorCode, FString::Printf(TEXT("%s: %s."), *Plan.CapabilityId, *Steps.Last().Message));
     }
-    return Settle(Reply, Subsystem.GetCapturedErrorCount() - ErrorsBefore, Subsystem.GetCapturedErrorMessages(), Plan.OutputSchema, Out) &&
-           Contained();
+    const bool bDone = Settle(Reply, Subsystem.GetCapturedErrorCount() - ErrorsBefore, Subsystem.GetCapturedErrorMessages(), Plan.OutputSchema, Out);
+    // The nearest names for an asset or actor that is not there, as a direct call is told them. Not inside a (try ...): it
+    // may ask for many names on purpose, and each hint reads every asset's.
+    const FString Hint = bDone || Reply.bSuccess || bTrying ? FString() : McpAssetNotFoundGuidance::Hint(Reply.ErrorCode, Plan.Arguments);
+    Error += Hint.IsEmpty() || Error.EndsWith(TEXT(".")) ? Hint : TEXT(".") + Hint;
+    return bDone && Contained();
 }
 
 bool FRunner::Resume(const FMcpCapturedResponse& Reply)

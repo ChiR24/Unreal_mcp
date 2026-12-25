@@ -5,6 +5,7 @@
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "MCP/Execute/Guidance/McpActorNotFoundGuidance.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
@@ -159,5 +160,21 @@ void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& 
 	}
 	Receipt->SetArrayField(TEXT("suggestions"), Suggestions);
 	Receipt->SetArrayField(TEXT("similarAssets"), Similar);
+}
+
+FString Hint(const FString& Code, const TSharedPtr<FJsonObject>& Arguments)
+{
+	const TSharedPtr<FJsonObject> Receipt = MakeShared<FJsonObject>();
+	Receipt->SetStringField(TEXT("status"), TEXT("error"));
+	Receipt->SetStringField(TEXT("errorCode"), Code);
+	McpActorNotFoundGuidance::Add(Receipt, Arguments);
+	Add(Receipt, Arguments);
+	FString Text;
+	const TArray<TSharedPtr<FJsonValue>>* Said = nullptr;
+	if (Receipt->TryGetArrayField(TEXT("suggestions"), Said))
+	{
+		for (const TSharedPtr<FJsonValue>& Each : *Said) Text += TEXT(" ") + Each->AsString();
+	}
+	return Text;
 }
 } // namespace McpAssetNotFoundGuidance

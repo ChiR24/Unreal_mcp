@@ -17,4 +17,7 @@ TArray<FString> Nearest(const FString& Wanted, int32 Max = 5);
 /** On a Receipt refused as not found (an errorCode holding NOT_FOUND or LOAD_FAILED, or INVALID_ASSET), for each missing
  *  path: a suggestion naming it and its nearest assets, under similarAssets. */
 void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& Arguments);
+/** What Add, and McpActorNotFoundGuidance's, tell of a call refused with this Code, as sentences to put behind its message:
+ *  a script's step is answered in one line of text. Empty when there is nothing to tell. */
+FString Hint(const FString& Code, const TSharedPtr<FJsonObject>& Arguments);
 } // namespace McpAssetNotFoundGuidance

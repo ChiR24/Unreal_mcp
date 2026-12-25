@@ -81,7 +81,10 @@ describe('the barrier settles as the bracket ends, and what runs on stops', () =
 
   it('stops a script at the step that breached, and answers a watched write at once', () => {
     const script = code('Domains/Scripts/McpScriptCall.cpp');
-    expect(script).toMatch(/Settle\(Reply, Subsystem\.GetCapturedErrorCount\(\) - ErrorsBefore, [^;]*\) &&\s*Contained\(\);/u);
+    // The first return after the step's reply is judged asks for both; what stands between only words a failure.
+    expect(script).toMatch(
+      /const bool bDone = Settle\(Reply, Subsystem\.GetCapturedErrorCount\(\) - ErrorsBefore, [^;]*\);(?:(?!\breturn\b)[\s\S])*return bDone && Contained\(\);/u,
+    );
     expect(script).toMatch(/if \(!Settle\(Reply, Reply\.LoggedErrors\.Num\(\), [^)]*\) \|\| !Contained\(\)\)/u);
     expect(sliceBetween(script, 'bool FRunner::Contained()', '\n}\n')).toMatch(
       /McpWriteBarrier::Breached\(RequestId\)[\s\S]*McpAuthorizationCodes::PathNotPermitted[\s\S]*return Fail\(/u,
