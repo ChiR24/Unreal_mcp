@@ -117,6 +117,9 @@ bool FMcpIdleMeshesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("asked for, the idle one is read again"), Again && Again->GetNumTriangles(0) > 0 && Again->GetNumTriangles(0) == Used->GetNumTriangles(0));
 	TestTrue(TEXT("where memory is short that history goes"), McpHandlerUtils::UnloadIdleMeshes(0, 0));
 	TestFalse(TEXT("and the mesh it held"), Done.IsValid());
+	Daily.Run(TEXT(R"((asset.process_asset :process "mesh_collision" :assetPath "/Game/DAILY/USED_DAILY" :collisionType "none"))"));
+	TestFalse(TEXT("but not for one the level draws, which nothing would free"), McpHandlerUtils::UnloadIdleMeshes(0, 0));
+	TestTrue(TEXT("whose step can still be undone"), Used.IsValid() && GEditor->Trans->GetQueueLength() > 0);
 	Open->GetPackage()->SetDirtyFlag(false);
 	return true;
 }

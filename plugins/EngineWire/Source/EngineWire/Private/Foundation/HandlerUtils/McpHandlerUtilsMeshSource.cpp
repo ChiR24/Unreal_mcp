@@ -1,6 +1,8 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 
+#include "Components/StaticMeshComponent.h"
 #include "Editor.h"
+#include "Editor/Transactor.h"
 #include "Engine/StaticMesh.h"
 #include "Foundation/Diagnostics/McpLowMemory.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsUnload.h"
@@ -8,6 +10,7 @@
 #include "MeshDescription.h"
 #include "Subsystems/AssetEditorSubsystem.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 
 namespace McpHandlerUtils
 {
@@ -117,16 +120,46 @@ static bool LetIdleGo()
 	}
 	return UnloadUnused(Idle);
 }
+
+// Whether the undo history is what still holds one of the noted meshes: a step changed it, or a part of it as its collision,
+// and no component draws it, the level's or a Blueprint's.
+static bool HistoryHolds()
+{
+	TSet<const UObject*> Drawn;
+	TSet<const UPackage*> Held;
+	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+	{
+		Drawn.Add(It->GetStaticMesh());
+	}
+	for (const TWeakObjectPtr<UStaticMesh>& Each : Touched)
+	{
+		if (Each.IsValid() && !Each->GetPackage()->IsDirty() && !Drawn.Contains(Each.Get()))
+		{
+			Held.Add(Each->GetPackage());
+		}
+	}
+	for (int32 Step = 0; GEditor->Trans && Held.Num() > 0 && Step < GEditor->Trans->GetQueueLength(); ++Step)
+	{
+		TArray<UObject*> Changed;
+		GEditor->Trans->GetTransaction(Step)->GetTransactionObjects(Changed);
+		if (Changed.ContainsByPredicate([&Held](const UObject* Object) { return Object && Held.Contains(Object->GetPackage()); }))
+		{
+			return true;
+		}
+	}
+	return false;
+}
 } // namespace MeshSourceParts
 
 bool UnloadIdleMeshes(uint64 Grown, uint64 Much)
 {
 	using namespace MeshSourceParts;
-	if (Touched.Num() == 0 || !GEditor || IsPlaySessionRunning() || McpLowMemory::EditorHolds() < HeldThen + Grown)
+	const bool bGrown = Grown == 0 || McpLowMemory::EditorHolds() >= HeldThen + Grown; // what it holds falls as well, by a little at any time
+	if (Touched.Num() == 0 || !GEditor || IsPlaySessionRunning() || !bGrown)
 	{
 		return false;
 	}
-	const bool bUndoToo = LetIdleGo() && McpLowMemory::EditorHolds() > Much && !GEditor->IsTransactionActive();
+	const bool bUndoToo = LetIdleGo() && McpLowMemory::EditorHolds() > Much && !GEditor->IsTransactionActive() && HistoryHolds();
 	if (bUndoToo)
 	{
 		GEditor->ResetTransaction(NSLOCTEXT("EngineWire", "IdleMeshes", "Meshes of earlier imports let go of"));

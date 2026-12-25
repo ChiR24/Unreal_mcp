@@ -31,6 +31,6 @@ void TrimMeshSources(int64 KeptTriangles = 1000000);
 // editor keeps about 400 bytes for each triangle imported in it until it closes: 90 million of them took it past what the
 // machine has. Asked where no handler holds a mesh (an import, before it begins), it collects garbage only once the editor
 // has grown by Grown bytes since it did last. The undo history holds each mesh a step of it changed: where the editor still
-// holds more than Much bytes, that history goes too (true then).
+// holds more than Much bytes, and that history one of them, it goes too (true then).
 bool UnloadIdleMeshes(uint64 Grown = 1024ull * 1024 * 1024, uint64 Much = MAX_uint64);
 } // namespace McpHandlerUtils
