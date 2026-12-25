@@ -19,7 +19,8 @@ const OWN_READER: string[] = [];
 
 describe('module rules', () => {
   it('read FeatureDetection.json only through the shared EngineWireFeatures (markerCount, unreadable files)', () => {
-    const shared = code(core).slice(code(core).indexOf('public static class EngineWireFeatures'));
+    const shared = code(core).split('internal static class EngineWireFeatureTable')[1] ?? '';
+    expect(code(core)).toMatch(/public static class EngineWireFeatures\s*\{[^}]*return EngineWireFeatureTable\.Detect\(Rules, EngineDir, Name\);/);
     expect(shared).toContain('markerCount');
     expect(shared).toMatch(/catch \(IOException\)/);
     expect(shared).toContain('ExternalDependencies.Add(Table);');
@@ -29,7 +30,8 @@ describe('module rules', () => {
     expect(OWN_READER.filter((name) => !ownReaders.includes(name)), 'moved to the shared reader: remove from OWN_READER').toEqual([]);
     for (const [name, text] of buildFiles) {
       if (/\bbool Detect\(string EngineDir, string Name\)/.test(text) && !OWN_READER.includes(name)) {
-        expect(code(text), name).toMatch(/return EngineWireFeatures\.Detect\(this, EngineDir, Name\);/);
+        const reader = existsSync(join(pluginsRoot, 'EngineWire', 'Source', name)) ? 'EngineWireFeatureTable' : 'EngineWireFeatures';
+        expect(code(text), name).toContain(`return ${reader}.Detect(this, EngineDir, Name);`);
       }
     }
   });

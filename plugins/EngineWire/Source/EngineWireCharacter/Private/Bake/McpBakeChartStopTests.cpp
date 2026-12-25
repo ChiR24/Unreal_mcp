@@ -17,7 +17,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpBakeChartRectTest, "EngineWire.Character.Ba
 bool FMcpBakeChartStopTest::RunTest(const FString& Parameters)
 {
 	(void)Parameters;
-	constexpr int32 Rim = 70000;
+	static constexpr int32 Rim = 70000;
 	TArray<FVector3d> Pos;
 	TArray<FVector2d> Uv;
 	const auto Corner = [&Pos, &Uv](int32 K)

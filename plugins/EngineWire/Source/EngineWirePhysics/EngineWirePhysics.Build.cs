@@ -4,8 +4,6 @@ using System;
 using System.IO;
 using UnrealBuildTool;
 
-#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
-
 /**
  * The Physics domain pack (v2 L3): destruction and structural collapse (animation_physics verify_destruction,
  * make_destructible, test_collapse), orbits and flight. It links no plugin, so it loads in every project. Simulation
@@ -49,6 +47,6 @@ public class EngineWirePhysics : ModuleRules
     // A FeatureDetection.json row, read by EngineWire's one shared reader (EngineWire.Build.cs).
     private bool Detect(string EngineDir, string Name)
     {
-        return EngineWireFeatures.Detect(this, EngineDir, Name);
+        return EngineWireFeatureTable.Detect(this, EngineDir, Name);
     }
 }

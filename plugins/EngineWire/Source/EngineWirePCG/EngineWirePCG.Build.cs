@@ -6,8 +6,6 @@ using System.Linq;
 using EpicGames.Core;
 using UnrealBuildTool;
 
-#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
-
 /**
  * The PCG domain pack: manage_pcg's handlers, linked against the PCG plugin in a module of their own, behind
  * IMcpDomainPack (EngineWire's Public/McpDomainPack.h).
@@ -52,6 +50,6 @@ public class EngineWirePCG : ModuleRules
     // A FeatureDetection.json row, as EngineWire.Build.cs's shared EngineWireFeatures reads it.
     private bool Detect(string EngineDir, string Name)
     {
-        return EngineWireFeatures.Detect(this, EngineDir, Name);
+        return EngineWireFeatureTable.Detect(this, EngineDir, Name);
     }
 }

@@ -23,6 +23,7 @@
 #define POTASSCO_APPLICATION_H_INCLUDED
 
 #pragma once
+#include <potassco/platform.h>
 #include <potassco/program_opts/program_options.h>
 #include <string>
 #include <utility>
@@ -104,7 +105,7 @@ protected:
 	Application();
 	virtual ~Application();
 	void     shutdown(bool hasError);
-	void     exit(int exitCode) const;
+	POTASSCO_ATTR_NORETURN void exit(int exitCode) const;
 	unsigned verbose() const;
 	void     setVerbose(unsigned v);
 	int      setAlarm(unsigned sec);

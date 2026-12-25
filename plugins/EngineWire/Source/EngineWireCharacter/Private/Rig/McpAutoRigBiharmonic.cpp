@@ -146,9 +146,8 @@ namespace McpAutoRig
 bool SolveCellWeights(const FSolidGrid& Grid, const FHandleCells& Cells, const FWeightOptions& Options, TArray<TArray<float>>& CellWeight, FWeightResult& Out,
 	FString& OutError, FString& OutCode)
 {
-	// The weights solve a sparse system with Eigen, whose headers (Eigen/Sparse ...) this engine install does not ship.
 	OutCode = TEXT("FEATURE_UNAVAILABLE");
-	OutError = TEXT("Bounded biharmonic weights need Eigen's sparse solver, whose headers this engine install does not ship");
+	OutError = TEXT("Bounded biharmonic weights need Eigen with sparse Cholesky or SparseLU, unavailable in this engine build");
 	return false;
 }
 } // namespace McpAutoRig

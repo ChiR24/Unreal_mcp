@@ -208,8 +208,11 @@ bool FMcpAutoRigTest::RunTest(const FString& Parameters)
 	Unweighted[0].Reset();
 	TestTrue(TEXT("an unweighted vertex fails"), AuditSkin(Bar, Chain, Unweighted, Audit)->GetObjectField(TEXT("rules"))->GetObjectField(TEXT("unweighted"))->GetNumberField(TEXT("failed")) == 1);
 #else
-	// An engine install without Eigen's module headers (probe EIGEN_HEADERS) has no sparse solver: the weights refuse.
-	TestFalse(TEXT("the weights refuse without Eigen"), SolveWeights(Bar, Chain, Options, R, Why, Code));
+	// This test must not accept a disabled solver when all the fallback headers are installed.
+#if MCP_HAS_EIGEN_DENSE && __has_include(<Eigen/SparseCore>) && __has_include(<Eigen/OrderingMethods>) && __has_include(<Eigen/SparseLU>)
+	AddError(TEXT("SparseLU is available but the build disabled biharmonic weights."));
+#endif
+	TestFalse(TEXT("the weights refuse without a usable solver"), SolveWeights(Bar, Chain, Options, R, Why, Code));
 	TestEqual(TEXT("as a feature this engine lacks"), Code, FString(TEXT("FEATURE_UNAVAILABLE")));
 #endif
 

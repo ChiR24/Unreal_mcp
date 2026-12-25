@@ -528,7 +528,7 @@ private:
 	struct ebo : public Allocator { // empty-base-optimization
 		typedef typename this_type::size_type size_type;
 		typedef typename this_type::allocator_type A;
-		pointer    buf;  // pointer to array
+		typename this_type::pointer buf;  // pointer to array
 		size_type  size; // current size (used elements)
 		size_type  cap;  // max size before regrow
 		ebo(size_type n, const Allocator& a) : Allocator(a), buf(0), size(0), cap(n) {
@@ -579,4 +579,3 @@ inline void swap(pod_vector<T, A>& lhs, pod_vector<T, A>& rhs) {
 }
 
 #endif
-

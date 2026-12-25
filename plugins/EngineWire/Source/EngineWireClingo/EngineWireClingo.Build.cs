@@ -5,8 +5,6 @@ using System.IO;
 using System.Reflection;
 using UnrealBuildTool;
 
-#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
-
 // clingo 5.8.3 (Potassco, MIT), built from its sources under ThirdParty/clingo. The module holds upstream code only (and
 // its one-line module file), so it is built as upstream builds it (EngineWireVendoredModule below: exceptions, RTTI,
 // no unity, upstream's warnings off). Its users see clingo's C interface (libclingo/clingo.h), whose calls report
@@ -38,12 +36,14 @@ public class EngineWireClingo : ModuleRules {
 // names, macros tested while undefined, code after a return) off. Those settings are made only here, so every module
 // of EngineWire's own code builds with the engine's default warnings. The warning settings moved into
 // CppCompileWarningSettings in 5.5, so each is set where this engine has it.
-public static class EngineWireVendoredModule {
+internal static class EngineWireVendoredModule {
     public static void Configure(ModuleRules Rules, bool bUseRtti) {
         Rules.PCHUsage = ModuleRules.PCHUsageMode.NoPCHs;
         Rules.bUseUnity = false;
         Rules.bEnableExceptions = true;
         Rules.bUseRTTI = bUseRtti;
+        // Both upstream libraries read environment variables through the standard getenv API.
+        Rules.PrivateDefinitions.Add("_CRT_SECURE_NO_WARNINGS");
         foreach (string Name in new string[] { "ShadowVariableWarningLevel", "UndefinedIdentifierWarningLevel", "UnreachableCodeWarningLevel" }) {
             SetWhereFound(Rules, Name, Enum.Parse(typeof(WarningLevel), "Off"));
         }

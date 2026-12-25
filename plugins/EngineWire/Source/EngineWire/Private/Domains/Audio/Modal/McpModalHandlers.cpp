@@ -134,8 +134,7 @@ bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, co
 
 namespace McpAudioHandlers
 {
-// The modal solver's Eigen umbrella headers ship with UE 5.5 and later; a build without them reads the actions
-// unavailable (their records' availability.compiled) and is answered here.
+// A build without a usable sparse solver reports the actions unavailable.
 bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, const FString& Lower, const TSharedPtr<FJsonObject>& Payload,
                         TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
@@ -144,7 +143,7 @@ bool HandleModalActions(UEngineWireSubsystem* Self, const FString& RequestId, co
         return false;
     }
     Self->SendAutomationError(Socket, RequestId,
-        FString::Printf(TEXT("%s needs the Eigen headers an engine of UE 5.5 or later ships; this build has none. Nothing was done."), *Lower),
+        FString::Printf(TEXT("%s needs Eigen with sparse Cholesky or SparseLU, unavailable in this engine build. Nothing was done."), *Lower),
         TEXT("NOT_SUPPORTED_IN_VERSION"));
     return true;
 }

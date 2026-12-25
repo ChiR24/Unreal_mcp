@@ -616,7 +616,9 @@ void Translator::showTerm(DomainData &data, Symbol term, LitVec cond) {
     termOutput_.todo.try_emplace(term, Formula{}).first.value().emplace_back(data.clause(std::move(cond)));
 }
 
-unsigned Translator::nodeUid(Symbol v) { return nodeUids_.try_emplace(v, nodeUids_.size()).first.value(); }
+unsigned Translator::nodeUid(Symbol v) {
+    return nodeUids_.try_emplace(v, static_cast<unsigned>(nodeUids_.size())).first.value();
+}
 
 LiteralId Translator::removeNotNot(DomainData &data, LiteralId lit) {
     if (lit.sign() == NAF::NOTNOT) {

@@ -5,8 +5,6 @@ using System.IO;
 using EpicGames.Core;
 using UnrealBuildTool;
 
-#pragma warning disable CS0436 // a rules class shared across files: see EngineWire.Build.cs
-
 /**
  * The modular rig solver: assemble_modular_rig's Control Rig half (the rig made from the mesh, its modules wired,
  * calibrated, proved and saved), linked against Control Rig in a module of its own so the Character pack, which loads in
@@ -39,6 +37,6 @@ public class EngineWireModularRig : ModuleRules
     // A FeatureDetection.json row, as EngineWire.Build.cs's shared EngineWireFeatures reads it.
     private bool Detect(string EngineDir, string Name)
     {
-        return EngineWireFeatures.Detect(this, EngineDir, Name);
+        return EngineWireFeatureTable.Detect(this, EngineDir, Name);
     }
 }

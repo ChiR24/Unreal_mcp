@@ -4,7 +4,7 @@
 
 #include "Algo/Sort.h"
 
-#if MCP_HAS_EIGEN_HEADERS
+#if MCP_HAS_EIGEN_DENSE
 PRAGMA_DEFAULT_VISIBILITY_START
 THIRD_PARTY_INCLUDES_START
 #include <Eigen/Dense>
@@ -72,7 +72,7 @@ FLattice FitBox(const TArray<FVector3d>& Points, double Padding)
 	for (const FVector3d& P : Points) Mean += P;
 	Mean /= Points.Num();
 	FVector3d Axis[3];
-#if MCP_HAS_EIGEN_HEADERS
+#if MCP_HAS_EIGEN_DENSE
 	Eigen::Matrix3d Cov = Eigen::Matrix3d::Zero();
 	for (const FVector3d& P : Points)
 	{

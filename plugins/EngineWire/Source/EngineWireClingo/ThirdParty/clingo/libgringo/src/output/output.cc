@@ -705,7 +705,7 @@ void ASPIFOutBackend::endStep() {
                 // show atom-like symbols directly associated with an atom
                 auto &clause = formula.front();
                 if (clause.size() == 1 && clause.front() > 0) {
-                    auto atom = clause.front();
+                    auto atom = static_cast<Potassco::Atom_t>(clause.front());
                     out_->addAtom(sym, atom, facts_.find(atom) != facts_.end());
                     continue;
                 }

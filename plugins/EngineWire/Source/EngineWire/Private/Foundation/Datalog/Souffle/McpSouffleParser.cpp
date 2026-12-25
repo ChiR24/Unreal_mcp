@@ -9,6 +9,7 @@
 // multiple heads.
 
 #include "Foundation/Datalog/Souffle/McpSouffleParser.h"
+#include "Misc/ScopeExit.h"
 
 namespace McpDatalog::Souffle
 {
@@ -53,7 +54,8 @@ bool FSouffleParser::Fail(const FString& What)
 
 bool FSouffleParser::Deeper(TFunctionRef<bool()> Inner)
 {
-	const TGuardValue<int32> Nested(Nesting, Nesting + 1);
+	++Nesting;
+	ON_SCOPE_EXIT { --Nesting; };
 	// mcp-cap: input (refused with the line and the limit)
 	return Nesting > MaxDepth ? Fail(FString::Printf(TEXT("it nests more than %d deep"), MaxDepth)) : Inner();
 }

@@ -21,7 +21,7 @@
 #include "Sound/SoundSubmix.h"
 
 namespace McpJuiceLive {
-class FEar : public ISubmixBufferListener {
+class FEar final : public ISubmixBufferListener {
 public:
   mutable FCriticalSection Lock;
   TArray<float> Mono;
