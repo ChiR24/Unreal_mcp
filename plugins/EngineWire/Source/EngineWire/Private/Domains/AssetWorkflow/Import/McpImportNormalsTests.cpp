@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_IMPORT_INTO_FOLDER
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/Base64.h"
@@ -12,6 +13,24 @@
 #include "StaticMeshResources.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportNormalsTest, "EngineWire.AssetWorkflow.ImportOverNormals", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportReusedTest, "EngineWire.AssetWorkflow.ImportReusedMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The materials a file shares with those already in the folder are told of in one sentence, not one each.
+bool FMcpImportReusedTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    TArray<FMcpImportClash> Clashes;
+    for (const TCHAR* Name : {TEXT("Brass"), TEXT("Cream"), TEXT("Rope")})
+    {
+        Clashes.Add({TEXT("Material"), Name, FString(TEXT("/Game/Props/")) + Name, FString()});
+        Clashes.Last().bReused = true;
+    }
+    const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+    McpAppendClashWarnings(Clashes, TSet<FString>(), FString(), FString(), Reply);
+    const TArray<FString> Said = McpHandlerUtils::GetStringArrayField(Reply, TEXT("warnings"));
+    return TestEqual(TEXT("one warning"), Said.Num(), 1) &&
+        TestTrue(TEXT("with the folder and the three names"), Said[0].Contains(TEXT("/Game/Props has")) && Said[0].Contains(TEXT("Brass, Cream, Rope")));
+}
 
 namespace
 {

@@ -86,7 +86,12 @@ inline TSet<FString> McpPackagesOf(const TArray<UObject *> &Objects) {
 // is not said unchanged.
 inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const TSet<FString> &MadePackages,
                                    const FString &PrimaryWas, const FString &PrimaryIs, const TSharedPtr<FJsonObject> &Resp) {
+  TMap<FString, TArray<FString>> Reused; // by folder: a file's materials stand there already as a rule, all of them
   for (const FMcpImportClash &Each : Clashes) {
+    if (Each.bReused) {
+      Reused.FindOrAdd(FPackageName::GetLongPackagePath(Each.Taken)).Add(FPackageName::GetShortName(Each.Taken));
+      continue;
+    }
     if (Each.bNormals) {
       McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("%s was set to compute its own normals, so it would not have been shaded as in the file: it uses the file's normals now. manage_geometry configure_mesh_lods (lodOp set_settings, lodIndex 0, recomputeNormals true) sets it back."), *Each.Taken));
       continue;
@@ -96,9 +101,7 @@ inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const
     const FString Held = MadePackages.Contains(Each.Taken)
         ? FString::Printf(TEXT("%s holds another of the file's assets, which this import put there"), *Each.Taken)
         : FString::Printf(TEXT("%s is already there and was left as it was"), *Each.Taken);
-    McpHandlerUtils::AppendWarning(Resp, Each.bReused
-        ? FString::Printf(TEXT("The file's material %s was not imported: what uses it uses %s, which was already there under that name (Interchange reuses a material of the same name)."), *Each.Name, *Each.Taken)
-        : Each.Made.IsEmpty()
+    McpHandlerUtils::AppendWarning(Resp, Each.Made.IsEmpty()
         ? FString::Printf(TEXT("The file's %s %s was not imported: %s, and a thousand names beside it are taken."), *Each.Kind, *Each.Name, *Held)
         : Each.bEarlier && bMade
         ? FString::Printf(TEXT("The file's %s %s replaced %s, which an earlier import of this same file made for it."), *Each.Kind, *Each.Name, *Made)
@@ -107,6 +110,10 @@ inline void McpAppendClashWarnings(const TArray<FMcpImportClash> &Clashes, const
         : bMade
         ? FString::Printf(TEXT("The file's %s %s was imported as %s: %s."), *Each.Kind, *Each.Name, *Made, *Held)
         : FString::Printf(TEXT("The file's %s %s was not imported: %s, and the importer made nothing at %s instead."), *Each.Kind, *Each.Name, *Held, *Made));
+  }
+  for (const TPair<FString, TArray<FString>> &Folder : Reused) {
+    McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("Not imported, for %s has materials of these names, which the file's meshes use now: %s."),
+                                                         *Folder.Key, *FString::Join(Folder.Value, TEXT(", "))));
   }
 }
 

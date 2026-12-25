@@ -2,8 +2,8 @@
 //
 // audit_placement's broken-content kinds (McpAuditFinding.h): what a level shows wrong once it plays, found from
 // how each part is set up rather than by looking. t_pose: a skeletal mesh with nothing to animate it (no Anim Blueprint,
-// no animation, no leader pose, no physics), so it stands in its bind pose. uv_inversion: a static mesh whose triangles
-// turn their UVs the other way from the binormal sign their vertices store, so the normal map lights them inside out.
+// no animation, no leader pose, no physics), so it stands in its bind pose. uv_inversion: a static mesh drawn with a normal
+// map whose surface turns its UVs the other way from the binormal sign its vertices store, so that map lights it inside out.
 // physics_*: a body that simulates with no collision (it falls through the world), with nothing under it within a
 // kilometre (it falls forever), or that starts inside blocking geometry (the solver pushes it out at play start).
 // What each part is read here; the judgments are rule set content's (Resources/Rules/content.dl).
@@ -22,6 +22,7 @@
 #endif
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Materials/Material.h"
 #include "StaticMeshResources.h"
 #include "UObject/ObjectKey.h"
 
@@ -32,8 +33,26 @@ namespace
 constexpr int32 MaxUvTriangles = 300000;
 constexpr double FallDistance = 100000.0; // cm swept straight down for ground
 
-// The share of LOD 0's triangles whose UV winding disagrees with their corners' stored binormal sign; -1 when the
-// mesh keeps no CPU copy of its vertices or is too large to read. Cached per mesh and render data.
+// Whether Part is lit by the signs its mesh stores: a Nanite mesh works its tangents out from its UVs as it is drawn, and a
+// material with no normal of its own never asks for them. The warning came for both, and nobody could act on it.
+bool ReadsStoredTangents(const UStaticMeshComponent& Part)
+{
+    const UStaticMesh* Mesh = Part.GetStaticMesh();
+    for (int32 Slot = 0; !MCP_STATIC_MESH_NANITE_ENABLED(Mesh) && Slot < Part.GetNumMaterials(); ++Slot)
+    {
+        const UMaterialInterface* Drawn = Part.GetMaterial(Slot);
+        const UMaterial* Base = Drawn ? Drawn->GetMaterial() : nullptr;
+        if (Base && Base->bTangentSpaceNormal && Base->HasNormalConnected())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The share of LOD 0's surface whose UV winding disagrees with its corners' stored binormal sign, by area: slivers no eye
+// finds are many of a mesh's triangles. -1 when it keeps no CPU copy of its vertices or is too large to read. Cached per
+// mesh and render data.
 double FlippedUvShare(const UStaticMesh& Mesh)
 {
     static TMap<TObjectKey<UStaticMesh>, TPair<const void*, double>> Cache;
@@ -48,7 +67,7 @@ double FlippedUvShare(const UStaticMesh& Mesh)
     const int32 Corners = Lod ? Lod->IndexBuffer.GetNumIndices() : 0;
     if (Vertices && Vertices->GetTangentData() && Vertices->GetTexCoordData() && Vertices->GetNumTexCoords() > 0 && Corners > 0 && Corners / 3 <= MaxUvTriangles)
     {
-        int32 Flipped = 0, Judged = 0;
+        double Flipped = 0.0, Judged = 0.0;
         for (int32 Corner = 0; Corner + 2 < Corners; Corner += 3)
         {
             const uint32 I[3] = {Lod->IndexBuffer.GetIndex(Corner), Lod->IndexBuffer.GetIndex(Corner + 1), Lod->IndexBuffer.GetIndex(Corner + 2)};
@@ -71,10 +90,10 @@ double FlippedUvShare(const UStaticMesh& Mesh)
             {
                 Stored += Vertices->VertexTangentZ(Vertex).W < 0.f ? -1 : 1;
             }
-            ++Judged;
-            Flipped += (Actual < 0.f) != (Stored < 0) ? 1 : 0;
+            Judged += Normal.Size();
+            Flipped += (Actual < 0.f) != (Stored < 0) ? Normal.Size() : 0.0;
         }
-        Share = Judged > 0 ? double(Flipped) / Judged : 0.0;
+        Share = Judged > 0.0 ? Flipped / Judged : 0.0;
     }
     Cache.Add(&Mesh, {Render, Share});
     return Share;
@@ -128,7 +147,7 @@ void ReadBroken(const AActor& Actor, int32 A, FContentRead& Read)
             Read.Facts.Add(TEXT("skin"), {BrokenNumber(A), BrokenNumber(P), McpDatalog::FValue::Symbol(ModeName(Skin->GetAnimationMode())), BrokenNumber(HasLeader(*Skin) ? 1 : 0),
                                           BrokenNumber(Skin->AnimClass != nullptr ? 1 : 0), BrokenNumber(Skin->AnimationData.AnimToPlay != nullptr ? 1 : 0), BrokenNumber(Skin->IsSimulatingPhysics() ? 1 : 0)});
         }
-        if (const UStaticMeshComponent* Static = Cast<UStaticMeshComponent>(Part); Static && Static->GetStaticMesh())
+        if (const UStaticMeshComponent* Static = Cast<UStaticMeshComponent>(Part); Static && Static->GetStaticMesh() && ReadsStoredTangents(*Static))
         {
             Read.Facts.Add(TEXT("uv"), {BrokenNumber(A), BrokenNumber(P), McpDatalog::FValue::Float(FlippedUvShare(*Static->GetStaticMesh()))});
         }
@@ -188,7 +207,7 @@ FString BrokenSentence(const FString& Kind, const UPrimitiveComponent& Part, con
         return FString::Printf(TEXT("'%s' has no Anim Blueprint, animation or leader pose to drive it: it stands in its bind pose in play"), *Name);
     }
     const UStaticMesh* Mesh = CastChecked<UStaticMeshComponent>(&Part)->GetStaticMesh();
-    return FString::Printf(TEXT("%.1f%% of %s's triangles turn their UVs against the binormal sign their vertices store: its normal map lights them inside out (recompute tangents, or fix the mirrored UVs)"),
+    return FString::Printf(TEXT("%.1f%% of %s's surface turns its UVs against the binormal sign its vertices store: the normal map lights that part inside out (recompute tangents, or fix the mirrored UVs)"),
                            FlippedUvShare(*Mesh) * 100.0, *Mesh->GetName());
 }
 } // namespace McpContentAudit
