@@ -123,7 +123,7 @@ public:
         FString File, Aside;
         FMD5Hash Hash;
         // Disarm cleanup on failure. The error must give the user the retained file.
-        FString Retain() { FString Path = MoveTemp(Aside); Aside.Reset(); return Path; }
+        FString Retain() { FString Kept = MoveTemp(Aside); Aside.Reset(); return Kept; }
         ~FSavedFile();
     };
 
