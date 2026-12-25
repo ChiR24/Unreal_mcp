@@ -39,6 +39,25 @@ bool McpApplyComponentStaticMesh(UActorComponent *Component, const FString &Name
   OutApplied.Add(Name);
   return true;
 }
+
+// The engine attaches no static part to one that may move: it lets go of the part with a line in the log, and from then on the
+// part stands at the level's origin. An empty actor's own root is made static with its part; of any other the answer is what
+// stands in the way. False when the part cannot be static.
+bool McpParentLetsItBeStatic(const USceneComponent &Part, TArray<FString> &OutApplied, TArray<FString> &OutWarnings) {
+  USceneComponent *const Parent = Part.GetAttachParent();
+  if (!Parent || Parent->Mobility == EComponentMobility::Static) {
+    return true;
+  }
+  if (Parent->GetClass() != USceneComponent::StaticClass() || Parent->CreationMethod != EComponentCreationMethod::Instance || Parent->GetAttachParent()) {
+    OutWarnings.Add(FString::Printf(TEXT("Failed to set Mobility: %s hangs on %s, which may move, and a static part hangs on static ones only. Set that one's Mobility first"),
+                                    *Part.GetName(), *Parent->GetName()));
+    return false;
+  }
+  Parent->Modify();
+  Parent->SetMobility(EComponentMobility::Static);
+  OutApplied.Add(Parent->GetName() + TEXT(".Mobility"));
+  return true;
+}
 } // namespace
 
 bool McpIsComponentSetterKey(const UActorComponent *Component, const FString &Name) {
@@ -68,8 +87,10 @@ void McpApplyComponentProperties(UActorComponent *Component, const TSharedPtr<FJ
     }
     // A value that did not land used to vanish without a warning.
     if (SC && Val >= EComponentMobility::Static && Val <= EComponentMobility::Movable) {
-      SC->SetMobility(static_cast<EComponentMobility::Type>(Val));
-      OutApplied.Add(PropertyName);
+      if (Val != EComponentMobility::Static || McpParentLetsItBeStatic(*SC, OutApplied, OutWarnings)) {
+        SC->SetMobility(static_cast<EComponentMobility::Type>(Val));
+        OutApplied.Add(PropertyName);
+      }
     } else {
       OutWarnings.Add(FString::Printf(
           TEXT("Failed to set %s: expects Static, Stationary or Movable on a scene component"), *PropertyName));

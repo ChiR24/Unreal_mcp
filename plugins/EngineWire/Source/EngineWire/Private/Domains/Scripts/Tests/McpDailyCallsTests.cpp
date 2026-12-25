@@ -22,6 +22,7 @@
 #include "PhysicsEngine/BodySetup.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyActorsTest, "EngineWire.Daily.Actors", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyStaticPartsTest, "EngineWire.Daily.StaticParts", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyMaterialsTest, "EngineWire.Daily.Materials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyBlueprintsTest, "EngineWire.Daily.Blueprints", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyMeshesTest, "EngineWire.Daily.Meshes", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -69,6 +70,35 @@ bool FMcpDailyActorsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("one undo brings it back"), GEditor->UndoTransaction() && Daily.Actor<AActor>(TEXT("_A")));
     Daily.Run(TEXT(R"((control_actor.delete :deleteScope "by_tag" :tag "DAILY"))"), {TEXT("control_actor.delete")});
     TestTrue(TEXT("both go by their tag"), !Daily.Actor<AActor>(TEXT("_A")) && !Daily.Actor<AActor>(TEXT("_B")));
+    return true;
+}
+
+// Floor tiles on an empty actor, whose root is made movable, as the editor makes it: the static part was attached to nothing, stood
+// at the level's origin, and the call answered success. On a mesh that moves it is refused.
+bool FMcpDailyStaticPartsTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    FMcpDaily Daily(*this);
+    const FString Read = Daily.Run(TEXT(R"(
+(control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.Actor" :actorName "DAILY_A" :location (list 0 0 320000))
+(control_actor.edit_component :edit "add" :actorName "DAILY_A" :componentType "InstancedStaticMeshComponent" :componentName "Tiles" :meshPath "/Engine/BasicShapes/Cube" :properties (obj :Mobility "Static"))
+(control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_B" :location (list 900 0 320000))
+(control_actor.edit_component :edit "set_property" :actorName "DAILY_B" :componentName "StaticMeshComponent" :propertyName "Mobility" :value "Movable")
+(let lid (try (control_actor.edit_component :edit "add" :actorName "DAILY_B" :componentType "StaticMeshComponent" :componentName "Lid" :meshPath "/Engine/BasicShapes/Cube" :properties (obj :Mobility "Static")) "refused"))
+(return (list (if (== lid "refused") "refused" "taken")))
+)"));
+    AActor* const Empty = Daily.Actor<AActor>(TEXT("_A"));
+    AActor* const Moving = Daily.Actor<AActor>(TEXT("_B"));
+    if (Daily.bOff || !TestTrue(TEXT("both stand in the level"), Empty && Moving))
+    {
+        return Daily.bOff;
+    }
+    const USceneComponent* const Tiles = FindObject<USceneComponent>(Empty, TEXT("Tiles"));
+    TestTrue(TEXT("the tiles stand at their actor, which is static with them"), Tiles && Tiles->GetAttachParent() && Tiles->GetAttachParent() == Empty->GetRootComponent() &&
+             Tiles->Mobility == EComponentMobility::Static && Tiles->GetComponentLocation().Equals(FVector(0.0, 0.0, 320000.0), 0.1));
+    TestEqual(TEXT("a static part of a moving mesh is refused"), Read, FString(TEXT("refused")));
+    const USceneComponent* const Lid = FindObject<USceneComponent>(Moving, TEXT("Lid"));
+    TestTrue(TEXT("and hangs on it all the same"), Lid && Lid->GetAttachParent() == Moving->GetRootComponent());
     return true;
 }
 
