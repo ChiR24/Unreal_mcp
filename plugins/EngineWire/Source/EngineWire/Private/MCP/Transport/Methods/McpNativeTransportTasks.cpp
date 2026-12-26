@@ -86,7 +86,7 @@ EMcpTaskCancel FMcpNativeTransport::CancelTask(
 	const FString Message = bWaiting
 		? FString(TEXT("Cancelled before it started: it was still waiting in the editor's queue."))
 		: bStoppable
-		? FString::Printf(TEXT("Cancelled: %s was stopped."), Task.Label.IsEmpty() ? TEXT("the work") : *Task.Label)
+		? FString::Printf(TEXT("Cancelled: %s was stopped. get_task_result reads what it had done by then."), Task.Label.IsEmpty() ? TEXT("the work") : *Task.Label)
 		: FString(TEXT("Cancelled, but the step that was running cannot be interrupted, so Unreal finishes it; what it did is ")
 			TEXT("kept under manage_tools get_task_result."));
 	TaskResults.NoteCancelled(TaskId, Message);

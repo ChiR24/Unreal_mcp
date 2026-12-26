@@ -15,6 +15,13 @@ FString McpLocalToolReply(const TSharedPtr<FJsonValue>& Id, const TSharedPtr<FJs
 	return FMcpJsonRpc::BuildResponse(Id, FMcpJsonRpc::BuildToolResult(bSuccess, Message, Result, ErrorCode));
 }
 
+// As get_task_result's contract names it.
+static const TCHAR* TaskState(const FMcpTaskStore::FTask& Task, bool bWaiting)
+{
+	return Task.Status == EMcpTaskStatus::Cancelled ? TEXT("cancelled") : Task.Status == EMcpTaskStatus::Failed ? TEXT("lost")
+		: Task.IsTerminal() ? TEXT("done") : bWaiting ? TEXT("queued") : TEXT("running");
+}
+
 bool FMcpNativeTransport::TryHandleLocalToolCall(
 	const FString& ToolName, const TSharedPtr<FJsonObject>& Arguments,
 	const TSharedPtr<FJsonValue>& Id, FSocket* ClientSocket,
@@ -43,10 +50,10 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 	// manage_tools response.
 	TSharedPtr<FJsonObject> Result;
 	FString CancelId;
-	if (Action == TEXT("get_task_result") || Action == TEXT("cancel_task"))
+	if (Action == TEXT("get_task_result") || Action == TEXT("cancel_task") || Action == TEXT("list_tasks"))
 	{
 		FString TaskId;
-		Arguments->TryGetStringField(TEXT("taskId"), TaskId);
+		if (Action != TEXT("list_tasks")) Arguments->TryGetStringField(TEXT("taskId"), TaskId);
 		const FString Principal = McpNativeCallOwner(GetSessionPrincipal(SessionId));
 		// waitSeconds: the answer comes when the task ends, that long after at the latest. Answered at once, 66 of 148 such
 		// questions found the task still open, and the next one came a minute later.
@@ -79,13 +86,33 @@ bool FMcpNativeTransport::TryHandleLocalToolCall(
 TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId, const FString& Principal, FString* OutCancelId)
 {
 	TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+	// No id: the caller's own, newest first. A session that had lost one (its context cut short) had no way to its result.
+	if (TaskId.IsEmpty() && !OutCancelId)
+	{
+		TArray<TSharedPtr<FJsonValue>> Rows;
+		int32 Open = 0;
+		for (const TPair<FString, FMcpTaskStore::FTask>& Each : TaskResults.List(Principal))
+		{
+			const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+			Row->SetStringField(TEXT("taskId"), Each.Key);
+			Row->SetStringField(TEXT("capability"), Each.Value.Label);
+			Row->SetStringField(TEXT("state"), TaskState(Each.Value, Subsystem && Subsystem->IsAutomationRequestWaiting(Each.Key)));
+			Row->SetNumberField(TEXT("secondsAgo"), FMath::RoundToDouble((FDateTime::UtcNow() - Each.Value.CreatedAt).GetTotalSeconds()));
+			Open += Each.Value.IsTerminal() ? 0 : 1;
+			Rows.Add(MakeShared<FJsonValueObject>(Row));
+		}
+		Out->SetBoolField(TEXT("success"), true);
+		Out->SetStringField(TEXT("message"), FString::Printf(TEXT("%d task(s) of yours are kept; %d still working."), Rows.Num(), Open));
+		Out->SetArrayField(TEXT("tasks"), Rows);
+		return Out;
+	}
 	FMcpTaskStore::FTask Task;
 	if (!TaskResults.Find(TaskId, Principal, Task))
 	{
 		Out->SetBoolField(TEXT("success"), false);
 		Out->SetStringField(TEXT("errorCode"), TEXT("TASK_NOT_FOUND"));
 		Out->SetStringField(TEXT("error"), FString::Printf(
-			TEXT("No task %s: only a call that answered with a task is kept, across editor restarts: every one still working, and up to %d in all for each caller."),
+			TEXT("No task %s: only a call that answered with a task is kept, across editor restarts: every one still working, and up to %d in all for each caller. get_task_result without taskId lists yours."),
 			*TaskId, FMcpTaskStore::MaxKept));
 		return Out;
 	}
@@ -113,9 +140,7 @@ TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId,
 	}
 	if (Task.IsTerminal())
 	{
-		const TCHAR* State = Task.Status == EMcpTaskStatus::Cancelled ? TEXT("cancelled")
-			: Task.Status == EMcpTaskStatus::Failed ? TEXT("lost") : TEXT("done");
-		Out->SetStringField(TEXT("state"), State);
+		Out->SetStringField(TEXT("state"), TaskState(Task, false));
 		Out->SetStringField(TEXT("message"), !Said.IsEmpty() ? Said : !Task.StatusMessage.IsEmpty()
 			? FString::Printf(TEXT("Task %s: %s"), *TaskId, *Task.StatusMessage) : FString::Printf(TEXT("Task %s is done."), *TaskId));
 		return Out;
@@ -130,7 +155,7 @@ TSharedPtr<FJsonObject> FMcpNativeTransport::DescribeTask(const FString& TaskId,
 		}
 	}
 	const bool bWaiting = Subsystem && Subsystem->IsAutomationRequestWaiting(TaskId);
-	Out->SetStringField(TEXT("state"), bWaiting ? TEXT("queued") : TEXT("running"));
+	Out->SetStringField(TEXT("state"), TaskState(Task, bWaiting));
 	if (Percent > 0.0f)
 	{
 		Out->SetNumberField(TEXT("progress"), FMath::Min(Percent, 100.0f) / 100.0f);

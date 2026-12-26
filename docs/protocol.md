@@ -199,7 +199,7 @@ A long call becomes a task in one of three ways, and every way reads back the sa
 
 | Client | How a call becomes a task | How it is read and stopped |
 | --- | --- | --- |
-| **Any** | a `tools/call` still open at 27 s answers a success receipt whose `task.state` is `running` or `queued`; the work goes on | `manage_tools get_task_result` (`waitSeconds`, up to 25, holds the answer until the task ends) / `cancel_task` |
+| **Any** | a `tools/call` still open at 27 s answers a success receipt whose `task.state` is `running` or `queued`; the work goes on | `manage_tools get_task_result` (`waitSeconds`, up to 25, holds the answer until the task ends; without `taskId` it lists the caller's own tasks) / `cancel_task` |
 | **2025-11-25 session** | `initialize` advertises `capabilities.tasks { list, cancel, requests.tools.call }` and the `unreal` tool carries `execution.taskSupport: "optional"`. A `tools/call` with `params.task` answers `CreateTaskResult` (`{ task }`) | `tasks/get`, `tasks/result` (held open as an SSE stream until the task ends, then the call's own result with `_meta["io.modelcontextprotocol/related-task"]`), `tasks/list` and `tasks/cancel` follow the spec. A tool result with `isError` reports `failed`; `tasks/cancel` on an ended task answers `-32602` |
 | **2026-07-28 with the tasks extension** | a call still open near the client's time limit answers a task handle | `tasks/get` and `tasks/cancel`: [see above](#2026-07-28-requests) |
 

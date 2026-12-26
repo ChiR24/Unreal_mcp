@@ -201,7 +201,7 @@ private:
 		const FString& SessionId, const FString& CorsOrigin);
 	bool TryHandleLocalToolCall(const FString& ToolName, const TSharedPtr<FJsonObject>& Arguments,
 		const TSharedPtr<FJsonValue>& Id, FSocket* ClientSocket, const FString& SessionId, const FString& CorsOrigin);
-	// manage_tools get_task_result, and cancel_task when OutCancelId is given: a task, for the principal that sent it.
+	// manage_tools get_task_result, and cancel_task when OutCancelId is given: a task, for the principal that sent it; no id lists its own.
 	TSharedPtr<FJsonObject> DescribeTask(const FString& TaskId, const FString& Principal, FString* OutCancelId = nullptr);
 
 	// Route a tools/call whose name is the 'unreal' gateway tool.

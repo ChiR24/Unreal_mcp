@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Material instances** take static switches in `parameters`, and a value tells its own kind (a number, a colour, a texture path, true or false). A colour property takes `[r, g, b]`.
 - **Unload and reload**: `process_asset` `unload` gives back the memory of saved assets nothing uses, without a restart, and says of each that stays who uses it. `reload` reads assets again from their files, such as a mesh a stopped script left half undone.
 - **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots. With `keep` a long batch that stops early keeps what its finished steps did, and names those assets. They work with `round`, `abs`, `floor`, `ceil`, `sqrt`, `min`, `max`, `sum` and `join`.
+- **Your running calls**: `get_task_result` without `taskId` lists them, for a session that has lost an id. `cancel_task` says that what a stopped script had read by then is kept.
 
 </details>
 

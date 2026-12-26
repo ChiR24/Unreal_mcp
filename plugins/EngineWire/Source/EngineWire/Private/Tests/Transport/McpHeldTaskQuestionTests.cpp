@@ -1,5 +1,5 @@
 // McpHeldTaskQuestionTests.cpp — a get_task_result sent with waitSeconds is answered the moment its task ends, and once its
-// time is over with how the task stands: over real connections.
+// time is over with how the task stands: over real connections. Sent without an id it lists the caller's own tasks.
 
 #include "MCP/Transport/McpNativeTransport.h"
 #include "Tests/Transport/McpBridgeSocketTestPair.h"
@@ -64,6 +64,18 @@ bool FMcpHeldTaskQuestionTest::RunTest(const FString& Parameters)
 	Transport.SettleTaskWaiters(Task);
 	TestTrue(TEXT("and answered as the task ends"), SaysState(Heard(Long.Client), TEXT("done")));
 	TestEqual(TEXT("with nobody left waiting"), Transport.TaskWaiters.Num(), 0);
+
+	Transport.TaskResults.NoteRunning(TEXT("held-question-b"), Principal, TEXT("a later call"), FDateTime::UtcNow());
+	Transport.TaskResults.NoteRunning(TEXT("held-question-c"), TEXT("somebody-else"), TEXT("another's call"), FDateTime::UtcNow());
+	FString Listed;
+	const TSharedPtr<FJsonObject> Own = Transport.DescribeTask(FString(), Principal, nullptr);
+	for (const TSharedPtr<FJsonValue>& Row : Own->GetArrayField(TEXT("tasks")))
+	{
+		Listed += Row->AsObject()->GetStringField(TEXT("taskId")) + TEXT(" ") + Row->AsObject()->GetStringField(TEXT("state")) + TEXT("; ");
+	}
+	TestEqual(TEXT("without an id the caller's own tasks are listed, newest first"), Listed, FString(TEXT("held-question-b running; held-question-a done; ")));
+	FString Stop;
+	TestFalse(TEXT("a cancel without one stops nothing"), Transport.DescribeTask(FString(), Principal, &Stop)->GetBoolField(TEXT("success")));
 	McpBridgeSocketTest::Destroy(Short.Client);
 	McpBridgeSocketTest::Destroy(Long.Client);
 	return true;

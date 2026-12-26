@@ -278,15 +278,17 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     action: 'get_task_result',
     family: 'tool-status',
     topics: ['task result', 'still running result', 'long call result', 'read finished call', 'task state', 'task lost after restart'],
-    summary: 'Read a call that answered "still running": whether it is queued, running, done, cancelled or lost (the editor closed while it ran), and once done the reply it would have given.',
+    summary: 'Read a call that answered "still running": whether it is queued, running, done, cancelled or lost (the editor closed while it ran), and once done the reply it would have given. Without taskId it lists your own such calls.',
     whenToUse: ['A call answered task.state running or queued, and its result is wanted without sending the call again.'],
     whenNotToUse: ['The call answered with its result.'],
     inputProps: {
-      taskId: { type: 'string', description: 'The task.taskId the still-running answer gave. Every such call still working, and up to 32 in all for each caller, are kept across editor restarts.' },
+      taskId: { type: 'string', description: 'The task.taskId the still-running answer gave; left out, your own tasks are listed. Every such call still working, and up to 32 in all for each caller, are kept across editor restarts.' },
       waitSeconds: { type: 'number', minimum: 0, maximum: 600, description: 'Hold the answer until the task ends, for at most this many seconds, and never over 25, which many clients would not wait for; default 0 answers at once with where it stands.' },
     },
-    required: ['taskId'],
+    required: [],
+    aliases: ['manage_tools.list_tasks'],
     outputProps: {
+      tasks: { type: 'array', items: { type: 'object', properties: { taskId: { type: 'string' }, capability: { type: 'string' }, state: { type: 'string' }, secondsAgo: { type: 'number', description: 'Since the call was sent.' } }, additionalProperties: false }, description: 'Without taskId: the calls of yours that became tasks, newest first.' },
       taskId: { type: 'string', description: 'The task read.' },
       capability: { type: 'string', description: 'The capability the call ran.' },
       state: { type: 'string', enum: ['queued', 'running', 'done', 'cancelled', 'lost'], description: 'queued (waiting for the editor), running, done, cancelled (by cancel_task or a client\'s tasks/cancel), or lost (the editor closed while it ran, so it did not finish and its result is gone).' },
@@ -294,7 +296,7 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
       cancelRequested: { type: 'boolean', description: 'While running: a cancel was asked for, but the step running cannot be interrupted, so it runs to the end.' },
       outcome: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Once its work ended: the call\'s own reply as it would have answered (success, message, errorCode, data, and its receipt with what changed). A cancelled task keeps what its stopped work answered.' },
     },
-    outputRequired: ['taskId', 'state'],
+    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'get_task_result', taskId: '8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F' },
     exampleOutput: {
@@ -330,7 +332,7 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     exampleInput: { action: 'cancel_task', taskId: '8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F' },
     exampleOutput: {
       success: true,
-      message: 'Task 8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F: Cancelled: system_control.package_project was stopped.',
+      message: 'Task 8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F: Cancelled: system_control.package_project was stopped. get_task_result reads what it had done by then.',
       taskId: '8F0C2B7E4D1A4C3B9E6F0A1B2C3D4E5F',
       state: 'cancelled',
     },
