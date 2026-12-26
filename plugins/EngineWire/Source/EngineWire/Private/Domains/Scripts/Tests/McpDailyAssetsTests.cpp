@@ -5,6 +5,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/TextBlock.h"
 #include "Domains/WidgetAuthoring/Styling/McpWidgetStyleText.h"
@@ -54,6 +55,7 @@ bool FMcpDailyWidgetsTest::RunTest(const FString& Parameters)
 (let tree (blueprint.add_panel_widget :widgetKind "widget_tree" :widgetPath "/Game/DAILY/WBP_DAILY" :tree (obj :type "CanvasPanel" :name "Root" :children (list
   (obj :type "VerticalBox" :name "Column" :slot (obj :anchors (list 0.5 1 0.5 1) :alignment (list 0.5 1) :position (list 0 -40) :autoSize true) :children (list
     (obj :type "TextBlock" :name "Word" :text "READY" :fontSize 46 :slot (obj :hAlign "center"))
+    (obj :type "Border" :name "Plank" :children (list (obj :type "TextBlock" :name "Key" :text "D" :slot (obj :padding (list 15 14 15 20)))))
     (obj :type "Button" :name "Go")))))))
 (blueprint.edit_widget_blueprint :edit "rename_widget" :widgetPath "/Game/DAILY/WBP_DAILY" :slotName "Word" :newName "Title")
 (let info (blueprint.get_widget_info :widgetPath "/Game/DAILY/WBP_DAILY"))
@@ -64,9 +66,12 @@ bool FMcpDailyWidgetsTest::RunTest(const FString& Parameters)
     {
         return Daily.bOff;
     }
-    TestEqual(TEXT("four widgets under the root"), Read, FString(TEXT("4 Root 4")));
+    TestEqual(TEXT("six widgets, the root one of them"), Read, FString(TEXT("6 Root 6")));
     const UTextBlock* Title = Cast<UTextBlock>(Widget->WidgetTree->FindWidget(TEXT("Title")));
     TestTrue(TEXT("the text goes by its new name, as large as asked"), Title && Title->GetText().ToString() == TEXT("READY") && McpTextBlockFont(Title).Size == 46 && !Widget->WidgetTree->FindWidget(TEXT("Word")));
+    const UBorder* Plank = Cast<UBorder>(Widget->WidgetTree->FindWidget(TEXT("Plank")));
+    const FStructProperty* Padding = FindFProperty<FStructProperty>(UBorder::StaticClass(), TEXT("Padding"));
+    TestTrue(TEXT("a Border draws the room its child asks for around itself"), Plank && Padding && *Padding->ContainerPtrToValuePtr<FMargin>(Plank) == FMargin(15, 14, 15, 20));
     const UWidget* Column = Widget->WidgetTree->FindWidget(TEXT("Column"));
     const UCanvasPanelSlot* Place = Column ? Cast<UCanvasPanelSlot>(Column->Slot) : nullptr;
     TestTrue(TEXT("the column hangs at the bottom centre"), Place && Place->GetAnchors().Minimum == FVector2D(0.5, 1.0) && Place->GetPosition() == FVector2D(0.0, -40.0) && Place->GetAutoSize());

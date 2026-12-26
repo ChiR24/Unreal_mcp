@@ -73,6 +73,7 @@ void McpApplySpecSlot(UWidget* Widget, const TSharedPtr<FJsonObject>& SlotSpec)
     if (PaddingProp && PaddingProp->Struct == TBaseStructure<FMargin>::Get() && SlotSpec->HasField(TEXT("padding")))
     {
         McpSpecMargin(SlotSpec->TryGetField(TEXT("padding")), *PaddingProp->ContainerPtrToValuePtr<FMargin>(Slot));
+        McpWidgetSlotAlignment::NotifySlotChanged(Slot, TEXT("Padding")); // a Border draws by its own copy
     }
     uint8 Align = 0;
     FString AlignName;

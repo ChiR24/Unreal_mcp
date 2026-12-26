@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Placement check**: what stands in a shop window read as "sunk" by its own height, and what stands on a floor that collides by its triangles alone as "floating". What is drawn is asked before either is said.
 - **LODs of skeletal meshes** (`process_asset` `lods`) keep the morph targets, and the contract says that skeletal meshes are taken.
 - **Screenshots** taken right after a camera jump wait for the meshes and textures of the new view; they came out coarse and blurred.
+- **Widget trees** (`add_panel_widget`): the `padding` in the slot of a Border's child reaches the Border, which draws by its own.
 - **Static parts**: a component added as `Static` to an empty actor stood at the level's origin, attached to nothing. The actor's root is made static with it; on a part that moves it is refused with the reason.
 - **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).
 - **Memory**: a long set of imports lets go of the finished models nothing uses.
