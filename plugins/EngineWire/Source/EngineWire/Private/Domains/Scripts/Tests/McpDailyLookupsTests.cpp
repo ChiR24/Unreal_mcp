@@ -112,13 +112,14 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("two tagged, one unknown; three looked at, two kept out, the third in mid-air; the tag off two, then all three in mid-air"),
                   Read, FString(TEXT("2 1 3 2 1 2 0 3")));
         // Two cubes 40 into a floor, their tops in one plane over 40 x 100: the plane weighs more than the 40.
-        TestEqual(TEXT("both are found by an audit for sunk ones"), Daily.Run(TEXT(R"ew(
+        TestEqual(TEXT("both are found by an audit for sunk ones, and a trial of parting them leaves none"), Daily.Run(TEXT(R"ew(
 (control_actor.spawn :spawnKind "batch" :actors (list (obj :actorName "DAILY_Q" :meshPath "/Engine/BasicShapes/Cube.Cube" :location (list 0 0 499930) :scale (list 40 40 0.2))))
 (control_actor.set_transform :actorName "DAILY_A" :location (list 0 0 499950))
 (control_actor.set_transform :actorName "DAILY_B" :location (list 60 0 499950))
 (let sunk (control_actor.audit_placement :nameFilter "DAILY_" :kinds (list "sunk")))
-(return (list sunk.flagged))
-)ew")), FString(TEXT("2")));
+(let plan (control_actor.fix_coplanar :nameFilter "DAILY_" :dryRun true))
+(return (list sunk.flagged plan.pairsFound (> (len plan.moved) 0) plan.actorsMoved plan.remainingPairs))
+)ew")), FString(TEXT("2 1 1 0 0")));
         // The same said another way: a folder as path, a place as a list, a shader's inputs by their names alone.
         TestEqual(TEXT("a Blueprint in its folder, a light at its place, a shader node with its input wired"), Daily.Run(TEXT(R"ew(
 (let made (blueprint.create :name "BP_DAILY" :path "/Game/DAILY" :parentClass "Actor"))

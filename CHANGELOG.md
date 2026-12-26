@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An edit of Blueprint code** (`edits`) that puts a statement before the one it found keeps that one's node. It was refused with `REMOVES_NODES`. `entry` names the event or function to look in.
 - **A wrong actor name** is answered with the nearest labels, by `inspect_object` too, where it named a search to send or nothing. `spawn_batch` names the meshes nearest a path that has none.
 - **Warnings**: a graph check's finding is told once, not at every edit of the Blueprint, and a script's unsaved assets once, at its end. A cast of the game mode read after a Delay, scenery that stands on scenery without collision, and materials an import finds in its folder (`reusedMaterials`) are none.
-- **`fix_coplanar`** no longer holds the editor for minutes on actors with many instances. It plans for 20 seconds at most and says which pairs are left.
+- **`fix_coplanar`** no longer holds the editor for minutes on actors with many instances. It plans for 20 seconds at most and says which pairs are left. A dry run counts the pairs its plan would leave, not all there are.
 - **Placement check**: what stands in a shop window read as "sunk" by its own height, and what stands on a floor that collides by its triangles alone as "floating". What is drawn is asked before either is said.
 - **LODs of skeletal meshes** (`process_asset` `lods`) keep the morph targets, and the contract says that skeletal meshes are taken.
 - **Screenshots** taken right after a camera jump wait for the meshes and textures of the new view; they came out coarse and blurred.

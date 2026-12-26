@@ -377,7 +377,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       pairsFound: { type: 'number', description: 'Coplanar face pairs found before fixing.' },
       actorsMoved: { type: 'number', description: 'Actors moved (0 under dryRun).' },
-      remainingPairs: { type: 'number', description: 'Coplanar pairs still found afterwards, each named under skipped.' },
+      remainingPairs: { type: 'number', description: 'Coplanar pairs left in one plane, each named under skipped. Under dryRun, those the plan would leave.' },
       passes: { type: 'number', description: 'Passes made: one pass plans every pair, so a second normally finds nothing; the fix repeats for what a plan cannot see, such as a placed copy of a Blueprint that keeps a part where it was (at most four passes; one under dryRun).' },
       dryRun: { type: 'boolean', description: 'Whether nothing was changed.' },
       moved: { type: 'array', description: 'One entry per actor, or per instance of an instanced mesh (then with component and instance; the instance moves alone): actorName, offset {x, y, z} it moved by, and pairs, each face with the other actor and how it moved.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, 'x-unreal-reflection-boundary': true },
@@ -388,7 +388,7 @@ export const SEARCH_RECORDS: readonly CapabilityRecordSource[] = [
     costLatency: 'interactive',
     costResources: 'medium',
     exampleInput: { action: 'fix_coplanar', dryRun: true },
-    exampleOutput: { success: true, message: 'Would move 3 actors and 1 Blueprint parts in 1 passes for 4 coplanar pairs; 4 pairs remain', pairsFound: 4, actorsMoved: 0, remainingPairs: 4, dryRun: true, moved: [], blueprintsFixed: [], skipped: [] },
+    exampleOutput: { success: true, message: 'Would move 3 actors and 1 Blueprint parts in 1 passes for 4 coplanar pairs; 0 pairs would remain', pairsFound: 4, actorsMoved: 0, remainingPairs: 0, dryRun: true, moved: [], blueprintsFixed: [], skipped: [] },
   }),
   buildCoreRecord({
     ...ACTOR,

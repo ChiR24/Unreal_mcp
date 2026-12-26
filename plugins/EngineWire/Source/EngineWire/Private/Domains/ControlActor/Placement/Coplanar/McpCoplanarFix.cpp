@@ -198,13 +198,15 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
     }
     // Every pair still found is named with why it was left: a call that ended with pairs and no word on them sent the
     // caller hunting for them by hand.
-    int32 Remaining = FMath::Max(PairsFound, 0);
+    int32 Remaining = 0;
     if (bDryRun)
     {
         for (const TPair<FString, FString>& Entry : Left)
         {
             McpCoplanarSkip(Skipped, SkippedSeen, Entry.Key + TEXT(": ") + Entry.Value);
         }
+        // What the plan would leave, not what is there while nothing has moved. skipped names two faces of one pair apart.
+        Remaining = FMath::Min(Skipped.Num(), FMath::Max(PairsFound, 0));
     }
     else
     {
@@ -250,9 +252,9 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
     Data->SetArrayField(TEXT("skipped"), Skipped);
     Bridge->SendAutomationResponse(
         Socket, RequestId, true,
-        FString::Printf(TEXT("%s %d actors and %d Blueprint parts in %d passes for %d coplanar pairs; %d pairs remain%s"),
+        FString::Printf(TEXT("%s %d actors and %d Blueprint parts in %d passes for %d coplanar pairs; %d pairs %s%s"),
                         bDryRun ? TEXT("Would move") : TEXT("Moved"), Moved.Num(), BlueprintsFixed.Num(), Passes,
-                        FMath::Max(PairsFound, 0), Remaining, Skipped.Num() > 0 ? TEXT(" (see skipped)") : TEXT("")),
+                        FMath::Max(PairsFound, 0), Remaining, bDryRun ? TEXT("would remain") : TEXT("remain"), Skipped.Num() > 0 ? TEXT(" (see skipped)") : TEXT("")),
         Data, FString());
     return true;
 }
