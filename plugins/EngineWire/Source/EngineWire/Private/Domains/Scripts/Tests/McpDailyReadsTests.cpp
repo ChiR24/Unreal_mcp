@@ -5,16 +5,19 @@
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "ReferenceSkeleton.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyReadsTest, "EngineWire.Daily.Reads", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyCompilersTest, "EngineWire.Daily.Compilers", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyLeftOutTest, "EngineWire.Daily.LeftOut", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyExportsTest, "EngineWire.Daily.Exports", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPicturesTest, "EngineWire.Daily.Pictures", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyMeshBonesTest, "EngineWire.Daily.MeshBones", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyReadsTest::RunTest(const FString& Parameters)
 {
@@ -186,6 +189,32 @@ bool FMcpDailyPicturesTest::RunTest(const FString& Parameters)
     const bool bFile = FFileHelper::LoadFileToArray(Png, *File, FILEREAD_Silent);
     TestTrue(TEXT("a PNG of it, or no file where it does not"), bDraws ? bFile && Png.Num() > 24 && Png[1] == 'P' && Png[19] == 64 && Png[23] == 48 : !bFile);
     IFileManager::Get().Delete(*File, false, true, true);
+    return true;
+}
+
+// A mesh is asked for its own bones: its skeleton keeps those of every mesh merged into it, so right after a reimport the list
+// held bones the mesh no longer had.
+bool FMcpDailyMeshBonesTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    FMcpDaily Daily(*this);
+    Daily.Run(TEXT(R"((asset.duplicate :sourcePath "/Engine/EngineMeshes/SkeletalCube" :destinationPath "/Game/DAILY/SK_DAILY")
+(return 1))"));
+    USkeletalMesh* Mesh = Daily.bOff ? nullptr : Daily.Asset<USkeletalMesh>(TEXT("SK_"));
+    if (Daily.bOff || !TestNotNull(TEXT("a mesh of its own"), Mesh))
+    {
+        return true;
+    }
+    FReferenceSkeleton Bones = Mesh->GetRefSkeleton();
+    {
+        FReferenceSkeletonModifier Modifier(Bones, nullptr);
+        Modifier.Add(FMeshBoneInfo(TEXT("Reimported"), TEXT("Reimported"), 0), FTransform::Identity);
+    }
+    Mesh->SetRefSkeleton(Bones);
+    TestEqual(TEXT("one bone more than its skeleton has, by its name"), Daily.Run(TEXT(R"((let own (animation_physics.get_skeleton_info :info "bones" :skeletalMeshPath "/Game/DAILY/SK_DAILY"))
+(let all (animation_physics.get_skeleton_info :info "bones" :skeletonPath "/Engine/EngineMeshes/SkeletalCube_Skeleton"))
+(return (list (- own.count all.count) (nth own.bones (- own.count 1)).name)))")), FString(TEXT("1 Reimported")));
     return true;
 }
 #endif

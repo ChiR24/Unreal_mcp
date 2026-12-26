@@ -6,8 +6,17 @@
 #include "Dom/JsonObject.h"
 #include "Engine/SkeletalMesh.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "ReferenceSkeleton.h"
+
+// The bones of what was named: a mesh's own, which a reimport changes, or a skeleton's, which keeps those of every mesh merged into it.
+static const FReferenceSkeleton& NamedBones(const TSharedPtr<FJsonObject>& Payload, const USkeleton& Skeleton)
+{
+    const FString Path = SanitizeProjectRelativePath(GetJsonStringField(Payload, TEXT("skeletonPath"), GetJsonStringField(Payload, TEXT("skeletalMeshPath"))));
+    const USkeletalMesh* Mesh = Path.IsEmpty() ? nullptr : Cast<USkeletalMesh>(StaticLoadObject(UObject::StaticClass(), nullptr, *Path, nullptr, LOAD_NoWarn));
+    return Mesh ? Mesh->GetRefSkeleton() : Skeleton.GetReferenceSkeleton();
+}
 
 bool UEngineWireSubsystem::HandleGetSkeletonInfo(
     const FString& RequestId,
@@ -23,7 +32,7 @@ bool UEngineWireSubsystem::HandleGetSkeletonInfo(
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     McpHandlerUtils::AddVerification(Result, Skeleton);
 
-    const FReferenceSkeleton& RefSkeleton = Skeleton->GetReferenceSkeleton();
+    const FReferenceSkeleton& RefSkeleton = NamedBones(Payload, *Skeleton);
     Result->SetNumberField(TEXT("boneCount"), RefSkeleton.GetRawBoneNum());
 
     Result->SetNumberField(TEXT("virtualBoneCount"), Skeleton->GetVirtualBones().Num());
@@ -45,7 +54,7 @@ bool UEngineWireSubsystem::HandleListBones(
         return true;
     }
 
-    const FReferenceSkeleton& RefSkeleton = Skeleton->GetReferenceSkeleton();
+    const FReferenceSkeleton& RefSkeleton = NamedBones(Payload, *Skeleton);
     TArray<TSharedPtr<FJsonValue>> BoneArray;
 
     for (int32 i = 0; i < RefSkeleton.GetRawBoneNum(); ++i)
