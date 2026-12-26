@@ -68,21 +68,42 @@ int32 Refresh(UStaticMesh& Mesh)
     return Refreshed;
 }
 
+bool IsType(const FString& Type)
+{
+    return Type == TEXT("box") || Type == TEXT("sphere") || Type == TEXT("capsule") || Type == TEXT("complex") || Type == TEXT("none");
+}
+
+int32 Set(UStaticMesh& Mesh, const FString& Type)
+{
+    Mesh.Modify();
+    if (!Mesh.GetBodySetup()) Mesh.CreateBodySetup();
+    UBodySetup* const BodySetup = Mesh.GetBodySetup();
+    if (!BodySetup) return INDEX_NONE;
+    BodySetup->Modify();
+    BodySetup->AggGeom.EmptyElements();
+    // complex: the render triangles answer every query; none: no shapes, and nothing stands in for the triangles either.
+    BodySetup->CollisionTraceFlag = Type == TEXT("complex") ? CTF_UseComplexAsSimple : Type == TEXT("none") ? CTF_UseSimpleAsComplex : CTF_UseDefault;
+    AddFittedShape(*BodySetup, Mesh.GetBoundingBox(), Type);
+    Mesh.MarkPackageDirty();
+    return Refresh(Mesh);
+}
+
 FBeforeImport::FBeforeImport(UObject* Asset) : Mesh(Cast<UStaticMesh>(Asset))
 {
     if (UBodySetup* const Body = Mesh.IsValid() ? Mesh->GetBodySetup() : nullptr)
     {
         Old = Body->AggGeom;
+        bHadBody = true;
         Body->AggGeom.EmptyElements();
     }
 }
 
 FBeforeImport::~FBeforeImport()
 {
-    UBodySetup* const Body = Old.GetElementCount() > 0 ? Mesh->GetBodySetup() : nullptr;
+    UBodySetup* const Body = bHadBody ? Mesh->GetBodySetup() : nullptr;
     // A hull the importer fitted itself is marked as made by the engine; a shape out of the file is not.
     const auto Brought = [](const auto& Shapes) { return Shapes.ContainsByPredicate([](const FKShapeElem& Shape) { return !Shape.bIsGenerated; }); };
-    if (Body && !Brought(Body->AggGeom.BoxElems) && !Brought(Body->AggGeom.SphereElems) && !Brought(Body->AggGeom.SphylElems) && !Brought(Body->AggGeom.ConvexElems))
+    if (Body && Body->AggGeom.GetElementCount() + Old.GetElementCount() > 0 && !Brought(Body->AggGeom.BoxElems) && !Brought(Body->AggGeom.SphereElems) && !Brought(Body->AggGeom.SphylElems) && !Brought(Body->AggGeom.ConvexElems))
     {
         Body->AggGeom = Old;
         Refresh(*Mesh);
@@ -106,7 +127,7 @@ bool HandleSetMeshCollision(UEngineWireSubsystem* Bridge, const FString& Request
     if (AssetPath.IsEmpty()) return Fail(TEXT("assetPath required"), TEXT("INVALID_ARGUMENT"));
     const FString SafePath = SanitizeProjectRelativePath(AssetPath);
     if (SafePath.IsEmpty()) return Fail(McpPathRefusalMessage(TEXT("assetPath"), AssetPath), TEXT("SECURITY_VIOLATION"));
-    if (Type != TEXT("box") && Type != TEXT("sphere") && Type != TEXT("capsule") && Type != TEXT("complex") && Type != TEXT("none"))
+    if (!IsType(Type))
     {
         return Fail(FString::Printf(TEXT("collisionType '%s' is not box, sphere, capsule, complex or none"), *Type), TEXT("INVALID_ARGUMENT"));
     }
@@ -124,23 +145,14 @@ bool HandleSetMeshCollision(UEngineWireSubsystem* Bridge, const FString& Request
     }
 
     const FMcpMeshHandOver Step(Mesh, TEXT("set collision"));
-    Mesh->Modify();
-    if (!Mesh->GetBodySetup()) Mesh->CreateBodySetup();
-    UBodySetup* BodySetup = Mesh->GetBodySetup();
-    if (!BodySetup) return Fail(TEXT("The mesh has no body setup and none could be made"), TEXT("COLLISION_FAILED"));
-    BodySetup->Modify();
-    BodySetup->AggGeom.EmptyElements();
-    // complex: the render triangles answer every query; none: no shapes, and nothing stands in for the triangles either.
-    BodySetup->CollisionTraceFlag = Type == TEXT("complex") ? CTF_UseComplexAsSimple : Type == TEXT("none") ? CTF_UseSimpleAsComplex : CTF_UseDefault;
-    AddFittedShape(*BodySetup, Mesh->GetBoundingBox(), Type);
-    const int32 Refreshed = Refresh(*Mesh);
-    Mesh->MarkPackageDirty();
+    const int32 Refreshed = Set(*Mesh, Type);
+    if (Refreshed == INDEX_NONE) return Fail(TEXT("The mesh has no body setup and none could be made"), TEXT("COLLISION_FAILED"));
     const bool bSaved = bSave && SaveLoadedAssetThrottled(Asset);
 
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetStringField(TEXT("assetPath"), SafePath);
     Resp->SetStringField(TEXT("collisionType"), Type);
-    Resp->SetNumberField(TEXT("shapeCount"), BodySetup->AggGeom.GetElementCount());
+    Resp->SetNumberField(TEXT("shapeCount"), Mesh->GetBodySetup()->AggGeom.GetElementCount());
     Resp->SetNumberField(TEXT("componentsRefreshed"), Refreshed);
     Resp->SetBoolField(TEXT("saved"), bSaved);
     McpHandlerUtils::AddVerification(Resp, Asset);

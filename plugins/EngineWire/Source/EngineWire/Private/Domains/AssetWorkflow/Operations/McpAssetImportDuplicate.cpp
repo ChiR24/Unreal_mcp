@@ -16,6 +16,7 @@
 #include "Domains/AssetWorkflow/Upload/McpAssetImportUpload.h"
 #include "Domains/AssetWorkflow/Operations/McpImportLogCapture.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetCopyPrepare.h"
+#include "Domains/AssetWorkflow/Optimization/McpAssetMeshCollision.h"
 #include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "EditorAssetLibrary.h"
@@ -83,6 +84,12 @@ bool UEngineWireSubsystem::HandleImportAsset(
   const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
   const int32 Nanite = !Payload->HasField(TEXT("nanite")) ? INDEX_NONE : GetJsonBoolField(Payload, TEXT("nanite"), true) ? 1 : 0;
 
+  const FString Collision = GetJsonStringField(Payload, TEXT("collisionType")).ToLower();
+  if (!Collision.IsEmpty() && !McpMeshCollision::IsType(Collision)) {
+    SendAutomationError(Socket, RequestId, FString::Printf(TEXT("collisionType '%s' is not box, sphere, capsule, complex or none"), *Collision), TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
+
   FString MaterialPrefix = GetJsonStringField(Payload, TEXT("materialPrefix")).TrimStartAndEnd();
   if (!MaterialPrefix.IsEmpty()) {
     const FString Safe = SanitizeProjectRelativePath(MaterialPrefix);
@@ -137,7 +144,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
     TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
     RunOutsideTicker(RequestId, TEXT("manage_asset import"),
         [WeakThis, RequestId, ResolvedSourcePath, DestPath, DestName, Socket, Nanite,
-         MaterialPrefix, FbxOptions, bOverwrite, bSave, Staged]() {
+         Collision, MaterialPrefix, FbxOptions, bOverwrite, bSave, Staged]() {
           UEngineWireSubsystem *StrongThis = WeakThis.Get();
           if (!StrongThis) {
             return;
@@ -217,6 +224,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
             UObject *ImportedAsset = McpLoadAsset(FinalAssetPath);
             if (ImportedAsset) {
               McpHandlerUtils::AddVerification(Resp, ImportedAsset);
+            }
+            // Before the mesh is described and saved: every one of 107 later mesh_collision steps took off what an import had just made.
+            for (UObject *Each : Collision.IsEmpty() ? TArray<UObject *>() : ImportedAssets) {
+              if (UStaticMesh *Mesh = Cast<UStaticMesh>(Each)) McpMeshCollision::Set(*Mesh, Collision);
             }
             McpDescribeImport(ImportedAssets, Asset, ImportedAsset, Resp);
             McpAssetNanite::ForImport(ImportedAssets, Nanite, Resp);

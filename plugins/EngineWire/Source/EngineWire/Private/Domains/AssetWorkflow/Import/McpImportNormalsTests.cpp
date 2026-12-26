@@ -113,6 +113,12 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
                 Mesh->GetBodySetup()->AggGeom.SphereElems.AddDefaulted(); // as the importer adds a shape out of the file
             }
             TestTrue(TEXT("a shape out of the file takes the place of the old"), Mesh->GetBodySetup()->AggGeom.SphereElems.Num() == 1 && Mesh->GetBodySetup()->AggGeom.BoxElems.Num() == 0);
+            Mesh->GetBodySetup()->AggGeom.EmptyElements();
+            {
+                const McpMeshCollision::FBeforeImport Shapes(Mesh);
+                Mesh->GetBodySetup()->AggGeom.BoxElems.AddDefaulted_GetRef().bIsGenerated = true; // as the importer fits one itself
+            }
+            TestEqual(TEXT("a mesh freed of its collision gets none back"), Mesh->GetBodySetup()->AggGeom.GetElementCount(), 0);
         }
         IFileManager::Get().Delete(*File, false, true, true);
         return true;
@@ -164,17 +170,17 @@ bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
     Daily->Start(TEXT(R"ew((material.create_material :kind "material" :name "MI_Rust" :path "/Game/DAILY/Mats")
 (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Old/SM_DAILY.SM_DAILY")
 (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Old/SM_DAILY.SM_DAILY" :overwrite true :materialPrefix "/Game/DAILY/Mats/MI_")
-(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/New/SM_DAILY.SM_DAILY" :materialPrefix "/Game/DAILY/Mats/MI_")
-(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/New.SM_In" :materialPrefix "/Game/DAILY/Mats/MI_")
+(let boxed (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/New/SM_DAILY.SM_DAILY" :materialPrefix "/Game/DAILY/Mats/MI_" :collisionType "box"))
+(let bare (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/New.SM_In" :materialPrefix "/Game/DAILY/Mats/MI_" :collisionType "none"))
 (let none (try (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/NoFolder.SM_In") "refused"))
-(return (list "through" none)))ew"), {TEXT("asset.import")});
+(return (list "through" none boxed.mesh.collisionShapes bare.mesh.collisionShapes)))ew"), {TEXT("asset.import")});
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 120.0)
         {
             return false;
         }
-        TestEqual(TEXT("four imports, and one refused that names an asset in another"), Daily->IsDone() ? Daily->Finish() : FString(), FString(Daily->bOff ? TEXT("") : TEXT("through refused")));
+        TestEqual(TEXT("four imports, one with a box and one with no collision, and one refused that names an asset in another"), Daily->IsDone() ? Daily->Finish() : FString(), FString(Daily->bOff ? TEXT("") : TEXT("through refused 1 0")));
         const FString Root = TEXT("/Game/") + Daily->Name;
         TestTrue(TEXT("folder.name goes into the folder, not beside it"), Daily->bOff || (FPackageName::DoesPackageExist(Root + TEXT("/New/SM_In")) && !FPackageName::DoesPackageExist(Root + TEXT("/New")) && !FPackageName::DoesPackageExist(Root + TEXT("/NoFolder"))));
         for (const TCHAR* Folder : {TEXT("/Old"), TEXT("/New")})

@@ -154,6 +154,7 @@ export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
       whenNotToUse: [
         'A dynamic mesh actor needs collision generated (use manage_geometry.configure_mesh_collision).',
         'Only one placed copy should stop colliding (use control_actor.set_actor_collision).',
+        'The mesh is about to be imported (collisionType on asset.import sets it before it is saved).',
         'It must be checked whether a placed mesh blocks at all (use inspect.raycast_world).',
       ],
       examples: [ex('Make an imported rock standable with one box', { assetPath: '/Game/Meshes/SM_Rock', collisionType: 'box' }, { success: true, assetPath: '/Game/Meshes/SM_Rock', collisionType: 'box', shapeCount: 1, componentsRefreshed: 3, saved: true })] }

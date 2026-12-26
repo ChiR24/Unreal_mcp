@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <summary><b>✨ Added</b></summary>
 
 - **Saved levels**: `control_actor` `list` takes `levelPath` and reads a level that is not open from its file, with every filter and `propertyNames`.
-- **Imports**: `materialPrefix` puts the project's own materials on a model in place of the file's, and the answer says what mesh it is now (triangles, size, collision, each slot's material).
+- **Imports**: `materialPrefix` puts the project's own materials on a model in place of the file's, `collisionType` sets its collision (`none` for scenery), and the answer says what mesh it is now (triangles, size, collision, each slot's material).
 - **Material instances** take static switches in `parameters`, and a value tells its own kind (a number, a colour, a texture path, true or false). A colour property takes `[r, g, b]`.
 - **Unload and reload**: `process_asset` `unload` gives back the memory of saved assets nothing uses, without a restart, and says of each that stays who uses it. `reload` reads assets again from their files, such as a mesh a stopped script left half undone.
 - **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots. With `keep` a long batch that stops early keeps what its finished steps did, and names those assets. They work with `round`, `abs`, `floor`, `ceil`, `sqrt`, `min`, `max`, `sum` and `join`.
@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`(try ...)` in scripts** also takes a value that cannot be counted or gone over, such as `(len row.code)` of a row without code.
 - **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone, and an asset the script had made stayed without its values, unsaid.
 - **Imports** to `/Game/Art/Farm.SM_Stump` put `SM_Stump` into the folder `Farm`. They made an asset `Farm` beside it.
-- **Imports over a model** leave it the file's collision, or its own where the file has none: the old shape stayed around the new model, unseen.
+- **Imports over a model** leave it the file's collision, or what it had where the file has none: the old shape stayed around the new model, unseen, and a model without collision got one back.
 - **Blueprint code** of an event whose loop counter, or a call's answer, feeds a value two nodes read can be edited again: the text showed the loop or the call twice, and `write_graph_from_code` refused it.
 - **An edit of Blueprint code** (`edits`) that puts a statement before the one it found keeps that one's node. It was refused with `REMOVES_NODES`. `entry` names the event or function to look in.
 - **A wrong actor name** is answered with the nearest labels, by `inspect_object` too, where it named a search to send or nothing. `spawn_batch` names the meshes nearest a path that has none.
