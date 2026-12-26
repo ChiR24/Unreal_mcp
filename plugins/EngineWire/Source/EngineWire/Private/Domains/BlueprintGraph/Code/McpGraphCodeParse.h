@@ -43,6 +43,10 @@ bool IsNodeTag(const FString& Word);
  *  any other as it is. */
 FString AsMeant(const FString& Text);
 
+/** How many ) an unclosed form lacks and where: before the next line that opens a form at its very beginning, or at its end
+ *  (Edits/McpGraphCodeAsMeant.cpp). */
+FString WhereUnclosed(const FString& Text);
+
 /** The value of a string literal's text between its quotes (Edits/McpGraphCodeAsMeant.cpp). */
 FString Unescape(const FString& Raw);
 
@@ -54,6 +58,6 @@ void NestBranches(TArray<FSExpr>& Forms);
 bool ParseSExpr(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError);
 
 /** ParseSExpr for a script (Domains/Scripts), which knows (else ...) alone: an (elif c ...) as (else (if c ...)); and which reads
- *  a field off any value: (value).field.path as (.field.path value). */
+ *  a field off any value: (value).field.path as (.field.path value), and nil as null. */
 bool ParseScript(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError);
 } // namespace McpGraphCode

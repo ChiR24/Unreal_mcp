@@ -27,6 +27,29 @@ FString Unescape(const FString& Raw)
     return Out;
 }
 
+// "Line 1: unclosed parenthesis" sent a script back twice in a row, one ) short each time: the reader knew no more than its beginning.
+FString WhereUnclosed(const FString& Text)
+{
+    int32 Open = 0, Line = 1, Begun = 1;
+    bool bString = false, bComment = false;
+    for (int32 At = 0; At < Text.Len(); ++At)
+    {
+        const TCHAR Ch = Text[At];
+        const bool bCode = !bString && !bComment;
+        if (bCode && Ch == TEXT('(') && Open > 0 && Text[At - 1] == TEXT('\n'))
+        {
+            return FString::Printf(TEXT(": the form begun on line %d lacks %d ) before line %d, where another begins"), Begun, Open, Line);
+        }
+        Begun = Open == 0 ? Line : Begun;
+        Open += bCode && Ch == TEXT('(') ? 1 : bCode && Ch == TEXT(')') ? -1 : 0;
+        Line += Ch == TEXT('\n') ? 1 : 0;
+        bComment = Ch != TEXT('\n') && (bComment || (bCode && Ch == TEXT(';')));
+        bString = bComment ? bString : bString != (Ch == TEXT('"'));
+        At += bString && Ch == TEXT('\\') ? 1 : 0;
+    }
+    return FString::Printf(TEXT(": the form begun on line %d lacks %d ) at its end"), Begun, Open);
+}
+
 FString AsMeant(const FString& Text)
 {
     bool bBareQuote = false, bEscapedQuote = false, bBreak = false;
@@ -101,6 +124,10 @@ void ElseIf(TArray<FSExpr>& Forms)
             Form.Type = FSExpr::EType::List;
             Form.Line = If.Line;
             Form.Items = {MoveTemp(Else), MoveTemp(If)};
+        }
+        else if (Form.Type == FSExpr::EType::Symbol && Form.Text == TEXT("nil"))
+        {
+            Form.Text = TEXT("null"); // as every other Lisp writes it
         }
         ElseIf(Form.Items);
     }

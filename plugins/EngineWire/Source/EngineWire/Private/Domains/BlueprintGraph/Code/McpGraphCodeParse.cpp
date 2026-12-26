@@ -267,6 +267,7 @@ bool ParseSExpr(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError
         }
         if (!ParseParts::ReadForm(Tokens, Pos, Tags, OutForms.AddDefaulted_GetRef(), OutError))
         {
+            OutError += OutError.EndsWith(TEXT("unclosed parenthesis")) ? WhereUnclosed(AsMeant(Text)) : FString();
             return false;
         }
     }

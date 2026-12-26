@@ -22,6 +22,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **One settings page** (`UI/McpSettingsPage`) shows all three settings objects. `UEngineWireRemoteAccessSettings` and `UEngineWireWriteContractsSettings` have no page of their own any more and keep their config sections; Import and Export at the top of the page take all three along. The Connect AI Apps window is gone; its menu entry opens the page.
 - **Restarts**: settings read only as the editor starts carry `ConfigRestartRequired`.
 - **Remote access settings** can be set while remote access is off, so your own Public URL is in place before it is switched on.
+- **Unclosed forms** (`WhereUnclosed`): a script or graph code is told how many `)` are missing and before which line.
 - **Names**: Server Instructions is called Notes for your AI (`NativeMCPInstructions`), and the setting categories are new.
 
 ### Fixed

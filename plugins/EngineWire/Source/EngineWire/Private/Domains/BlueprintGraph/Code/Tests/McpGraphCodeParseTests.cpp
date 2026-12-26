@@ -68,7 +68,11 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("branches side by side are nested, each last in the one before it"), Branch && Branch->Items.Num() == 4 && Branch->Items[1].Text == TEXT("b")
              && Branch->Items[3].Items.Num() == 4 && Branch->Items[3].Items[1].Text == TEXT("c") && Branch->Items[3].Items[3].Items[0].Text == TEXT("else"));
     TestTrue(TEXT("two top-level forms, comment lines skipped"), Parse(TEXT("; only a comment\n(event A)\n(event B)"), Error).Num() == 2);
-    TestTrue(TEXT("an unclosed paren is refused"), Parse(TEXT("(event A"), Error).Num() == 0 && Error == TEXT("Line 1: unclosed parenthesis"));
+    TestTrue(TEXT("an unclosed paren is refused"), Parse(TEXT("(event A"), Error).Num() == 0 && Error == TEXT("Line 1: unclosed parenthesis: the form begun on line 1 lacks 1 ) at its end"));
+    TestTrue(TEXT("one that runs into the next form is told where it should have ended"), Parse(TEXT("(a)\n(let r (f \"(\\\"(\" (g b)) ; (((\n  (h)\n(return r)"), Error).Num() == 0 &&
+             Error == TEXT("Line 2: unclosed parenthesis: the form begun on line 2 lacks 1 ) before line 4, where another begins"));
+    TArray<FSExpr> Script;
+    TestTrue(TEXT("nothing may be written nil in a script"), ParseScript(TEXT("(== a nil)"), Script, Error) && Script[0].Items[2].Text == TEXT("null"));
     TestTrue(TEXT("a stray close paren is refused"), Parse(TEXT(")"), Error).Num() == 0 && Error == TEXT("Line 1: unexpected )"));
     TestTrue(TEXT("one behind a finished form is told of with that form"), Parse(TEXT("(let a 1)\n(return (list a 2)))"), Error).Num() == 0 &&
              Error == TEXT("Line 2: one ) too many: (return ...), begun on line 2, was closed before it"));
