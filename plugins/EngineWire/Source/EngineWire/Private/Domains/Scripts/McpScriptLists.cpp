@@ -11,7 +11,7 @@ namespace McpScript
 {
 namespace ScriptListParts
 {
-constexpr int32 MaxRange = 1000;
+constexpr int32 MaxRange = 10000;
 constexpr int32 MaxPlainValues = 40; // told of a run that stopped
 
 // A number, true or false, or a list of up to four numbers (a place, a size).

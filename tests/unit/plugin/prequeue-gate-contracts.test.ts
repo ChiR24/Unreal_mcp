@@ -460,11 +460,13 @@ describe('consent nonces are minted by the server and required on native /mcp', 
       .filter((rel) => !rel.startsWith('Core/Security/'))
       .filter((rel) => readFileSync(resolve(PRIVATE_ROOT, rel), 'utf8').includes('RefundUnchangedConsent('));
     // The folder move refused over a dirty open level, and a close or restart refused over unsaved packages or a
-    // running render, both answer before touching anything.
+    // running render, both answer before touching anything. A script is refused before its first step (but not as a trial of
+    // save_recipe: another may have run before it).
     expect([...vouchers].sort()).toEqual([
       'Domains/AssetWorkflow/Rename/McpAssetFolderMove.cpp',
       'Domains/BlueprintGraph/Code/McpGraphCodeWriteHandler.cpp',
       'Domains/ControlEditor/McpEditorRestart.cpp',
+      'Domains/Scripts/McpScriptHandler.cpp',
     ]);
   });
   // The native door answers a queue refusal itself, outside the subsystem's reply funnel that refunds.

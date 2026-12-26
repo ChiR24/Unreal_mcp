@@ -139,6 +139,7 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     using namespace ScriptHandlerParts;
     auto Refuse = [&](const FString& Code, const FString& Message)
     {
+        if (!Trial.IsValid()) McpPrequeueGate::RefundUnchangedConsent(RequestId); // a trial may follow one that ran
         Subsystem.SendAutomationError(Socket, RequestId, Sentence(Message) + TEXT(" Nothing ran."), Code);
         return true;
     };
