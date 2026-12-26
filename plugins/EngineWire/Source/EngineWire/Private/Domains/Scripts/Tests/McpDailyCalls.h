@@ -32,13 +32,22 @@ struct FMcpDaily
             }
         }
         GEditor->ResetTransaction(FText::FromString(TEXT("daily calls test")));
-        const FString Folder = FPackageName::LongPackageNameToFilename(TEXT("/Game/") + Name);
-        if (IFileManager::Get().DirectoryExists(*Folder))
+        TakeAway(TEXT("/Game/") + Name);
+        if (!bHadShared)
         {
-            Run(TEXT(R"((asset.delete :paths (list "/Game/DAILY") :force true))"), {TEXT("asset.delete")});
-            IFileManager::Get().DeleteDirectory(*Folder, false, true);
+            TakeAway(Shared);
         }
         World->GetOutermost()->SetDirtyFlag(bWasDirty);
+    }
+
+    void TakeAway(const FString& Path)
+    {
+        const FString Folder = FPackageName::LongPackageNameToFilename(Path);
+        if (IFileManager::Get().DirectoryExists(*Folder))
+        {
+            Run(*FString::Printf(TEXT(R"((asset.delete :paths (list "%s") :force true))"), *Path), {TEXT("asset.delete")});
+            IFileManager::Get().DeleteDirectory(*Folder, false, true);
+        }
     }
 
     /** Runs Script to its end (Start, Finish): for one with no step that answers later. */
@@ -118,6 +127,8 @@ struct FMcpDaily
     const FString Name = TEXT("McpDaily_") + FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8);
     UWorld* const World = GEditor->GetEditorWorldContext().World();
     const bool bWasDirty = World->GetOutermost()->IsDirty();
+    const FString Shared = TEXT("/Game/EngineWire"); // the materials the models of a project share, made by the first call that needs one
+    const bool bHadShared = IFileManager::Get().DirectoryExists(*FPackageName::LongPackageNameToFilename(Shared));
     bool bOff = false;
     bool bStops = false; // a script that is to stop: ErrorCode says over what
     FString ErrorCode;
