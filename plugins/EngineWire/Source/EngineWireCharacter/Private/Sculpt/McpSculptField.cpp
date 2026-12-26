@@ -65,6 +65,17 @@ void Nearest(const FStroke& Stroke, const FVector3d& P, double& OutAxis, double&
 
 double FStroke::Distance(const FVector3d& P) const
 {
+	if (Form != EForm::Chain)
+	{
+		const FVector3d Own = Turn.UnrotateVector(P - Points[0]);
+		if (Form == EForm::Box)
+		{
+			const FVector3d Past = Own.GetAbs() - Half + FVector3d(Round);
+			return Past.ComponentMax(FVector3d::ZeroVector).Size() + FMath::Min(Past.GetMax(), 0.0) - Round;
+		}
+		const double Near = (Own / Half).Size(), Slope = (Own / (Half * Half)).Size();
+		return Slope > 1e-12 ? Near * (Near - 1.0) / Slope : -Half.GetMin();
+	}
 	double Axis, Radius;
 	Nearest(*this, P, Axis, Radius);
 	return Axis - Radius;
@@ -73,6 +84,11 @@ double FStroke::Distance(const FVector3d& P) const
 FBox3d FStroke::Bounds() const
 {
 	FBox3d Box(ForceInit);
+	if (Form != EForm::Chain)
+	{
+		const FVector3d Reach = Turn.RotateVector(FVector3d(Half.X, 0.0, 0.0)).GetAbs() + Turn.RotateVector(FVector3d(0.0, Half.Y, 0.0)).GetAbs() + Turn.RotateVector(FVector3d(0.0, 0.0, Half.Z)).GetAbs() + FVector3d(Blend);
+		return FBox3d(Points[0] - Reach, Points[0] + Reach);
+	}
 	for (int32 I = 0; I < Points.Num(); ++I)
 	{
 		const double R = Radii[I] + Blend + FMath::Max(Amount, 0.0);

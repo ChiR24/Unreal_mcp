@@ -46,18 +46,25 @@ struct FGrid
 	static FIntVector DimsFor(const FBox3d& Box, double Voxel, int32 Pad);
 };
 
-/** A stroke: a chain of points with a radius each, added, carved or inflated with blend Blend (cm), or painted: the
- *  surface inside the swept chain takes its material and the shape is left as it is. */
+/** A stroke: a chain of points with a radius each, or an egg or a box about one point, added, carved or inflated with blend
+ *  Blend (cm), or painted: the surface inside it takes its material and the shape is left as it is. */
 struct FStroke
 {
 	enum class EOp : uint8 { Add, Carve, Inflate, Paint };
+	enum class EForm : uint8 { Chain, Egg, Box };
 	EOp Op = EOp::Add;
+	EForm Form = EForm::Chain;
 	TArray<FVector3d> Points;
-	TArray<double> Radii;
+	TArray<double> Radii; // an egg's or a box's one: half its smallest side
 	double Blend = 0.0;
+	/** Egg, box: half its size along its own axes, and how it is turned; Round: the radius of a box's edges. */
+	FVector3d Half = FVector3d::ZeroVector;
+	FQuat4d Turn = FQuat4d::Identity;
+	double Round = 0.0;
 	/** Inflate: how far the surface moves out at the chain (in at a negative amount), falling to 0 at its radius. */
 	double Amount = 0.0;
-	/** The chain's signed distance at P: to the nearest segment, less its radius there (exact for one radius). */
+	/** Its signed distance at P: a chain's to the nearest segment, less its radius there (exact for one radius); a box's, exact;
+	 *  an egg's by Quilez's estimate, exact on its surface. */
 	double Distance(const FVector3d& P) const;
 	FBox3d Bounds() const;
 };

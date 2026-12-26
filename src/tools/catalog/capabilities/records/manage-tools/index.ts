@@ -228,12 +228,12 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     family: 'tool-playbooks',
     topics: ['playbook', 'how do i build', 'domain guide', 'traps', 'which capabilities in what order', 'getting started'],
     summary: 'Read one domain playbook: the capabilities to use in order (each with its capability id and what to watch) and the traps of the domain, such as what fails without a warning and how to see it.',
-    whenToUse: ['Starting work in a domain (Blueprint logic, input, UI, Niagara, materials, levels, animation, cinematics, play testing) and wanting the usual order and traps first.'],
+    whenToUse: ['Starting work in a domain (Blueprint logic, input, UI, Niagara, materials, props, levels, animation, cinematics, play testing) and wanting the usual order and traps first.'],
     whenNotToUse: ['The capability to run is already known (describe it instead).'],
     inputProps: {
       name: {
         type: 'string',
-        enum: ['blueprint-logic', 'input-setup', 'widget-ui', 'niagara-vfx', 'material-authoring', 'world-building', 'animation-setup', 'cinematics', 'play-testing'],
+        enum: ['blueprint-logic', 'input-setup', 'widget-ui', 'niagara-vfx', 'material-authoring', 'prop-modelling', 'world-building', 'animation-setup', 'cinematics', 'play-testing'],
         description: 'The playbook to read.',
       },
     },

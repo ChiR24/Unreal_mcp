@@ -76,7 +76,7 @@ These four live-state URIs are only valid to read on the game thread. Native ans
 | `validation` | Validate assets and check that a level exists | `assetPath` |
 | `sequence-render` | Render a level sequence | **`sequencePath`**, `outputFormat` |
 
-**Nine playbooks** (`McpPromptPlaybooks`) cover common workflows and their pitfalls. Each accepts an optional `goal` in your own words:
+**Ten playbooks** (`McpPromptPlaybooks`) cover common workflows and their pitfalls. Each accepts an optional `goal` in your own words:
 
 | Prompt | The job |
 | --- | --- |
@@ -85,6 +85,7 @@ These four live-state URIs are only valid to read on the game thread. Native ans
 | `widget-ui` | Build a HUD or menu (UMG) |
 | `niagara-vfx` | Author a Niagara effect |
 | `material-authoring` | Build a material |
+| `prop-modelling` | Model a prop |
 | `world-building` | Shape terrain and lay out a level |
 | `animation-setup` | Make a character animate |
 | `cinematics` | Shoot and render a sequence |

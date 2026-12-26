@@ -3,6 +3,7 @@
 #include "Sculpt/McpSculpt.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSculptTest, "EngineWire.Character.Sculpt", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -42,6 +43,26 @@ bool FMcpSculptTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("the smoothed sphere stays within a voxel of radius 30 (%.3f)"), Worst), Worst < Voxel);
 	Top = McpSpatial::Analyze(Mesh, 1e-9, true);
 	TestTrue(TEXT("the smoothed sphere is still a closed manifold with no crossing faces"), Top.bManifold && Top.SelfIntersections == 0);
+	// An egg and a box with round edges, each turned, by themselves: their volumes, and a point on each one's own axis.
+	for (const FStroke::EForm Form : {FStroke::EForm::Egg, FStroke::EForm::Box})
+	{
+		FStroke Turned;
+		Turned.Form = Form;
+		Turned.Points = {FVector3d(5, -3, 8)};
+		Turned.Half = FVector3d(30, 18, 12);
+		Turned.Radii = {12.0};
+		Turned.Round = 4.0;
+		Turned.Turn = FRotator3d(20.0, 40.0, 0.0).Quaternion();
+		FGrid Own;
+		Own.Init(Turned.Bounds(), 1.5, 4, 6.0f);
+		ApplyStroke(Turned, 6.0, Own);
+		const McpSpatial::FMesh Shape = Extract(Own);
+		const bool bEgg = Form == FStroke::EForm::Egg;
+		// The box less what its rounded edges and corners leave out: (4 - pi) r^2 along each edge between two corners, and (8 - 4 pi / 3) r^3.
+		const double Wanted = bEgg ? 4.0 / 3.0 * UE_DOUBLE_PI * 30 * 18 * 12 : 60.0 * 36 * 24 - (4.0 - UE_DOUBLE_PI) * 16.0 * (52 + 28 + 16) - (8.0 - 4.0 / 3.0 * UE_DOUBLE_PI) * 64.0;
+		TestTrue(FString::Printf(TEXT("%s holds its volume (%.0f of %.0f)"), bEgg ? TEXT("an egg") : TEXT("a box"), Volume(Shape), Wanted), FMath::Abs(Volume(Shape) / Wanted - 1.0) < 0.02 && McpSpatial::Analyze(Shape, 1e-9, true).bManifold);
+		TestTrue(TEXT("its tip lies where it was turned to"), FMath::IsNearlyZero(Turned.Distance(Turned.Points[0] + Turned.Turn.RotateVector(FVector3d(30, 0, 0))), 1e-6));
+	}
 	// A capsule carved through it: one hole, genus 1.
 	FStroke Drill;
 	Drill.Op = FStroke::EOp::Carve;

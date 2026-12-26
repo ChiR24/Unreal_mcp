@@ -27,6 +27,28 @@ bool ReadPoint(const TSharedPtr<FJsonValue>& V, FVector3d& Out)
 	return false;
 }
 
+// An egg or a box about the stroke's one point; what is wrong with it, empty when nothing is.
+static FString ReadForm(const TSharedPtr<FJsonObject>& Json, FStroke& Stroke)
+{
+	const FString Form = McpCharJson::String(Json, TEXT("shape"), TEXT("chain")).ToLower();
+	if (Form == TEXT("chain")) return FString();
+	if (Form != TEXT("egg") && Form != TEXT("box")) return FString::Printf(TEXT("shape '%s' is not chain, egg or box"), *Form);
+	FVector3d Size;
+	if (!ReadPoint(Json->TryGetField(TEXT("size")), Size) || Size.GetMin() < 0.001) return TEXT("an egg or a box needs its size {x, y, z}, each above 0");
+	if (Stroke.Points.Num() != 1) return TEXT("an egg or a box has one point, its middle");
+	if (Stroke.Op == FStroke::EOp::Inflate) return TEXT("inflate takes a chain, not an egg or a box");
+	const TSharedPtr<FJsonObject>* Turned = nullptr;
+	if (Json->TryGetObjectField(TEXT("rotation"), Turned) && Turned)
+	{
+		Stroke.Turn = FRotator3d(McpCharJson::Number(*Turned, TEXT("pitch"), 0.0, -1e5, 1e5), McpCharJson::Number(*Turned, TEXT("yaw"), 0.0, -1e5, 1e5), McpCharJson::Number(*Turned, TEXT("roll"), 0.0, -1e5, 1e5)).Quaternion();
+	}
+	Stroke.Form = Form == TEXT("egg") ? FStroke::EForm::Egg : FStroke::EForm::Box;
+	Stroke.Half = Size * 0.5;
+	Stroke.Radii = {Stroke.Half.GetMin()};
+	Stroke.Round = FMath::Min(Stroke.Half.GetMin(), McpCharJson::Number(Json, TEXT("radius"), 0.25 * Stroke.Half.GetMin(), 0.0, 1e5));
+	return FString();
+}
+
 bool ReadStrokes(const TSharedPtr<FJsonObject>& Payload, TArray<FStrokeSpec>& Out, FString& Why)
 {
 	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
@@ -85,6 +107,11 @@ bool ReadStrokes(const TSharedPtr<FJsonObject>& Payload, TArray<FStrokeSpec>& Ou
 		if (Spec.Stroke.Op == FStroke::EOp::Inflate && Spec.Stroke.Amount == 0.0)
 		{
 			Why = FString::Printf(TEXT("strokes[%d]: inflate needs a nonzero amount (cm the surface moves out, in when negative)"), S);
+			return false;
+		}
+		if (const FString Wrong = ReadForm(*O, Spec.Stroke); !Wrong.IsEmpty())
+		{
+			Why = FString::Printf(TEXT("strokes[%d]: %s"), S, *Wrong);
 			return false;
 		}
 		Spec.Material = int32(McpCharJson::Number(*O, TEXT("material"), -1, -1, 63));
