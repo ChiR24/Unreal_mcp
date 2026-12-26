@@ -104,12 +104,11 @@ FString McpDeclaredName(const FMcpCapabilityRecord& Record, const FString& Name,
 	return Schema.IsValid() && (Items.IsValid() ? Items : Schema)->TryGetStringField(TEXT("type"), Type) && Type == TEXT("string") ? Near[0] : Name;
 }
 
-static void TakeNeighbourNames(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
+static void TakeNeighbourNames(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params, const FString& Variant)
 {
 	TMap<FString, FString> Meant;
 	if (Params.IsValid())
 	{
-		const FString Variant = Record.DispatchBySelector.IsEmpty() ? FString() : GetJsonStringField(Params, Record.DispatchBySelector);
 		for (const auto& Param : Params->Values)
 		{
 			const FString Name(*Param.Key), Declared = McpDeclaredName(Record, Name, Variant);
@@ -127,6 +126,39 @@ static void TakeNeighbourNames(const FMcpCapabilityRecord& Record, const TShared
 		Params->RemoveField(Each.Key);
 		Params->SetField(Each.Value, bList ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{Value})) : Value);
 	}
+}
+
+FString McpTakeStepFields(const FString& Parent, const FString& Action, const TSharedPtr<FJsonObject>& Step, const TSet<FString>& Own)
+{
+	const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
+	const FMcpCapabilityRecord* const Record = Store.IsReady() ? Store.FindByParentAction(Parent, Action) : nullptr;
+	const TSharedPtr<FJsonObject> Declared = Record ? McpHandlerUtils::GetObjectFieldOrNull(Record->InputSchema, TEXT("properties")) : nullptr;
+	if (!Declared.IsValid() || Declared->Values.Num() == 0 || !Step.IsValid())
+	{
+		return FString();
+	}
+	// The record can be a family's (add_function and add_event are one): a field only another member reads is dropped by this one.
+	const FString* const Member = Record->DispatchByActions.FindKey(Action);
+	TakeNeighbourNames(*Record, Step, Member ? *Member : FString());
+	const auto IsRead = [&](const FString& Name)
+	{
+		const TArray<FString>* const By = Member ? Record->DispatchByDeclaredBy.Find(Name) : nullptr;
+		return Declared->HasField(Name) && (!By || By->Contains(*Member));
+	};
+	TArray<FString> Unread, Reads;
+	for (const auto& Field : Step->Values)
+	{
+		const FString Name(*Field.Key);
+		if (!Own.Contains(Name) && !IsRead(Name)) Unread.Add(Name);
+	}
+	for (const auto& Field : Declared->Values)
+	{
+		const FString Name(*Field.Key);
+		if (!Own.Contains(Name) && IsRead(Name)) Reads.Add(Name);
+	}
+	Reads.Sort();
+	return Unread.Num() == 0 ? FString() : FString::Printf(TEXT("the %s step does not read %s, so it would be dropped. It reads: %s."), *Action,
+		*FString::Join(Unread, TEXT(", ")), *FString::Join(Reads, TEXT(", ")));
 }
 
 // A listing asked for more rows than its page holds answers a full page: each says how many more there are. Refused, the same
@@ -147,7 +179,7 @@ static void TakeFullPage(const FMcpCapabilityRecord& Record, const TSharedPtr<FJ
 // and the same variant.
 void McpInferParams(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
 {
-	TakeNeighbourNames(Record, Params);
+	TakeNeighbourNames(Record, Params, Record.DispatchBySelector.IsEmpty() ? FString() : GetJsonStringField(Params, Record.DispatchBySelector));
 	TakeFullPage(Record, Params);
 	if (Record.DispatchBySelector.IsEmpty() || !Params.IsValid() || Params->HasField(Record.DispatchBySelector))
 	{

@@ -5,21 +5,47 @@
 
 namespace McpMaterialAuthoringHandlers
 {
+namespace
+{
+// The Custom node a call without nodeId is for: the only one, or the only one whose code holds Text. Null with OutError, which
+// names them all: a script had tried the numbers 0 to 4 for the one it then edited.
+UMaterialExpressionCustom* CustomNodeWith(UMaterial* Material, UMaterialFunction* Function, const FString& Text, FString& OutError)
+{
+  TArray<UMaterialExpressionCustom*> Fit;
+  TArray<FString> All;
+  const auto Look = [&](UMaterialExpression* Each) {
+    if (UMaterialExpressionCustom* Custom = Cast<UMaterialExpressionCustom>(Each)) {
+      All.Add(FString::Printf(TEXT("%s (%s)"), *MCP_NODE_ID(Custom), *Custom->Description));
+      if (Text.IsEmpty() || Custom->Code.Replace(TEXT("\r\n"), TEXT("\n")).Contains(Text, ESearchCase::CaseSensitive)) { Fit.Add(Custom); }
+    }
+  };
+  if (Material) {
+    for (UMaterialExpression* Each : MCP_GET_MATERIAL_EXPRESSIONS(Material)) { Look(Each); }
+  } else if (Function) {
+    for (UMaterialExpression* Each : MCP_GET_FUNCTION_EXPRESSIONS(Function)) { Look(Each); }
+  }
+  OutError = All.Num() == 0 ? FString(TEXT("There is no Custom node in it."))
+      : FString::Printf(TEXT("nodeId names the Custom node to change: %s. %d of them %s."), *FString::Join(All, TEXT(", ")), Fit.Num(),
+                        Text.IsEmpty() ? TEXT("could be meant") : TEXT("hold what the first edit looks for"));
+  return Fit.Num() == 1 ? Fit[0] : nullptr;
+}
+} // namespace
+
 bool HandleUpdateCustomExpression(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
   if (SubAction == TEXT("update_custom_expression")) {
     LOAD_EDITABLE_MATERIAL_OR_FUNCTION_OR_RETURN();
 
-    FString NodeId;
-    Payload->TryGetStringField(TEXT("nodeId"), NodeId);
-    if (NodeId.IsEmpty()) {
-      Bridge->SendAutomationError(Socket, RequestId, TEXT("Missing 'nodeId'."), TEXT("INVALID_ARGUMENT"));
-      return true;
-    }
-
-    UMaterialExpression *Expr = FIND_EXPR_IN_HOST(NodeId);
+    // edits: places in the code there is, in place of all of it. One number of a skin's 6,000 characters took them all.
+    TArray<TPair<FString, FString>> Edits;
+    FString Error, ErrorCode;
+    const bool bEdits = McpTextEdits::Read(Payload, Edits, Error, ErrorCode) && Edits.Num() > 0;
+    const FString NodeId = GetJsonStringField(Payload, TEXT("nodeId"));
+    FString WhichOne = TEXT("Node not found.");
+    UMaterialExpression *Expr = !NodeId.IsEmpty() ? FIND_EXPR_IN_HOST(NodeId)
+        : CustomNodeWith(Material, Function, bEdits ? Edits[0].Key.Replace(TEXT("\r\n"), TEXT("\n")) : FString(), WhichOne);
     if (!Expr) {
-      Bridge->SendAutomationError(Socket, RequestId, TEXT("Node not found."), TEXT("NODE_NOT_FOUND"));
+      Bridge->SendAutomationError(Socket, RequestId, WhichOne, NodeId.IsEmpty() ? TEXT("INVALID_ARGUMENT") : TEXT("NODE_NOT_FOUND"));
       return true;
     }
 
@@ -36,11 +62,8 @@ bool HandleUpdateCustomExpression(UEngineWireSubsystem* Bridge, const FString& R
 
     FString NewCode;
     bool bNewCode = Payload->TryGetStringField(TEXT("code"), NewCode);
-    // edits: places in the code there is, in place of all of it. One number of a skin's 6,000 characters took them all.
-    TArray<TPair<FString, FString>> Edits;
-    FString Error, ErrorCode;
     TArray<McpTextEdits::FPiece> Whole = {{TEXT("this node's code"), CustomExpr->Code.Replace(TEXT("\r\n"), TEXT("\n"))}};
-    if (McpTextEdits::Read(Payload, Edits, Error, ErrorCode) && Edits.Num() > 0 &&
+    if (bEdits &&
         McpTextEdits::Apply(Whole, Edits, TEXT("nowhere in this node's code: give the text exactly as it is there, spaces included"), Error, ErrorCode)) {
       bNewCode = true;
       NewCode = Whole[0].Text;

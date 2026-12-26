@@ -103,13 +103,16 @@ bool HandleAddMaterialNode(UEngineWireSubsystem* Bridge, const FString& RequestI
       }
     }
 
+    // parameterName is the word of the adders for one kind of parameter: dropped here, five parameters were all named Param.
+    const FString ParamName = McpGetFirstStringField(Payload, {TEXT("name"), TEXT("parameterName")});
+
     // A CollectionParameter node reads one parameter of a Material Parameter Collection, named by `name`. Resolved
     // before the node exists, so a collection that does not load, or lacks the parameter, adds nothing.
     UMaterialParameterCollection *NodeCollection = nullptr;
     FString CollectionPath;
     if (Payload->TryGetStringField(TEXT("collectionPath"), CollectionPath) && !CollectionPath.IsEmpty()) {
       NodeCollection = Cast<UMaterialParameterCollection>(McpLoadAsset(SanitizeProjectRelativePath(CollectionPath)));
-      const FName Wanted(*GetJsonStringField(Payload, TEXT("name")));
+      const FName Wanted(*ParamName);
       const bool bCollectionNode = ExpressionClass->IsChildOf(UMaterialExpressionCollectionParameter::StaticClass());
       if (!bCollectionNode || !NodeCollection || !NodeCollection->GetParameterId(Wanted).IsValid()) {
         TArray<FString> Names;
@@ -127,21 +130,17 @@ bool HandleAddMaterialNode(UEngineWireSubsystem* Bridge, const FString& RequestI
       }
     }
 
-    // defaultValue is applied to a Constant or a Constant3Vector only: on any other node (a ScalarParameter or a
-    // VectorParameter included) it was dropped behind a success. Refused before the node exists.
-    if (Payload->HasField(TEXT("defaultValue")) && !ExpressionClass->IsChildOf(UMaterialExpressionConstant3Vector::StaticClass()) &&
-        !ExpressionClass->IsChildOf(UMaterialExpressionConstant::StaticClass())) {
-      Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("defaultValue applies to Constant and Constant3Vector "
-          "nodes; %s is not one, so no node was added (add_scalar_parameter and add_vector_parameter take a parameter's "
-          "default)."), *NodeType), TEXT("INVALID_ARGUMENT"));
-      return true;
-    }
-    // A Constant3Vector's defaultValue is a color: [1, 0.5] made it black, ["a", "b", "c"] black too, and a fifth
-    // number was dropped, each answered as added. Checked before the node exists, so a refusal adds nothing.
-    if (ExpressionClass->IsChildOf(UMaterialExpressionConstant3Vector::StaticClass()) && Payload->HasField(TEXT("defaultValue")) &&
-        !McpIsJsonVectorValue(Payload->TryGetField(TEXT("defaultValue")), true)) {
-      Bridge->SendAutomationError(Socket, RequestId, TEXT("defaultValue for a Constant3Vector takes [r, g, b], [r, g, b, a] or "
-          "{r, g, b, a}; any other value is refused and no node was added."), TEXT("INVALID_ARGUMENT"));
+    // What defaultValue is on this node: a colour, a number, or true and false. On any other, and for a value of another
+    // kind ([1, 0.5] made a colour black), it was dropped behind a success: refused before the node exists.
+    const TSharedPtr<FJsonValue> Default = Payload->HasTypedField<EJson::Null>(TEXT("defaultValue")) ? nullptr : Payload->TryGetField(TEXT("defaultValue"));
+    const bool bColour = ExpressionClass->IsChildOf(UMaterialExpressionConstant3Vector::StaticClass()) || ExpressionClass->IsChildOf(UMaterialExpressionVectorParameter::StaticClass());
+    const bool bNumber = ExpressionClass->IsChildOf(UMaterialExpressionConstant::StaticClass()) || ExpressionClass->IsChildOf(UMaterialExpressionScalarParameter::StaticClass());
+    const bool bSwitch = ExpressionClass->IsChildOf(UMaterialExpressionStaticBoolParameter::StaticClass());
+    double Number = 0.0;
+    if (Default.IsValid() && !(bColour ? McpIsJsonVectorValue(Default, true) : bNumber ? Default->TryGetNumber(Number) : bSwitch && Default->Type == EJson::Boolean)) {
+      Bridge->SendAutomationError(Socket, RequestId, FString::Printf(TEXT("defaultValue of a %s %s; no node was added."), *NodeType,
+          bColour ? TEXT("takes [r, g, b], [r, g, b, a] or {r, g, b, a}") : bNumber ? TEXT("takes a number") : bSwitch ? TEXT("takes true or false")
+          : TEXT("is not read: Constant, Constant3Vector, ScalarParameter, VectorParameter and StaticSwitchParameter have one")), TEXT("INVALID_ARGUMENT"));
       return true;
     }
 
@@ -166,8 +165,7 @@ bool HandleAddMaterialNode(UEngineWireSubsystem* Bridge, const FString& RequestI
 
     AddExpressionToContainer(Material, Function, NewExpr);
 
-    FString ParamName;
-    if (Payload->TryGetStringField(TEXT("name"), ParamName) && !ParamName.IsEmpty()) {
+    if (!ParamName.IsEmpty()) {
       // Texture parameters are not UMaterialExpressionParameter, so the cast this used
       // left a TextureObjectParameter named "None" and no instance could override it.
       if (NewExpr->HasAParameterName()) {
@@ -185,21 +183,20 @@ bool HandleAddMaterialNode(UEngineWireSubsystem* Bridge, const FString& RequestI
       NewExpr->PostEditChange();
     }
 
-    // Apply the requested default value. Previously only `name` was honoured, so
-    // a Constant3Vector/Color requested with defaultValue stayed at (0,0,0) while
-    // the response reported success. Takes [r,g,b(,a)] arrays (checked above) and {r,g,b,a}
-    // objects for colour-style nodes, and a plain number for scalar nodes.
-    if (UMaterialExpressionConstant3Vector *Const3 = Cast<UMaterialExpressionConstant3Vector>(NewExpr)) {
-      if (Payload->HasField(TEXT("defaultValue"))) {
-        Const3->Constant = ExtractLinearColorField(Payload, TEXT("defaultValue"), FLinearColor::Black);
-        Const3->PostEditChange();
+    if (Default.IsValid()) { // of a kind the node takes, as checked above
+      const FLinearColor Colour = ExtractLinearColorField(Payload, TEXT("defaultValue"), FLinearColor::Black);
+      if (UMaterialExpressionConstant3Vector *Constant3 = Cast<UMaterialExpressionConstant3Vector>(NewExpr)) {
+        Constant3->Constant = Colour;
+      } else if (UMaterialExpressionVectorParameter *Vector = Cast<UMaterialExpressionVectorParameter>(NewExpr)) {
+        Vector->DefaultValue = Colour;
+      } else if (UMaterialExpressionConstant *Constant = Cast<UMaterialExpressionConstant>(NewExpr)) {
+        Constant->R = static_cast<float>(Number);
+      } else if (UMaterialExpressionScalarParameter *Scalar = Cast<UMaterialExpressionScalarParameter>(NewExpr)) {
+        Scalar->DefaultValue = static_cast<float>(Number);
+      } else if (UMaterialExpressionStaticBoolParameter *Switch = Cast<UMaterialExpressionStaticBoolParameter>(NewExpr)) {
+        Switch->DefaultValue = Default->AsBool();
       }
-    } else if (UMaterialExpressionConstant *ConstScalar = Cast<UMaterialExpressionConstant>(NewExpr)) {
-      double ScalarDefault = 0.0;
-      if (Payload->TryGetNumberField(TEXT("defaultValue"), ScalarDefault)) {
-        ConstScalar->R = static_cast<float>(ScalarDefault);
-        ConstScalar->PostEditChange();
-      }
+      NewExpr->PostEditChange();
     }
 
     if (NodeProperties) {

@@ -112,7 +112,7 @@ FString PrecheckSteps(const FActionContext& Context, const TArray<TSharedPtr<FJs
                 return TEXT("pinDefaults applies to create_node steps; a member step (add_variable, add_function, "
                             "add_event, add_event_dispatcher) makes no node to set pins on.");
             }
-            if (const FString Unread = DescribeUnreadMemberKeys(**Step, Edit); !Unread.IsEmpty())
+            if (const FString Unread = DescribeUnreadMemberKeys(*Step, Edit); !Unread.IsEmpty())
             {
                 OutIndex = Index;
                 OutCode = TEXT("INVALID_ARGUMENT");

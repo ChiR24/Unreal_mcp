@@ -3,7 +3,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphBatchSteps.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "K2Node_FunctionEntry.h"
-#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/McpNativeGatewayFolding.h"
 
 // What build_graph checks before a step runs: the payload each step is sent, with its "$id" references resolved
 // (moved here from McpBPGraphBatchSteps.cpp), the pre-check's refusal, and dryRun, which makes every check a run can
@@ -230,53 +230,15 @@ bool AnswerDryRun(const FActionContext& Context, const TArray<TSharedPtr<FJsonVa
     return true;
 }
 
-FString DescribeUnreadMemberKeys(const FJsonObject& Step, const FString& Edit)
+FString DescribeUnreadMemberKeys(const TSharedPtr<FJsonObject>& Step, const FString& Edit)
 {
-    // A member step runs through its own action's handler, which reads only its own fields: an
-    // add_variable step with objectClass: AnimMontage made a plain Object variable and said nothing,
-    // and the first wire from it into a montage pin failed many steps later. The action's catalog
-    // record lists what it reads; the batch adds its own step fields.
-    const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
-    const FMcpCapabilityRecord* Record = Store.IsReady() ? Store.FindByParentAction(TEXT("manage_blueprint"), Edit) : nullptr;
-    const TSharedPtr<FJsonObject>* Properties = nullptr;
-    if (!Record || !Record->InputSchema.IsValid() || !Record->InputSchema->TryGetObjectField(TEXT("properties"), Properties) ||
-        (*Properties)->Values.Num() == 0)
-    {
-        return FString();
-    }
-    // The record is a family's (add_function and add_event are one): a field only another member reads is dropped by this
-    // one. An add_event with inputs, add_function's word for parameters, made an event without any and said nothing.
-    const FString* Member = Record->DispatchByActions.FindKey(Edit);
-    const auto IsRead = [Record, Member, Properties](const FString& Key)
-    {
-        const TArray<FString>* By = Member ? Record->DispatchByDeclaredBy.Find(Key) : nullptr;
-        return (*Properties)->HasField(Key) && (!By || By->Contains(*Member));
-    };
-    static const TSet<FString> BatchFields = {TEXT("edit"), TEXT("id"), TEXT("graphName"), TEXT("posX"), TEXT("posY"),
+    // An add_variable step with objectClass: AnimMontage made a plain Object variable and said nothing, and the first wire
+    // from it into a montage pin failed many steps later. An add_event with inputs, add_function's word for parameters, made
+    // an event without any.
+    static const TSet<FString> BatchFields = {TEXT("edit"), TEXT("id"), TEXT("graphName"), TEXT("posX"), TEXT("posY"), TEXT("blueprintPath"),
                                               TEXT("name"), TEXT("memberName"), TEXT("dispatcherName")};
-    TArray<FString> Unread;
-    for (const auto& Field : Step.Values)
-    {
-        const FString Key(Field.Key);
-        if (!BatchFields.Contains(Key) && !IsRead(Key) && Key != TEXT("blueprintPath"))
-        {
-            Unread.Add(Key);
-        }
-    }
-    if (Unread.Num() == 0)
-    {
-        return FString();
-    }
-    TArray<FString> Reads;
-    for (const auto& Field : (*Properties)->Values)
-    {
-        if (FString(Field.Key) != TEXT("blueprintPath") && IsRead(FString(Field.Key))) Reads.Add(FString(Field.Key));
-    }
-    Reads.Sort();
-    return FString::Printf(TEXT("the %s step does not read %s, so it would be dropped. It reads: %s.%s"), *Edit,
-        *FString::Join(Unread, TEXT(", ")), *FString::Join(Reads, TEXT(", ")),
-        Edit == TEXT("add_variable") && Unread.Contains(TEXT("objectClass"))
-            ? TEXT(" An object variable takes its class as variableType itself (AnimMontage, or Object:/Script/Engine.AnimMontage).")
-            : TEXT(""));
+    const FString Unread = McpTakeStepFields(TEXT("manage_blueprint"), Edit, Step, BatchFields);
+    return Unread.IsEmpty() || Edit != TEXT("add_variable") || !Step->HasField(TEXT("objectClass")) ? Unread
+        : Unread + TEXT(" An object variable takes its class as variableType itself (AnimMontage, or Object:/Script/Engine.AnimMontage).");
 }
 } // namespace McpBlueprintGraphHandlers::GraphBatch

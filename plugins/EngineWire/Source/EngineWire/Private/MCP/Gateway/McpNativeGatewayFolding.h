@@ -51,6 +51,12 @@ bool McpApplyFoldedPins(
  *  of those the variant reads when one is asked for; itself again when there is none. */
 FString McpDeclaredName(const FMcpCapabilityRecord& Record, const FString& Name, const FString& Variant = FString());
 
+/** A step of a batch runs on the handler of its own Action, past the checks of a direct call, and what that did not read was
+ *  dropped behind a success. A field under a neighbour of its name is taken as a direct call takes it (collection for
+ *  collectionPath); what is left that Action of Parent does not read comes back as a sentence, empty when there is none. Own:
+ *  the fields of the batch itself. */
+FString McpTakeStepFields(const FString& Parent, const FString& Action, const TSharedPtr<FJsonObject>& Step, const TSet<FString>& Own);
+
 /**
  * Take a parameter sent under a neighbour of its name (widgetName for widget)
  * and a listing's limit over its page as a full page,

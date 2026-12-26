@@ -2,6 +2,7 @@
 
 #include "Domains/MaterialAuthoring/McpMatBatchSteps.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
+#include "MCP/Gateway/McpNativeGatewayFolding.h"
 
 // What build_material_graph checks before a step runs (split from McpMatGraphBatch.cpp): each step's edit is one the
 // batch runs and each "$id" names an earlier step that makes a node, resolved as the run resolves it. Node names are
@@ -151,7 +152,13 @@ TArray<TSharedPtr<FJsonValue>> CheckMaterialBatch(const TSharedPtr<FJsonObject>&
     if (!bStep || !IsBatchableMaterialEdit(Edit)) {
       Error = DescribeUnbatchableMaterialEdit(Edit);
     } else {
-      ResolveAliases(Ids, BuildStepPayload(Payload, *StepPtr, Edit), Error);
+      // Five parameters sent as parameterName were all named Param, and a CollectionParameter had no collection: dropped, and said nothing.
+      static const TSet<FString> StepFields = {TEXT("edit"), TEXT("id"), TEXT("nodeKind"), TEXT("from"), TEXT("to"), TEXT("x"), TEXT("y"), TEXT("posX"),
+                                               TEXT("posY"), TEXT("assetPath"), TEXT("materialPath"), TEXT("twoSided")};
+      Error = McpTakeStepFields(TEXT("manage_asset"), Edit, *StepPtr, StepFields);
+      if (Error.IsEmpty()) {
+        ResolveAliases(Ids, BuildStepPayload(Payload, *StepPtr, Edit), Error);
+      }
     }
     if (!Error.IsEmpty()) {
       TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();

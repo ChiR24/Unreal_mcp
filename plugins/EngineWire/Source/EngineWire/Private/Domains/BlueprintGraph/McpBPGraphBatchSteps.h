@@ -95,7 +95,7 @@ bool IsBatchableEdit(const FString& Edit);
 
 /** Fields of a member step (add_variable, add_function, ...) its action does not read, which would be dropped
  *  without a word; empty when it reads them all. */
-FString DescribeUnreadMemberKeys(const FJsonObject& Step, const FString& Edit);
+FString DescribeUnreadMemberKeys(const TSharedPtr<FJsonObject>& Step, const FString& Edit);
 
 /** Why a step whose edit IsBatchableEdit refuses cannot run, listing the edits that can. */
 FString DescribeUnbatchableEdit(const FString& Edit);
