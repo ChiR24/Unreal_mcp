@@ -131,6 +131,6 @@ int64 SweptTriangles(const FPart& Part, double Tolerance, double HardAngleDeg)
 	}
 	const FOutline Outline = SweptParts::PlateOutline(Part, Tolerance, HardAngleDeg);
 	const int64 Points = Outline.At(0.0).Num(), Bands = SweptParts::Rings(Part, Outline, Tolerance, HardAngleDeg).Num() - 1;
-	return 2 * Points * Bands + 2 * (Points - 2);
+	return FMath::Max<int64>(0, 2 * Points * Bands + 2 * (Points - 2));
 }
 } // namespace McpHardSurface
