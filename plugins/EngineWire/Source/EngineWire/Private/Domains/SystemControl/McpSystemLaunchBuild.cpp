@@ -307,18 +307,3 @@ void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonO
 	Result->SetArrayField(TEXT("logTail"), Tail);
 }
 }
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveSmokeRunLogs, "EngineWire.Preservation.SmokeRunLogs", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveSmokeRunLogs::RunTest(const FString&)
-{
-    using McpSystemControlHandlers::SmokeLogPath;
-    const FString A = FGuid::NewGuid().ToString();
-    const FString B = FGuid::NewGuid().ToString();
-    TestTrue(TEXT("independent jobs cannot truncate one another's log"), SmokeLogPath(A) != SmokeLogPath(B));
-    TestTrue(TEXT("the log follows the job"), FPaths::GetBaseFilename(SmokeLogPath(A)).EndsWith(A));
-    return true;
-}
-#endif

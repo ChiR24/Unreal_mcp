@@ -1,7 +1,10 @@
 #include "Foundation/McpIdempotencyLedger.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Async/Async.h"
 #include "Misc/AutomationTest.h"
+
+#include <atomic>
 
 namespace
 {
@@ -51,6 +54,40 @@ bool FMcpIdempotencyLedgerReplayTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a disabled request stores nothing"), Ledger.GetEntryCount(), 0);
 
 	Ledger.Reset();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FMcpLedgerConcurrentDuplicateTest,
+	"EngineWire.Foundation.IdempotencyLedger.ConcurrentDuplicateAdmitsExactlyOne",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Two clients (or one that retries) arriving at the same instant, on threads of their own: one owns the key.
+bool FMcpLedgerConcurrentDuplicateTest::RunTest(const FString& Parameters)
+{
+	(void)Parameters;
+	FMcpIdempotencyLedger Ledger;
+	constexpr int32 ThreadNum = 8;
+	std::atomic<int32> FirstCount{0};
+	TArray<TFuture<void>> Racers;
+	for (int32 Index = 0; Index < ThreadNum; ++Index)
+	{
+		Racers.Add(Async(EAsyncExecution::Thread, [&FirstCount, &Ledger]()
+		{
+			FString Slot;
+			FString Replay;
+			if (Ledger.Begin(IdemWriterPrincipal, IdemImportCapability, TEXT("raced"), TEXT("fp-a"), Slot, Replay) ==
+				EMcpIdempotencyOutcome::First)
+			{
+				++FirstCount;
+			}
+		}));
+	}
+	for (TFuture<void>& Racer : Racers)
+	{
+		Racer.Wait();
+	}
+	TestEqual(TEXT("exactly one racer owns the mutation slot"), FirstCount.load(), 1);
 	return true;
 }
 

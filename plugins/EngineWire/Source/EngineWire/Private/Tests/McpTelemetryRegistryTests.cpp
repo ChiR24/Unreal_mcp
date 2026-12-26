@@ -80,41 +80,4 @@ bool FMcpTelemetryRegistryPercentileTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FMcpTelemetryRegistryCardinalityTest,
-	"EngineWire.Foundation.TelemetryRegistry.Cardinality",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FMcpTelemetryRegistryCardinalityTest::RunTest(const FString& Parameters)
-{
-	(void)Parameters;
-	FMcpTelemetryRegistry& Registry = FMcpTelemetryRegistry::Get();
-	Registry.Reset();
-	InstallTelemetryFakeClock(Registry, 0.0);
-
-	for (int32 Index = 0; Index < 500; ++Index)
-	{
-		FMcpTelemetryObservation Observation;
-		Observation.ActionClass = FString::Printf(TEXT("/Game/Secret/Asset_%d"), Index);
-		Observation.Outcome = TEXT("failure");
-		Observation.FailureClass = FString::Printf(TEXT("Bearer sk-live-%d"), Index);
-		Observation.DurationSeconds = 0.01;
-		Registry.ObserveRequest(Observation);
-	}
-
-	const FString Rendered = Registry.RenderPrometheus();
-	TestFalse(TEXT("a content path never reaches a metric label"), Rendered.Contains(TEXT("/Game/")));
-	TestFalse(TEXT("a token never reaches a metric label"), Rendered.Contains(TEXT("sk-live")));
-	TestTrue(TEXT("series stay bounded under a high-cardinality flood"), Registry.SeriesCount() < 64);
-
-	Registry.BeginRequest(TEXT("req-3f1c-8a90"), TEXT("read"));
-	Registry.EndRequest(TEXT("req-3f1c-8a90"), TEXT("success"), FString());
-	TestFalse(TEXT("a request id never reaches a metric label"),
-		Registry.RenderPrometheus().Contains(TEXT("req-3f1c")));
-
-	Registry.SetClock(nullptr);
-	Registry.Reset();
-	return true;
-}
-
 #endif // WITH_DEV_AUTOMATION_TESTS

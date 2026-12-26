@@ -3,16 +3,9 @@
 #include "CoreMinimal.h"
 #include "HAL/CriticalSection.h"
 
-// The SHARED verdict for "one editor mutation lane, on the game
-// thread, exactly once".
-//
-// Why this is its own header rather than a helper inside one test file: a gate
-// nobody has proven can fail is indistinguishable from no gate. The concurrency
-// tests feed this oracle observations taken from a REAL subsystem drain, and the
-// fault-injection tests feed it hand-built observations carrying a race, an
-// off-thread dispatch, a duplicate mutation and a lost request. Both must go
-// through the SAME predicate, or the green run is being judged by something
-// that was never shown to go red.
+// The verdict for "one editor mutation lane, on the game thread, exactly once"
+// (McpQueueConcurrencyTests.cpp) and for "nothing left behind" on a terminal
+// path (McpTerminalDrainTests.cpp).
 //
 // The oracle deliberately knows nothing about queues, sessions or transports.
 // It takes what a dispatch OBSERVED (the queue's own depth counter, the thread

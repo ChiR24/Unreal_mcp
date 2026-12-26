@@ -199,6 +199,12 @@ bool FMcpQueueFairnessCapsTest::RunTest(const FString& Parameters)
 		DispatchOrder.Contains(FString(TEXT("z-0"))));
 	TestEqual(TEXT("every admitted request is dispatched exactly once"),
 		DispatchOrder.Num(), GlobalCap);
+
+	TestEqual(TEXT("once drained, the session that was full is admitted again"),
+		Queue(Subsystem, TEXT("a-after"), Action, TEXT("session-a")),
+		EAutomationQueueRejection::None);
+	Subsystem->ProcessPendingAutomationRequests();
+	TestEqual(TEXT("and served"), DispatchOrder.Last(), FString(TEXT("a-after")));
 	return true;
 }
 

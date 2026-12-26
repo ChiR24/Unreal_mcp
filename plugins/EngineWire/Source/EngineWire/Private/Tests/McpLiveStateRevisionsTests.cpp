@@ -3,7 +3,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "MCP/Execute/McpNativeGatewayExecuteRequest.h"
 #include "Misc/AutomationTest.h"
-#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FMcpLiveStateRevisionsPreconditionTest,
@@ -223,42 +222,6 @@ bool FMcpLiveStateRevisionSnapshotTest::RunTest(const FString& Parameters)
 		static_cast<int64>(Json->GetNumberField(TEXT("selection"))), static_cast<int64>(3));
 	TestEqual(TEXT("package JSON value"),
 		static_cast<int64>(Json->GetNumberField(TEXT("package"))), static_cast<int64>(2));
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FMcpLiveStateTrackerTest,
-	"EngineWire.Foundation.LiveStateRevisions.EditorEventsAdvanceCounters",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FMcpLiveStateTrackerTest::RunTest(const FString& Parameters)
-{
-	(void)Parameters;
-	// Proves the delegates are actually BOUND, not merely that the tracker
-	// compiles: without this, a pin could only ever compare against the initial
-	// revision and every precondition would trivially pass.
-	FMcpLiveStateRevisions& Rev = FMcpLiveStateRevisions::Get();
-
-	const int64 PackageBefore = Rev.Current(EMcpStateKind::Package);
-	UPackage* Probe = CreatePackage(TEXT("/Temp/McpLiveStateRevisionProbe"));
-	TestNotNull(TEXT("probe package created"), Probe);
-	if (Probe)
-	{
-		Probe->SetDirtyFlag(false);
-		Probe->MarkPackageDirty();
-	}
-	TestTrue(TEXT("marking a package dirty advances the package revision"),
-		Rev.Current(EMcpStateKind::Package) > PackageBefore);
-
-	// A package event must not move an unrelated counter, otherwise a pin on one
-	// state would be invalidated by activity in another.
-	const int64 SelectionBefore = Rev.Current(EMcpStateKind::Selection);
-	if (Probe)
-	{
-		Probe->MarkPackageDirty();
-	}
-	TestEqual(TEXT("package activity leaves selection untouched"),
-		Rev.Current(EMcpStateKind::Selection), SelectionBefore);
 	return true;
 }
 

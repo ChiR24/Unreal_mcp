@@ -15,9 +15,7 @@
 // the drain from inside its own dispatch). That is not the same hazard as real
 // threads pushing work in while the drain runs, and the two fail differently:
 // re-entrancy defeats a recursive FCriticalSection, contention defeats a
-// missing one. This file covers the second, and it judges the run with the
-// SHARED oracle in McpLaneOracle.h so the verdict is the same predicate the
-// injected-fault tests are proven to fail.
+// missing one. This file covers the second, judged by McpLaneOracle.h.
 namespace McpQueueConcurrencyTestUtils
 {
 static const TMap<EMcpStateKind, int64> NoRevisions;

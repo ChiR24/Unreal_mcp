@@ -6,7 +6,7 @@
 // Every test resets the singleton and deletes its own temp root on the way out;
 // a crashed test editor can leave one temp folder in the OS temp dir at worst.
 //
-// Coverage (the store's own contract; the hook sequences are in McpDiagnosticsHookSequenceTests.cpp):
+// Coverage (the store's own contract):
 //   * valid rotation: a session with recorded events is promoted to previous,
 //     a fresh current is initialized, and exactly one previous exists
 //   * crash preservation: the last pre-dispatch record survives a simulated
@@ -76,11 +76,14 @@ bool FMcpDiagnosticsRotationPromotesCrashedSessionTest::RunTest(const FString& P
 
 	// A write cut off between its two moves: the whole record is in the temp, beside a target that is none.
 	Store.RecordAdmission(TEXT("req-crash-2"), TEXT("corr-crash-2"), TEXT("manage_asset.import_asset"), TEXT("WebSocket"), 1);
+	Store.RecordTerminal(TEXT("req-crash-2"), TEXT("success"));
 	TestTrue(TEXT("a second record persisted"), Store.PersistCurrent());
 	const FString Cut = RootDir + TEXT("current-session.json");
 	TestTrue(TEXT("only its temp is whole"), IFileManager::Get().Move(*(Cut + TEXT(".tmp")), *Cut) && FFileHelper::SaveStringToFile(TEXT("{\"cut"), *Cut));
 	Store.RotateOnStartup();
-	TestTrue(TEXT("the temp's record is taken, not deleted"), McpTestReadFile(RootDir + TEXT("previous-session.json")).Contains(TEXT("\"requestId\":\"req-crash-2\"")));
+	const FString Taken = McpTestReadFile(RootDir + TEXT("previous-session.json"));
+	TestTrue(TEXT("the temp's record is taken, not deleted"), Taken.Contains(TEXT("\"requestId\":\"req-crash-2\"")));
+	TestTrue(TEXT("with how the request ended"), Taken.Contains(TEXT("\"terminalClass\":\"success\"")));
 
 	return true;
 }
@@ -186,7 +189,7 @@ bool FMcpDiagnosticsRecordersAndRedactionTest::RunTest(const FString& Parameters
 	TestTrue(TEXT("handshake summary is serialized"),
 		Current.Contains(TEXT("lastHandshake")));
 	TestTrue(TEXT("disconnect summary is serialized"),
-		Current.Contains(TEXT("lastDisconnect")));
+		Current.Contains(TEXT("lastDisconnect")) && Current.Contains(TEXT("\"reason\":\"closed\"")));
 	TestTrue(TEXT("session counters are serialized"),
 		Current.Contains(TEXT("\"created\":1")));
 	TestTrue(TEXT("terminal class is serialized"),
@@ -202,6 +205,17 @@ bool FMcpDiagnosticsRecordersAndRedactionTest::RunTest(const FString& Parameters
 		Store.CurrentSummaryJson()->GetObjectField(TEXT("session"));
 	TestTrue(TEXT("the exposed session identity is exactly 32 hex chars"),
 		Session.IsValid() && Session->GetStringField(TEXT("lastIdentitySha256")).Len() == 32);
+
+	// Told of more closes than sessions (the transport drops repeats, the store does not), none active is the least.
+	// A refusal is counted, and one outside the allowlist ends as unknown.
+	Store.RecordSessionClosed();
+	Store.RecordRefusal(TEXT("req-typed-2"), TEXT("AUTOMATION_QUEUE_FULL"), 64);
+	TestTrue(TEXT("persisted again"), Store.PersistCurrent());
+	const FString Later = McpTestReadFile(Root + TEXT("/current-session.json"));
+	TestTrue(TEXT("two closed of one created, none active"),
+		Later.Contains(TEXT("\"closed\":2")) && Later.Contains(TEXT("\"active\":0")));
+	TestTrue(TEXT("the refusal is counted and ends as unknown"),
+		Later.Contains(TEXT("\"refusals\":1")) && Later.Contains(TEXT("\"terminalClass\":\"unknown\"")));
 
 	return true;
 }

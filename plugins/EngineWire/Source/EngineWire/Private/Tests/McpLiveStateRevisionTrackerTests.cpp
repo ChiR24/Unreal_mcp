@@ -56,9 +56,12 @@ bool FMcpLiveStateRevisionTrackerTest::RunTest(const FString& Parameters)
 		Package, TEXT("McpTrackedAsset"), RF_Public | RF_Standalone);
 	Package->SetDirtyFlag(false);
 	const int64 PackageBefore = Revisions.Current(EMcpStateKind::Package);
+	const int64 SelectionThen = Revisions.Current(EMcpStateKind::Selection);
 	TestTrue(TEXT("package fixture marks dirty"), Asset->MarkPackageDirty());
 	TestTrue(TEXT("package delegate advances"),
 		Revisions.Current(EMcpStateKind::Package) > PackageBefore);
+	TestEqual(TEXT("and leaves the selection's revision alone"),
+		Revisions.Current(EMcpStateKind::Selection), SelectionThen);
 
 	const int64 RegistryBefore = Revisions.Current(EMcpStateKind::AssetRegistry);
 	FAssetRegistryModule::AssetCreated(Asset);
