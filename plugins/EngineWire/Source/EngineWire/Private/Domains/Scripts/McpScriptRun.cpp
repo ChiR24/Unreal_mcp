@@ -94,7 +94,7 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
         }
         if (!Value.IsValid() || Value->Type != EJson::Array)
         {
-            return Fail(Form.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(for %s ...) goes over a list, and this value is not one."), *Form.Items[1].Text));
+            return Fail(Form.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(for %s ...) goes over a list, and this is %s."), *Form.Items[1].Text, *WhatItIs(Value)));
         }
         for (const TSharedPtr<FJsonValue>& Item : Value->AsArray())
         {

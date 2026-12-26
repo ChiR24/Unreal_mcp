@@ -8,6 +8,22 @@
 
 namespace McpScript
 {
+FString WhatItIs(const TSharedPtr<FJsonValue>& Value)
+{
+    if (!Value.IsValid() || Value->IsNull())
+    {
+        return TEXT("null");
+    }
+    if (Value->Type != EJson::Object)
+    {
+        return McpHandlerUtils::JsonValueToString(Value).Left(60);
+    }
+    TArray<FString> Fields;
+    for (const auto& Field : Value->AsObject()->Values) Fields.Emplace(*Field.Key);
+    Fields.Sort();
+    return TEXT("an object with ") + (Fields.Num() > 0 ? FString::Join(Fields, TEXT(", ")) : FString(TEXT("no field")));
+}
+
 FIntPoint FigureArgs(const McpGraphCode::FSExpr& Form)
 {
     static const TPair<const TCHAR*, FIntPoint> Words[] = {

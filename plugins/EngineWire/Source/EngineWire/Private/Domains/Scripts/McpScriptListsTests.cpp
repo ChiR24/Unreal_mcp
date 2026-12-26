@@ -22,7 +22,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     {
         return false;
     }
-    FString Code, Warned;
+    FString Code, Warned, Said;
     TSharedPtr<FJsonObject> Held;
     int32 Gathered = 0;
     const auto Picks = [&](const FString& Text)
@@ -39,6 +39,7 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
             Runner.Returned->TryGetNumber(Picked);
         }
         Code = Runner.ErrorCode;
+        Said = Runner.Error;
         Warned = FString::Join(Runner.Warnings, TEXT(" "));
         Held = PlainValues(Runner.Bound);
         Gathered = Runner.Gathered.Num();
@@ -118,6 +119,9 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("(try value instead) takes the other value for it, in a (return ...) as before one"),
               Picks(TEXT("(let r (obj :a 1))\n(let kept (try r.b 20))\n(return (+ kept (try r.b 7) (try r.a 0) (len (list (try r.b)))))")), 29.0);
     TestTrue(FString::Printf(TEXT("with nothing said of it (%s)"), *Warned), Code.IsEmpty() && Warned.IsEmpty());
+    TestEqual(TEXT("and for what cannot be counted or gone over"), Picks(TEXT("(let r (obj :a 1 :b null))\n(return (+ (try (len r.b) 3) (len (try (map x r.a x) (list 1 2)))))")), 5.0);
+    Picks(TEXT("(let r (obj :rows 1 :kind \"x\"))\n(for x r (let y x))"));
+    TestTrue(FString::Printf(TEXT("which is described where nothing tries it (%s)"), *Said), Code == TEXT("SCRIPT_TYPE") && Said.EndsWith(TEXT("this is an object with kind, rows.")));
     Picks(TEXT("(let r (obj :a 1))\n(return (map x (list r) (let y x.b) y))"));
     TestEqual(TEXT("a statement inside it stops as anywhere"), Code, FString(TEXT("SCRIPT_VALUE")));
     Picks(TEXT("(let r (obj :a 1))\n(return (list 1 (control_actor.delete :actorName r.name)))"));

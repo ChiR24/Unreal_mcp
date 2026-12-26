@@ -84,7 +84,7 @@ bool FRunner::Each(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     }
     if (!Over.IsValid() || Over->Type != EJson::Array)
     {
-        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s %s ...) goes over a list, and this value is not one."), *Expr.Items[0].Text, *Expr.Items[1].Text));
+        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s %s ...) goes over a list, and this is %s."), *Expr.Items[0].Text, *Expr.Items[1].Text, *WhatItIs(Over)));
     }
     const bool bFilter = HeadIs(Expr, TEXT("filter"));
     TArray<TSharedPtr<FJsonValue>> Made;
@@ -208,12 +208,12 @@ TSharedPtr<FJsonValue> FRunner::Unsent(const FString& Path, const FNames& Names)
     return MakeShared<FJsonValueNull>();
 }
 
-// Only a step's own answer, or a value that is not there: a refused parameter is a mistake in the script, and an engine error
-// under a step that answered success, a change outside the caller's paths, the step budget and the deadline end the run
-// wherever they are met.
+// Only a step's own answer, or a value that is not there, or is nothing one can count or go over, (len row.code) of a row without
+// one: a refused parameter is a mistake in the script, and an engine error under a step that answered success, a change outside
+// the caller's paths, the step budget and the deadline end the run wherever they are met.
 bool FRunner::Caught()
 {
-    if (ErrorCode != TEXT("SCRIPT_VALUE") && (!bStepFailed || !Contained()))
+    if (ErrorCode != TEXT("SCRIPT_VALUE") && ErrorCode != TEXT("SCRIPT_TYPE") && (!bStepFailed || !Contained()))
     {
         return false;
     }

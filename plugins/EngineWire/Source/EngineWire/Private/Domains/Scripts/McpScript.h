@@ -77,6 +77,7 @@ bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<
  *  null when it does not apply. */
 TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A, const TSharedPtr<FJsonValue>& B);
 FString ValueTooBig(); // why a value past MaxValueNodes is not made
+FString WhatItIs(const TSharedPtr<FJsonValue>& Value); // for a refusal: an object by its fields, any other value as it reads
 /** Truth of a value: false, 0, "", null, an empty array or object are false. */
 bool IsTrue(const TSharedPtr<FJsonValue>& Value);
 // A contract's parameter names, sorted, action left out (an UNDECLARED_PARAMETER refusal lists them).
