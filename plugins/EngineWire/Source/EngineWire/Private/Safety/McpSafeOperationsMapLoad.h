@@ -116,6 +116,13 @@ inline bool McpSafeLoadMap(const FString& MapPath, bool bForceCleanup = true)
             TEXT("McpSafeLoadMap: Minimal cleanup completed before map load"));
     }
 
+    // A level the open one streams in stays in memory as long as that one is open: a blank map takes its place first.
+    if (CurrentWorld && CurrentWorld->GetLevels().ContainsByPredicate([&NormalizedMapPath](const ULevel* Level)
+        { return Level && Level->GetPackage()->GetName().Equals(NormalizedMapPath, ESearchCase::IgnoreCase); }))
+    {
+        CurrentWorld = UEditorLoadingAndSavingUtils::NewBlankMap(false);
+    }
+
     {
         UPackage* ExistingPackage = FindObject<UPackage>(nullptr, *NormalizedMapPath);
         if (ExistingPackage)

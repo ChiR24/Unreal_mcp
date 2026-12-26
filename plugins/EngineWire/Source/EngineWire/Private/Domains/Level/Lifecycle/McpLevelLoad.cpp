@@ -204,9 +204,10 @@ bool HandleLoadLevelAction(UEngineWireSubsystem& Subsystem, const FString& Reque
                                  TEXT("Level loaded"), LoadReply(true), bWasGameView);
         return true;
       } else {
+        const TArray<FString> Logged = Subsystem.GetCapturedErrorMessages();
         Subsystem.SendAutomationError(
             RequestingSocket, RequestId,
-            FString::Printf(TEXT("Failed to load map: %s"), *LevelPath),
+            FString::Printf(TEXT("Failed to load map: %s. %s"), *LevelPath, Logged.Num() ? *Logged.Last() : TEXT("The editor log says why.")),
             TEXT("LOAD_FAILED"));
         return true;
       }
