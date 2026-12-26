@@ -13,6 +13,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 
 // run_script awaiting a step that answers later (an import lands on a later tick), as durable execution replays. The pass
 // that dispatched it returns with no reply sent, and the request's brackets (error capture, change watch, undo ledger,
@@ -21,7 +22,7 @@
 // is taken as a step answering at once is (FRunner::Resume), and the script runs again from its first form, each call and
 // expectation an earlier pass reached returning what it did then, until it ends, fails or waits on the next such step.
 // A step that draws a look, or an expectation that judges one, waits the same way for the next engine frame, which
-// captures the sky the look is lit by (McpLook::LookFrameReady). And so does a run that held the editor for a stretch: it
+// captures the sky the look is lit by (McpLook::LookFrameReady); a (wait seconds) for as many frames as those take. And so does a run that held the editor for a stretch: it
 // was stopped at its 25th second, and what it had done to 37 models undone. It rests for a second before its next call, in
 // which the screen, a cancel and other callers have their turn, and goes on in shorter stretches until its deadline.
 // The interpreter stays synchronous and on the game thread; the restore point opened before the first pass is rolled
@@ -70,18 +71,48 @@ bool FRunner::AwaitRest(int32 Line)
     return AwaitFrame(Line);
 }
 
-bool FRunner::FrameCame() const
+// (wait seconds): of the first 692 motion samples real scripts took, 517 were taken for the time they took and nothing else.
+bool FRunner::Idle(const McpGraphCode::FSExpr& Form, const FNames& Names)
 {
+    TSharedPtr<FJsonValue> Value, Held;
+    double Seconds = 0.0;
+    if (!Eval(Form.Items[1], Names, Value))
+    {
+        return false;
+    }
+    if (!Value.IsValid() || !Value->TryGetNumber(Seconds) || !(Seconds >= 0.0))
+    {
+        return Fail(Form.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(wait seconds) takes a number, 0 or more; this is %s."), *WhatItIs(Value)));
+    }
+    if (Recall(Held))
+    {
+        return true;
+    }
+    Remember(nullptr); // the next pass goes past it
+    WaitLeft = Seconds;
+    return AwaitFrame(Form.Line);
+}
+
+bool FRunner::FrameCame()
+{
+    if (WaitLeft.IsSet())
+    {
+        // Seconds of the running game, summed: a level that opens meanwhile begins its own clock. Of the editor's where none runs.
+        const UWorld* const Game = GEditor ? GEditor->PlayWorld : nullptr;
+        WaitLeft = *WaitLeft - (Game && !Game->IsPaused() ? Game->GetDeltaSeconds() : FApp::GetDeltaTime());
+        return *WaitLeft <= 0.0;
+    }
     return RestUntil > 0.0 ? FPlatformTime::Seconds() >= FMath::Min(RestUntil, Limits.DeadlineSeconds) : McpLook::FrameSkyCaptured();
 }
 
 bool FRunner::ResumeFrame(bool bCame)
 {
+    const FString For = WaitLeft.IsSet() ? TEXT("in this (wait ...)") : TEXT("waiting for an engine frame to draw a look in");
     Waiting.Reset();
     bWaitingFrame = false;
     RestUntil = 0.0;
-    return bCame || Fail(FrameLine, TEXT("SCRIPT_DEADLINE"),
-                         TEXT("the script ran past its deadline (deadlineMs) waiting for an engine frame to draw a look in; nothing further ran."));
+    WaitLeft.Reset();
+    return bCame || Fail(FrameLine, TEXT("SCRIPT_DEADLINE"), TEXT("the script ran past its deadline (deadlineMs) ") + For + TEXT("; nothing further ran."));
 }
 
 void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)

@@ -22,6 +22,25 @@ FString ResolveCapability(const FString& Name)
     return Index.ResolveAlias(Name, Target) == EMcpAliasResolution::Unique && Index.FindById(Target) ? Target : FString();
 }
 
+TArray<FString> ParamNames(const TSharedPtr<FJsonObject>* Properties)
+{
+    TArray<FString> Names;
+    if (!Properties)
+    {
+        return Names;
+    }
+    for (const auto& Property : (*Properties)->Values)
+    {
+        const FString Name(*Property.Key); // keyed by FString before 5.8, a shared string from 5.8
+        if (Name != TEXT("action"))
+        {
+            Names.Add(Name);
+        }
+    }
+    Names.Sort();
+    return Names;
+}
+
 FString UnknownCapability(const FString& Name)
 {
     FMcpUnknownActionGuide Guide = GatewayGuideUnknownCapability(Name, FMcpCanonicalRecordIndex::Get().GetCapabilityIds());

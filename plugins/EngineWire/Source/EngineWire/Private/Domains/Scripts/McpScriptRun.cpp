@@ -86,6 +86,10 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
         Names.Add(Form.Items[1].Text, Value);
         return true;
     }
+    if (HeadIs(Form, TEXT("wait")))
+    {
+        return Idle(Form, Names);
+    }
     if (HeadIs(Form, TEXT("for")))
     {
         if (!Eval(Form.Items[2], Names, Value))

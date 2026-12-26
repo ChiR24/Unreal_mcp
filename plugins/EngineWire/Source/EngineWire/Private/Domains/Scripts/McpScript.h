@@ -81,24 +81,7 @@ FString WhatItIs(const TSharedPtr<FJsonValue>& Value); // for a refusal: an obje
 /** Truth of a value: false, 0, "", null, an empty array or object are false. */
 bool IsTrue(const TSharedPtr<FJsonValue>& Value);
 // A contract's parameter names, sorted, action left out (an UNDECLARED_PARAMETER refusal lists them).
-inline TArray<FString> ParamNames(const TSharedPtr<FJsonObject>* Properties)
-{
-    TArray<FString> Names;
-    if (!Properties)
-    {
-        return Names;
-    }
-    for (const auto& Property : (*Properties)->Values)
-    {
-        const FString Name(*Property.Key); // keyed by FString before 5.8, a shared string from 5.8
-        if (Name != TEXT("action"))
-        {
-            Names.Add(Name);
-        }
-    }
-    Names.Sort();
-    return Names;
-}
+TArray<FString> ParamNames(const TSharedPtr<FJsonObject>* Properties);
 
 // McpScriptCheck.cpp
 /** The canonical id of a capability named by id or by a unique alias; empty when none. */
@@ -137,7 +120,7 @@ public:
     /** McpScriptAwait.cpp: the end of a wait for an engine frame to draw a look in, or of a rest (bCame false when the
      *  deadline came first); false when the run ends there. Run goes on from the first form. */
     bool ResumeFrame(bool bCame);
-    bool FrameCame() const; // what a run with bWaitingFrame waits for is there
+    bool FrameCame(); // asked once a frame: what a run with bWaitingFrame waits for is there
     double Deadline() const { return Limits.DeadlineSeconds; }
     FString Late() const; // why plain lines are over, or a call past the deadline is not made
     // No call starts past the deadline; the plain lines after the last one get two seconds more, and no longer: a script whose
@@ -181,6 +164,7 @@ private:
     double LastStepAt = 0.0;  // and at which a call it made answered last; 0 while it made none
     double Stretch = Limits.HoldSeconds; // what a pass may hold the game thread before it rests: a fifth from the first rest on
     double RestUntil = 0.0;
+    TOptional<double> WaitLeft; // of a (wait seconds) under way
     // Each list or object's node count, a value held twice counted twice (SizeOf): what a value may hold. 16 characters of
     // text count as one node.
     TMap<TSharedPtr<FJsonValue>, int64> Sizes;
@@ -202,6 +186,7 @@ private:
     int32 FrameLine = 0;
     bool AwaitFrame(int32 Line); // false: the run waits for the next engine frame (McpLook::LookFrameReady)
     bool AwaitRest(int32 Line);  // false: the editor has its turn for a second, then the run goes on
+    bool Idle(const McpGraphCode::FSExpr& Form, const FNames& Names); // (wait seconds), as AwaitFrame
     // The statements from From up to To, what they bind theirs alone; with Value, the last of them is a value, given there.
     bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, FNames Names, TSharedPtr<FJsonValue>* Value = nullptr);
     bool Block(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, const FNames& Names, TSharedPtr<FJsonValue>& Out);

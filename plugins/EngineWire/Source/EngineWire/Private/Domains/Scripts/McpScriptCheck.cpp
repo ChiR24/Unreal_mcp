@@ -29,7 +29,7 @@ bool IsPlainName(const McpGraphCode::FSExpr& Item)
 // A statement gives no value, so before other forms it is a step on the way to one.
 bool GivesNone(const McpGraphCode::FSExpr& Form)
 {
-    return HeadIs(Form, TEXT("let")) || HeadIs(Form, TEXT("for")) || HeadIs(Form, TEXT("expect")) || HeadIs(Form, TEXT("return"));
+    return HeadIs(Form, TEXT("let")) || HeadIs(Form, TEXT("for")) || HeadIs(Form, TEXT("expect")) || HeadIs(Form, TEXT("return")) || HeadIs(Form, TEXT("wait"));
 }
 
 struct FChecker
@@ -260,10 +260,11 @@ bool FChecker::Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound)
         return McpPratt::Parse(Form.Items[1].Text, Root, Why) ||
                Fail(Form.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("'%s': %s"), *Form.Items[1].Text, *Why));
     }
-    if (HeadIs(Form, TEXT("return")))
+    const bool bWait = HeadIs(Form, TEXT("wait"));
+    if (bWait || HeadIs(Form, TEXT("return")))
     {
-        return Form.Items.Num() > 2 ? Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(return value) returns one value."))
-                                    : Form.Items.Num() == 1 || Expr(Form.Items[1], Bound);
+        return Form.Items.Num() > 2 || (bWait && Form.Items.Num() == 1) ? Fail(Form.Line, TEXT("SCRIPT_INVALID"), bWait ? TEXT("(wait seconds) takes one number.") : TEXT("(return value) returns one value."))
+                                                                        : Form.Items.Num() == 1 || Expr(Form.Items[1], Bound);
     }
     if (HeadIs(Form, TEXT("else")))
     {
