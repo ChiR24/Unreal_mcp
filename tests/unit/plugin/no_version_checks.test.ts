@@ -4,8 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 // Detect, don't hardcode: the engine version macros are read only in Core/Compatibility/. Code elsewhere reads a
 // detected feature (MCP_HAS_* from FeatureDetection.json) or a named boundary the compatibility layer defines.
-// version-allowlist.json may only shrink: a new use fails, and so does an entry whose code was migrated (lower or
-// remove it). The caps below hold the list itself to today's size.
 const sourceRoot = resolve(process.cwd(), 'plugins/EngineWire/Source');
 // EngineWire's bridge plugins beside it (plugins/EngineWire<Name>/Source), held to the same rules; their files are
 // keyed relative to sourceRoot (../../EngineWireDMX/Source/...).
@@ -15,17 +13,9 @@ const bridgeSourceRoots = readdirSync(pluginsRoot, { withFileTypes: true })
   .map((entry) => join(pluginsRoot, entry.name, 'Source'))
   .filter((dir) => existsSync(dir));
 const registryPath = resolve(process.cwd(), 'src/tools/catalog/capabilities/generated/canonical-registry.generated.json');
-const allow = JSON.parse(readFileSync(resolve(process.cwd(), 'tests/unit/plugin/version-allowlist.json'), 'utf8')) as {
-  cpp: Record<string, number>;
-  buildCs: Record<string, number>;
-  minEngineVersionRecords: string[];
-};
 // Any use, not only a comparison: a version printed from the macros is read the same way (FEngineVersion::Current()).
 const VERSION_TEST = /\b(ENGINE_(MAJOR|MINOR|PATCH)_VERSION|UE_VERSION_(NEWER|OLDER)_THAN)\b/;
 const BUILD_CS_TEST = /Target\.Version\.(Major|Minor)Version\s*(==|!=|>=|<=|>|<)/g;
-// buildCsLines: ApplyMsvcCompatibility's test, the one named build quirk (FeatureDetection.json buildQuirks).
-// records: the MVVM family, reflection-only, waits for the engine adapter's roles; the rest moved to availability.compiled.
-const CAPS = { cppFiles: 0, cppLines: 0, buildCsLines: 2, records: 0 };
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -60,30 +50,17 @@ function countVersionTests(): { cpp: Record<string, number>; buildCs: Record<str
   return { cpp, buildCs };
 }
 
-function grownAndStale(actual: Record<string, number>, allowed: Record<string, number>): { grown: string[]; stale: string[] } {
-  const grown = Object.entries(actual).filter(([f, n]) => n > (allowed[f] ?? 0)).map(([f, n]) => `${f}: ${n} > ${allowed[f] ?? 0}`);
-  const stale = Object.entries(allowed).filter(([f, n]) => (actual[f] ?? 0) < n).map(([f, n]) => `${f}: ${actual[f] ?? 0} < ${n}`);
-  return { grown, stale };
-}
-
-const sum = (o: Record<string, number>): number => Object.values(o).reduce((a, b) => a + b, 0);
-
 describe('no engine version comparisons outside Core/Compatibility/', () => {
   const actual = countVersionTests();
 
-  it('C++ reads no version macro and the allowlist only shrinks', () => {
-    const { grown, stale } = grownAndStale(actual.cpp, allow.cpp);
-    expect(grown, 'detect the feature (an MCP_HAS_* macro) or move the difference into a Core/Compatibility/ shim').toEqual([]);
-    expect(stale, 'migrated: lower or remove these entries in version-allowlist.json').toEqual([]);
-    expect(Object.keys(allow.cpp).length).toBeLessThanOrEqual(CAPS.cppFiles);
-    expect(sum(allow.cpp)).toBeLessThanOrEqual(CAPS.cppLines);
+  it('C++ reads no version macro outside the compatibility shims', () => {
+    expect(actual.cpp, 'detect the feature with MCP_HAS_* or use a Core/Compatibility/ shim').toEqual({});
   });
 
-  it('Build.cs adds no version comparison', () => {
-    const { grown, stale } = grownAndStale(actual.buildCs, allow.buildCs);
-    expect(grown, 'decide the feature from the engine files (FeatureDetection), not Target.Version').toEqual([]);
-    expect(stale, 'migrated: lower or remove these entries in version-allowlist.json').toEqual([]);
-    expect(sum(allow.buildCs)).toBeLessThanOrEqual(CAPS.buildCsLines);
+  it('allows only the two Build.cs comparisons for ApplyMsvcCompatibility', () => {
+    expect(actual.buildCs, 'decide features from engine files, not Target.Version').toEqual({
+      'EngineWire/EngineWire.Build.cs': 2,
+    });
   });
 
   it('every Build.cs Detect name has a FeatureDetection.json row, and every row is used', () => {
@@ -130,8 +107,6 @@ describe('no engine version comparisons outside Core/Compatibility/', () => {
       records: { id: string; availability?: { minEngineVersion?: string } }[];
     };
     const gated = registry.records.filter((r) => r.availability?.minEngineVersion !== undefined).map((r) => r.id);
-    expect(gated.filter((id) => !allow.minEngineVersionRecords.includes(id)), 'gate on roles or compiled features').toEqual([]);
-    expect(allow.minEngineVersionRecords.filter((id) => !gated.includes(id)), 'migrated: remove from version-allowlist.json').toEqual([]);
-    expect(allow.minEngineVersionRecords.length).toBeLessThanOrEqual(CAPS.records);
+    expect(gated, 'gate on roles or compiled features').toEqual([]);
   });
 });

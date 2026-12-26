@@ -1,7 +1,0 @@
-{
-  "cpp": {},
-  "buildCs": {
-    "EngineWire/EngineWire.Build.cs": 2
-  },
-  "minEngineVersionRecords": []
-}
