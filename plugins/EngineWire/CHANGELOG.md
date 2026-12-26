@@ -19,6 +19,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Mesh masks and finish** (`Domains/AssetWorkflow/Finish`): `McpMeshMasks::Bake` is the measuring part of `bake_vertex_colors`; `SplitToMasks` halves only the edges along which a mask changes, `BakeInto` writes an asset's source back with its slots. `BakeMeshes` takes a step that dresses each mesh before that: the Rendering pack's `McpFinish`, whose material `McpBuiltMaterial` builds (it waits for the shaders of that one alone now). Each mesh is one undo step (`FMcpMeshHandOver`), its source geometry with it.
 - **A player who does not know the game** (`Domains/Play/Through`): `FProgress` calls it getting on as long as new ground is reached; `MakePictureSheet` is the picture sheet without its call.
 - **What a compile tells** (`McpTellCompiled`): one place for `compiled`, `compileErrors` and the warning of an effect that reads the G-buffer after TSR or TAA.
+- **Flicker** (`Domains/Inspect/Flicker`): `FMap` counts how often a pixel turns back over the drawings of one tick; `Along` reads what a line meets off the drawn triangles, so scenery without collision is named too.
 - **Own tasks** (`FMcpNativeTransport::DescribeTask`): without an id it lists the principal's, as `tasks/list` does.
 
 ### Changed

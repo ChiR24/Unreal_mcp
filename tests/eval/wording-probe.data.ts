@@ -114,6 +114,8 @@ export const WORDING_PROBE: readonly PlainProbeCase[] = [
   { query: 'find all actors using the stone material', accepted: ['control_actor.find'] },
   { query: 'which actors have the tag Pickup', accepted: ['control_actor.find_by_tag', 'inspect.query_object'] },
   { query: 'stop the flickering z fighting', accepted: ['control_actor.fix_coplanar'] },
+  { query: 'my level flickers, find out where', accepted: ['inspect.find_flicker'] },
+  { query: 'edges shimmer in the running game', accepted: ['inspect.find_flicker'] },
   { query: 'fix the floating props', accepted: ['control_actor.fix_placement'] },
   { query: 'where is the player standing right now', accepted: ['control_actor.get_transform'] },
   { query: 'group these props so they move together', accepted: ['control_actor.group_actors'] },

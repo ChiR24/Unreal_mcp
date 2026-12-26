@@ -1,5 +1,6 @@
 #include "Domains/Inspect/Rendering/McpRenderingAudit.h"
 #include "Domains/Inspect/McpInspectShared.h"
+#include "Domains/Inspect/Flicker/McpFlicker.h"
 #include "Domains/Inspect/Look/McpLookHandlers.h"
 #include "Domains/Inspect/Store/McpStoreShots.h"
 #include "Domains/Inspect/Style/McpStyleOutliers.h"
@@ -163,6 +164,10 @@ bool UEngineWireSubsystem::HandleInspectAction(
     if (LowerSubAction.Equals(TEXT("delete_look")))
     {
         return McpLook::HandleDeleteLook(*this, RequestId, Payload, RequestingSocket);
+    }
+    if (LowerSubAction.Equals(TEXT("find_flicker")))
+    {
+        return McpFlicker::Handle(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("compile_store_shots")))
     {

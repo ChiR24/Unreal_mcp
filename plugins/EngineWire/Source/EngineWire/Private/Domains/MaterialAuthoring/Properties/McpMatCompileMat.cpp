@@ -100,10 +100,10 @@ FString McpDoesNotCompile(const TArray<FString>& Errors)
 
 // Depth, normals and stencil are drawn at the render resolution and moved a little every frame, which TSR and TAA even out in the
 // picture alone. A screen effect that reads one after them shakes at every edge: five such made a whole game flicker.
-static FString McpShakes(const UMaterial& Material)
+FString McpShakes(const UMaterial& Material, int32 Place)
 {
   const IConsoleVariable* const Smoothing = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"));
-  const int32 Method = Smoothing ? Smoothing->GetInt() : 0, Place = Material.BlendableLocation.GetValue();
+  const int32 Method = Smoothing ? Smoothing->GetInt() : 0;
   // After and before depth of field, and on the translucency after it (1, 2, 5) an effect runs before the smoothing. TAA is 2, TSR 4.
   if (Material.MaterialDomain != MD_PostProcess || Place == 1 || Place == 2 || Place == 5 || (Method != 2 && Method != 4)) {
     return FString();
@@ -136,7 +136,7 @@ void McpTellCompiled(const UObject& Host, const TArray<FString>& Errors, const T
   }
   Result->SetBoolField(TEXT("compiled"), Errors.Num() == 0);
   Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
-  if (const FString Shakes = McpShakes(*Material); !Shakes.IsEmpty()) {
+  if (const FString Shakes = McpShakes(*Material, Material->BlendableLocation.GetValue()); !Shakes.IsEmpty()) {
     McpHandlerUtils::AppendWarning(Result, Shakes);
   }
 }

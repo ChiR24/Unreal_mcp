@@ -10,7 +10,7 @@ import { firstPage, KEEP_RATIO_PERCENT, nativeScored } from './native-rerank.js'
 import { PLAIN_PROBE, type PlainProbeCase } from './plain-probe.data.js';
 import { WORDING_PROBE } from './wording-probe.data.js';
 
-const FLOORS = { first: 227, page: 274, plainPage: 1205 } as const;
+const FLOORS = { first: 229, page: 276, plainPage: 1205 } as const;
 
 const count = (cases: readonly PlainProbeCase[], hit: (entry: PlainProbeCase) => boolean): number => cases.filter(hit).length;
 

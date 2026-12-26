@@ -1,6 +1,7 @@
 /**
  * Look records: capture_look keeps how a view renders, diff_look compares it now with FLIP, compare_images compares two
  * image files the same way, delete_look removes a kept look (plugin Domains/Inspect/Look, Foundation/Image/McpFlip).
+ * find_flicker draws one moment again and again and says what does not stand still (plugin Domains/Inspect/Flicker).
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
@@ -149,5 +150,42 @@ export const LOOK_RECORDS: readonly CapabilityRecordSource[] = [
       removed: { type: 'array', items: { type: 'string' }, description: 'The files removed.' },
     },
     outputRequired: ['name', 'removed'],
+  }),
+  buildCoreRecord({
+    parentTool: 'inspect', action: 'find_flicker', domain: D, family: F,
+    editorStates: ['edit', 'simulate', 'pie'],
+    summary: 'Find what flickers in the picture, which no single screenshot shows. This moment of the running game as the player sees it, or of the level viewport when no game runs, is drawn up to 40 times while nothing moves: what still changes from one drawing to the next is flicker, and what moves or blinks on purpose does not count. Answers how much of the picture flickers, up to 8 places, boxed and numbered in the image it returns, with the actors, components and materials that stand there, and the reasons found, each with what helps: surfaces in one plane, post process materials that run after the smoothing, a smoothing (TSR, TAA, FXAA) without flicker protection. A paused game can be looked at too. Refused: VIEWPORT_NOT_READY, NO_RENDERER, INVALID_ARGUMENT (a camera while the game runs).',
+    topics: ['find flicker', 'what flickers in the game', 'level flickers', 'picture flickers or shimmers', 'shimmering edges', 'lines shake', 'temporal aliasing', 'unstable image'],
+    whenToUse: [
+      'The game or a view of the level flickers, shimmers or crawls, or should be checked for it: look at each stop along the level.',
+      'A post process effect, flush surfaces, or thin or finely patterned geometry was added.',
+    ],
+    whenNotToUse: [
+      'Every pair of surfaces in one plane in the whole level is wanted, in view or not (use control_actor audit_placement with kinds coplanar).',
+      'A light is meant to flicker (use control_actor set_light_flicker).',
+    ],
+    inputProps: {
+      camera: { type: 'string', description: 'With no game running: look through this camera actor (label or name). Not with location, rotation or fov.' },
+      location: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'With no game running: where the level viewport\'s camera goes first, {x, y, z} in cm (default where it is). It stays there.' },
+      rotation: { type: 'object', properties: { pitch: { type: 'number' }, yaw: { type: 'number' }, roll: { type: 'number' } }, additionalProperties: false, description: 'With no game running: how it is turned, in degrees (default as it is).' },
+      fov: { type: 'number', minimum: 5, maximum: 170, description: 'With no game running: its horizontal field of view in degrees (default as it is).' },
+    },
+    effect: 'read',
+    costLatency: 'interactive',
+    costResources: 'medium',
+    exampleInput: { action: 'find_flicker', location: { x: 0, y: -600, z: 200 }, rotation: { pitch: -5, yaw: 90, roll: 0 } },
+    exampleOutput: {
+      success: true, message: '0.41 % of the picture flickers, in 1 place(s), numbered in the image.', percent: 0.412, drawings: 40, smoothing: 'TSR',
+      spots: [{ number: 1, box: [40.6, 52.2, 47.5, 58.9], percent: 0.4, standing: [{ actorName: 'Sign', componentName: 'StaticMeshComponent0', material: '/Game/Props/M_Sign.M_Sign', distance: 612 }] }],
+      reasons: ['StaticMeshComponent0 of Sign and StaticMeshComponent0 of Wall lie in one plane, so either is in front by turns: control_actor fix_coplanar with nameFilter "Sign" parts them, with no game running.'],
+    },
+    outputProps: {
+      percent: { type: 'number', description: 'How much of the picture flickers.' },
+      drawings: { type: 'number', description: 'How often the moment was drawn: 40, fewer (16 at least) where one drawing takes long.' },
+      smoothing: { type: 'string', description: 'What smooths the edges of this picture: TSR, TSR without its flicker protection, TAA, FXAA, MSAA or SMAA, none.' },
+      spots: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The places that flicker, largest first (up to 8): number (as in the image), box [left, top, right, bottom] in percent of the picture, percent (its flickering pixels, of the picture) and standing: what is drawn there, nearest first ({actorName, componentName, material, distance in cm}; empty for sky or an effect of the screen).' },
+      reasons: { type: 'array', items: { type: 'string' }, description: 'What makes it flicker, as far as it was found, each with what helps.' },
+    },
+    outputRequired: ['percent', 'spots'],
   }),
 ];

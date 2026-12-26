@@ -4,9 +4,9 @@
 
 # Action reference
 
-Catalog revision: `e51d2878f8f38f01`
+Catalog revision: `792850402853224e`
 
-The built-in catalog has 796 capabilities, 23 internal parent tools and 1985 declared tool/action pairs.
+The built-in catalog has 797 capabilities, 23 internal parent tools and 1986 declared tool/action pairs.
 Local clients use `unreal` for `search`, `describe`, `execute` and `configure`.
 Remote access also lists `unreal_look` for discovery and actions classified as `read`. Some reads change the editor view.
 Check `describe` for availability in your editor. Trusted extension plugins can add capabilities not listed here.
@@ -28,7 +28,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `build_environment` | 84 | 25 | 56 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 37 | 13 | 21 | 3 | editor |
-| `inspect` | 38 | 30 | 7 | 1 | inspect |
+| `inspect` | 39 | 31 | 7 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 77 | 24 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 36 | 12 | 24 | 0 | audio |
@@ -519,6 +519,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `inspect.diff_look` | `inspect` | `diff_look` | read | read | none | `inspect.diff_look` |
 | `inspect.explain` | `inspect` | `explain` | read | read | none | `inspect.explain` `inspect.explain_collision` `inspect.explain_visible` `inspect.explain_input` `inspect.explain_widget` `inspect.explain_audible` `inspect.explain_lit` |
 | `inspect.find_by_class` | `inspect` | `find_by_class` | read | read | none | `inspect.find_by_class` |
+| `inspect.find_flicker` | `inspect` | `find_flicker` | read | read | none | `inspect.find_flicker` |
 | `inspect.get_blueprint_details` | `inspect` | `get_blueprint_details` | read | read | none | `inspect.get_blueprint_details` |
 | `inspect.get_component_details` | `inspect` | `get_component_details` | read | read | none | `inspect.get_component_details` `inspect.get_component_property` |
 | `inspect.get_components` | `inspect` | `get_components` | read | read | none | `inspect.get_components` |
