@@ -119,6 +119,7 @@ TArray<FMcpWorkflowPrompt> McpPlaybookPrompts()
 			  {TEXT("Start Play."), TEXT("control_editor.play"), TEXT("control_editor"), TEXT("play"), TEXT(""), TEXT("Stop the Play session you started when the check is done.")},
 			  {TEXT("Walk the player's pawn to a goal and get a verdict with its evidence."), TEXT("control_editor.playtest"), TEXT("control_editor"), TEXT("playtest"), TEXT(""), TEXT("Only in a Play this server started.")},
 			  {TEXT("Explore the level for escapes, places the player cannot reach, and traps."), TEXT("control_editor.explore_level"), TEXT("control_editor"), TEXT("explore_level"), TEXT(""), TEXT("Only in a Play this server started.")},
+			  {TEXT("At a few stops along the level, find what flickers or shimmers. No screenshot shows it."), TEXT("inspect.find_flicker"), TEXT("inspect"), TEXT("find_flicker"), TEXT(""), TEXT("Read-only. It names what stands there and what helps.")},
 			  {TEXT("Read the running game's actors and variable values."), TEXT("inspect.runtime_report"), TEXT("inspect"), TEXT("runtime_report"), TEXT(""), TEXT("Read-only.")},
 			  {TEXT("Read script errors and warnings."), TEXT("system_control.read_log"), TEXT("system_control"), TEXT("read_log"), TEXT(""), TEXT("Read-only.")} },
 			{ TEXT("Where supported, the plugin suppresses background CPU throttling during timed runs or for five minutes after a call in tool-started Play. Check actual timing and leave user-started Play alone."),
