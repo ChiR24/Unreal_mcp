@@ -46,6 +46,12 @@ bool FMcpPlayThroughProgressTest::RunTest(const FString& Parameters)
     Play(1.0, [](double T) { return FVector(6000.0 + 300.0 * T, 0.0, 90.0); });
     Play(8.0, [](double) { return FVector(6290.0, 0.0, 90.0); }, ELook::Paused);
     TestTrue(FString::Printf(TEXT("a menu that holds the game: %s"), *LastKind()), Way.Stops.Num() == 4 && LastKind() == TEXT("paused"));
+
+    TSet<FString> Known;
+    TestEqual(TEXT("at first every text is new, but a number says nothing"), NewTexts({TEXT("1:30 LEFT"), TEXT("WAIT FOR IT"), TEXT("42")}, Known).Num(), 2);
+    TestEqual(TEXT("a clock that counts is not"), NewTexts({TEXT("1:28 LEFT"), TEXT("WAIT FOR IT"), TEXT("43")}, Known).Num(), 0);
+    TestEqual(TEXT("the next line of a scene is"), FString::Join(NewTexts({TEXT("1:26 LEFT"), TEXT("It works on my machine.")}, Known), TEXT("|")), FString(TEXT("It works on my machine.")));
+    TestEqual(TEXT("and one that blinks comes once"), NewTexts({TEXT("WAIT FOR IT")}, Known).Num(), 0);
     return true;
 }
 

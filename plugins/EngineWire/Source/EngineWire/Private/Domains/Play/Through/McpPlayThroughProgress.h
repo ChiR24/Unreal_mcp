@@ -30,6 +30,10 @@ struct FStop
     const TCHAR* Kind() const;
 };
 
+/** Those of Now that Known has not got, digits aside, and all of them into it: a gate that goes on while the player stands says
+ *  something new, where a clock on the screen only counts. */
+TArray<FString> NewTexts(const TArray<FString>& Now, TSet<FString>& Known);
+
 /** Fed with where the player is, frame by frame. */
 struct FProgress
 {

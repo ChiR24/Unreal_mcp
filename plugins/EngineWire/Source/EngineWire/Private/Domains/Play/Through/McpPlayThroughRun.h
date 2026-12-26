@@ -35,6 +35,8 @@ struct FRun
     FString Level;
     TArray<TSharedPtr<FJsonValue>> Path, Levels;
     TArray<TSharedRef<FJsonObject>> Seen; // what was found at each of Progress.Stops
+    TSet<FString> Known;                  // the texts of the last of them so far
+    double LookedAt = 0.0, NewAt = 0.0;   // when it was looked at last, and when it last had something new
     TArray<FString> Pictures;
     FString PictureName, NoPicture; // why there is none, "" as long as they are taken
     FMcpEditorRunHold Hold;
@@ -53,6 +55,9 @@ void LetGo(FRun& Run);
 
 /** What there is to see at the stop just made: what the player stands against, the texts on the screen, a picture. */
 void LookAround(FRun& Run);
+
+/** A stop that lasts: the texts that have come up since. */
+void LookAgain(FRun& Run);
 
 /** The answer's data and message once the run ended for the reason Ended. */
 TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessage, TArray<FString>& OutWarnings);

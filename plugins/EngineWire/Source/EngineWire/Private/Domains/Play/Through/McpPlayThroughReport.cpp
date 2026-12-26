@@ -5,6 +5,7 @@
 #include "Domains/Log/McpScriptErrors.h"
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Domains/Ui/McpUiScreenshotSupport.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -12,12 +13,42 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Misc/App.h"
 #include "Misc/Paths.h"
+#include "UObject/UObjectIterator.h"
 
 namespace McpPlayThrough
 {
 namespace ReportParts
 {
 constexpr int32 MaxScreens = 5; // widgets named at a stop, and texts of each
+constexpr int32 MaxSaid = 12;   // texts told that came up during one
+constexpr double ReadCm = 3000.0; // a sign in the level farther away than this is not for him
+
+TArray<TSharedPtr<FJsonValue>> LiveWidgets()
+{
+    const TSharedPtr<FJsonObject> Listed = MakeShared<FJsonObject>();
+    FString Unused;
+    ListLiveWidgetsForMcp(Listed, Unused);
+    const TArray<TSharedPtr<FJsonValue>>* Widgets = nullptr;
+    return Listed->TryGetArrayField(TEXT("widgets"), Widgets) && Widgets ? *Widgets : TArray<TSharedPtr<FJsonValue>>();
+}
+
+// Every text the player can read now: the widgets', and the signs that stand around him.
+TArray<FString> TextsAround(const FRun& Run)
+{
+    TArray<FString> Out;
+    for (const TSharedPtr<FJsonValue>& Each : LiveWidgets())
+    {
+        Out.Append(McpHandlerUtils::GetStringArrayField(Each->AsObject(), TEXT("texts")));
+    }
+    for (TObjectIterator<UTextRenderComponent> It; It; ++It)
+    {
+        if (It->GetWorld() == Run.World.Get() && It->IsVisible() && It->GetOwner() && !It->GetOwner()->IsHidden() && FVector::Dist(It->GetComponentLocation(), Run.Where) < ReadCm)
+        {
+            Out.Add(It->Text.ToString());
+        }
+    }
+    return Out;
+}
 
 void TakePicture(FRun& Run, FJsonObject& Row)
 {
@@ -58,12 +89,10 @@ void LookAround(FRun& Run)
     {
         Row->SetStringField(TEXT("against"), Against);
     }
-    const TSharedPtr<FJsonObject> Listed = MakeShared<FJsonObject>();
-    FString Unused;
-    ListLiveWidgetsForMcp(Listed, Unused);
-    const TArray<TSharedPtr<FJsonValue>>* Widgets = nullptr;
+    Run.Known.Reset();
+    NewTexts(TextsAround(Run), Run.Known);
     TArray<FString> Screen;
-    for (const TSharedPtr<FJsonValue>& Each : Listed->TryGetArrayField(TEXT("widgets"), Widgets) && Widgets ? *Widgets : TArray<TSharedPtr<FJsonValue>>())
+    for (const TSharedPtr<FJsonValue>& Each : LiveWidgets())
     {
         TArray<FString> Texts = McpHandlerUtils::GetStringArrayField(Each->AsObject(), TEXT("texts"));
         if (Screen.Num() < MaxScreens && (Texts.Num() > 0 || GetJsonBoolField(Each->AsObject(), TEXT("inViewport"))))
@@ -77,6 +106,19 @@ void LookAround(FRun& Run)
         Row->SetArrayField(TEXT("onScreen"), McpHandlerUtils::ToJsonStringArray(Screen));
     }
     TakePicture(Run, *Row);
+}
+
+void LookAgain(FRun& Run)
+{
+    const TArray<FString> New = NewTexts(ReportParts::TextsAround(Run), Run.Known);
+    if (New.Num() == 0 || Run.Seen.Num() == 0)
+    {
+        return;
+    }
+    Run.NewAt = Run.Clock;
+    TArray<FString> Said = McpHandlerUtils::GetStringArrayField(Run.Seen.Last(), TEXT("saidMeanwhile"));
+    Said.Append(New.GetData(), FMath::Min(New.Num(), FMath::Max(0, ReportParts::MaxSaid - Said.Num())));
+    Run.Seen.Last()->SetArrayField(TEXT("saidMeanwhile"), McpHandlerUtils::ToJsonStringArray(Said));
 }
 
 TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessage, TArray<FString>& OutWarnings)

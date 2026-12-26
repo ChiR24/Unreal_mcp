@@ -131,6 +131,13 @@ FString Step(FRun& Run)
     if (Run.Progress.See(Run.Clock, bPaused ? ELook::Paused : Pawn ? ELook::Running : ELook::NoPawn, Level, Run.Where, bAnother))
     {
         LookAround(Run);
+        Run.LookedAt = Run.Clock;
+        Run.NewAt = Run.Clock - Run.Progress.Still();
+    }
+    else if (Run.Progress.IsStopped() && Run.Clock >= Run.LookedAt + 2.0)
+    {
+        Run.LookedAt = Run.Clock;
+        LookAgain(Run);
     }
     if (Pawn && Run.Clock >= Run.NextPath)
     {
@@ -139,7 +146,7 @@ FString Step(FRun& Run)
         Run.Path.Add(MakeShared<FJsonValueArray>(Row));
         Run.NextPath = Run.Clock + FMath::Max(1.0, Run.Seconds / MaxPath);
     }
-    return Run.Progress.IsStopped() && Run.Progress.Still() >= Run.GiveUp ? TEXT("stuck")
+    return Run.Progress.IsStopped() && Run.Clock - Run.NewAt >= Run.GiveUp ? TEXT("stuck")
          : Run.Progress.IsStopped() && Run.Progress.Stops.Num() >= MaxStops ? TEXT("too_many_stops")
          : Run.Clock >= Run.Seconds ? TEXT("seconds") : FString();
 }

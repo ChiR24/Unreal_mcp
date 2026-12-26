@@ -25,6 +25,33 @@ const TCHAR* FStop::Kind() const
     return !Moved.IsValid || Moved.GetSize().Size2D() < ProgressParts::StandingCm ? TEXT("standing") : TEXT("going_round");
 }
 
+TArray<FString> NewTexts(const TArray<FString>& Now, TSet<FString>& Known)
+{
+    TArray<FString> Out;
+    for (const FString& Text : Now)
+    {
+        FString Words;
+        for (const TCHAR Ch : Text)
+        {
+            if (!FChar::IsDigit(Ch))
+            {
+                Words.AppendChar(Ch);
+            }
+        }
+        Words.TrimStartAndEndInline();
+        bool bKnown = Words.IsEmpty();
+        if (!bKnown)
+        {
+            Known.Add(Words, &bKnown);
+        }
+        if (!bKnown)
+        {
+            Out.Add(Text);
+        }
+    }
+    return Out;
+}
+
 bool FProgress::See(double Now, ELook Look, const FString& Level, const FVector& Where, bool bAnother)
 {
     const double Passed = bSeen ? Now - Clock : 0.0;
