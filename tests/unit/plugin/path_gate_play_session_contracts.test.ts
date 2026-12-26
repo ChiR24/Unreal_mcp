@@ -65,6 +65,9 @@ const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: strin
   [`${EW}Domains/ControlActor/McpActorMotionSample.cpp`]: {
     calls: ['fixedStep'], actions: ['control_actor sample_motion'],
   },
+  [`${EW}Domains/Play/Through/McpPlayThrough.cpp`]: {
+    calls: ['fixedStep'], actions: ['control_editor play_through'],
+  },
   [`${EW}Domains/Play/McpSettle.cpp`]: {
     calls: ['endPlay', 'startPlay'], actions: ['control_actor settle_physics'],
   },

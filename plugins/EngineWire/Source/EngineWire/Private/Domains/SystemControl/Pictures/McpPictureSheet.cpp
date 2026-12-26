@@ -97,13 +97,13 @@ TArray<FColor> FitInTile(const TArray<FColor>& Pixels, FIntPoint Size, FIntPoint
 
 }  // namespace
 
-bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
-                            FSystemControlSocket RequestingSocket) {
+bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TSharedPtr<FJsonObject>& Resp, FString& OutMessage,
+                      FString& OutCode) {
   const auto Fail = [&](const FString& Error, const TCHAR* Code) {
-    Self->SendAutomationError(RequestingSocket, RequestId, Error, Code);
-    return true;
+    OutMessage = Error;
+    OutCode = Code;
+    return false;
   };
-  const TArray<FString> Paths = McpHandlerUtils::GetStringArrayField(Payload, TEXT("paths"));
   // mcp-cap: input (refused with an error that names the limit)
   if (Paths.Num() == 0 || Paths.Num() > MaxSheetPictures) {
     return Fail(FString::Printf(TEXT("paths takes 1 to %d pictures."), MaxSheetPictures), TEXT("INVALID_ARGUMENT"));
@@ -133,7 +133,6 @@ bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId
   if (Pictures.Num() == 0) {
     return Fail(FString::Printf(TEXT("None of the %d pictures could be read. %s"), Paths.Num(), *Left[0]), *LeftCode);
   }
-  const FString Box = GetJsonStringField(Payload, TEXT("resolution")).TrimStartAndEnd();
   FIntPoint TileSize;
   FString Error;
   const int32 Across = TilesAcross(Pictures.Num(), Pictures[0].Size, Box.IsEmpty() ? FString(TEXT("1600x1200")) : Box, TileSize, Error);
@@ -180,8 +179,6 @@ bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId
     return Fail(FString::Printf(TEXT("The sheet of %d pictures at %d x %d is past the 3 MB an image is handed back at: pass a smaller resolution."),
                                 Pictures.Num(), Width, Height), TEXT("IMAGE_TOO_LARGE"));
   }
-  const TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-  Resp->SetStringField(TEXT("kind"), TEXT("pictures"));
   Resp->SetArrayField(TEXT("pictures"), Rows);
   Resp->SetNumberField(TEXT("width"), Width);
   Resp->SetNumberField(TEXT("height"), Height);
@@ -190,8 +187,20 @@ bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId
   if (Left.Num() > 0) {
     Resp->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray(Left));
   }
-  Self->SendAutomationResponse(RequestingSocket, RequestId, true,
-                               FString::Printf(TEXT("%d pictures on one sheet, %d across, each %d x %d."), Pictures.Num(), Across, TileSize.X, TileSize.Y), Resp);
+  OutMessage = FString::Printf(TEXT("%d pictures on one sheet, %d across, each %d x %d."), Pictures.Num(), Across, TileSize.X, TileSize.Y);
+  return true;
+}
+
+bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
+                            FSystemControlSocket RequestingSocket) {
+  const TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
+  Resp->SetStringField(TEXT("kind"), TEXT("pictures"));
+  FString Message, Code;
+  if (MakePictureSheet(McpHandlerUtils::GetStringArrayField(Payload, TEXT("paths")), GetJsonStringField(Payload, TEXT("resolution")).TrimStartAndEnd(), Resp, Message, Code)) {
+    Self->SendAutomationResponse(RequestingSocket, RequestId, true, Message, Resp);
+  } else {
+    Self->SendAutomationError(RequestingSocket, RequestId, Message, Code);
+  }
   return true;
 }
 

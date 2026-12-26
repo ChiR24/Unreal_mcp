@@ -52,6 +52,7 @@ const FReach Reaches[] = {
     {TEXT("control_editor"), TEXT("set_view_mode"), EReach::Drives, nullptr},
     {TEXT("control_editor"), TEXT("set_show_flags"), EReach::Drives, nullptr},
     {TEXT("control_editor"), TEXT("simulate_input"), EReach::Drives, nullptr},
+    {TEXT("control_editor"), TEXT("play_through"), EReach::Drives, nullptr},
     {TEXT("manage_effect"), TEXT("measure_juice"), EReach::Drives, nullptr},
     // A level loaded while Play runs ends the session first (McpSafeLoadMap). manage_level's load with streaming adds
     // the level to the editor's world instead, as add_sublevel does (HandleLoadLevelAction reads the same field), and

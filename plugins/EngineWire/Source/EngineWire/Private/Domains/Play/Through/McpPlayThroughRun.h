@@ -1,0 +1,59 @@
+// McpPlayThroughRun.h: one play_through run (McpPlayThrough.h): its keys, what it saw, and the answer made of it.
+#pragma once
+
+#include "Domains/Play/Through/McpPlayThroughProgress.h"
+#include "Dom/JsonObject.h"
+#include "Domains/Log/McpLogHistory.h"
+#include "Engine/World.h"
+#include "Foundation/Viewport/McpEditorScreenshotSupport.h"
+#include "GameFramework/Pawn.h"
+
+namespace McpPlayThrough
+{
+struct FKeyInUse
+{
+    FString Key;
+    double Every = 0.0; // 0: held all the time
+    double Hold = 0.0;
+    double NextAt = 0.0;
+    double DownAt = -1.0;
+    uint64 DownFrame = 0;
+    TWeakObjectPtr<UWorld> World; // that took the press
+    bool bReached = false;        // the game took one
+};
+
+struct FRun
+{
+    TArray<FKeyInUse> Keys;
+    FProgress Progress;
+    double Seconds = 120.0, GiveUp = 40.0;
+    double Clock = 0.0, LastGame = 0.0, LastReal = 0.0, StartReal = 0.0, NextPath = 0.0, SaidAt = 0.0;
+    double LogSince = FMcpLogHistory::Now();
+    TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<APawn> Pawn;
+    FVector Where = FVector::ZeroVector;
+    FString Level;
+    TArray<TSharedPtr<FJsonValue>> Path, Levels;
+    TArray<TSharedRef<FJsonObject>> Seen; // what was found at each of Progress.Stops
+    TArray<FString> Pictures;
+    FString PictureName, NoPicture; // why there is none, "" as long as they are taken
+    FMcpEditorRunHold Hold;
+    bool bCancelled = false;
+    bool bHeld = false; // its caller is held to folders: a level it opens may lie outside them
+};
+
+/** The keys of hold and tap; why they cannot be had, or nothing. */
+FString TakeKeys(const TSharedPtr<FJsonObject>& Payload, TArray<FKeyInUse>& Out);
+
+/** One frame: the keys due, and a look at the player. Why the run is over, or nothing. */
+FString Step(FRun& Run);
+
+/** Lets go of every key still down in the game that took it. */
+void LetGo(FRun& Run);
+
+/** What there is to see at the stop just made: what the player stands against, the texts on the screen, a picture. */
+void LookAround(FRun& Run);
+
+/** The answer's data and message once the run ended for the reason Ended. */
+TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessage, TArray<FString>& OutWarnings);
+} // namespace McpPlayThrough

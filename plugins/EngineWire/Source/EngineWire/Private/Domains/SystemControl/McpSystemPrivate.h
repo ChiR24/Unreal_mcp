@@ -129,6 +129,10 @@ bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, 
 // The same with paths, for a caller that may read them: several pictures on one numbered sheet (Pictures/McpPictureSheet.cpp).
 bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                             FSystemControlSocket RequestingSocket);
+// Its sheet: Paths fitted into Box ("WxH", empty for the default) as pictures, imageBase64, mimeType, width, height and, for
+// what was left out, warnings on Resp. False with why in OutMessage and OutCode when none can be shown.
+bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TSharedPtr<FJsonObject>& Resp, FString& OutMessage,
+                      FString& OutCode);
 // A picture's pixels as 8-bit BGRA. An EXR (bFloat) holds scene light: it is clamped to 0..1 and sRGB-encoded for display.
 bool DecodePicture(IImageWrapper& Wrapper, bool bFloat, FIntPoint Size, TArray<FColor>& Out);
 // Path (trimmed, forward slashes) as a file under one of the output roots: its absolute path and root, or false with

@@ -15,6 +15,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value, also from `Saved/Imports`.
 - **Sheets of pictures** (`Domains/SystemControl/Pictures`): `Sheet::Compose` takes tiles of any shape and any number side by side; `PutReturned` puts a script's picture where the reply limit makes room for one.
 - **Files of statements** (`McpScriptFiles.cpp`): `SpliceFiles` puts an included file's forms in place before `Check`; a form's line tells its file too (`LineOf`).
+- **A player who does not know the game** (`Domains/Play/Through`): `FProgress` calls it getting on as long as new ground is reached; `MakePictureSheet` is the picture sheet without its call.
 - **Own tasks** (`FMcpNativeTransport::DescribeTask`): without an id it lists the principal's, as `tasks/list` does.
 
 ### Changed

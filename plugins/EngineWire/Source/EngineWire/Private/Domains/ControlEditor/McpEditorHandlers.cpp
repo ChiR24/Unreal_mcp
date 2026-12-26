@@ -10,6 +10,7 @@
 #include "Domains/Play/McpExplore.h"
 #include "Domains/Play/McpFuzz.h"
 #include "Domains/Play/McpPlaytest.h"
+#include "Domains/Play/Through/McpPlayThrough.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 
 bool UEngineWireSubsystem::HandleControlEditorAction(
@@ -39,6 +40,8 @@ bool UEngineWireSubsystem::HandleControlEditorAction(
     return McpPlayTests::HandleDelete(*this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("explore_level"))
     return McpExplore::Handle(*this, RequestId, Payload, RequestingSocket);
+  if (LowerSub == TEXT("play_through"))
+    return McpPlayThrough::Handle(*this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("fuzz_blueprint"))
     return McpFuzz::Handle(*this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("eject"))

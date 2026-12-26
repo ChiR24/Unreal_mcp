@@ -1,0 +1,89 @@
+// McpPlayThroughTests.cpp: what counts as getting on, judged on a player fed by hand; and the call itself in a Play, where the
+// player is shut in between four walls first and then has all the room there is.
+
+#include "Domains/Play/Through/McpPlayThroughProgress.h"
+#include "Domains/Scripts/Tests/McpDailyCalls.h"
+#include "Testing/McpIsolatedTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayThroughProgressTest, "EngineWire.Play.ThroughProgress", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPlayThroughTest, "EngineWire.Daily.PlayThrough", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPlayThroughProgressTest::RunTest(const FString& Parameters)
+{
+    using namespace McpPlayThrough;
+    (void)Parameters;
+    FProgress Way;
+    Way.StuckSeconds = 5.0;
+    double Clock = 0.0;
+    int32 Made = 0;
+    const auto Play = [&](double Seconds, TFunctionRef<FVector(double)> Where, ELook Look = ELook::Running)
+    {
+        for (double T = 0.0; T < Seconds; T += 0.1)
+        {
+            Clock += 0.1;
+            Made += Way.See(Clock, Look, TEXT("L_One"), Where(T), false) ? 1 : 0;
+        }
+    };
+    const auto LastKind = [&Way] { return FString(Way.Stops.Num() > 0 ? Way.Stops.Last().Kind() : TEXT("none")); };
+
+    Play(10.0, [](double T) { return FVector(300.0 * T, 0.0, 90.0); });
+    TestEqual(TEXT("a player who walks on is not held up"), Way.Stops.Num(), 0);
+    Play(20.0, [](double T) { return FVector(2990.0, 0.0, 90.0 + 120.0 * FMath::Abs(FMath::Sin(T * 3.0))); });
+    TestEqual(TEXT("one who jumps at a door is, once"), Made, 1);
+    TestTrue(TEXT("he stands there"), LastKind() == TEXT("standing") && Way.IsStopped() && FMath::IsNearlyEqual(Way.Stops.Last().Where.X, 2990.0, 1.0));
+    Play(4.0, [](double T) { return FVector(3000.0 + 300.0 * T, 0.0, 90.0); });
+    TestTrue(TEXT("the door opened after twenty seconds"), !Way.IsStopped() && Way.Stops.Last().bWentOn && FMath::IsNearlyEqual(Way.Stops.Last().Seconds, 20.0, 1.5));
+
+    // To the gap at 4200 and put back to 3000, every two seconds.
+    Play(12.0, [](double T) { return FVector(3000.0 + 590.0 * FMath::Fmod(T, 2.0), 0.0, 90.0); });
+    TestTrue(FString::Printf(TEXT("a gap that kills him again and again: %s, %d times"), *LastKind(), Way.PutBack), Way.Stops.Num() == 2 && LastKind() == TEXT("put_back") && Way.Stops.Last().PutBack >= 3);
+    Play(3.0, [](double T) { return FVector(4300.0 + 300.0 * T, 0.0, 90.0); });
+    Play(9.0, [](double T) { return FVector(4600.0 + 300.0 * FMath::Sin(T), 0.0, 90.0); });
+    TestTrue(FString::Printf(TEXT("one who runs to and fro goes round: %s"), *LastKind()), Way.Stops.Num() == 3 && LastKind() == TEXT("going_round"));
+    Play(1.0, [](double T) { return FVector(6000.0 + 300.0 * T, 0.0, 90.0); });
+    Play(8.0, [](double) { return FVector(6290.0, 0.0, 90.0); }, ELook::Paused);
+    TestTrue(FString::Printf(TEXT("a menu that holds the game: %s"), *LastKind()), Way.Stops.Num() == 4 && LastKind() == TEXT("paused"));
+    return true;
+}
+
+bool FMcpDailyPlayThroughTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        AddInfo(TEXT("A Play runs already: nothing to test on."));
+        return true;
+    }
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    Daily->Start(TEXT(R"ew((let cube "/Engine/BasicShapes/Cube.Cube")
+(control_actor.spawn :spawnKind "class" :meshPath cube :actorName "DAILY_A" :location (list 300 0 300000) :scale (list 0.5 8 8))
+(control_actor.spawn :spawnKind "class" :meshPath cube :actorName "DAILY_B" :location (list -300 0 300000) :scale (list 0.5 8 8))
+(control_actor.spawn :spawnKind "class" :meshPath cube :actorName "DAILY_P" :location (list 0 300 300000) :scale (list 8 0.5 8))
+(control_actor.spawn :spawnKind "class" :meshPath cube :actorName "DAILY_Q" :location (list 0 -300 300000) :scale (list 8 0.5 8))
+(control_editor.play :control "play")
+(control_actor.set_transform :transformMode "location" :actorName "PlayerPawn" :location (list 0 0 300000))
+(let shut (control_editor.play_through :hold (list "W") :seconds 15 :stuckSeconds 2 :giveUpSeconds 3 :groundCm 100 :pictures false))
+(let stop (nth shut.stops 0))
+(control_actor.set_transform :transformMode "location" :actorName "PlayerPawn" :location (list 20000 20000 300000))
+(let free (control_editor.play_through :hold (list "W") :seconds 3 :stuckSeconds 2 :pictures false))
+(let nokey (try (control_editor.play_through :hold (list "Whatever") :seconds 3) "refused"))
+(control_editor.play :control "stop")
+(return (list shut.ended (len shut.stops) stop.kind (contains (try stop.against "") "DAILY") shut.gotOn free.ended free.gotOn (len free.stops) nokey)))ew"));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
+    {
+        if ((!Daily->IsDone() || McpHandlerUtils::IsPlaySessionRunning()) && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        TestTrue(TEXT("the script answers"), Daily->IsDone());
+        const FString Read = Daily->Finish();
+        TestEqual(TEXT("shut in, the player stands at a wall till the call gives up; with room, they get on"), Read, FString(Daily->bOff ? TEXT("") : TEXT("stuck 1 standing 1 0 seconds 1 0 refused")));
+        return true;
+    }));
+    return true;
+}
+#endif

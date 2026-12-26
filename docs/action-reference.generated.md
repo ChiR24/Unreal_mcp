@@ -4,9 +4,9 @@
 
 # Action reference
 
-Catalog revision: `e822a37e4441ba9c`
+Catalog revision: `380b9d7a33a6c738`
 
-The built-in catalog has 795 capabilities, 23 internal parent tools and 1982 declared tool/action pairs.
+The built-in catalog has 796 capabilities, 23 internal parent tools and 1983 declared tool/action pairs.
 Local clients use `unreal` for `search`, `describe`, `execute` and `configure`.
 Remote access also lists `unreal_look` for discovery and actions classified as `read`. Some reads change the editor view.
 Check `describe` for availability in your editor. Trusted extension plugins can add capabilities not listed here.
@@ -27,7 +27,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `animation_physics` | 87 | 28 | 56 | 3 | animation physics |
 | `build_environment` | 84 | 25 | 56 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
-| `control_editor` | 36 | 13 | 20 | 3 | editor |
+| `control_editor` | 37 | 13 | 21 | 3 | editor |
 | `inspect` | 38 | 30 | 7 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 77 | 24 | 48 | 5 | asset, datatable, enum, material, struct, texture |
@@ -472,6 +472,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `control_editor.open_asset` | `control_editor` | `open_asset` | read | read | none | `control_editor.open_asset` |
 | `control_editor.open_level` | `control_editor` | `open_level` | write | write | none | `control_editor.open_level` |
 | `control_editor.play` | `control_editor` | `play` | write | write | none | `control_editor.play` `control_editor.pause` `control_editor.resume` `control_editor.stop` `control_editor.eject` `control_editor.possess` `control_editor.stop_pie` |
+| `control_editor.play_through` | `control_editor` | `play_through` | write | write | none | `control_editor.play_through` |
 | `control_editor.playtest` | `control_editor` | `playtest` | write | write | none | `control_editor.playtest` |
 | `control_editor.read_editor_ui` | `control_editor` | `read_editor_ui` | read | read | none | `control_editor.read_editor_ui` |
 | `control_editor.restart_editor` | `control_editor` | `restart_editor` | destructive | destructive | explicit | `control_editor.restart_editor` |
