@@ -1,6 +1,7 @@
 // McpFlicker.h: inspect find_flicker. One moment of the running game, or of the level viewport, is drawn again and again.
-// Nothing moves meanwhile, so what still changes from drawing to drawing is flicker, which no single picture shows: two
-// surfaces in one plane, an effect drawn after the smoothing, edges finer than the smoothing holds.
+// Nothing moves meanwhile but the camera, by less than a tenth of a pixel, so what still changes from drawing to drawing is
+// flicker, which no single picture shows: two surfaces in one plane, an effect drawn after the smoothing, edges finer than the
+// smoothing holds.
 #pragma once
 
 #include "CoreMinimal.h"

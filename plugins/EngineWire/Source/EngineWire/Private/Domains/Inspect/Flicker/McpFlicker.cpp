@@ -1,11 +1,10 @@
 // McpFlicker.cpp: inspect find_flicker (McpFlicker.h): draws the moment, measures it, and names what stands where it flickers.
-#include "Domains/Inspect/Flicker/McpFlicker.h"
+#include "Domains/Inspect/Flicker/McpFlickerView.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Domains/Inspect/View/McpInspectViewIds.h"
 #include "Engine/StaticMesh.h"
-#include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Materials/MaterialInterface.h"
 #include "SceneView.h"
@@ -18,82 +17,6 @@ constexpr int32 Settle = 8;        // drawings after which the smoothing has let
 constexpr int32 MostDrawings = 40; // it shifts its samples over 8 drawings, over 32 at half the resolution
 constexpr int32 Enough = 16;
 constexpr double DrawFor = 6.0, NameFor = 3.0; // seconds the editor is held at most, on a machine that draws slowly
-
-struct FPicture
-{
-    UWorld* World = nullptr;
-    FViewport* Viewport = nullptr;
-    UGameViewportClient* Game = nullptr;     // the running game's, or
-    FEditorViewportClient* Editor = nullptr; // the level viewport's
-};
-
-// The view as it is drawn in play, for as long as this lives: a level viewport that is not realtime is smoothed another way,
-// and in a paused game the smoothing stands still with everything else, so nothing would seem to flicker.
-struct FAsPlayed
-{
-    explicit FAsPlayed(const FPicture& In) : Of(In), bMoveable(In.World->bIsCameraMoveableWhenPaused), bEditorView(In.Editor && !In.Editor->IsInGameView())
-    {
-        Of.World->bIsCameraMoveableWhenPaused = true;
-        if (bEditorView)
-        {
-            Of.Editor->SetGameView(true);
-        }
-        if (Of.Editor)
-        {
-            Of.Editor->AddRealtimeOverride(true, Why());
-        }
-    }
-    ~FAsPlayed()
-    {
-        Of.World->bIsCameraMoveableWhenPaused = bMoveable;
-        if (Of.Editor)
-        {
-            Of.Editor->RemoveRealtimeOverride(Why(), false);
-        }
-        if (bEditorView)
-        {
-            Of.Editor->SetGameView(false);
-        }
-        if (Of.Editor)
-        {
-            Of.Editor->Invalidate();
-        }
-    }
-    static FText Why() { return NSLOCTEXT("EngineWire", "McpFlicker", "EngineWire looks for flicker"); }
-    FPicture Of;
-    bool bMoveable, bEditorView;
-};
-
-bool Take(const TSharedPtr<FJsonObject>& Payload, FPicture& Out, FString& OutError, FString& OutCode)
-{
-    if (!McpHandlerUtils::IsPlaySessionRunning() || GEditor->bIsSimulatingInEditor)
-    {
-        McpInspectHandlers::FMcpViewCapture View;
-        if (!McpInspectHandlers::McpCaptureView(Payload, TEXT("find_flicker"), true, View, OutError, OutCode))
-        {
-            return false;
-        }
-        Out = {View.Client->GetWorld(), View.Client->Viewport, nullptr, View.Client};
-        return true;
-    }
-    for (const TCHAR* Field : {TEXT("location"), TEXT("rotation"), TEXT("fov"), TEXT("camera")})
-    {
-        if (Payload->HasField(Field))
-        {
-            OutError = FString::Printf(TEXT("While the game runs, its own picture is looked at, as the player sees it: %s places the level viewport's camera, which is looked through when no game runs."), Field);
-            OutCode = TEXT("INVALID_ARGUMENT");
-            return false;
-        }
-    }
-    Out.World = McpHandlerUtils::GetPlayWorld();
-    Out.Game = Out.World ? Out.World->GetGameViewport() : nullptr;
-    Out.Viewport = Out.Game ? Out.Game->Viewport : nullptr;
-    const bool bDrawn = FApp::CanEverRender() && Out.Viewport && Out.Viewport->GetSizeXY().GetMin() > 0 && Out.World->GetFirstLocalPlayerFromController();
-    OutError = !Out.World ? McpHandlerUtils::WithheldEditorMessage : FApp::CanEverRender()
-        ? TEXT("The game has no picture yet: its window has no size, or no player looks into it.") : TEXT("This editor does not render (it was started with -nullrhi).");
-    OutCode = !Out.World ? McpAuthorizationCodes::PathNotPermitted : FApp::CanEverRender() ? TEXT("VIEWPORT_NOT_READY") : TEXT("NO_RENDERER");
-    return bDrawn;
-}
 
 // What stands at Spot, the sight of it from its points; what lies in one plane there goes to OutReasons, each pair once.
 TArray<TSharedPtr<FJsonValue>> Standing(const FSpot& Spot, const FSceneView& View, UWorld& World, double Until, TArray<FString>& OutReasons)
@@ -161,11 +84,15 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     const FIntPoint Size = Picture.Viewport->GetSizeXY();
     const double Began = FPlatformTime::Seconds();
     {
-        const FAsPlayed AsPlayed(Picture);
-        DrawViewportFramesForMcp(Picture.Viewport, Picture.World, Settle);
-        for (int32 At = 0; At < MostDrawings && (At < Enough || FPlatformTime::Seconds() - Began < DrawFor); ++At)
+        FAsPlayed AsPlayed(Picture);
+        for (int32 At = 0; At < Settle + MostDrawings && (At < Settle + Enough || FPlatformTime::Seconds() - Began < DrawFor); ++At)
         {
+            AsPlayed.Sway();
             DrawViewportFramesForMcp(Picture.Viewport, Picture.World, 1);
+            if (At < Settle)
+            {
+                continue;
+            }
             if (!Picture.Viewport->ReadPixels(Pixels, FReadSurfaceDataFlags(RCM_UNorm)) || Pixels.Num() < Size.X * Size.Y)
             {
                 Bridge.SendAutomationError(Socket, RequestId, TEXT("The picture could not be read back."), TEXT("CAPTURE_FAILED"));
