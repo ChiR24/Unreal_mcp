@@ -50,4 +50,24 @@ bool FMcpPlacementBuriedTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("one that is not drawn does not"), Share(FVector::ZeroVector), -1.0);
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreservePlacementLifetime, "EngineWire.Preservation.PlacementLifetime",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// The first of two measures is still whole when the second's has emptied the cache of it.
+bool FMcpPreservePlacementLifetime::RunTest(const FString&)
+{
+    using namespace McpPlacement;
+    FPreviewScene Preview;
+    UWorld* World = Preview.GetWorld();
+    AActor* A = World->SpawnActor<AActor>();
+    AActor* B = World->SpawnActor<AActor>();
+    if (!TestTrue(TEXT("preview actors"), A && B)) return false;
+    FMeasureCache Cache;
+    const auto First = Measure(A, Cache, 1);
+    const auto Second = Measure(B, Cache, 1);
+    TestTrue(TEXT("both measurements survive a one-entry cache"), First.IsValid() && Second.IsValid() && First.Get() != Second.Get() && Cache.Num() == 1);
+    TestEqual(TEXT("the first is the caller's alone by now"), First.GetSharedReferenceCount(), 1);
+    return true;
+}
 #endif

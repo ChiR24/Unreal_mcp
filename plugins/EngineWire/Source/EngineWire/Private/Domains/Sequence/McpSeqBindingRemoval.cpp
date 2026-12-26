@@ -2,12 +2,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Domains/Sequence/McpSeqEditorSupport.h"
 
-// Removes the possessable Guid names and, first, every one under it (a component binding hangs under its actor's),
-// as Sequencer's delete does: a child left behind kept its tracks under a parent that was gone. Returns how many
-// children went.
-// Preflight the entire forest. Explicitly naming a child of another target must not
-// remove it twice, and a malformed parent cycle cannot be traversed recursively.
-static bool DisjointSequenceTargets(UMovieScene& Scene, const TSet<FGuid>& Targets) {
+bool DisjointSequenceTargets(UMovieScene& Scene, const TSet<FGuid>& Targets) {
   for (const FGuid& Target : Targets) {
     TSet<FGuid> Seen;
     FGuid Id = Target;
@@ -22,7 +17,7 @@ static bool DisjointSequenceTargets(UMovieScene& Scene, const TSet<FGuid>& Targe
   return true;
 }
 
-static int32 RemovePossessableTree(ULevelSequence *Sequence, UMovieScene *MovieScene, const FGuid &Guid) {
+int32 RemovePossessableTree(ULevelSequence *Sequence, UMovieScene *MovieScene, const FGuid &Guid) {
   TArray<FGuid> Children;
   for (int32 Index = 0; Index < MovieScene->GetPossessableCount(); ++Index) {
     if (MovieScene->GetPossessable(Index).GetParent() == Guid) {
@@ -127,32 +122,3 @@ bool UEngineWireSubsystem::HandleSequenceRemoveActors(
       Out, bAnyRemoved ? FString() : RemovedCount ? TEXT("PARTIAL_FAILURE") : TEXT("NO_ACTORS_REMOVED"));
   return true;
 }
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveSequenceBindings, "EngineWire.Preservation.SequenceBindings", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveSequenceBindings::RunTest(const FString&)
-{
-    ULevelSequence* Sequence = NewObject<ULevelSequence>();
-    Sequence->Initialize();
-    UMovieScene* Scene = Sequence->GetMovieScene();
-    const FGuid A = Scene->AddPossessable(TEXT("Same"), AActor::StaticClass());
-    const FGuid B = Scene->AddSpawnable(TEXT("Same"), *NewObject<AActor>(Scene));
-    TestFalse(TEXT("ambiguous name does not pick a binding"), McpSequenceKeyframes::ResolveBindingGuid(Scene, FString(), TEXT("Same")).IsValid());
-    TestTrue(TEXT("both remain"), Scene->FindBinding(A) && Scene->FindBinding(B));
-    TestEqual(TEXT("spawnable removed"), RemovePossessableTree(Sequence, Scene, B), 0);
-    TestTrue(TEXT("only targeted binding removed"), !Scene->FindBinding(B) && Scene->FindBinding(A));
-    TestEqual(TEXT("cannot claim the same binding twice"), RemovePossessableTree(Sequence, Scene, B), INDEX_NONE);
-    const FGuid Child = Scene->AddPossessable(TEXT("Child"), AActor::StaticClass());
-#if MCP_HAS_POSSESSABLE_PARENT_OWNER
-    Scene->FindPossessable(Child)->SetParent(A, Scene);
-#else
-    Scene->FindPossessable(Child)->SetParent(A);
-#endif
-    TestFalse(TEXT("overlapping selection refused"), DisjointSequenceTargets(*Scene, {Child, A}));
-    TestTrue(TEXT("preflight kept parent and child"), Scene->FindBinding(A) && Scene->FindBinding(Child));
-    TestEqual(TEXT("removing only the root includes its child"), RemovePossessableTree(Sequence, Scene, A), 1);
-    return true;
-}
-#endif

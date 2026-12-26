@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Templates/SharedPointer.h"
 
+class FAutomationTestInfo;
 class FJsonObject;
 class FJsonValue;
 class FMcpBridgeWebSocket;
@@ -82,6 +83,12 @@ bool HandleRunTests(UEngineWireSubsystem* Self,
                     const FString& RequestId,
                     const TSharedPtr<FJsonObject>& Payload,
                     FSystemControlSocket RequestingSocket);
+// Whether FullName is one of EngineWire's own tests, which run_tests starts only in an editor that opted in.
+bool McpRequiresIsolatedHost(const FString& FullName, bool bOptedIn);
+// The tests a run takes: the first Cap of those matching Filter, and how many matched. Returns how many of EngineWire's own
+// it left out, as a normal editor does: they change what all of it shares.
+int32 McpPickTests(const TArray<FAutomationTestInfo>& Available, const FString& Filter, int32 Cap, bool bOptedIn,
+                   TArray<FAutomationTestInfo>& OutTests, int32& OutMatched);
 bool HandlePackageProject(UEngineWireSubsystem* Self,
                           const FString& RequestId,
                           const TSharedPtr<FJsonObject>& Payload,

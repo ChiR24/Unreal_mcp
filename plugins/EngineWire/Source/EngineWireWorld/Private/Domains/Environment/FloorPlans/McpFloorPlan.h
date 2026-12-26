@@ -190,6 +190,8 @@ struct FPlanJob
 void SolvePlan(FPlanJob& Job);
 /** The shell built from the job's plan and the reply, on the game thread. */
 void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket, FPlanJob& Job);
+/** Whether CommitPlan's shell is whole, so the one before it may go: every piece Made, or the one solid with its proof. */
+bool CompleteSpawn(bool bSolid, bool bHolds, int32 Expected, int32 Made);
 
 bool HandleCompileFloorPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 } // namespace McpFloorPlan

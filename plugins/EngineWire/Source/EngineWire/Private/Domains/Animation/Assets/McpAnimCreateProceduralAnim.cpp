@@ -16,7 +16,7 @@
 #include "Factories/AnimSequenceFactory.h"
 
 namespace McpAnimationHandlers {
-static bool McpValidBoneKeys(const TArray<TSharedPtr<FJsonValue>>& Tracks, int32 Frames) {
+bool McpValidBoneKeys(const TArray<TSharedPtr<FJsonValue>>& Tracks, int32 Frames) {
   if (Tracks.IsEmpty() || int64(Frames + 1) * Tracks.Num() > 4000000) return false;
   TSet<FName> Bones;
   for (const auto& Value : Tracks) {
@@ -222,23 +222,3 @@ bool HandleAnimationCreateProceduralAnimAction(FActionContext &Context,
   return false;
 }
 } // namespace McpAnimationHandlers
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-#include "Serialization/JsonSerializer.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveMalformedKeys, "EngineWire.Preservation.MalformedKeys", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveMalformedKeys::RunTest(const FString&)
-{
-    const auto Valid = [](const TCHAR* Text) {
-        TSharedPtr<FJsonObject> Track;
-        return FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(Text)), Track) &&
-            McpAnimationHandlers::McpValidBoneKeys({MakeShared<FJsonValueObject>(Track)}, 5);
-    };
-    TestTrue(TEXT("endpoint retained"), Valid(TEXT(R"({"boneName":"root","frames":[{"frame":5,"location":{"x":2}}]})")));
-    TestFalse(TEXT("out of range"), Valid(TEXT(R"({"boneName":"root","frames":[{"frame":6,"location":{"x":2}}]})")));
-    TestFalse(TEXT("a bad key cancels the track"), Valid(TEXT(R"({"boneName":"root","frames":[{"frame":1,"location":{"x":2}},{"frame":2}]})")));
-    TestFalse(TEXT("missing bone"), Valid(TEXT(R"({"frames":[{"frame":1,"location":{"x":2}}]})")));
-    return true;
-}
-#endif

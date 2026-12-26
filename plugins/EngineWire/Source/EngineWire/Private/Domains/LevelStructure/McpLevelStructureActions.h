@@ -32,8 +32,14 @@ bool HandleAssignActorToDataLayer(UEngineWireSubsystem* Subsystem, const FString
 bool HandleConfigureHlodLayer(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 // build_hlods: the World Partition HLOD builder as a child process the call owns (McpLevelStructureHlodBuild.cpp).
 bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+// Whether the built level may take the place of Waiting, the blank level open during the build: it is still the open
+// one, nothing plays, and nothing has changed since journal entry Before.
+bool CanReopen(TWeakObjectPtr<UWorld> Waiting, uint64 Before);
 bool HandleCreateLevelInstance(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+#if MCP_HAS_PACKED_LEVEL_ACTOR_BUILDER
+UBlueprint* NewPackedBlueprint(const TSoftObjectPtr<UBlueprint>& BPAsset, const TSoftObjectPtr<UWorld>& WorldAsset, FString& OutError, FString& OutCode);
+#endif
 bool HandleCreateMinimapVolume(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleOpenLevelBlueprint(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleAddLevelBlueprintNode(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);

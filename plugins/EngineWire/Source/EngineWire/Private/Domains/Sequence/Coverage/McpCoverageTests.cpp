@@ -3,10 +3,15 @@
 #include "Domains/Sequence/Coverage/McpCoverage.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "CineCameraActor.h"
+#include "Domains/Sequence/Cinematics/McpSeqCine.h"
 #include "Domains/Sequence/Coverage/McpCoverageScene.h"
+#include "Domains/Sequence/Coverage/McpCoverageWrite.h"
 #include "Domains/Sequence/Planner/McpAutoEditPose.h"
 #include "Foundation/Solvers/CpSat/McpCpSat.h"
+#include "LevelSequence.h"
 #include "Misc/AutomationTest.h"
+#include "PreviewScene.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCoverageSolveTest, "EngineWire.Sequence.Coverage",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -118,6 +123,28 @@ bool FMcpCoverageSolveTest::RunTest(const FString&)
         TestFalse(TEXT("an uncovered beat"), Solve(M, Plan, Code));
         TestTrue(TEXT("NO_COVERAGE names beat 1"), Code == TEXT("NO_COVERAGE") && Plan.Uncovered == TArray<int32>({1}));
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveCameraOwnership, "EngineWire.Preservation.CameraOwnership",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A camera a person named as a run names its own is never taken for one the run may replace.
+bool FMcpPreserveCameraOwnership::RunTest(const FString&)
+{
+    using namespace McpCoverage::CoverageReplace;
+    FPreviewScene Preview;
+    UWorld* World = Preview.GetWorld();
+    ACineCameraActor* Camera = World->SpawnActor<ACineCameraActor>();
+    if (!TestNotNull(TEXT("camera"), Camera)) return false;
+    Camera->SetActorLabel(TEXT("Audit_1"));
+    ULevelSequence* Sequence = NewObject<ULevelSequence>();
+    Sequence->Initialize();
+    const FGuid Binding = McpSequenceCinematics::ResolveOrCreateBinding(Sequence, Camera);
+    TestTrue(TEXT("camera bound"), Binding.IsValid());
+    TestTrue(TEXT("numbered manual camera protected"), Earlier(*Sequence, *World, TEXT("Audit")).IsEmpty());
+    Camera->Tags.Add(CameraOwner(*Sequence, *Camera));
+    TestTrue(TEXT("generated binding recognized"), Earlier(*Sequence, *World, TEXT("Audit")).Contains(Camera));
     return true;
 }
 #endif

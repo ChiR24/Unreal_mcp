@@ -74,4 +74,17 @@ bool FMcpReloadOracleTest::RunTest(const FString&)
 	Newer->MarkAsGarbage();
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveReloadHistory, "EngineWire.Preservation.ReloadHistory",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPreserveReloadHistory::RunTest(const FString&)
+{
+	using namespace McpReloadOracle;
+	TArray<FReload> Rows;
+	for (int32 I = 0; I < 40; ++I) BeginRow(Rows, false).Frame = I;
+	TestEqual(TEXT("only 32 retained"), Rows.Num(), 32);
+	TestTrue(TEXT("newest is stable"), Rows.Num() == 32 && Rows[0].Frame == 8 && BeginRow(Rows, true).Frame == 39);
+	return true;
+}
 #endif

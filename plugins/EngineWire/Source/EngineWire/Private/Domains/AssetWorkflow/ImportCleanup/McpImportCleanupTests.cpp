@@ -4,6 +4,7 @@
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Texture2D.h"
 #include "MeshDescription.h"
 #include "Misc/AutomationTest.h"
 #include "StaticMeshAttributes.h"
@@ -122,6 +123,30 @@ bool FMcpImportCleanupTest::RunTest(const FString &Parameters) {
   TestEqual(TEXT("a chair in metres"), UnitScale(0.9, Spec), 100.0);
   TestEqual(TEXT("a chair read 100 times too large"), UnitScale(9000000.0, Spec), 0.01);
   TestEqual(TEXT("nothing simple fits"), UnitScale(1e-6, Spec), 0.0);
+  return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveTextureEquivalence, "EngineWire.Preservation.TextureEquivalence",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Two textures of the same pixels are duplicates only when they are also read the same way.
+bool FMcpPreserveTextureEquivalence::RunTest(const FString &) {
+  UTexture2D *A = NewObject<UTexture2D>();
+  UTexture2D *B = NewObject<UTexture2D>();
+  const uint8 Pixels[] = {10, 20, 30, 255};
+  A->Source.Init(1, 1, 1, 1, TSF_BGRA8, Pixels);
+  B->Source.Init(1, 1, 1, 1, TSF_BGRA8, Pixels);
+  const auto Duplicates = [&] {
+    TArray<McpImportCleanup::FFinding> Rows;
+    McpImportCleanup::JudgeDuplicates({A, B}, Rows);
+    return Rows.Num();
+  };
+  TestEqual(TEXT("matching image and settings"), Duplicates(), 1);
+  B->SRGB = !A->SRGB;
+  TestEqual(TEXT("identical pixels with different colour interpretation stay separate"), Duplicates(), 0);
+  B->SRGB = A->SRGB;
+  B->CompressionSettings = TC_Masks;
+  TestEqual(TEXT("and with different compression"), Duplicates(), 0);
   return true;
 }
 #endif

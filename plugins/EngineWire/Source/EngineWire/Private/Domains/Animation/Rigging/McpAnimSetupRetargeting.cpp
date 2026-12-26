@@ -25,7 +25,6 @@ MCP_COMPILED_FEATURE(IKRIG_BATCH_RETARGET)
 
 namespace McpAnimationHandlers {
 
-namespace {
 #if MCP_HAS_IKRIG_BATCH_RETARGET
 bool RetargetSources(const TArray<TSharedPtr<FJsonValue>>& Assets, USkeleton* Source, FIKRetargetBatchOperationInputs& Out, FString& Error) {
   IAssetRegistry& Registry = FAssetRegistryModule::GetRegistry();
@@ -47,6 +46,7 @@ bool RetargetSources(const TArray<TSharedPtr<FJsonValue>>& Assets, USkeleton* So
   return !Valid.IsEmpty();
 }
 
+namespace {
 USkeletalMesh *ResolveMesh(const TSharedPtr<FJsonObject> &Payload,
                            const TCHAR *Field, USkeleton *Skeleton) {
   FString MeshPath;
@@ -56,8 +56,8 @@ USkeletalMesh *ResolveMesh(const TSharedPtr<FJsonObject> &Payload,
   }
   return McpFindMeshForSkeleton(Skeleton);
 }
-#endif
 } // namespace
+#endif
 
 bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
                const TSharedPtr<FJsonObject> &Payload) {
@@ -232,20 +232,3 @@ bool HandleAnimationSetupRetargetingAction(FActionContext &Context,
 #endif
 }
 } // namespace McpAnimationHandlers
-
-#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_IKRIG_BATCH_RETARGET
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveRetargetInputs, "EngineWire.Preservation.RetargetInputs", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveRetargetInputs::RunTest(const FString&)
-{
-    using namespace McpAnimationHandlers;
-    FIKRetargetBatchOperationInputs Inputs;
-    FString Why;
-    const FString Missing = TEXT("/Game/Missing_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
-    const TArray<TSharedPtr<FJsonValue>> Paths{MakeShared<FJsonValueString>(Missing)};
-    TestFalse(TEXT("a missing clip refuses the batch"), RetargetSources(Paths, NewObject<USkeleton>(), Inputs, Why));
-    TestTrue(TEXT("no partial inputs carried into rig creation"), Inputs.AssetsToRetarget.IsEmpty() && Why.Contains(Missing));
-    return true;
-}
-#endif

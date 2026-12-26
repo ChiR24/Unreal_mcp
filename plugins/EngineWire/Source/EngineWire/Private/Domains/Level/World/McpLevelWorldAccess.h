@@ -19,6 +19,9 @@ bool MayReachStreamed(const ULevelStreaming& Streaming);
  *  the running request's caller may not reach (MayReachStreamed) is passed over, as if the world did not stream it. */
 TArray<ULevelStreaming*> FindStreamingLevels(UWorld* World, const FString& Name);
 
+/** World's streaming entry for exactly the package Package, loaded or not; null when it has none (McpLevelAddSublevel.cpp). */
+ULevelStreaming* ExistingSublevel(UWorld& World, const FString& Package);
+
 /** False for a Level Instance's level or one loaded at run time: a transient entry the open level never saves, which
  *  the Levels panel leaves out. */
 bool IsUserSublevel(const ULevelStreaming* Streaming);

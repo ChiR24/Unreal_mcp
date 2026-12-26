@@ -27,15 +27,6 @@ constexpr int64 MaxKept = 1000000;
 // Enclosed at 0.75: a closed outward surface reads about 1 inside, an open panel at most a half beside it.
 constexpr double EnclosedWinding = 0.75;
 
-struct FMeasured {
-  uint32 Signature = 0;
-  bool bHasMesh = false;
-  int64 Triangles = 0;
-  FMcpContainment Tree;
-  TArray<FVector3d> Samples;
-  FBox Box = FBox(ForceInit);
-};
-
 /** What the measure depends on: where each drawn part stands, what it draws, and its size. */
 uint32 PartsSignature(AActor *Actor) {
   uint32 Hash = GetTypeHash(Actor->GetActorTransform().ToMatrixWithScale().ComputeHash());
@@ -116,9 +107,17 @@ bool ReadDrawn(AActor *Actor, McpSpatial::FMesh &Out) {
   }
   return Out.NumTriangles() > 0;
 }
+} // namespace
 
-/** The actor's tree and samples, kept until its parts change, Capacity triangles in all, or it is gone (game thread only). */
-using FMeasureCache = TMap<TObjectKey<AActor>, TSharedPtr<FMeasured>>;
+struct FMeasured {
+  uint32 Signature = 0;
+  bool bHasMesh = false;
+  int64 Triangles = 0;
+  FMcpContainment Tree;
+  TArray<FVector3d> Samples;
+  FBox Box = FBox(ForceInit);
+};
+
 TSharedPtr<const FMeasured> Measure(AActor *Actor, FMeasureCache &Cache, int64 Capacity) {
   const uint32 Signature = PartsSignature(Actor);
   if (const TSharedPtr<FMeasured> *Found = Cache.Find(Actor)) {
@@ -141,7 +140,6 @@ TSharedPtr<const FMeasured> Measure(AActor *Actor, FMeasureCache &Cache, int64 C
   Cache.Add(Actor, Entry);
   return Entry;
 }
-} // namespace
 
 double McpBuriedShare(AActor *Actor, AActor *Other, const FBox &SelfBox, const FBox &OtherBox) {
   if (!Actor || !Other) return -1.0;
@@ -169,25 +167,3 @@ double McpBuriedShare(AActor *, AActor *, const FBox &, const FBox &) { return -
 } // namespace McpPlacement
 
 #endif // MCP_HAS_FULL_GEOMETRY_SCRIPT
-
-#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_FULL_GEOMETRY_SCRIPT
-#include "Misc/AutomationTest.h"
-#include "PreviewScene.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreservePlacementLifetime, "EngineWire.Preservation.PlacementLifetime", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreservePlacementLifetime::RunTest(const FString&)
-{
-    using namespace McpPlacement;
-    FPreviewScene Preview;
-    UWorld* World = Preview.GetWorld();
-    AActor* A = World->SpawnActor<AActor>();
-    AActor* B = World->SpawnActor<AActor>();
-    if (!TestTrue(TEXT("preview actors"), A && B)) return false;
-    FMeasureCache Cache;
-    const auto First = Measure(A, Cache, 1);
-    const auto Second = Measure(B, Cache, 1);
-    TestTrue(TEXT("both measurements survive a one-entry cache"), First.IsValid() && Second.IsValid() && First.Get() != Second.Get() && Cache.Num() == 1);
-    TestEqual(TEXT("first measurement still readable"), First->Signature, PartsSignature(A));
-    return true;
-}
-#endif

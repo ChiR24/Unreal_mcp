@@ -1,5 +1,6 @@
 #include "Domains/Level/McpLevelActions.h"
 #include "Domains/Level/Lifecycle/McpLevelPathSafety.h"
+#include "Domains/Level/World/McpLevelWorldAccess.h"
 
 #include "Editor.h"
 #include "EditorLevelUtils.h"
@@ -12,7 +13,7 @@
 #include "Misc/Paths.h"
 
 namespace McpLevelHandlers {
-static ULevelStreaming* ExistingSublevel(UWorld& World, const FString& Package)
+ULevelStreaming* ExistingSublevel(UWorld& World, const FString& Package)
 {
     for (ULevelStreaming* Entry : World.GetStreamingLevels())
         if (Entry && Entry->GetWorldAssetPackageName().Equals(Package, ESearchCase::IgnoreCase)) return Entry;
@@ -173,25 +174,3 @@ bool HandleAddSublevelAction(UEngineWireSubsystem& Subsystem, const FString& Req
     return true;
 }
 } // namespace McpLevelHandlers
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-#include "PreviewScene.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveUnloadedStreamingEntry, "EngineWire.Preservation.UnloadedStreamingEntry", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveUnloadedStreamingEntry::RunTest(const FString&)
-{
-    FPreviewScene Scene;
-    auto* World = Scene.GetWorld();
-    ULevelStreamingDynamic* Entry = NewObject<ULevelStreamingDynamic>(World, NAME_None, RF_Transient);
-    const FString Path = TEXT("/Game/Maps/") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
-    Entry->SetWorldAssetByPackageName(FName(*Path));
-    Entry->LevelTransform = FTransform(FVector(4, 5, 6));
-    Entry->SetShouldBeLoaded(false);
-    World->AddStreamingLevel(Entry);
-    TestTrue(TEXT("unloaded membership retained"), !Entry->GetLoadedLevel() && McpLevelHandlers::ExistingSublevel(*World, Path) == Entry);
-    TestTrue(TEXT("retained authored transform"), Entry->LevelTransform.GetLocation() == FVector(4, 5, 6));
-    World->RemoveStreamingLevel(Entry);
-    return true;
-}
-#endif

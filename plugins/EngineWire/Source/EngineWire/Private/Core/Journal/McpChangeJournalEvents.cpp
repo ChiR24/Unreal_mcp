@@ -159,11 +159,6 @@ void OnObjectsReplaced(const TMap<UObject*, UObject*>& Replaced)
 
 // Opening a level loads, fixes up and labels its actors, inside the request that opened it or none: no change of theirs
 // is one yet. The event comes last in the editor's LoadMap, after every fix-up.
-void RememberTemplate(UPackage* Package)
-{
-    PristineTemplate = Package && Package->IsDirty() && Package->GetName().StartsWith(TEXT("/Temp/")) ? Package : nullptr;
-}
-
 void OnMapOpened(const FString& Filename, bool bAsTemplate)
 {
     UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
@@ -178,6 +173,11 @@ void OnMapOpened(const FString& Filename, bool bAsTemplate)
     }
 }
 } // namespace
+
+void RememberTemplate(UPackage* Package)
+{
+    PristineTemplate = Package && Package->IsDirty() && Package->GetName().StartsWith(TEXT("/Temp/")) ? Package : nullptr;
+}
 
 bool IsPristineTemplate(const UPackage* Package)
 {
@@ -274,31 +274,3 @@ void Stop()
     PublishSession(FString());
 }
 } // namespace McpChangeJournal
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-#include "Testing/McpIsolatedTest.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveUntitledTemplate, "EngineWire.Preservation.UntitledTemplate", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveUntitledTemplate::RunTest(const FString&)
-{
-    if (!McpRequireIsolatedTest(*this)) return false;
-    using namespace McpChangeJournal;
-    const TGuardValue<TWeakObjectPtr<UPackage>> Guard(PristineTemplate, TWeakObjectPtr<UPackage>());
-    UPackage* Template = McpCreatePackageOrNull(TEXT("/Temp/McpTemplate_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
-    if (!TestNotNull(TEXT("template package"), Template)) return false;
-    Template->SetDirtyFlag(true);
-    TestFalse(TEXT("unknown dirty package is not pristine"), IsPristineTemplate(Template));
-    RememberTemplate(Template);
-    TestTrue(TEXT("template observed at load"), IsPristineTemplate(Template));
-    Template->MarkPackageDirty();
-    TestFalse(TEXT("nontransactional edit invalidates it while already dirty"), IsPristineTemplate(Template));
-    Template->SetDirtyFlag(false);
-    Template->SetDirtyFlag(true);
-    TestFalse(TEXT("changing dirtiness cannot recover template status"), IsPristineTemplate(Template));
-    Template->SetDirtyFlag(false);
-    Template->MarkAsGarbage();
-    return true;
-}
-#endif

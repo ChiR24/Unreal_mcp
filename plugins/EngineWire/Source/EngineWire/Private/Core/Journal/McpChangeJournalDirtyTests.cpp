@@ -4,9 +4,14 @@
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Dom/JsonObject.h"
+#include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+#include "Safety/McpSafeOperationsUnsavedLevels.h"
 #include "Testing/McpIsolatedTest.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "ScopedTransaction.h"
@@ -150,6 +155,34 @@ bool FMcpChangeJournalValidatedTest::RunTest(const FString& Parameters)
         Material->GetPackage()->MarkAsGarbage();
         Material->MarkAsGarbage();
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveUntitledTemplate, "EngineWire.Preservation.UntitledTemplate",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A level opened from a template is dirty with nobody's work in it, until anything marks it dirty again.
+bool FMcpPreserveUntitledTemplate::RunTest(const FString&)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    using namespace McpChangeJournal;
+    const UWorld* World = McpHandlerUtils::GetEditorWorldUnheld();
+    UPackage* const Open = World ? World->GetOutermost() : nullptr;
+    const bool bOpenIsOne = IsPristineTemplate(Open);
+    ON_SCOPE_EXIT { RememberTemplate(bOpenIsOne ? Open : nullptr); };
+    UPackage* Template = McpCreatePackageOrNull(TEXT("/Temp/McpTemplate_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    if (!TestNotNull(TEXT("template package"), Template)) return false;
+    Template->SetDirtyFlag(true);
+    TestFalse(TEXT("unknown dirty package is not pristine"), IsPristineTemplate(Template));
+    RememberTemplate(Template);
+    TestTrue(TEXT("template observed at load"), IsPristineTemplate(Template));
+    Template->MarkPackageDirty();
+    TestFalse(TEXT("nontransactional edit invalidates it while already dirty"), IsPristineTemplate(Template));
+    Template->SetDirtyFlag(false);
+    Template->SetDirtyFlag(true);
+    TestFalse(TEXT("changing dirtiness cannot recover template status"), IsPristineTemplate(Template));
+    Template->SetDirtyFlag(false);
+    Template->MarkAsGarbage();
     return true;
 }
 

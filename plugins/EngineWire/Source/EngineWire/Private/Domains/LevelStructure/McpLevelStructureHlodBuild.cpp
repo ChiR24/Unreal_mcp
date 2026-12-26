@@ -97,12 +97,6 @@ TArray<FString> UnsavedPackages()
 }
 
 // After the builder: the asset registry learns the HLOD actors it wrote, then the level opens again.
-bool CanReopen(TWeakObjectPtr<UWorld> Waiting, uint64 Before)
-{
-    return Waiting.IsValid() && Waiting.Get() == McpHandlerUtils::GetEditorWorld() && !McpHandlerUtils::IsPlaySessionRunning()
-        && !Waiting->GetOutermost()->IsDirty() && Before == McpChangeJournal::LatestSeq() && UnsavedPackages().IsEmpty();
-}
-
 bool ReopenLevel(const FString& MapPackageName)
 {
     IAssetRegistry& AssetRegistry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
@@ -110,6 +104,12 @@ bool ReopenLevel(const FString& MapPackageName)
     AssetRegistry.ScanPathsSynchronous({ULevel::GetExternalActorsPath(MapPackageName)}, true);
     return McpSafeOperations::McpSafeLoadMap(MapPackageName, true);
 }
+}
+
+bool CanReopen(TWeakObjectPtr<UWorld> Waiting, uint64 Before)
+{
+    return Waiting.IsValid() && Waiting.Get() == McpHandlerUtils::GetEditorWorld() && !McpHandlerUtils::IsPlaySessionRunning()
+        && !Waiting->GetOutermost()->IsDirty() && Before == McpChangeJournal::LatestSeq() && UnsavedPackages().IsEmpty();
 }
 
 bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
@@ -233,16 +233,3 @@ bool HandleBuildHlods(UEngineWireSubsystem* Subsystem, const FString& RequestId,
     return true;
 }
 }
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveHlodOwnership, "EngineWire.Preservation.HlodOwnership", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveHlodOwnership::RunTest(const FString&)
-{
-    UWorld* World = McpHandlerUtils::GetEditorWorld();
-    TestFalse(TEXT("lost blank map never reopens an old map"), McpLevelStructure::CanReopen({}, McpChangeJournal::LatestSeq()));
-    TestFalse(TEXT("changed world is kept"), McpLevelStructure::CanReopen(World, McpChangeJournal::LatestSeq() + 1));
-    return true;
-}
-#endif

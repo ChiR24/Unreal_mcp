@@ -46,7 +46,7 @@ TArray<TSharedPtr<FJsonValue>> Numbers(const FVector& V)
 }
 } // namespace
 
-static bool CompleteSpawn(bool bSolid, bool bHolds, int32 Expected, int32 Made)
+bool CompleteSpawn(bool bSolid, bool bHolds, int32 Expected, int32 Made)
 {
     return bSolid ? bHolds && Made == 1 : Made > 0 && Made == Expected;
 }
@@ -276,16 +276,3 @@ void CommitPlan(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedP
                                   bDry ? TEXT("Planned") : TEXT("Built"), Pieces.Num(), Plan.Rooms.Num(), Plan.Heights.Num(), Reached, Plan.Rooms.Num(), *Verdict), Result);
 }
 } // namespace McpFloorPlan
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveShellRetirement, "EngineWire.Preservation.ShellRetirement", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveShellRetirement::RunTest(const FString&)
-{
-    TestFalse(TEXT("skipped spawn retains old shell"), McpFloorPlan::CompleteSpawn(false, false, 3, 2));
-    TestFalse(TEXT("a failed proof retains old solid"), McpFloorPlan::CompleteSpawn(true, false, 3, 1));
-    TestTrue(TEXT("complete shell may replace"), McpFloorPlan::CompleteSpawn(false, false, 3, 3));
-    return true;
-}
-#endif

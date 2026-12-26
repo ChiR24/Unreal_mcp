@@ -9,6 +9,7 @@ class AActor;
 class FJsonObject;
 class FProperty;
 class UObject;
+class UPackage;
 class UWorld;
 
 // The journal's state, shared by its recorder (McpChangeJournal.cpp) and its reader (McpChangeJournalRead.cpp).
@@ -173,6 +174,9 @@ void AddClientFields(const TSharedPtr<FJsonObject>& Row, const FJournalEntry& En
 bool IsJournalledPackage(const FString& Name);
 /** Drops the rows of World's actors: every one of them was made by the level opening. */
 void ForgetActorsOf(const UWorld* World);
+/** Package is the untitled level a template just opened as: dirty with nobody's work in it (IsPristineTemplate), until
+ *  anything marks it dirty again. Null: the open level is none (McpChangeJournalEvents.cpp). */
+void RememberTemplate(UPackage* Package);
 /** Hands Seq to the transports' threads (LatestSeq); the journal itself stays game-thread state. */
 void PublishSeq(uint64 Seq);
 /** The run's session as LatestCursor gives it (empty while stopped), on any thread. */

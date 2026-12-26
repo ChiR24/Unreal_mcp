@@ -142,22 +142,3 @@ double FaceOpDistance(const TSharedPtr<FJsonObject>& Payload, double Default)
 } // namespace McpGeometryHandlers
 
 #endif // MCP_HAS_FULL_GEOMETRY_SCRIPT
-
-#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_FULL_GEOMETRY_SCRIPT
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveEmptyTriangleList, "EngineWire.Preservation.EmptyTriangleList", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveEmptyTriangleList::RunTest(const FString&)
-{
-    auto Body = MakeShared<FJsonObject>();
-    UDynamicMesh* Mesh = NewObject<UDynamicMesh>();
-    FGeometryScriptMeshSelection Selection;
-    FString Why, Code;
-    bool bSelected = false;
-    TestTrue(TEXT("omission remains legal"), McpGeometryHandlers::BuildTriangleSelection(Mesh, Body, Selection, bSelected, nullptr, Why, Code) && !bSelected);
-    Body->SetArrayField(TEXT("triangleIndices"), {});
-    TestFalse(TEXT("an empty list is never the entire mesh"), McpGeometryHandlers::BuildTriangleSelection(Mesh, Body, Selection, bSelected, nullptr, Why, Code));
-    TestEqual(TEXT("specific refusal"), Code, FString(TEXT("INVALID_SELECTION")));
-    return true;
-}
-#endif

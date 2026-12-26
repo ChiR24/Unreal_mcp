@@ -202,4 +202,16 @@ inline UIKRetargeter *McpBuildRetargeter(UIKRigDefinition *SourceRig,
   return Retargeter;
 }
 
+#if MCP_HAS_IKRETARGET_BATCH_INPUTS
+class FJsonValue;
+struct FIKRetargetBatchOperationInputs;
+
+namespace McpAnimationHandlers {
+// The clips a bake takes, put into Out: every one saved, on Source and named once, or none of them
+// (McpAnimSetupRetargeting.cpp).
+bool RetargetSources(const TArray<TSharedPtr<FJsonValue>> &Assets, USkeleton *Source,
+                     FIKRetargetBatchOperationInputs &Out, FString &Error);
+} // namespace McpAnimationHandlers
+#endif
+
 #endif // MCP_HAS_IKRIG_PIPELINE

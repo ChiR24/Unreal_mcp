@@ -158,28 +158,3 @@ void JudgeDuplicates(const TArray<UTexture2D *> &Textures, TArray<FFinding> &Out
   }
 }
 } // namespace McpImportCleanup
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveTextureEquivalence, "EngineWire.Preservation.TextureEquivalence", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveTextureEquivalence::RunTest(const FString&)
-{
-    UTexture2D* A = NewObject<UTexture2D>();
-    UTexture2D* B = NewObject<UTexture2D>();
-    const uint8 Pixels[] = {10, 20, 30, 255};
-    A->Source.Init(1, 1, 1, 1, TSF_BGRA8, Pixels);
-    B->Source.Init(1, 1, 1, 1, TSF_BGRA8, Pixels);
-    TArray<McpImportCleanup::FFinding> Rows;
-    McpImportCleanup::JudgeDuplicates({A, B}, Rows);
-    TestEqual(TEXT("matching image and settings"), Rows.Num(), 1);
-    Rows.Reset();
-    B->SRGB = !A->SRGB;
-    McpImportCleanup::JudgeDuplicates({A, B}, Rows);
-    TestTrue(TEXT("identical pixels with different colour interpretation stay separate"), Rows.IsEmpty());
-    TestFalse(TEXT("sRGB is effective"), McpImportCleanup::MatchingTextureSettings(*A, *B));
-    B->SRGB = A->SRGB; B->CompressionSettings = TC_Masks;
-    TestFalse(TEXT("compression is effective"), McpImportCleanup::MatchingTextureSettings(*A, *B));
-    return true;
-}
-#endif

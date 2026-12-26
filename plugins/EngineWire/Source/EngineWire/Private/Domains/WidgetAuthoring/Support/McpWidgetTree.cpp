@@ -251,31 +251,3 @@ void McpDiscardNewWidget(UWidgetBlueprint* WidgetBP, UWidget* Widget)
     Widget->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
 }
 }
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-#include "Components/Border.h"
-#include "Components/CanvasPanelSlot.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveOccupiedPanel, "EngineWire.Preservation.OccupiedPanel", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveOccupiedPanel::RunTest(const FString&)
-{
-    UWidgetBlueprint* BP = NewObject<UWidgetBlueprint>();
-    if (!BP->WidgetTree) BP->WidgetTree = NewObject<UWidgetTree>(BP);
-    UWidgetTree* Tree = BP->WidgetTree;
-    UCanvasPanel* Root = Tree->ConstructWidget<UCanvasPanel>();
-    Tree->RootWidget = Root;
-    UBorder* Full = Tree->ConstructWidget<UBorder>();
-    UBorder* Child = Tree->ConstructWidget<UBorder>();
-    UBorder* Kept = Tree->ConstructWidget<UBorder>();
-    Root->AddChild(Full);
-    Full->AddChild(Kept);
-    UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Child);
-    if (!TestNotNull(TEXT("original slot"), Slot)) return false;
-    Slot->SetPosition(FVector2D(7, 19));
-    TestFalse(TEXT("full border refused"), WidgetAuthoringHelpers::SafeAddWidgetToTree(BP, Child, Full->GetName()));
-    TestTrue(TEXT("child, index and slot intact"), Child->GetParent() == Root && Root->GetChildIndex(Child) == 1 && Child->Slot == Slot);
-    TestTrue(TEXT("layout and destination intact"), Slot->GetPosition() == FVector2D(7, 19) && Full->GetChildAt(0) == Kept);
-    return true;
-}
-#endif

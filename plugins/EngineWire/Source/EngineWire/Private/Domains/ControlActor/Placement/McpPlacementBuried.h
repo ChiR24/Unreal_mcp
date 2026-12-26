@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UObject/ObjectKey.h"
 
 class AActor;
 
@@ -22,4 +23,10 @@ inline constexpr double McpBuriedShareThreshold = 0.5;
  * when a quarter or more of SelfBox lies in OtherBox (a graze cannot bury half a surface); 0 otherwise.
  */
 double McpBuriedShare(AActor *Actor, AActor *Other, const FBox &SelfBox, const FBox &OtherBox);
+
+struct FMeasured;
+using FMeasureCache = TMap<TObjectKey<AActor>, TSharedPtr<FMeasured>>;
+/** The actor's tree and samples, kept until its parts change, Capacity triangles in all, or it is gone (game thread only).
+ *  The caller's stays whole when a later measure drops it from Cache. Full geometry scripting only. */
+TSharedPtr<const FMeasured> Measure(AActor *Actor, FMeasureCache &Cache, int64 Capacity);
 } // namespace McpPlacement

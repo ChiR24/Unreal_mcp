@@ -229,22 +229,3 @@ TSharedPtr<FJsonObject> RepairReportJson(const McpSpatial::FRepairReport& Report
     return Result;
 }
 } // namespace McpSpatialMeshes
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveMirroredNormals, "EngineWire.Preservation.MirroredNormals", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveMirroredNormals::RunTest(const FString&)
-{
-    UE::Geometry::FDynamicMesh3 Mesh;
-    Mesh.AppendVertex(FVector3d(0,0,0)); Mesh.AppendVertex(FVector3d(1,0,0)); Mesh.AppendVertex(FVector3d(0,1,0));
-    Mesh.AppendTriangle(0,1,2);
-    FTransform Mirror = FTransform::Identity;
-    Mirror.SetScale3D(FVector(-2,3,1));
-    const auto A = McpSpatialMeshes::FromDynamicMesh(Mesh, FTransform::Identity);
-    const auto B = McpSpatialMeshes::FromDynamicMesh(Mesh, Mirror);
-    TestTrue(TEXT("mirroring X does not invert a Z normal"), A.CornerProps.Num() >= 3 && B.CornerProps.Num() >= 3 &&
-        FMath::Abs(A.CornerProps[2]) > 0.99 && FMath::IsNearlyEqual(A.CornerProps[2], B.CornerProps[2]));
-    return true;
-}
-#endif

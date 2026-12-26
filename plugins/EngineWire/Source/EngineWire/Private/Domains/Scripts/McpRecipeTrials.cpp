@@ -248,34 +248,3 @@ void NextTrial(const TSharedRef<FSaveTrials>& Trials)
 }
 } // namespace RecipeParts
 } // namespace McpRecipes
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-#include "Editor.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveTrialEvidence, "EngineWire.Preservation.TrialEvidence", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveTrialEvidence::RunTest(const FString&)
-{
-    using namespace McpScript;
-    auto* Bridge = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
-    if (!TestNotNull(TEXT("subsystem"), Bridge)) return false;
-    FRunLimits Limits;
-    Limits.DeadlineSeconds = FPlatformTime::Seconds() + 5;
-    const TSet<FString> None;
-    FMcpCapabilityPrincipal Principal;
-    for (const bool bRun : {false, true}) {
-        TArray<McpGraphCode::FSExpr> Forms;
-        FString Why;
-        FRunner Runner(*Bridge, TEXT("preserve-trial"), nullptr, Principal, None, Limits);
-        if (!TestTrue(TEXT("parse"), McpGraphCode::ParseSExpr(bRun ? TEXT("(if true (expect true))") : TEXT("(if false (expect true))"), Forms, Why))) return false;
-        TestTrue(TEXT("script runs"), Runner.Run(Forms));
-        TestEqual(TEXT("only executed assertions count"), Runner.AssertionsRun, bRun ? 1 : 0);
-    }
-    FTrialOutcome Trial;
-    Trial.bRan = Trial.bPassed = true;
-    TestFalse(TEXT("restoration failure stops the trials"), Trial.CanAdvance());
-    Trial.bRestored = true;
-    TestTrue(TEXT("clean run may advance"), Trial.CanAdvance());
-    return true;
-}
-#endif

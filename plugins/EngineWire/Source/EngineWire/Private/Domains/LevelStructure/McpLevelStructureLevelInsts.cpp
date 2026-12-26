@@ -86,7 +86,10 @@ int32 CountPackedBlueprintInstances(const UBlueprint* BP, int32& OutIsmComponent
     }
     return Instances;
 }
+#endif
+}
 
+#if MCP_HAS_PACKED_LEVEL_BUILDER
 // A new Packed Level Blueprint at BPAsset showing WorldAsset, as the builder's CreatePackedLevelActorBlueprint makes it
 // (the Blueprint factory over APackedLevelActor, the level set on its defaults) but without that call's Content Browser
 // sync: with no Content Browser docked, the sync opens the Content Drawer, whose opening holds Slate's responsive mode
@@ -112,9 +115,7 @@ UBlueprint* NewPackedBlueprint(const TSoftObjectPtr<UBlueprint>& BPAsset, const 
     CastChecked<APackedLevelActor>(BP->GeneratedClass->GetDefaultObject())->SetWorldAsset(WorldAsset);
     return BP;
 }
-
 #endif
-}
 
 bool HandleCreateLevelInstance(UEngineWireSubsystem* Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
@@ -273,24 +274,3 @@ bool HandleCreatePackedLevelActor(UEngineWireSubsystem* Subsystem, const FString
     return true;
 }
 }
-
-#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_PACKED_LEVEL_BUILDER
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreservePackedDestination, "EngineWire.Preservation.PackedDestination", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreservePackedDestination::RunTest(const FString&)
-{
-    const FString Name = TEXT("BPP_Keep_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
-    UPackage* Package = McpCreatePackageOrNull(TEXT("/Temp/") + Name);
-    if (!TestNotNull(TEXT("own package"), Package)) return false;
-    UBlueprint* Prior = NewObject<UBlueprint>(Package, FName(*Name), RF_Public);
-    const TSoftObjectPtr<UBlueprint> Path(Prior);
-    FString Why, Code;
-    TestNull(TEXT("prior output refused before packing"), McpLevelStructure::NewPackedBlueprint(Path, TSoftObjectPtr<UWorld>(), Why, Code));
-    TestTrue(TEXT("same object untouched"), Code == TEXT("ASSET_EXISTS") && Path.Get() == Prior && Prior->GetOuter() == Package);
-    Prior->ClearFlags(RF_Public);
-    Package->SetDirtyFlag(false);
-    Package->MarkAsGarbage();
-    return true;
-}
-#endif

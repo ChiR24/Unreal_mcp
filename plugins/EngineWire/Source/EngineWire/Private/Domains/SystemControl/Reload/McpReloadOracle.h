@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
+#include "Misc/DateTime.h"
 
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
@@ -49,6 +50,17 @@ int32 Recover(const TArray<FFinding>& Findings, TArray<FString>& OutNotes);
 
 /** The reloads seen this session, newest last, each with what was stale right after it. */
 TArray<TSharedPtr<FJsonValue>> Reloads();
+
+/** One of them, as it is kept. */
+struct FReload
+{
+	FDateTime At;
+	FString Reason;
+	TArray<FFinding> Stale;
+	uint64 Frame = 0;
+};
+/** The row a reload goes in: Rows' last when it is the one already there (bSame), else a new one. The oldest past 32 go. */
+FReload& BeginRow(TArray<FReload>& Rows, bool bSame);
 
 TSharedPtr<FJsonObject> ToJson(const FFinding& Finding);
 

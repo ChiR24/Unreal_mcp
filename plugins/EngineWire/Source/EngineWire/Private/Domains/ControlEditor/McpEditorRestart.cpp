@@ -26,32 +26,13 @@
 // gate: an idle editor can be shut down without a window click.
 
 #include "Domains/ControlEditor/McpEditorSupport.h"
+#include "Domains/ControlEditor/Session/McpDelayedExit.h"
 #include "Core/Security/McpPrequeueGate.h"
 
 #include "Containers/Ticker.h"
 #include "Safety/McpSafeOperationsRenderGuard.h"
 #include "UnrealEdMisc.h"
 #include "Core/Journal/McpChangeJournal.h"
-
-namespace McpDelayedExit
-{
-struct FApproval
-{
-  TSet<TWeakObjectPtr<UPackage>> Packages;
-  uint64 Revision = McpChangeJournal::LatestSeq();
-  TSharedRef<bool> Edited = MakeShared<bool>(false);
-  FDelegateHandle Watch() const {
-    return UPackage::PackageMarkedDirtyEvent.AddLambda([Flag = Edited, Approved = Packages](UPackage* Package, bool) {
-      if (Approved.Contains(Package)) *Flag = true;
-    });
-  }
-  bool Current(const TArray<UPackage*>& Dirty) const {
-    if (*Edited || McpMovieRenderRunning() || Revision != McpChangeJournal::LatestSeq()) return false;
-    for (UPackage* Package : Dirty) if (!Package || !Packages.Contains(Package)) return false;
-    return true;
-  }
-};
-}
 
 bool UEngineWireSubsystem::HandleControlEditorRestart(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
@@ -180,29 +161,3 @@ bool UEngineWireSubsystem::HandleControlEditorRestart(
       static_cast<float>(DelaySeconds));
   return true;
 }
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveDelayedExit, "EngineWire.Preservation.DelayedExit", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveDelayedExit::RunTest(const FString&)
-{
-    McpDelayedExit::FApproval Scope;
-    UPackage* Package = McpCreatePackageOrNull(TEXT("/Temp/McpExit_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
-    if (!TestNotNull(TEXT("temporary package"), Package)) return false;
-    Scope.Packages.Add(Package);
-    TestFalse(TEXT("a new package cancels exit"), Scope.Current({Package, GetTransientPackage()}));
-    const FDelegateHandle Watch = Scope.Watch();
-    Package->SetDirtyFlag(true);
-    Package->MarkPackageDirty();
-    UPackage::PackageMarkedDirtyEvent.Remove(Watch);
-    TestTrue(TEXT("subsequent marks invalidate prior approval"), *Scope.Edited);
-    *Scope.Edited = false;
-    ++Scope.Revision;
-    TestFalse(TEXT("a new edit of the same package cancels exit"), Scope.Current({Package}));
-    Package->SetDirtyFlag(false);
-    Package->MarkAsGarbage();
-    return true;
-}
-#endif

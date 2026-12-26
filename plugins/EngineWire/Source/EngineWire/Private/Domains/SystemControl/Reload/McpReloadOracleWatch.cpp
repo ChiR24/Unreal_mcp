@@ -21,14 +21,6 @@ namespace McpReloadOracle
 {
 namespace
 {
-struct FReload
-{
-	FDateTime At;
-	FString Reason;
-	TArray<FFinding> Stale;
-	uint64 Frame = 0;
-};
-
 FDelegateHandle ReloadHandle, ReinstancedHandle, ModulesHandle;
 
 TMap<FName, FDateTime>& Loaded()
@@ -100,13 +92,6 @@ void Remember(FName Module, bool bLoadedNow)
 
 // A reload is seen when its re-instancing completes (every reload: Live Coding, a hot reload from the editor or the
 // console) and again when the reload says it is complete, which not every hot reload does; the two in one frame are one.
-FReload& BeginRow(TArray<FReload>& Rows, bool bSame)
-{
-	if (bSame) return Rows.Last();
-	if (Rows.Num() >= 32) Rows.RemoveAt(0);
-	return Rows.AddDefaulted_GetRef();
-}
-
 void OnReload(const TCHAR* Reason)
 {
 	const bool bSame = !Seen().IsEmpty() && Seen().Last().Frame == GFrameCounter;
@@ -131,6 +116,13 @@ void OnReload(const TCHAR* Reason)
 	UE_LOG(LogEngineWireSubsystem, Log, TEXT("EngineWire: a code reload (%s) left %d stale object(s)."), *Row.Reason, Row.Stale.Num());
 }
 } // namespace
+
+FReload& BeginRow(TArray<FReload>& Rows, bool bSame)
+{
+	if (bSame) return Rows.Last();
+	if (Rows.Num() >= 32) Rows.RemoveAt(0);
+	return Rows.AddDefaulted_GetRef();
+}
 
 void Start()
 {
@@ -255,18 +247,3 @@ bool Handle(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSh
 	return true;
 }
 } // namespace McpReloadOracle
-
-#if WITH_DEV_AUTOMATION_TESTS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveReloadHistory, "EngineWire.Preservation.ReloadHistory", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveReloadHistory::RunTest(const FString&)
-{
-    using namespace McpReloadOracle;
-    TArray<FReload> Rows;
-    for (int32 I = 0; I < 40; ++I) BeginRow(Rows, false).Frame = I;
-    TestEqual(TEXT("only 32 retained"), Rows.Num(), 32);
-    TestTrue(TEXT("newest is stable"), Rows.Num() == 32 && Rows[0].Frame == 8 && BeginRow(Rows, true).Frame == 39);
-    return true;
-}
-#endif

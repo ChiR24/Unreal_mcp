@@ -106,6 +106,14 @@ inline FString GetBindingLabel(UMovieScene *MovieScene, const FGuid &Guid) {
   return Parent.IsEmpty() || Parent == Name ? Name : Parent + TEXT("/") + Name;
 }
 
+// Whether no target hangs under another. Preflight the entire forest: explicitly naming a child of another target must
+// not remove it twice, and a malformed parent cycle cannot be traversed recursively. McpSeqBindingRemoval.cpp.
+bool DisjointSequenceTargets(UMovieScene &Scene, const TSet<FGuid> &Targets);
+// Removes the binding Guid names and, first, every possessable under it (a component binding hangs under its actor's),
+// as Sequencer's delete does: a child left behind kept its tracks under a parent that was gone. Returns how many
+// children went, or INDEX_NONE when one of them stayed. McpSeqBindingRemoval.cpp.
+int32 RemovePossessableTree(ULevelSequence *Sequence, UMovieScene *MovieScene, const FGuid &Guid);
+
 // The track TrackName names among the movie scene tracks and the tracks of every binding whose name contains
 // BindingFilter (all bindings when the filter is empty): its own name (unique), else (when bMatchDisplayName) its
 // display name, else a part of either, so Transform_1 never lands on Transform_10. A step several tracks fit names

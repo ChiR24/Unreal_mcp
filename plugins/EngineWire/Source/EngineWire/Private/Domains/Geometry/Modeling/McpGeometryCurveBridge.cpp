@@ -5,7 +5,7 @@
 
 namespace McpGeometryHandlers
 {
-static bool BridgeLoops(UDynamicMesh& Mesh, int32& TrianglesCreated, FString& BridgeStatus)
+bool BridgeLoops(UDynamicMesh& Mesh, int32& TrianglesCreated, FString& BridgeStatus)
 {
     TrianglesCreated = 0;
     bool bBridgeFailed = false;
@@ -207,29 +207,3 @@ bool HandleDuplicateAlongSpline(UEngineWireSubsystem* Self, const FString& Reque
 } // namespace McpGeometryHandlers
 
 #endif // MCP_HAS_FULL_GEOMETRY_SCRIPT
-
-#if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_FULL_GEOMETRY_SCRIPT && MCP_HAS_GEOMETRY_CORE_BOUNDARY_LOOPS
-#include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPreserveBridgeLoops, "EngineWire.Preservation.BridgeLoops", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FMcpPreserveBridgeLoops::RunTest(const FString&)
-{
-    UDynamicMesh* Target = NewObject<UDynamicMesh>();
-    UE::Geometry::FDynamicMesh3 Mesh;
-    for (int32 Z : {0, 1}) {
-        Mesh.AppendVertex(FVector3d(0,0,Z)); Mesh.AppendVertex(FVector3d(1,0,Z)); Mesh.AppendVertex(FVector3d(0,1,Z));
-    }
-    Mesh.AppendTriangle(0,1,2);
-    Target->SetMesh(MoveTemp(Mesh));
-    FString Why;
-    int32 Made = 0;
-    TestFalse(TEXT("one loop is not filled"), McpGeometryHandlers::BridgeLoops(*Target, Made, Why));
-    TestEqual(TEXT("no partial edit"), Target->GetTriangleCount(), 1);
-    UE::Geometry::FDynamicMesh3 Pair(Target->GetMeshRef());
-    Pair.AppendTriangle(3,5,4);
-    Target->SetMesh(MoveTemp(Pair));
-    TestTrue(TEXT("matched loops close"), McpGeometryHandlers::BridgeLoops(*Target, Made, Why));
-    TestTrue(TEXT("entire strip committed"), Made == 6 && Target->GetMeshRef().IsClosed() && Target->GetTriangleCount() == 8);
-    return true;
-}
-#endif
