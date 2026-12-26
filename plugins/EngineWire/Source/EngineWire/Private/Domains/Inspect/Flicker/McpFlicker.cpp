@@ -52,12 +52,14 @@ TArray<TSharedPtr<FJsonValue>> Standing(const FSpot& Spot, const FSceneView& Vie
             }
             if (At + 1 < Met.Num() && InOnePlane(Each, Met[At + 1]))
             {
-                const FSurface& Other = Met[At + 1];
-                const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Each.Part);
-                OutReasons.AddUnique(Each.Part == Other.Part && !Each.Part->IsA<UInstancedStaticMeshComponent>()
-                    ? FString::Printf(TEXT("%s has two faces of its own in one plane (%s): part them in the model."), *Name(Each), Mesh && Mesh->GetStaticMesh() ? *Mesh->GetStaticMesh()->GetPathName() : *Each.Part->GetName())
+                // Either is met first by turns too: the two in one order, so a pair is told once.
+                const bool bFirst = Name(Each) <= Name(Met[At + 1]);
+                const FSurface &One = Met[bFirst ? At : At + 1], &Other = Met[bFirst ? At + 1 : At];
+                const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(One.Part);
+                OutReasons.AddUnique(One.Part == Other.Part && !One.Part->IsA<UInstancedStaticMeshComponent>()
+                    ? FString::Printf(TEXT("%s has two faces of its own in one plane (%s): part them in the model."), *Name(One), Mesh && Mesh->GetStaticMesh() ? *Mesh->GetStaticMesh()->GetPathName() : *One.Part->GetName())
                     : FString::Printf(TEXT("%s of %s and %s of %s lie in one plane, so either is in front by turns: control_actor fix_coplanar with nameFilter \"%s\" parts them, with no game running."),
-                                      *Each.Part->GetName(), *Name(Each), *Other.Part->GetName(), *Name(Other), *Name(Each)));
+                                      *One.Part->GetName(), *Name(One), *Other.Part->GetName(), *Name(Other), *Name(One)));
             }
             if (!Each.Material || Each.Material->GetBlendMode() == BLEND_Opaque)
             {

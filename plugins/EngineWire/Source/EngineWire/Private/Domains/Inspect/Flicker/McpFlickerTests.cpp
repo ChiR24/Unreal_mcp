@@ -229,7 +229,7 @@ bool FMcpFlickerGameTest::RunTest(const FString&)
             if (FApp::CanEverRender())
             {
                 TestTrue(TEXT("the lamp flickers, and is named: ") + Said.Message, FlickerTests::Named(Said).Contains(McpActorRef(Lamp->Get())));
-                TestTrue(TEXT("so do the boards, with what parts them:") + Reasons, Reasons.Contains(TEXT("lie in one plane")) && Reasons.Contains(TEXT("fix_coplanar")));
+                TestTrue(TEXT("so do the boards, with what parts them, told once:") + Reasons, Reasons.Contains(TEXT("fix_coplanar")) && Reasons.Find(TEXT("lie in one plane")) == Reasons.Find(TEXT("lie in one plane"), ESearchCase::CaseSensitive, ESearchDir::FromEnd));
                 TestFalse(TEXT("a paused game stands still again"), World->bIsCameraMoveableWhenPaused);
             }
             else
