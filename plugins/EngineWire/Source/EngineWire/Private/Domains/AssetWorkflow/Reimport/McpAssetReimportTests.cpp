@@ -34,7 +34,6 @@ bool FMcpAssetReimportTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
     if (!McpRequireIsolatedTest(*this)) return false;
-    AddExpectedError(TEXT("nothing to import"), EAutomationExpectedErrorFlags::Contains, 0);
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     const FString Stem = FPaths::ProjectSavedDir() / TEXT("SM_") + Daily->Name + TEXT("_");
     for (int32 Triangles = 0; Triangles <= 2; ++Triangles)
