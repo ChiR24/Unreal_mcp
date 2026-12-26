@@ -222,8 +222,9 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     McpWarnFrameStillBuilding(Result);
     McpHandlerUtils::MarkNoAssetsChanged(Result);
     Bridge.SendAutomationResponse(Socket, RequestId, true,
-        Rows.Num() == 0 ? FString::Printf(TEXT("Nothing flickers here: %d drawings of this moment are alike."), Map.Drawings)
-                        : FString::Printf(TEXT("%.2f %% of the picture flickers, in %d place(s), numbered in the image."), Map.Percent(), Rows.Num()), Result);
+        Rows.Num() > 0 ? FString::Printf(TEXT("%.2f %% of the picture flickers, in %d place(s), numbered in the image."), Map.Percent(), Rows.Num())
+        : Map.Percent() > 0.0 ? FString::Printf(TEXT("No place flickers: only single pixels do (%.3f %% of the picture), too few in any one place to be seen."), Map.Percent())
+                              : FString::Printf(TEXT("Nothing flickers here: %d drawings of this moment are alike."), Map.Drawings), Result);
     return true;
 }
 } // namespace McpFlicker
