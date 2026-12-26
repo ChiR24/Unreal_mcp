@@ -10,6 +10,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture.h"
 #include "Factories/FbxSkeletalMeshImportData.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -151,6 +152,7 @@ inline bool McpClearImportTarget(const FString &DestPath,
   for (int32 I = Names.Num() - 1; I >= 0; --I) {
     const FString& Name = Names[I];
     const FString Target = McpToObjectPath(DestPath / Name);
+    McpMoveDeletedAside(DestPath / Name);
     if (!Registry.GetAssetByObjectPath(MCP_ASSET_REGISTRY_OBJECT_PATH(Target), false).IsValid() &&
         !FindObject<UObject>(nullptr, *Target) && !FPackageName::DoesPackageExist(DestPath / Name)) {
       continue;

@@ -12,6 +12,7 @@
 #include "EditorFramework/AssetImportData.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "InterchangeAssetImportData.h"
 #include "InterchangeFactoryBase.h"
 #include "InterchangeHelper.h"
@@ -274,6 +275,7 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
             Report->Clashes.Add(Clash);
         }
     }
+    for (const FPlace& Place : Places) McpMoveDeletedAside(Place.Package());
 }
 
 void UMcpImportNamesPipeline::ExecutePostFactoryPipeline(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FString& NodeKey, UObject* CreatedAsset,

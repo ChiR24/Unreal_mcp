@@ -27,7 +27,8 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
 - **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.
 - **Restore points** (`McpEditorCheckpointPoints.cpp`): `OnAssetAdded` comes for an import over an asset as well; `WasThere` tells one that had a file before the point opened.
-- **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back whole; a step that answers later joins `NotUndone` when it left no undo step.
+- **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back whole; a step that answers later joins `NotUndone` when it left no undo step. The Blueprints it took back are compiled (`StepBlueprints`), and after a plain undo they are `BS_Dirty`: undo puts back their status and not their class.
+- **Deleted assets** (`McpMoveDeletedAside`): one the undo history still holds makes room for a new or imported asset of its name.
 - **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name, so one of a loop's counter stands in the loop's body.
 - **Graph code edits** (`McpGraphCodeEdits.cpp`): a line's id is its first statement's, so `KeepLine` puts the statement an edit found on a line of its own.
 - **Graph checks** (`McpBPDiag.h`): `McpNewFindings` holds back what the last compile found as well; it stays in `diagnostics`. `McpCastsTheSame` passes over a cast of one object in every run.

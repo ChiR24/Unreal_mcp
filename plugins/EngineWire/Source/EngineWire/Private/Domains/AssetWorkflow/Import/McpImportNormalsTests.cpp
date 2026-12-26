@@ -7,19 +7,23 @@
 #include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
+#include "Curves/CurveFloat.h"
 #include "Engine/StaticMesh.h"
 #include "InterchangeAssetImportData.h"
-#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceConstant.h"
 #include "Misc/Base64.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshResources.h"
+#include "UObject/Package.h"
+#include "UObject/StrongObjectPtr.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportNormalsTest, "EngineWire.AssetWorkflow.ImportOverNormals", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportReusedTest, "EngineWire.AssetWorkflow.ImportReusedMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportOwnMaterialsTest, "EngineWire.AssetWorkflow.ImportOwnMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportOverDeletedTest, "EngineWire.AssetWorkflow.ImportOverDeleted", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportStoppedTest, "EngineWire.AssetWorkflow.ImportStopped", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // The materials a file shares with those already in the folder are listed, not warned of: a set of imports gave 120 warnings a day.
@@ -152,6 +156,46 @@ bool FMcpImportStoppedTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("it stops where the actor is not: ") + Said, Daily->bOff || Daily->ErrorCode == TEXT("ACTOR_NOT_FOUND"));
         TestTrue(TEXT("says what undo does not reach, and not that it made it: ") + Said, Daily->bOff || Said.Contains(TEXT("the assets in notUndone stay")));
         TestTrue(TEXT("and that the file holds more than the editor"), Daily->bOff || Said.Contains(TEXT("The files of filesNotUndone still hold")));
+        IFileManager::Get().Delete(*File, false, true, true);
+        return true;
+    }));
+    return true;
+}
+
+// What a delete leaves while the undo history holds it: an object of that name in its package, no asset any more. An import wrote
+// the file's material into it, and no mesh that wears such a one can be saved; a new asset of another class over it ended the editor.
+bool FMcpImportOverDeletedTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    const FString File = FPaths::ProjectSavedDir() / TEXT("SM_") + Daily->Name + TEXT(".gltf");
+    TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpLeaningPlate(true), *File));
+    TArray<TStrongObjectPtr<UObject>> Deleted;
+    const auto Leave = [&](const FString& Name, UClass* Class) { Deleted.Emplace(NewObject<UObject>(CreatePackage(*(TEXT("/Game/") + Daily->Name + TEXT("/") + Name)), Class, FName(*Name))); };
+    Leave(TEXT("Rust"), UMaterialInstanceConstant::StaticClass());
+    Leave(TEXT("Foo_bar"), UCurveFloat::StaticClass());
+    Leave(TEXT("M_") + Daily->Name, UCurveFloat::StaticClass());
+    Daily->Start(TEXT(R"((material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
+(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY")
+(return (list "through")))"), {TEXT("asset.import")});
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, Deleted, From = FPlatformTime::Seconds()]() -> bool
+    {
+        if (!Daily->bOff && !Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
+        {
+            return false;
+        }
+        TestEqual(TEXT("a material and a model come in under the names of deleted ones"), Daily->Finish(), FString(Daily->bOff ? TEXT("") : TEXT("through")));
+        const UStaticMesh* Mesh = Daily->bOff ? nullptr : Daily->Asset<UStaticMesh>(TEXT("SM_"));
+        TestTrue(TEXT("the model has its two slots"), Daily->bOff || (Mesh && Mesh->GetStaticMaterials().Num() == 2));
+        for (const FStaticMaterial& Slot : Mesh ? Mesh->GetStaticMaterials() : TArray<FStaticMaterial>())
+        {
+            TestTrue(TEXT("each wears a material of its own, an asset"), Slot.MaterialInterface && Slot.MaterialInterface->IsAsset());
+        }
+        for (const TStrongObjectPtr<UObject>& Each : Deleted)
+        {
+            TestTrue(TEXT("and the deleted one made room"), Daily->bOff || Each->GetOutermost() == GetTransientPackage());
+        }
         IFileManager::Get().Delete(*File, false, true, true);
         return true;
     }));

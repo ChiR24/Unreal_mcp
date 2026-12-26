@@ -7,6 +7,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponses.h"
+#include "Engine/World.h"
 #include "ObjectTools.h"
 
 static inline bool IsValidAssetPath(const FString &Path) {
@@ -146,6 +147,20 @@ inline bool McpAssetToolsCanCreate(const FString &Folder, const FString &Name, F
   return false;
 }
 
+// A deleted asset the undo history still holds lies in its package under its old name, no asset any more. An import wrote
+// into it, and nothing that refers to such an object can be saved; one of another class made over it ends the editor. It
+// makes room for what comes, as the engine moves a component's old template away.
+static inline void McpMoveDeletedAside(const FString &PackagePath)
+{
+  UPackage *Package = FindPackage(nullptr, *PackagePath);
+  UObject *Old = Package ? StaticFindObject(UObject::StaticClass(), Package, *FPackageName::GetShortName(PackagePath)) : nullptr;
+  if (Old && !Old->IsAsset() && !Old->IsA<UWorld>())
+  {
+    Old->Rename(*MakeUniqueObjectName(GetTransientPackage(), Old->GetClass()).ToString(), GetTransientPackage(),
+                REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
+  }
+}
+
 // CreatePackage, except that a path the engine would stop the editor on answers null: CreatePackage is a Fatal log for
 // a name holding "//" (a folder ending in a slash joined to a name, or a name like "a//b"), and so is the FName under
 // it for one past the 1023 characters a name holds. A loaded package that already holds an asset answers null too:
@@ -164,6 +179,7 @@ static inline UPackage *McpCreatePackageOrNull(const FString &PackagePath)
   {
     return nullptr;
   }
+  McpMoveDeletedAside(PackagePath);
   const UPackage *Loaded = FindPackage(nullptr, *PackagePath);
   return Loaded && Loaded->FindAssetInPackage() ? nullptr : CreatePackage(*PackagePath);
 }
@@ -209,6 +225,7 @@ static inline bool McpCheckNewAssetPath(const FString &PackagePath, FString &Out
     OutCode = TEXT("ASSET_ALREADY_EXISTS");
     return false;
   }
+  McpMoveDeletedAside(PackagePath); // a factory that finds it there asks the user, in a dialog, whether to replace it
   return true;
 }
 

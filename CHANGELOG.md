@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <details>
 <summary><b>🔧 Fixed</b></summary>
 
-- **Editor crash**: an import over an asset whose import notes are empty, as old kits have them (UE 5.7 on).
+- **Editor crash**: an import over an asset whose import notes are empty, as old kits have them (UE 5.7 on), and a new asset under the name of one of another kind deleted in the same session.
 - **Undo history**: `get_level_details` cleared it when it read a level that is not open.
 - **Long scripts** (`run_script`) are no longer stopped and undone once they have held the editor for 25 seconds in all: they let it go for a second between two calls and go on until `deadlineMs`. What a loop's steps warn of alike is one line.
 - **Lost assets**: an asset a script imported over counted as one the script had made. The clean-up offered after a failure would have deleted it, and a recipe's test run did.
@@ -40,8 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Moves in a running game** (`set_transform`) that the game answers at once (a checkpoint, a push) are a success that says where the actor is, not `TRANSFORM_MISMATCH`.
 - **Texts in scripts**: a list or an object joined to a text (`(+ "" row)`) was empty, and a filter that looked in it kept the wrong rows; it is its JSON.
 - **`(try ...)` in scripts** also takes a value that cannot be counted or gone over, such as `(len row.code)` of a row without code.
-- **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone, and an asset the script had made stayed without its values, unsaid.
+- **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone, and an asset the script had made stayed without its values, unsaid. Undone components leave their names free: the next `A` became `A_1`. `edit_scs` warns when it gives another name.
 - **Imports** to `/Game/Art/Farm.SM_Stump` put `SM_Stump` into the folder `Farm`. They made an asset `Farm` beside it.
+- **Imports after a delete**: a model whose materials had been deleted from the folder in the same session failed with `IMPORT_INCOMPLETE`.
 - **Imports over a model** leave it the file's collision, or what it had where the file has none: the old shape stayed around the new model, unseen, and a model without collision got one back.
 - **Blueprint code** of an event whose loop counter, or a call's answer, feeds a value two nodes read can be edited again: the text showed the loop or the call twice, and `write_graph_from_code` refused it.
 - **An edit of Blueprint code** (`edits`) that puts a statement before the one it found keeps that one's node. It was refused with `REMOVES_NODES`. `entry` names the event or function to look in.
