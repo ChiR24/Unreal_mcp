@@ -9,7 +9,8 @@
 /**
  * Hands one undo step over, "Mesh: <Edit>", for what is done to a static or skeletal mesh while this lives. These edits
  * call Modify() as the mesh editor does, but with no transaction open it recorded nothing. The mesh and its collision
- * are recorded; not its source geometry, which none of them changes: that would copy every triangle into the history.
+ * are recorded; not its source geometry, which would copy every triangle into the history: what changes that records it
+ * itself (UStaticMesh::ModifyMeshDescription).
  */
 struct FMcpMeshHandOver : FMcpOwnTransaction::FHandOver
 {

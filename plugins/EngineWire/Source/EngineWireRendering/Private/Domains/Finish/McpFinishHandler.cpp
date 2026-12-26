@@ -5,11 +5,14 @@
 #include "Domains/AssetWorkflow/Finish/McpMeshMasks.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetTags.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
-#include "Safety/McpSafeOperationsAssetSave.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "CoreGlobals.h"
+#include "EditorAssetLibrary.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
@@ -31,6 +34,9 @@ const FAmount Amounts[] = {
     {TEXT("wear"), TEXT("Wear"), 0.3, 1.0}, {TEXT("dirt"), TEXT("Dirt"), 0.5, 1.0}, {TEXT("grain"), TEXT("Grain"), 0.15, 1.0},
     {TEXT("vary"), TEXT("Vary"), 0.3, 1.0}, {TEXT("light"), TEXT("Light"), -1.0, 2.0}};
 constexpr double DefaultGrainSize = 5.0; // cm
+// On an instance: the material it stands in for and what that looked like. M_Red and MI_Red beside each other are two, and one whose colour
+// was changed since gives the new one on.
+const TCHAR* const SourceTag = TEXT("EngineWireFinishOf");
 
 // What one call writes: every number into an instance it makes, those it was sent into one that is there, whose others may have been tuned
 // by hand. Forty models share the material they came with, so an instance is written once.
@@ -49,8 +55,8 @@ void Write(UMaterialInstanceConstant& Instance, const TMap<FName, float>& Number
 }
 
 // The instance of Parent that stands in for Source: itself where it is one, else one beside it, or beside the mesh where Source is the
-// engine's. Null with why, as where the call may not write what it would change.
-UMaterialInstanceConstant* StandIn(UMaterialInterface& Source, const UStaticMesh& Mesh, UMaterial& Parent, const FRun& Run, FString& OutWhy)
+// engine's; bOutNew when it was made, or given Source's look anew. Null with why, as where the call may not write what it would change.
+UMaterialInstanceConstant* StandIn(UMaterialInterface& Source, const UStaticMesh& Mesh, UMaterial& Parent, const FRun& Run, bool& bOutNew, FString& OutWhy)
 {
     UObject* There = nullptr;
     FString Code;
@@ -69,35 +75,60 @@ UMaterialInstanceConstant* StandIn(UMaterialInterface& Source, const UStaticMesh
     FString Name = Source.GetName();
     Name.RemoveFromStart(TEXT("MI_"));
     Name.RemoveFromStart(TEXT("M_"));
-    const FString Package = Folder / (TEXT("MI_") + Name + TEXT("_Finish"));
-    if (!McpCheckOwnOutputPath(Package, UMaterialInstanceConstant::StaticClass(), &Source, There, OutWhy, Code))
+    const FString Of = Source.GetPathName() + TEXT(" "), Seen = Of + FString::Printf(TEXT("%s %s %.3f %.3f %d"), *Look.Color.ToString(), *Look.Glow.ToString(), Look.Metal, Look.Rough, Source.IsTwoSided());
+    for (int32 Number = 1; Number < 10; ++Number)
     {
-        return nullptr;
+        const FString Package = Folder / (TEXT("MI_") + Name + TEXT("_Finish") + (Number > 1 ? FString::FromInt(Number) : FString()));
+        if (!McpCheckOwnOutputPath(Package, UMaterialInstanceConstant::StaticClass(), &Source, There, OutWhy, Code))
+        {
+            return nullptr;
+        }
+        UMaterialInstanceConstant* Instance = Cast<UMaterialInstanceConstant>(There);
+        if (Instance && Instance->Parent != &Parent)
+        {
+            OutWhy = FString::Printf(TEXT("%s stands where its finish would go, and is something else"), *Package);
+            return nullptr;
+        }
+        const FString Was = Instance ? UEditorAssetLibrary::GetMetadataTag(Instance, SourceTag) : FString();
+        if (!Was.IsEmpty() && !Was.StartsWith(Of, ESearchCase::CaseSensitive))
+        {
+            continue; // another material's
+        }
+        if (Instance && (Was.IsEmpty() || Was == Seen))
+        {
+            return Instance; // whose colours may have been tuned by hand
+        }
+        if (Instance)
+        {
+            FMcpOwnTransaction::Record(Instance);
+        }
+        // The making of one is not recorded: undo makes garbage of what a step made, and this one is a file by then.
+        const TGuardValue<ITransaction*> Recorded(GUndo, Instance ? GUndo : nullptr);
+        if (!Instance)
+        {
+            UPackage* Made = McpCreatePackageForNewAsset(Package, OutWhy, Code);
+            if (!Made)
+            {
+                return nullptr;
+            }
+            Instance = NewObject<UMaterialInstanceConstant>(Made, FName(*FPackageName::GetShortName(Package)), RF_Public | RF_Standalone | RF_Transactional);
+            Instance->SetParentEditorOnly(&Parent);
+            Write(*Instance, Run.All);
+            FAssetRegistryModule::AssetCreated(Instance);
+        }
+        WriteLook(*Instance, Look);
+        Instance->BasePropertyOverrides.bOverride_TwoSided = Source.IsTwoSided(); // as most exporters send a model
+        Instance->BasePropertyOverrides.TwoSided = Source.IsTwoSided();
+        McpSetAssetTags(*Instance, {{SourceTag, Seen}});
+        bOutNew = true;
+        return Instance;
     }
-    UMaterialInstanceConstant* Instance = Cast<UMaterialInstanceConstant>(There);
-    if (Instance)
-    {
-        OutWhy = Instance->Parent == &Parent ? FString() : FString::Printf(TEXT("%s stands where its finish would go, and is something else"), *Package);
-        return OutWhy.IsEmpty() ? Instance : nullptr;
-    }
-    UPackage* Made = McpCreatePackageForNewAsset(Package, OutWhy, Code);
-    if (!Made)
-    {
-        return nullptr;
-    }
-    Instance = NewObject<UMaterialInstanceConstant>(Made, FName(*FPackageName::GetShortName(Package)), RF_Public | RF_Standalone | RF_Transactional);
-    Instance->SetParentEditorOnly(&Parent);
-    WriteLook(*Instance, Look);
-    Write(*Instance, Run.All);
-    Instance->BasePropertyOverrides.bOverride_TwoSided = Source.IsTwoSided(); // as most exporters send a model
-    Instance->BasePropertyOverrides.TwoSided = Source.IsTwoSided();
-    Instance->MarkPackageDirty();
-    FAssetRegistryModule::AssetCreated(Instance);
-    return Instance;
+    OutWhy = FString::Printf(TEXT("nine other materials of %s have a finish of its name (MI_%s_Finish)"), *Folder, *Name);
+    return nullptr;
 }
 
-// Every slot of Mesh that can be given the finish, told in Row beside those left as they are.
-FString Dress(UStaticMesh& Mesh, FJsonObject& Row, FString& OutCode, UMaterial& Parent, FRun& Run)
+// Every slot of Mesh that can be given the finish, told in Row beside those left as they are; OutWritten the instances to be saved.
+FString Dress(UStaticMesh& Mesh, FJsonObject& Row, TArray<UObject*>& OutWritten, FString& OutCode, UMaterial& Parent, FRun& Run)
 {
     TArray<FStaticMaterial> Slots = Mesh.GetStaticMaterials();
     TArray<TSharedPtr<FJsonValue>> Told;
@@ -106,18 +137,17 @@ FString Dress(UStaticMesh& Mesh, FJsonObject& Row, FString& OutCode, UMaterial& 
     for (FStaticMaterial& Slot : Slots)
     {
         FString Why = TEXT("it has no material");
-        UMaterialInstanceConstant* Instance = Slot.MaterialInterface ? StandIn(*Slot.MaterialInterface, Mesh, Parent, Run, Why) : nullptr;
-        const bool bMade = Instance && !FPackageName::DoesPackageExist(Instance->GetOutermost()->GetName());
-        if (Instance && (bMade || Run.Sent.Num() > 0) && !Run.Written.Contains(Instance->GetPathName()))
+        bool bNew = false;
+        UMaterialInstanceConstant* Instance = Slot.MaterialInterface ? StandIn(*Slot.MaterialInterface, Mesh, Parent, Run, bNew, Why) : nullptr;
+        bNew |= Instance && !FPackageName::DoesPackageExist(Instance->GetOutermost()->GetName());
+        if (Instance && (bNew || Run.Sent.Num() > 0) && !Run.Written.Contains(Instance->GetPathName()))
         {
+            FMcpOwnTransaction::Record(Instance);
             Write(*Instance, Run.Sent);
             Instance->PostEditChange();
+            Instance->MarkPackageDirty();
             Run.Written.Add(Instance->GetPathName());
-            if (!McpSafeOperations::McpSafeAssetSave(Instance))
-            {
-                OutCode = TEXT("SAVE_FAILED");
-                return FString::Printf(TEXT("%s could not be saved."), *Instance->GetPathName());
-            }
+            OutWritten.Add(Instance);
         }
         const TSharedRef<FJsonObject> One = MakeShared<FJsonObject>();
         One->SetStringField(TEXT("slot"), Slot.MaterialSlotName.ToString());
@@ -172,11 +202,11 @@ bool HandleFinishModel(UEngineWireSubsystem& Bridge, const FString& RequestId, c
         Bridge.SendAutomationError(Socket, RequestId, Why, TEXT("FINISH_MATERIAL_FAILED"));
         return true;
     }
-    const auto Each = [Run, Parent = TWeakObjectPtr<UMaterial>(Parent)](UStaticMesh& Mesh, FJsonObject& Row, FString& OutCode)
+    const auto Each = [Run, Parent = TWeakObjectPtr<UMaterial>(Parent)](UStaticMesh& Mesh, FJsonObject& Row, TArray<UObject*>& OutWritten, FString& OutCode)
     {
         if (Parent.IsValid())
         {
-            return Dress(Mesh, Row, OutCode, *Parent, *Run);
+            return Dress(Mesh, Row, OutWritten, OutCode, *Parent, *Run);
         }
         OutCode = TEXT("FINISH_MATERIAL_FAILED");
         return FString(TEXT("The finish's material was unloaded meanwhile: call again."));

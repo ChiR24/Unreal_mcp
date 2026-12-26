@@ -4,9 +4,11 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Requests/McpVisitAssets.h"
+#include "Domains/AssetWorkflow/Optimization/McpMeshEditStep.h"
 #include "EditorAssetLibrary.h"
 #include "Engine/StaticMesh.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetTags.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
@@ -41,7 +43,7 @@ struct FList
     bool bOutOfMemory = false; // the rest would each be refused alike
 };
 
-// One mesh dressed, baked, built and saved, told in Row; why not, with OutCode.
+// One mesh dressed, baked, built and saved, told in Row, as one undo step; why not, with OutCode.
 FString BakeOne(const FString& Given, UObject* Asset, const FOptions& Options, const FDress& Dress, FJsonObject& Row, FString& OutCode)
 {
     McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
@@ -67,40 +69,54 @@ FString BakeOne(const FString& Given, UObject* Asset, const FOptions& Options, c
         OutCode = TEXT("ENGINE_CONTENT");
         return FString::Printf(TEXT("%s is engine content, which is not changed: duplicate it into /Game and bake the copy."), *Given);
     }
+    // Refused before Dress, whose materials would stay behind.
+    int32 Triangles = 0;
+    const bool bPainted = IsPainted(*Mesh, Triangles) && !Options.bOverColors;
+    if (Triangles == 0)
+    {
+        OutCode = TEXT("NO_SOURCE_MESH");
+        return FString::Printf(TEXT("%s has no source geometry to bake into."), *Given);
+    }
+    const bool bMasked = bPainted && Dress && UEditorAssetLibrary::GetMetadataTag(Mesh, MaskTag) == FString::FromInt(Triangles);
+    if (bPainted && !bMasked)
+    {
+        OutCode = TEXT("HAS_VERTEX_COLORS");
+        return FString::Printf(TEXT("%s has vertex colours of its own, which the masks would replace: pass overwrite true if they may."), *Given);
+    }
+    const FMcpMeshHandOver Step(Mesh, Dress ? TEXT("finish") : TEXT("bake masks")); // ended by the first save below: all changes come before it
     const TArray<FStaticMaterial> Slots = Mesh->GetStaticMaterials();
-    if (const FString Why = Dress ? Dress(*Mesh, Row, OutCode) : FString(); !Why.IsEmpty())
+    TArray<UObject*> Written;
+    if (const FString Why = Dress ? Dress(*Mesh, Row, Written, OutCode) : FString(); !Why.IsEmpty())
     {
         return Why;
     }
-    FAssetBake Bake;
-    const FString Error = BakeInto(*Mesh, Options.Settings, Options.Longest, Options.MaxTriangles, Options.bOverColors, Bake);
-    const bool bMasked = Dress && Bake.Stored > 0 && UEditorAssetLibrary::GetMetadataTag(Mesh, MaskTag) == FString::FromInt(Bake.Stored);
-    if (!Error.IsEmpty() && !bMasked)
+    if (!bMasked)
     {
-        Mesh->SetStaticMaterials(Slots);
-        OutCode = Bake.TrianglesBefore > 0 ? TEXT("HAS_VERTEX_COLORS") : TEXT("NO_SOURCE_MESH");
-        return Error;
+        const FAssetBake Bake = BakeInto(*Mesh, Options.Settings, Options.Longest, Options.MaxTriangles);
+        McpSetAssetTags(*Mesh, {{MaskTag, FString::FromInt(Bake.Stored)}});
+        Row.SetNumberField(TEXT("triangles"), Bake.Triangles);
+        if (Bake.Triangles != Bake.TrianglesBefore)
+        {
+            Row.SetNumberField(TEXT("trianglesBefore"), Bake.TrianglesBefore);
+        }
+        Row.SetNumberField(TEXT("open"), McpRoundTo(Bake.Baked.Mean.X, 100.0));
+        Row.SetNumberField(TEXT("edge"), McpRoundTo(1.0 - Bake.Baked.Mean.Y, 100.0));
+        Row.SetNumberField(TEXT("crack"), McpRoundTo(1.0 - Bake.Baked.Mean.Z, 100.0));
     }
-    UEditorAssetLibrary::SetMetadataTag(Mesh, MaskTag, FString::FromInt(Bake.Stored));
-    Mesh->Build(true);
-    Mesh->MarkPackageDirty();
-    if (!McpSafeAssetSave(Mesh))
+    if (!bMasked || Mesh->GetStaticMaterials() != Slots) // else its masks and materials were there, and nothing of it is built or saved again
     {
-        OutCode = TEXT("SAVE_FAILED");
-        return FString::Printf(TEXT("%s was baked but could not be saved."), *Given);
+        Mesh->Build(true);
+        Mesh->MarkPackageDirty();
+        Written.Add(Mesh);
     }
-    if (!Error.IsEmpty())
+    for (UObject* Each : Written)
     {
-        return FString(); // its masks were there, and stayed
+        if (!McpSafeAssetSave(Each))
+        {
+            OutCode = TEXT("SAVE_FAILED");
+            return FString::Printf(TEXT("%s was changed but could not be saved."), *Each->GetPathName());
+        }
     }
-    Row.SetNumberField(TEXT("triangles"), Bake.Triangles);
-    if (Bake.Triangles != Bake.TrianglesBefore)
-    {
-        Row.SetNumberField(TEXT("trianglesBefore"), Bake.TrianglesBefore);
-    }
-    Row.SetNumberField(TEXT("open"), McpRoundTo(Bake.Baked.Mean.X, 100.0));
-    Row.SetNumberField(TEXT("edge"), McpRoundTo(1.0 - Bake.Baked.Mean.Y, 100.0));
-    Row.SetNumberField(TEXT("crack"), McpRoundTo(1.0 - Bake.Baked.Mean.Z, 100.0));
     return FString();
 }
 } // namespace HandlerParts
@@ -134,10 +150,16 @@ bool BakeMeshes(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
     Options.MaxTriangles = GetJsonIntField(Payload, TEXT("maxTriangles"), DefaultMaxTriangles);
     Options.bOverColors = GetJsonBoolField(Payload, TEXT("overwrite"), false);
     TArray<FSoftObjectPath> Meshes;
-    for (const FString& Each : Given)
+    for (int32 Index = 0; Index < Given.Num(); ++Index)
     {
-        const FString Safe = SanitizeProjectRelativePath(Each);
-        Meshes.Emplace(Safe.IsEmpty() ? FString() : McpToObjectPath(Safe));
+        const FString Safe = SanitizeProjectRelativePath(Given[Index]);
+        const FSoftObjectPath Path(Safe.IsEmpty() ? FString() : McpToObjectPath(Safe));
+        if (!Safe.IsEmpty() && Meshes.Contains(Path)) // named twice: baked once
+        {
+            Given.RemoveAt(Index--);
+            continue;
+        }
+        Meshes.Add(Path);
     }
     const TSharedRef<FList> List = MakeShared<FList>();
     const auto Each = [List, Given, Options, Dress](int32 Index, UObject* Asset)
@@ -169,7 +191,7 @@ bool BakeMeshes(UEngineWireSubsystem& Bridge, const FString& RequestId, const TS
     const auto Answer = [List, RequestId, Socket, Did, Count = Given.Num()](UEngineWireSubsystem& Live)
     {
         const int32 Failed = List->Problems.Num();
-        FString Said = FString::Printf(TEXT("%s %d of %d mesh(es), built and saved."), *Did, List->Rows.Num() - Failed, Count);
+        FString Said = FString::Printf(TEXT("%s %d of %d mesh(es); what changed is built and saved."), *Did, List->Rows.Num() - Failed, Count);
         if (Failed > 0)
         {
             Said += TEXT(" ") + List->Problems[0] + (Failed > 1 ? FString::Printf(TEXT(" (%d more under meshes)"), Failed - 1) : FString());

@@ -11,7 +11,6 @@
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Misc/App.h"
 #include "RHI.h"
-#include "ShaderCompiler.h"
 #include "UObject/Package.h"
 
 namespace McpBuiltMaterial {
@@ -54,11 +53,11 @@ UMaterial *Get(const FString &Folder, const TCHAR *Name, float GraphVersion, TFu
     M->PostEditChange();
     Unsaved.Add(PackageName);
   }
-  if (GShaderCompilingManager) {
-    GShaderCompilingManager->FinishAllCompilation();
-  }
   // An editor without rendering (-nullrhi) compiles no shaders, so there is nothing to judge the material by.
-  const FMaterialResource *Resource = MCP_GET_MATERIAL_RESOURCE(M);
+  FMaterialResource *Resource = MCP_GET_MATERIAL_RESOURCE(M);
+  if (Resource) {
+    Resource->FinishCompilation(); // its own shaders alone: after an import thousands of others may wait to compile
+  }
   const TArray<FString> Errors = Resource ? Resource->GetCompileErrors() : TArray<FString>();
   if (Errors.Num() > 0 || (FApp::CanEverRender() && !(Resource && Resource->GetGameThreadShaderMap()))) {
     OutWhy = FString::Printf(TEXT("%s did not compile and is not saved: %s"), *PackageName,

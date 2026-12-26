@@ -70,26 +70,6 @@ namespace McpMeshMasks
 {
 namespace
 {
-// Whether the vertex colours say anything: many meshes, the engine's own shapes among them, have one colour all over.
-bool IsPainted(const UE::Geometry::FDynamicMesh3& Mesh)
-{
-    const UE::Geometry::FDynamicMeshColorOverlay* Colors = Mesh.HasAttributes() ? Mesh.Attributes()->PrimaryColors() : nullptr;
-    TOptional<FVector4f> First;
-    for (int32 Id = 0; Colors && Id < Colors->MaxElementID(); ++Id)
-    {
-        if (Colors->IsElement(Id))
-        {
-            const FVector4f Color = Colors->GetElement(Id);
-            if (First && !First->Equals(Color, 0.004f))
-            {
-                return true;
-            }
-            First = Color;
-        }
-    }
-    return false;
-}
-
 // Corners stand close together where the masks turn, so a mean over them would tell of the rims alone.
 FVector4f MeanOverSurface(const UE::Geometry::FDynamicMesh3& Mesh, const TArray<FVector4f>& Colors)
 {
@@ -158,26 +138,39 @@ int32 SplitToMasks(UE::Geometry::FDynamicMesh3& Mesh, FSettings Settings, double
     return Splits;
 }
 
-FString BakeInto(UStaticMesh& Mesh, const FSettings& Settings, double Finest, int32 MaxTriangles, bool bOverColors, FAssetBake& Out)
+bool IsPainted(UStaticMesh& Mesh, int32& OutTriangles)
 {
     McpHandlerUtils::NoteMeshSource(&Mesh); // loaded here, let go of again by TrimMeshSources
+    const FMeshDescription* const Source = Mesh.GetMeshDescription(0);
+    OutTriangles = Source ? Source->Triangles().Num() : 0;
+    if (OutTriangles == 0)
+    {
+        return false;
+    }
+    const FStaticMeshConstAttributes Attributes(*Source);
+    const TVertexInstanceAttributesConstRef<FVector4f> Colors = Attributes.GetVertexInstanceColors();
+    TOptional<FVector4f> First;
+    for (const FVertexInstanceID Corner : Source->VertexInstances().GetElementIDs())
+    {
+        First = First ? First : TOptional<FVector4f>(Colors[Corner]);
+        if (!First->Equals(Colors[Corner], 0.004f))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+FAssetBake BakeInto(UStaticMesh& Mesh, const FSettings& Settings, double Finest, int32 MaxTriangles)
+{
+    FAssetBake Out;
+    Mesh.ModifyMeshDescription(0, false); // an object of its own, which the mesh's undo step does not hold
+    McpHandlerUtils::NoteMeshSource(&Mesh);
     FMeshDescription* Source = Mesh.GetMeshDescription(0);
     UE::Geometry::FDynamicMesh3 Work;
-    if (Source)
-    {
-        Out.Stored = Source->Triangles().Num();
-        FMeshDescriptionToDynamicMesh Reader;
-        Reader.Convert(Source, Work);
-    }
-    if (Work.TriangleCount() == 0)
-    {
-        return FString::Printf(TEXT("%s has no source geometry to bake into."), *Mesh.GetPathName());
-    }
+    FMeshDescriptionToDynamicMesh Reader;
+    Reader.Convert(Source, Work);
     Out.TrianglesBefore = Work.TriangleCount();
-    if (!bOverColors && IsPainted(Work))
-    {
-        return FString::Printf(TEXT("%s has vertex colours of its own, which the masks would replace: pass overwrite true if they may."), *Mesh.GetPathName());
-    }
     // A file gives each side of a hard edge corners of its own: unwelded, that edge is two borders, and no rim.
     UE::Geometry::FMergeCoincidentMeshEdges Weld(&Work);
     Weld.Apply();
@@ -229,6 +222,6 @@ FString BakeInto(UStaticMesh& Mesh, const FSettings& Settings, double Finest, in
     Out.Stored = Fresh.Triangles().Num();
     *Source = MoveTemp(Fresh);
     Mesh.CommitMeshDescription(0);
-    return FString();
+    return Out;
 }
 } // namespace McpMeshMasks

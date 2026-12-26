@@ -59,16 +59,21 @@ struct FAssetBake
     int32 Stored = 0; // triangles of the source as the asset holds it now
 };
 
-/** Splits and bakes the source of Mesh's LOD 0 in place, its slots, normals and UVs kept; the caller builds and saves it.
- *  Finest is the length SplitToMasks goes down to, 0: a fortieth of the bounds' diagonal; below 0 nothing is split. Out's mean is
- *  over the surface. Why it could not be done, or nothing. */
-FString BakeInto(UStaticMesh& Mesh, const FSettings& Settings, double Finest, int32 MaxTriangles, bool bOverColors, FAssetBake& Out);
+/** Whether the vertex colours of Mesh's source say anything: many meshes, the engine's own shapes among them, have one colour all over.
+ *  OutTriangles of that source, 0 where there is none. */
+bool IsPainted(UStaticMesh& Mesh, int32& OutTriangles);
 
-/** What another action does to a mesh before its bake, told in Row; why it cannot, with OutCode and the mesh as it was. */
-using FDress = TFunction<FString(UStaticMesh& Mesh, FJsonObject& Row, FString& OutCode)>;
+/** Splits and bakes the source of Mesh's LOD 0 in place, which there must be, its slots, normals and UVs kept, and records it in the open
+ *  undo step; the caller builds and saves the mesh. Finest is the length SplitToMasks goes down to, 0: a fortieth of the bounds' diagonal;
+ *  below 0 nothing is split. The mean is over the surface. */
+FAssetBake BakeInto(UStaticMesh& Mesh, const FSettings& Settings, double Finest, int32 MaxTriangles);
 
-/** Bakes, builds and saves the payload's assetPath and assetPaths, a few each second, and answers with Did. With Dress each mesh is
- *  dressed first, and one that was baked before keeps its masks. */
+/** What another action does to a mesh before its bake, in the mesh's undo step and told in Row, with the assets it wrote besides, which are
+ *  saved before the mesh; why it cannot, with OutCode and all as it was. */
+using FDress = TFunction<FString(UStaticMesh& Mesh, FJsonObject& Row, TArray<UObject*>& OutWritten, FString& OutCode)>;
+
+/** Bakes, builds and saves the payload's assetPath and assetPaths, a few each second, each as an undo step of its own, and answers with
+ *  Did. With Dress each mesh is dressed first, and one that was baked before keeps its masks. */
 ENGINEWIRE_API bool BakeMeshes(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                                TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Action, const FString& Did, FDress Dress = nullptr);
 } // namespace McpMeshMasks

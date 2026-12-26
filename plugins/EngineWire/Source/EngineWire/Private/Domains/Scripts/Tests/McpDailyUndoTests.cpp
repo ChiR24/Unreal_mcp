@@ -11,10 +11,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Engine/Blueprint.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
+#include "MeshDescription.h"
 #include "WidgetBlueprint.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyUndoActorsTest, "EngineWire.Daily.Undone.Actors", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -137,12 +139,14 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
 (material.create_material_instance :parentMaterial "/Game/DAILY/M_DAILY" :savePath "/Game/DAILY" :instances (list (obj :name "MI_DAILY") (obj :name "MJ_DAILY")))
 (blueprint.edit_widget_blueprint :edit "create" :widgetPath "/Game/DAILY/WBP_DAILY")
 (blueprint.add_panel_widget :widgetKind "widget_tree" :widgetPath "/Game/DAILY/WBP_DAILY" :tree (obj :type "CanvasPanel" :name "Root" :children (list (obj :type "TextBlock" :name "Word" :text "READY"))))
+(asset.duplicate :sourcePath "/Engine/BasicShapes/Cube" :destinationPath "/Game/DAILY/SM_DAILY")
 )"));
     UMaterial* Material = Daily.Asset<UMaterial>(TEXT("M_"));
     const UMaterialInstanceConstant* Instance = Daily.Asset<UMaterialInstanceConstant>(TEXT("MI_"));
     const UMaterialInstanceConstant* Other = Daily.Asset<UMaterialInstanceConstant>(TEXT("MJ_"));
     const UWidgetBlueprint* Widget = Daily.Asset<UWidgetBlueprint>(TEXT("WBP_"));
-    if (Daily.bOff || !TestTrue(TEXT("a material, its two instances and a widget"), Material && Instance && Other && Widget))
+    UStaticMesh* Mesh = Daily.Asset<UStaticMesh>(TEXT("SM_"));
+    if (Daily.bOff || !TestTrue(TEXT("a material, its two instances, a widget and a mesh"), Material && Instance && Other && Widget && Mesh))
     {
         return Daily.bOff;
     }
@@ -159,7 +163,8 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
             const UCanvasPanelSlot* Place = Cast<UCanvasPanelSlot>(Each->Slot);
             Said += TEXT(" ") + Each->GetName() + (Place ? TEXT(" ") + Place->GetPosition().ToString() : FString());
         });
-        return Said;
+        const FMeshDescription* Source = Mesh->GetMeshDescription(0);
+        return Said + FString::Printf(TEXT("; a mesh of %d triangles, %d drawn"), Source ? Source->Triangles().Num() : 0, Mesh->GetNumTriangles(0));
     };
     McpDailyUndoEach(Daily, {
         {TEXT("a glow"), TEXT(R"((material.set_material_parameter :parameterKind "scalar" :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Glow" :value 5))")},
@@ -170,6 +175,7 @@ bool FMcpDailyUndoLooksTest::RunTest(const FString& Parameters)
         {TEXT("a widget moved"), TEXT(R"((blueprint.set_widget_layout :layoutProperty "position" :widgetPath "/Game/DAILY/WBP_DAILY" :slotName "Word" :position (obj :x 120 :y 64)))")},
         {TEXT("a widget renamed"), TEXT(R"((blueprint.edit_widget_blueprint :edit "rename_widget" :widgetPath "/Game/DAILY/WBP_DAILY" :slotName "Word" :newName "Title"))")},
         {TEXT("more widgets"), TEXT(R"((blueprint.add_panel_widget :widgetKind "widget_tree" :widgetPath "/Game/DAILY/WBP_DAILY" :parentSlot "Root" :tree (obj :type "VerticalBox" :name "Column" :children (list (obj :type "Button" :name "Go")))))")},
+        {TEXT("masks in a mesh"), TEXT(R"((asset.process_asset :process "mesh_masks" :assetPath "/Game/DAILY/SM_DAILY"))")},
     }, State);
     return true;
 }

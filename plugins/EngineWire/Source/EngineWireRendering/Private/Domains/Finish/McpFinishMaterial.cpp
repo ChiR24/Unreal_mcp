@@ -197,6 +197,10 @@ FString ReadLook(UMaterialInterface& Material, FLook& Out)
     {
         return TEXT("it is no opaque, lit surface");
     }
+    if (MCP_GET_MATERIAL_INPUT(Base, WorldPositionOffset).IsConnected())
+    {
+        return TEXT("it moves its vertices, as in the wind, and would stand still");
+    }
     // What the compiled shader samples. Right after an import there is none yet: then what the material and its parents name.
     TArray<UTexture*> Textures = McpPerception::UsedTexturesOf(&Material);
     if (Textures.Num() == 0)
@@ -244,11 +248,27 @@ FString ReadLook(UMaterialInterface& Material, FLook& Out)
     {
         NamedNumber(Material, TEXT("Roughness"), Out.Rough);
     }
-    if (McpPerception::PlainInput(Material, MCP_GET_MATERIAL_INPUT(Base, EmissiveColor), Read) || NamedColor(Material, {TEXT("Emissive")}, Read))
+    const FExpressionInput& Glow = MCP_GET_MATERIAL_INPUT(Base, EmissiveColor);
+    if (McpPerception::PlainInput(Material, Glow, Read))
     {
+        Out.Glow = Read;
+    }
+    else if (NamedColor(Material, {TEXT("Emissive"), TEXT("EmissionColor"), TEXT("GlowColor")}, Read))
+    {
+        // By whatever name it is multiplied: a colour that is white and turned off would shine.
         float Strength = 1.0f;
-        NamedNumber(Material, TEXT("EmissiveStrength"), Strength);
+        for (const TCHAR* Name : {TEXT("EmissiveStrength"), TEXT("Emissive"), TEXT("Emission"), TEXT("GlowStrength"), TEXT("GlowIntensity"), TEXT("Glow")})
+        {
+            if (NamedNumber(Material, Name, Strength))
+            {
+                break;
+            }
+        }
         Out.Glow = Read * Strength;
+    }
+    else if (Glow.IsConnected())
+    {
+        return TEXT("its graph works its glow out");
     }
     return FString();
 }

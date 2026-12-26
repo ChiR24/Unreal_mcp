@@ -205,7 +205,8 @@ bool FMcpDailyMeshMasksTest::RunTest(const FString& Parameters)
 }
 
 // The finish itself is the Rendering pack's (Domains/Finish): a green cube keeps its green under it, a second call changes its numbers alone, and a
-// mesh with nothing plain on it is left as it was.
+// mesh with nothing plain on it, or with what waves, is left as it was. A material whose name differs in its prefix alone has an instance of its
+// own, which follows its colour, and undo gives the mesh its material back.
 bool FMcpDailyFinishTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -223,14 +224,27 @@ bool FMcpDailyFinishTest::RunTest(const FString& Parameters)
 (let grid "/Game/DAILY/SM_DAILY_Grid")
 (asset.duplicate :sourcePath "/Engine/BasicShapes/Cone" :destinationPath grid)
 (asset.process_asset :process "mesh_materials" :assetPath grid :materials (list (obj :slot 0 :materialPath "/Engine/EngineMaterials/WorldGridMaterial")))
-(return (list (and (> first.triangles 500) (< first.triangles 8000)) (== was.material is.material) (try second.triangles "kept") (try (asset.process_asset :process "finish" :assetPath grid) "refused"))))ew"));
+(let plain (try (asset.process_asset :process "finish" :assetPath grid) "refused"))
+(material.create_material :kind "material" :name "M_DAILY_Wind" :path "/Game/DAILY")
+(material.add_material_node :nodeKind "batch" :materialPath "/Game/DAILY/M_DAILY_Wind" :operations (list (obj :edit "add_vector_parameter" :id "c" :parameterName "Color" :defaultValue (list 1 0 0 1))
+  (obj :edit "connect_nodes" :from "$c" :to "Main.BaseColor") (obj :edit "connect_nodes" :from "$c" :to "Main.WorldPositionOffset")))
+(asset.process_asset :process "mesh_materials" :assetPath grid :materials (list (obj :slot 0 :materialPath "/Game/DAILY/M_DAILY_Wind")))
+(let waves (try (asset.process_asset :process "finish" :assetPath grid) "refused"))
+(let two "/Game/DAILY/SM_DAILY_Two")
+(asset.duplicate :sourcePath "/Engine/BasicShapes/Cube" :destinationPath two)
+(material.create_material_instance :name "M_DAILY" :savePath "/Game/DAILY" :parentMaterial "/Engine/BasicShapes/BasicShapeMaterial")
+(for tint (list (list 1 0 0 1) (list 0 0 1 1))
+  (material.set_material_parameter :parameterKind "vector" :assetPath "/Game/DAILY/M_DAILY" :parameterName "Color" :value tint)
+  (asset.process_asset :process "mesh_materials" :assetPath two :materials (list (obj :slot 0 :materialPath "/Game/DAILY/M_DAILY")))
+  (asset.process_asset :process "finish" :assetPath two))
+(return (list (and (> first.triangles 500) (< first.triangles 8000)) (== was.material is.material) (try second.triangles "kept") plain waves)))ew"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
     {
         if (!Daily->bOff && !Daily->IsDone() && FPlatformTime::Seconds() < Until)
         {
             return false;
         }
-        TestEqual(TEXT("baked once, one instance for both calls, nothing plain on the grid"), Daily->Finish(), FString(Daily->bOff ? TEXT("") : TEXT("1 1 kept refused")));
+        TestEqual(TEXT("baked once, one instance for both calls, nothing plain on the grid"), Daily->Finish(), FString(Daily->bOff ? TEXT("") : TEXT("1 1 kept refused refused")));
         const UStaticMesh* Mesh = Daily->bOff ? nullptr : Daily->Asset<UStaticMesh>(TEXT("SM_"));
         const UMaterialInstanceConstant* Finish = Mesh ? Cast<UMaterialInstanceConstant>(Mesh->GetMaterial(0)) : nullptr;
         if (Daily->bOff || !TestTrue(TEXT("the slot holds an instance of the shared material"), Finish && Finish->Parent && Finish->Parent->GetName() == TEXT("M_Finish")))
@@ -245,6 +259,18 @@ bool FMcpDailyFinishTest::RunTest(const FString& Parameters)
         Finish->GetScalarParameterValue(FMaterialParameterInfo(TEXT("GrainScale")), Scale);
         TestTrue(FString::Printf(TEXT("green as before, brighter where it is worn, with the second call's wear (%s, %s, %g, %g)"), *Color.ToString(), *Worn.ToString(), Wear, Scale),
                  Color.Equals(FLinearColor::Green) && Worn.R > 0.3f && Worn.G > 0.8f && FMath::IsNearlyEqual(Wear, 0.2f) && FMath::IsNearlyEqual(Scale, 0.2f));
+        const FString Two = FString::Printf(TEXT("SM_%s_Two"), *Daily->Name);
+        const UStaticMesh* Other = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/%s/%s.%s"), *Daily->Name, *Two, *Two));
+        const UMaterialInstanceConstant* Its = Other ? Cast<UMaterialInstanceConstant>(Other->GetMaterial(0)) : nullptr;
+        const auto Tint = [Its] { FLinearColor Read = FLinearColor::Black; Its->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")), Read); return Read; };
+        if (TestTrue(TEXT("M_X and MI_X have an instance each"), Its && Its != Finish && Its->Parent == Finish->Parent))
+        {
+            TestTrue(TEXT("which has the colour its material was given since: ") + Tint().ToString(), Tint().Equals(FLinearColor::Blue));
+            GEditor->UndoTransaction();
+            TestTrue(TEXT("undone in one step, the mesh has its own material again and the instance the colour before"), Other->GetMaterial(0) && Other->GetMaterial(0)->GetName() == TEXT("M_") + Daily->Name && Tint().Equals(FLinearColor::Red));
+            Daily->Run(TEXT(R"((asset.process_asset :process "finish" :assetPath "/Game/DAILY/SM_DAILY_Two"))"));
+            TestTrue(TEXT("and called again it follows the colour again"), Tint().Equals(FLinearColor::Blue));
+        }
         return true;
     }));
     return true;
