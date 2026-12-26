@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What a script (McpScript.h) works out of numbers: (round n), (round n digits), (abs n), (floor n), (ceil n) and (sqrt n); of
-// several, one by one or as one list, (min ...), (max ...) and (sum ...); and (join list by), the text of a list's items.
+// several, one by one or as one list, (min ...), (max ...) and (sum ...); (join list by), the text of a list's items; and (str a b ...),
+// that of its values.
 
 #include "Domains/Scripts/McpScript.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
@@ -28,7 +29,7 @@ FIntPoint FigureArgs(const McpGraphCode::FSExpr& Form)
 {
     static const TPair<const TCHAR*, FIntPoint> Words[] = {
         {TEXT("round"), FIntPoint(1, 2)}, {TEXT("abs"), FIntPoint(1, 1)}, {TEXT("floor"), FIntPoint(1, 1)}, {TEXT("ceil"), FIntPoint(1, 1)}, {TEXT("sqrt"), FIntPoint(1, 1)},
-        {TEXT("min"), FIntPoint(1, MAX_int32)}, {TEXT("max"), FIntPoint(1, MAX_int32)}, {TEXT("sum"), FIntPoint(1, MAX_int32)}, {TEXT("join"), FIntPoint(2, 2)}};
+        {TEXT("min"), FIntPoint(1, MAX_int32)}, {TEXT("max"), FIntPoint(1, MAX_int32)}, {TEXT("sum"), FIntPoint(1, MAX_int32)}, {TEXT("join"), FIntPoint(2, 2)}, {TEXT("str"), FIntPoint(1, MAX_int32)}};
     for (const TPair<const TCHAR*, FIntPoint>& Word : Words)
     {
         if (HeadIs(Form, Word.Key)) return Word.Value;
@@ -40,11 +41,12 @@ bool FRunner::Figure(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<F
 {
     const FString& Word = Expr.Items[0].Text;
     const bool bList = Args[0]->Type == EJson::Array;
-    if (Word == TEXT("join"))
+    if (Word == TEXT("join") || Word == TEXT("str"))
     {
         // (join " " list), as some languages order it, can mean nothing else.
-        const TSharedPtr<FJsonValue>& List = Args[bList ? 0 : 1];
-        const TSharedPtr<FJsonValue>& By = Args[bList ? 1 : 0];
+        const bool bJoin = Word == TEXT("join");
+        const TSharedPtr<FJsonValue> List = bJoin ? Args[bList ? 0 : 1] : MakeShared<FJsonValueArray>(Args);
+        const TSharedPtr<FJsonValue> By = bJoin ? Args[bList ? 1 : 0] : MakeShared<FJsonValueString>(FString());
         if (List->Type != EJson::Array || By->Type != EJson::String)
         {
             return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), TEXT("(join list by) takes a list and the text that goes between its items."));

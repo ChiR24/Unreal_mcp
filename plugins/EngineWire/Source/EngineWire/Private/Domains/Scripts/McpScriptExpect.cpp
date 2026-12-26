@@ -5,6 +5,7 @@
 // holder can have and has not. And (map ...) and (filter ...), whose finished turns are kept when a later one stops the run.
 
 #include "Domains/Scripts/McpScript.h"
+#include "Domains/Scripts/Values/McpScriptForms.h"
 
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Inspect/Look/McpLook.h"
@@ -54,49 +55,55 @@ bool FRunner::Expect(const McpGraphCode::FSExpr& Form, FNames& Names)
 // there: half of the first 34 of these tried a path alone, (try hit.actorName 0), and stopped at it.
 bool FRunner::Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
+    const int32 Last = Expr.Items.Num() - 1;
+    for (int32 At = 1; At < FMath::Max(2, Last); ++At) // (try a b instead) tries each but the last
     {
-        const TGuardValue<bool> Tries(bTrying, true);
-        const TGuardValue<bool> Strict(bReturning, false); // a (return ...) reads such a field as null, and there would be nothing to catch
-        if (Eval(Expr.Items[1], Names, Out))
+        bool bGot = false;
         {
-            // A path alone, to a field its reply can hold and this one left out.
-            const bool bPath = Expr.Items[1].Type == McpGraphCode::FSExpr::EType::Symbol || IsPathOff(Expr.Items[1]);
-            const bool bLeftOut = Expr.Items.Num() > 2 && bPath && Out.IsValid() && Out->IsNull();
-            return !bLeftOut || Eval(Expr.Items[2], Names, Out);
+            const TGuardValue<bool> Tries(bTrying, true);
+            const TGuardValue<bool> Strict(bReturning, false); // a (return ...) reads such a field as null, and there would be nothing to catch
+            bGot = Eval(Expr.Items[At], Names, Out);
+        }
+        if (!bGot && !Caught())
+        {
+            return false;
+        }
+        // A path alone may lead to a field its reply can hold and this one left out.
+        const bool bPath = Expr.Items[At].Type == McpGraphCode::FSExpr::EType::Symbol || IsPathOff(Expr.Items[At]);
+        if (bGot && (Last == 1 || !bPath || !Out.IsValid() || !Out->IsNull()))
+        {
+            return true;
         }
     }
-    if (!Caught())
-    {
-        return false;
-    }
     Out = MakeShared<FJsonValueNull>();
-    return Expr.Items.Num() < 3 || Eval(Expr.Items[2], Names, Out);
+    return Last == 1 || Eval(Expr.Items[Last], Names, Out);
 }
 
 // (map item list stmt ... value) collects a list: a loop's lets bind nothing outside it, so none could gather one. What an item
 // takes before its value (set a sound, measure it) goes before it. (filter item list stmt ... cond) keeps the items cond holds for.
 bool FRunner::Each(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out)
 {
-    TSharedPtr<FJsonValue> Over;
-    if (!Eval(Expr.Items[2], Names, Over))
+    const FOver To = Over(Expr);
+    TSharedPtr<FJsonValue> List;
+    if (!Eval(*To.List, Names, List))
     {
         return false;
     }
-    if (!Over.IsValid() || Over->Type != EJson::Array)
+    if (!List.IsValid() || List->Type != EJson::Array)
     {
-        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s %s ...) goes over a list, and this is %s."), *Expr.Items[0].Text, *Expr.Items[1].Text, *WhatItIs(Over)));
+        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(%s %s ...) goes over a list, and this is %s."), *Expr.Items[0].Text, *To.Item->Text, *WhatItIs(List)));
     }
     const bool bFilter = HeadIs(Expr, TEXT("filter"));
     TArray<TSharedPtr<FJsonValue>> Made;
     // A run that stops in a later turn still tells what the finished ones gave: minutes of measuring were lost with it.
     ON_SCOPE_EXIT { if (!ErrorCode.IsEmpty() && Made.Num() > 0) { Gathered = Made; } };
     int64 Nodes = 1;
-    for (const TSharedPtr<FJsonValue>& Item : Over->AsArray())
+    for (const TSharedPtr<FJsonValue>& Item : List->AsArray())
     {
         FNames Inner = Names;
-        Inner.Add(Expr.Items[1].Text, Item);
+        Inner.Add(To.Item->Text, Item);
         TSharedPtr<FJsonValue> Value;
-        if (!Stmts(Expr.Items, 3, Expr.Items.Num(), MoveTemp(Inner), &Value))
+        if (!Stmts(*To.Body, To.From, To.Body->Num(), MoveTemp(Inner), &Value))
         {
             return false;
         }
@@ -115,6 +122,19 @@ bool FRunner::Each(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     }
     Out = MakeShared<FJsonValueArray>(Made);
     return true;
+}
+
+bool FRunner::Let(const McpGraphCode::FSExpr& Form, FNames& Names, TSharedPtr<FJsonValue>* Value)
+{
+    const bool bScoped = IsScoped(Form);
+    TSharedPtr<FJsonValue> Own;
+    if (!(bScoped ? Eval(Form.Items[2], Names, Own) : Block(Form.Items, 2, Form.Items.Num(), Names, Own)))
+    {
+        return false;
+    }
+    Names.Add(Form.Items[1].Text, Own);
+    if (Value) *Value = Own;
+    return !bScoped || Stmts(Form.Items, 3, Form.Items.Num(), Names, Value);
 }
 
 namespace

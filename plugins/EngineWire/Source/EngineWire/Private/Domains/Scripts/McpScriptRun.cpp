@@ -1,4 +1,5 @@
 #include "Domains/Scripts/McpScript.h"
+#include "Domains/Scripts/Values/McpScriptForms.h"
 
 #include "HAL/PlatformTime.h"
 
@@ -79,12 +80,7 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
     const TGuardValue<bool> Reads(bReturning, HeadIs(Form, TEXT("return")));
     if (HeadIs(Form, TEXT("let")))
     {
-        if (!Block(Form.Items, 2, Form.Items.Num(), Names, Value))
-        {
-            return false;
-        }
-        Names.Add(Form.Items[1].Text, Value);
-        return true;
+        return Let(Form, Names);
     }
     if (HeadIs(Form, TEXT("wait")))
     {
@@ -92,19 +88,20 @@ bool FRunner::Stmt(const McpGraphCode::FSExpr& Form, FNames& Names)
     }
     if (HeadIs(Form, TEXT("for")))
     {
-        if (!Eval(Form.Items[2], Names, Value))
+        const FOver To = Over(Form);
+        if (!Eval(*To.List, Names, Value))
         {
             return false;
         }
         if (!Value.IsValid() || Value->Type != EJson::Array)
         {
-            return Fail(Form.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(for %s ...) goes over a list, and this is %s."), *Form.Items[1].Text, *WhatItIs(Value)));
+            return Fail(Form.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(for %s ...) goes over a list, and this is %s."), *To.Item->Text, *WhatItIs(Value)));
         }
         for (const TSharedPtr<FJsonValue>& Item : Value->AsArray())
         {
             FNames Inner = Names;
-            Inner.Add(Form.Items[1].Text, Item);
-            if (!Stmts(Form.Items, 3, Form.Items.Num(), MoveTemp(Inner)))
+            Inner.Add(To.Item->Text, Item);
+            if (!Stmts(*To.Body, To.From, To.Body->Num(), MoveTemp(Inner)))
             {
                 return false;
             }
@@ -181,9 +178,14 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         return Eval(Expr.Items[1], Names, Out) && (IsTrue(Out) ? Block(Expr.Items, 2, bElse ? Expr.Items.Num() - 1 : 3, Names, Out)
                                                                : Block(Other, bElse ? 1 : 3, Other.Num(), Names, Out));
     }
-    if (HeadIs(Expr, TEXT("map")) || HeadIs(Expr, TEXT("filter")))
+    if (HeadIs(Expr, TEXT("map")) || HeadIs(Expr, TEXT("filter")) || HeadIs(Expr, TEXT("for")))
     {
         return Each(Expr, Names, Out);
+    }
+    if (HeadIs(Expr, TEXT("let")))
+    {
+        FNames Inner = Names;
+        return Let(Expr, Inner, &Out);
     }
     TArray<TSharedPtr<FJsonValue>> Args;
     const bool bShortCircuit = HeadIs(Expr, TEXT("and")) || HeadIs(Expr, TEXT("or"));

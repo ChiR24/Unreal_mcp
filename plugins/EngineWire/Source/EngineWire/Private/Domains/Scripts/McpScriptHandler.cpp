@@ -20,7 +20,7 @@ namespace McpScript
 namespace ScriptHandlerParts
 {
 constexpr int32 DefaultSteps = 200;
-constexpr int32 MaxSteps = 1000;
+constexpr int32 MaxSteps = 5000;
 constexpr double DefaultMs = 20000.0;
 
 // The restore point, driven in-process: begin, rollback or end. It is this request's own (Run): its rollback undoes only

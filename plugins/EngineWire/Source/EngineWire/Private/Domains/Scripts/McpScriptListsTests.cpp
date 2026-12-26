@@ -101,13 +101,26 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("which the check takes"), Checked(TEXT("(let xs (map a (range 3) (let b a) (+ a b)))")), FString(TEXT("ok")));
     TestEqual(TEXT("steps of an (if ...) too, where they can be of one side alone"), Checked(TEXT("(let n (let a 1) (if true a (let b 2) b))")), FString(TEXT("ok")));
     TestEqual(TEXT("not where they may be of either"), Checked(TEXT("(let n (if true (list 1) (list 2) 3))")), FString(TEXT("SCRIPT_INVALID")));
+    // Written as other languages of its kind have it, it means the same.
+    TestEqual(TEXT("a map and a filter with a lambda, before the list or after it"),
+              Picks(TEXT("(let xs (map (lambda (a) (let b (* a a)) (+ b 1)) (list 1 2 3)))\n(return (+ (sum xs) (len (filter (list 1 2 3) (fn (a) (> a 1))))))")), 19.0);
+    TestEqual(TEXT("a (let name value ...) whose forms use the name, as a value and as a step, and one that ends a list"),
+              Picks(TEXT("(let n (sum (map a (list 1 2) (let b (* a 10) (+ b a)))))\n(let k 5 (expect (== k 5)))\n(return (+ n k (sum (map a (list 1 2) (let b a)))))")), 41.0);
+    TestEqual(TEXT("a (for ...) whose values are kept"), Picks(TEXT("(let xs (for a (list 1 2 3) (* a 2)))\n(return (sum xs))")), 12.0);
+    TestEqual(TEXT("(nth list i instead), (try a b instead) and (str a b)"),
+              Picks(TEXT("(let o (obj :a 1))\n(return (+ (nth (list 5) 3 40) (try o.b o.c 2) (if (== (str \"SM_\" 4 \"_\" (nth (list true) 0)) \"SM_4_true\") 100 0)))")), 142.0);
+    TestEqual(TEXT("a field asked for by a neighbouring name"),
+              Picks(TEXT("(let row (obj :assetPath \"/Game/A\" :assetName \"A\" :classPath \"C\" :componentName 7))\n(return (+ row.component_name (if (== (+ row.path row.packagePath row.name) \"/Game/A/Game/AA\") 10 0)))")), 17.0);
+    TestEqual(TEXT("all of which the check takes"),
+              Checked(TEXT("(let xs (map (lambda (a) (let b a (+ a b))) (range 3)))\n(let v (for x xs (control_actor.list :limit x)))\n(let k 5 (expect (== k 5)))\n(return (try (nth v 7).actors (nth v 0 0) (str k)))")), FString(TEXT("ok")));
+    TestEqual(TEXT("not a lambda of two, which (map ...) has no second for"), Checked(TEXT("(let xs (map (lambda (a b) a) (range 3)))")), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("nor two values for one name"), Checked(TEXT("(let n (list 1) (list 2))")), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("and a list read off its call"), Checked(TEXT("(let r (map a (control_actor.list :limit 5).actors a.name))")), FString(TEXT("ok")));
     TestEqual(TEXT("whose parameters are checked as anywhere"), Checked(TEXT("(let r (control_actor.list :nosuchparam 5).actors)")), FString(TEXT("UNDECLARED_PARAMETER")));
     TestEqual(TEXT("not a field of nothing"), Checked(TEXT("(let n 1)\n(return (+ n .label))")), FString(TEXT("SCRIPT_UNBOUND_NAME")));
     TestEqual(TEXT("and an (elif ...) with no (else ...)"), Checked(TEXT("(let n 1)\n(if (== n 1) (let a n) (elif (== n 2) (let b n)))")), FString(TEXT("ok")));
     TestEqual(TEXT("their names unknown after it"), Checked(TEXT("(let xs (map a (range 3) (let b a) b))\n(return b)")), FString(TEXT("SCRIPT_UNBOUND_NAME")));
-    TestEqual(TEXT("and its last form a value"), Checked(TEXT("(let xs (map a (range 3) (let b a)))")), FString(TEXT("SCRIPT_INVALID")));
+    TestEqual(TEXT("and its last form a value"), Checked(TEXT("(let xs (map a (range 3) (wait 1)))")), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("past the end it stops the script"), Picks(TEXT("(let n (nth (list 5 6 7) 3))\n(return n)")), -1.0);
     TestEqual(TEXT("saying so"), Code, FString(TEXT("SCRIPT_VALUE")));
     // What a script returns is only read: all it had done was undone for a field that was not there.

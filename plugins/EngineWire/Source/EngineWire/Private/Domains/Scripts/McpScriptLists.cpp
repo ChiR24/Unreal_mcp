@@ -4,6 +4,7 @@
 // (range n), (range from to), (nth list i), (len list) and (split text by); and of a run, for its reply: the calls it made and what its names held where it stopped.
 
 #include "Domains/Scripts/McpScript.h"
+#include "Domains/Scripts/Values/McpScriptForms.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 namespace McpScript
@@ -125,6 +126,7 @@ TSharedPtr<FJsonValue> ReadPath(const FString& Path, const FNames& Names, FStrin
                 Next = Own->TryGetField(Whole);
                 Step = Next.IsValid() ? To : Step;
             }
+            Next = Next.IsValid() ? Next : FieldAlike(*Own, Part);
             Outer = Own;
         }
         if (!Next.IsValid())
@@ -245,10 +247,11 @@ bool FRunner::Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJ
 bool FRunner::Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
 {
     double At = 0.0;
-    const bool bList = Args.Num() == 2 && Args[0]->Type == EJson::Array && Args[1]->Type == EJson::Number && Args[1]->TryGetNumber(At);
+    const bool bList = Args[0]->Type == EJson::Array && Args[1]->Type == EJson::Number && Args[1]->TryGetNumber(At);
     if (!bList || At != FMath::FloorToDouble(At) || At < 0.0 || At >= Args[0]->AsArray().Num())
     {
-        return Fail(Expr.Line, TEXT("SCRIPT_VALUE"), bList ? FString::Printf(TEXT("(nth list i): i is %g, and the list holds %d items, the first at 0."), At, Args[0]->AsArray().Num())
+        Out = Args.Num() > 2 ? Args[2] : nullptr; // (nth list i instead)
+        return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), bList ? FString::Printf(TEXT("(nth list i): i is %g, and the list holds %d items, the first at 0."), At, Args[0]->AsArray().Num())
                                                            : FString(TEXT("(nth list i) takes a list and a whole number.")));
     }
     Out = Args[0]->AsArray()[static_cast<int32>(At)];
@@ -274,9 +277,8 @@ bool FRunner::Contains(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr
     {
         return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), TEXT("(contains text part) takes two texts, or a list and the value to look for in it."));
     }
-    const bool bHolds = bList ? Args[0]->AsArray().ContainsByPredicate([&Args](const TSharedPtr<FJsonValue>& Each) { return IsTrue(Apply(TEXT("=="), Each, Args[1])); })
-                              : Args[0]->Type == EJson::String && Args[0]->AsString().Contains(Args[1]->AsString());
-    Out = MakeShared<FJsonValueBoolean>(bHolds);
+    Out = MakeShared<FJsonValueBoolean>(bList ? Args[0]->AsArray().ContainsByPredicate([&Args](const TSharedPtr<FJsonValue>& Each) { return IsTrue(Apply(TEXT("=="), Each, Args[1])); })
+                                              : Args[0]->Type == EJson::String && Args[0]->AsString().Contains(Args[1]->AsString()));
     return true;
 }
 } // namespace McpScript

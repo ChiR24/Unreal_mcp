@@ -195,6 +195,7 @@ private:
     bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, FNames Names, TSharedPtr<FJsonValue>* Value = nullptr);
     bool Block(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, const FNames& Names, TSharedPtr<FJsonValue>& Out);
     bool Stmt(const McpGraphCode::FSExpr& Form, FNames& Names);
+    bool Let(const McpGraphCode::FSExpr& Form, FNames& Names, TSharedPtr<FJsonValue>* Value = nullptr); // Value: of it all, where one is wanted
     bool Expect(const McpGraphCode::FSExpr& Form, FNames& Names); // McpScriptExpect.cpp
     // McpScriptExpect.cpp: (try value instead). Caught, after a failure: true, the failure forgotten, when it is one a try takes.
     bool Try(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out);
