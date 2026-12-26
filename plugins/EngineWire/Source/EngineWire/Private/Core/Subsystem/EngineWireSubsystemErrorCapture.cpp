@@ -63,10 +63,12 @@ static bool IsEngineNavSetupNoise(const FString& Message)
 }
 
 // A change of the scalability level sets some two hundred variables, and the engine says of each one that something set for
-// good (r.SceneColorFormat, by a renderer feature). A call that sets one itself does so by the console, and is told.
-static bool IsScalabilityNoise(const FString& Message)
+// good (r.SceneColorFormat, by a renderer feature). A call that sets one itself does so by the console, and is told. And of a
+// command that is no variable (scalability) it says, once it was run thirty times, that looking it up is slow.
+static bool IsConsoleNoise(const FString& Message)
 {
-    return Message.StartsWith(TEXT("[LogConsoleManager] ")) && Message.Contains(TEXT("with 'SetByScalability' was ignored"));
+    return Message.StartsWith(TEXT("[LogConsoleManager] ")) &&
+           (Message.Contains(TEXT("with 'SetByScalability' was ignored")) || Message.Contains(TEXT("failed FindConsoleObject()")));
 }
 
 FMcpRequestErrorDevice::FMcpRequestErrorDevice(
@@ -118,7 +120,7 @@ void FMcpRequestErrorDevice::Serialize(
     }
 
     FString Message = FString::Printf(TEXT("[%s] %s"), *Category.ToString(), V);
-    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message) || IsEngineNavSetupNoise(Message) || IsScalabilityNoise(Message))
+    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message) || IsEngineNavSetupNoise(Message) || IsConsoleNoise(Message))
     {
         return;
     }
