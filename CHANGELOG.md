@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lost assets**: an asset a script imported over counted as one the script had made. The clean-up offered after a failure would have deleted it, and a recipe's test run did.
 - **Moves in a running game** (`set_transform`) that the game answers at once (a checkpoint, a push) are a success that says where the actor is, not `TRANSFORM_MISMATCH`.
 - **Texts in scripts**: a list or an object joined to a text (`(+ "" row)`) was empty, and a filter that looked in it kept the wrong rows; it is its JSON.
-- **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone.
+- **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone, and an asset the script had made stayed without its values, unsaid.
 - **Imports over a model** leave it the file's collision, or its own where the file has none: the old shape stayed around the new model, unseen.
 - **Blueprint code** of an event whose loop counter, or a call's answer, feeds a value two nodes read can be edited again: the text showed the loop or the call twice, and `write_graph_from_code` refused it.
 - **An edit of Blueprint code** (`edits`) that puts a statement before the one it found keeps that one's node. It was refused with `REMOVES_NODES`.

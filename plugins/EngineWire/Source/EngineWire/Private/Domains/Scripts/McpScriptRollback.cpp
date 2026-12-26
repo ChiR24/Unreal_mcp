@@ -65,13 +65,16 @@ TArray<FString> FilesLeftByRollback(const FRunner& Runner, const TSharedPtr<FJso
     for (const FString& Name : McpHandlerUtils::GetStringArrayField(Undone, TEXT("packagesSaved")))
     {
         UPackage* const Package = FindPackage(nullptr, *Name);
-        if (!Package || !Package->IsDirty() || Created.Contains(Name)) // undoing a step from before a save marks the package changed
+        const bool bMade = Created.Contains(Name);
+        // Undoing a step from before a save marks the package changed. One the script made has no file where it was deleted since.
+        if (!Package || !Package->IsDirty() || (bMade && !FPackageName::DoesPackageExist(Name)))
         {
             continue;
         }
-        // Not whole: an import's mesh stays while its collision goes back. A level is its caller's to save, with its actors' files.
+        // Not whole: an import's mesh stays while its collision goes back, and an asset the script made stays without what its steps
+        // set on it since (material instances with none of their values). A level is its caller's to save, with its actors' files.
         const FString Of = McpReplyJudge::AnswersTo(Name);
-        const bool bWhole = !Runner.bDeferred && !Runner.bOutside && !Runner.NotUndone.Contains(Name) && !Package->ContainsMap() && Of == Name;
+        const bool bWhole = !bMade && !Runner.bDeferred && !Runner.bOutside && !Runner.NotUndone.Contains(Name) && !Package->ContainsMap() && Of == Name;
         if (!bWhole || !McpSafeAssetSave(Package))
         {
             Left.AddUnique(Of);

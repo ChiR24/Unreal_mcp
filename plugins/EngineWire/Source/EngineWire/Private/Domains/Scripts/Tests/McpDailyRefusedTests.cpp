@@ -13,9 +13,41 @@
 #include "Engine/StaticMeshActor.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "K2Node_InputKey.h"
+#include "Materials/MaterialInstanceConstant.h"
 #include "WidgetBlueprint.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyHalfMadeTest, "EngineWire.Daily.HalfMade", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyRefusedTest, "EngineWire.Daily.Refused", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A script that stops after it made a material instance and set its colour: undo takes the colour back and the instance stays, while
+// its file holds both. Instances saved so later drew their parent for hours. The answer says it, and the file read again has the colour.
+bool FMcpDailyHalfMadeTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    FMcpDaily Daily(*this);
+    Daily.bStops = true;
+    const FString Said = Daily.Run(TEXT(R"ew(
+(material.create_material_instance :name "MI_DAILY" :savePath "/Game/DAILY" :parentMaterial "/Engine/BasicShapes/BasicShapeMaterial")
+(material.set_material_parameter :parameterKind "vector" :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Color" :value (list 0 1 0 1))
+(control_actor.get_transform :actorName "DAILY_None")
+)ew"));
+    Daily.bStops = false;
+    const auto IsGreen = [&Daily]
+    {
+        const UMaterialInstanceConstant* const Made = Daily.Asset<UMaterialInstanceConstant>(TEXT("MI_"));
+        FLinearColor Is = FLinearColor::Black;
+        return Made && Made->GetVectorParameterValue(FName(TEXT("Color")), Is) && Is.Equals(FLinearColor(0.0f, 1.0f, 0.0f));
+    };
+    if (Daily.bOff || !TestTrue(TEXT("it stops where no actor is, the instance made: ") + Said, Daily.ErrorCode == TEXT("ACTOR_NOT_FOUND") && Daily.Asset<UMaterialInstanceConstant>(TEXT("MI_"))))
+    {
+        return Daily.bOff;
+    }
+    TestFalse(TEXT("its colour is undone"), IsGreen());
+    TestTrue(TEXT("which is said, with the way back: ") + Said, Said.Contains(TEXT("cleanupCall deletes them")) && Said.Contains(TEXT("process reload")));
+    Daily.Run(TEXT(R"((asset.process_asset :process "reload" :assetPaths (list "/Game/DAILY/MI_DAILY") :discardUnsaved true))"));
+    TestTrue(TEXT("read from its file it has its colour"), IsGreen());
+    return true;
+}
 
 bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
 {
