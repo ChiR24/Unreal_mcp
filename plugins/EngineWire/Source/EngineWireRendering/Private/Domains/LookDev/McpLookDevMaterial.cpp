@@ -17,6 +17,7 @@
 #include "RenderUtils.h"
 #include "RHI.h"
 #include "UObject/Package.h"
+#include MCP_MATERIAL_DOMAIN_HEADER
 #if MCP_HAS_SUBSTRATE_SLAB_HAZE
 #include "Materials/MaterialExpressionSubstrate.h"
 #endif

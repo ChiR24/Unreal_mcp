@@ -4,6 +4,7 @@
 // McpStealthSenses.cpp: the rect its barn doors leave visible (GetRect in RectLight.ush), its corners clipped to the
 // hemisphere of a target facing that rect's centre, Lambert's polygon formula over them, times the luminance.
 #include "Domains/AI/Stealth/McpStealthGraphs.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 namespace McpStealth::Graph {
 namespace {

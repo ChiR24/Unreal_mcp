@@ -5,6 +5,7 @@
 #include "MovieSceneTrack.h"
 #include "MovieSceneSection.h"
 #include "Sections/MovieScene3DTransformSection.h"
+#include "Channels/MovieSceneChannelProxy.h"
 #include "Channels/MovieSceneDoubleChannel.h"
 #include "LevelSequence.h"
 

@@ -40,7 +40,8 @@ FString Alike(const TArray<FPiece>& Pieces, const FString& Find)
         }
         return Chars;
     };
-    constexpr int32 Least = 5; // characters shared: less is chance
+    // Characters shared: less is chance. Static: the MSVC that builds UE 5.0 to 5.2 wants a plain local one captured by the lambda below.
+    static constexpr int32 Least = 5;
     int32 Best = Least - 1;
     FString Home;
     TArray<FString> Lines;

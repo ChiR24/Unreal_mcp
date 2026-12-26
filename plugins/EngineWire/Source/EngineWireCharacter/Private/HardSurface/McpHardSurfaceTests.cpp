@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "HardSurface/McpHardSurface.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 #include "McpCharWork.h"
 

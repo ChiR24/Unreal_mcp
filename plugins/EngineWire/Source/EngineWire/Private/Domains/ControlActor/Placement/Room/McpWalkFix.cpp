@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 // compile_interior for a hand layout the walk check cut pieces off in (McpWalkFix.h).
 #include "Domains/ControlActor/Placement/Room/McpWalkFix.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 #include "Domains/ControlActor/Placement/McpPlacementMount.h"
@@ -10,6 +11,7 @@
 #include "Dom/JsonValue.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include MCP_HIT_RESULT_HEADER
 
 namespace McpPlacement {
 namespace {

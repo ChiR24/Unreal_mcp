@@ -2,6 +2,7 @@
 // What storing corners as floats and cutting round holes into flat faces leave is no fault of a model; a hairline step is.
 
 #include "HardSurface/McpHardSurface.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
 
 #if WITH_DEV_AUTOMATION_TESTS

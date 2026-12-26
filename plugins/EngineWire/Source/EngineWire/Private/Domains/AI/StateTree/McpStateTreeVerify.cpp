@@ -7,6 +7,7 @@
 
 #include "Domains/AI/StateTree/McpAIStateTreeFeature.h"
 #include "Domains/AI/StateTree/McpStateTreeGraph.h"
+#include "Foundation/Reflection/McpInstancedStructView.h"
 #include "HAL/PlatformTime.h"
 
 namespace McpAIHandlers
@@ -92,7 +93,8 @@ struct FReader
         Node.bExternal = Kind == TEXT("LinkedAsset");
         Node.bSubtree = Kind == TEXT("Subtree");
         Node.bTasks = Kind != TEXT("Group") &&
-                      (State.SingleTask.Node.IsValid() || State.Tasks.ContainsByPredicate([](const FStateTreeEditorNode& Task) { return Task.Node.IsValid(); }));
+                      (FMcpInstancedStructView(State.SingleTask.Node).IsValid() ||
+                       State.Tasks.ContainsByPredicate([](const FStateTreeEditorNode& Task) { return FMcpInstancedStructView(Task.Node).IsValid(); }));
         if (Kind == TEXT("Linked"))
         {
             const int32* Linked = ById.Find(State.LinkedSubtree.ID);

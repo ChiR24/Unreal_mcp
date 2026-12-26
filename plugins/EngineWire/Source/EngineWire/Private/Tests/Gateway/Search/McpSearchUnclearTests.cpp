@@ -34,12 +34,8 @@ bool FMcpSearchUnclearTest::RunTest(const FString& Parameters)
 
 	bool bChanged = false;
 	const TSharedPtr<FJsonObject> None = Page([](FMcpDiscoveryQuery& Input) { Input.Query = TEXT("send an email"); }, bChanged);
-	FString First;
-	for (const auto& Field : None->Values)
-	{
-		First = McpJsonKey(Field.Key);
-		break;
-	}
+	const auto Opening = None->Values.CreateConstIterator();
+	const FString First = Opening ? McpJsonKey(Opening.Key()) : FString();
 	TestEqual(TEXT("a job nothing is made for: the reply opens with the note"), First, FString(TEXT("noClearMatch")));
 	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 	if (TestTrue(TEXT("the nearest rows stay"), None->TryGetArrayField(TEXT("results"), Rows) && Rows->Num() > 0))

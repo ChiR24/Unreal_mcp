@@ -9,6 +9,7 @@
 //   or the louder noise heard since the last step; a guard that saw nothing turns to what it heard.
 //   StealthHear(Location, Loudness): a noise for game code to make (a thrown bottle, a door), heard at the next step.
 #include "Domains/AI/Stealth/McpStealthGraphs.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"

@@ -15,6 +15,7 @@
 //   between, it is the louder of that less a wall's loss for each thing in the way and of the sound come round along
 //   the nav path (spreading over the path's length).
 #include "Domains/AI/Stealth/McpStealthWorld.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/DirectionalLightComponent.h"

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 
 #include "Foundation/Spatial/McpPlanarRegions.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"

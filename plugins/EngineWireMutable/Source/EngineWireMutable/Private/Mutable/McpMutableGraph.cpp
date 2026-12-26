@@ -18,6 +18,7 @@
 #include "MuCO/CustomizableObject.h"
 #include "MuCOE/EdGraphSchema_CustomizableObject.h"
 #include "UObject/UObjectHash.h"
+#include MCP_MATERIAL_DOMAIN_HEADER
 
 namespace McpMutable
 {

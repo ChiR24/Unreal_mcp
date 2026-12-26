@@ -12,11 +12,13 @@
 #if MCP_HAS_ZONEGRAPH // the engine plugin this file reads is linked (EngineWireZoneGraph.Build.cs)
 
 #include "CollisionQueryParams.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Editor.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include MCP_HIT_RESULT_HEADER
 
 namespace McpLanes
 {

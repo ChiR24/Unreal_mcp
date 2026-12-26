@@ -25,6 +25,7 @@ bool ReadList(int File, char* Out, size_t& Size)
 	const ssize_t Got = fgetxattr(File, "system.posix_acl_access", Out, MaxList);
 	if (Got < 0) return errno == ENODATA || errno == ENOTSUP || errno == EOPNOTSUPP;
 	Size = size_t(Got);
+	return true;
 #elif defined(__APPLE__)
 	const acl_t Entries = acl_get_fd_np(File, ACL_TYPE_EXTENDED);
 	if (!Entries) return errno == ENOENT || errno == ENOTSUP;
@@ -35,8 +36,9 @@ bool ReadList(int File, char* Out, size_t& Size)
 	if (bFits) memcpy(Out, Text, Size);
 	if (Text) acl_free(Text);
 	return bFits;
-#endif
+#else
 	return true;
+#endif
 }
 
 bool SetList(int File, const char* List, size_t Size)
