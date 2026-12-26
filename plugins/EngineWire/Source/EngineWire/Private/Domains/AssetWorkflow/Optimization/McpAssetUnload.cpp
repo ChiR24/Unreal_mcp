@@ -58,6 +58,13 @@ FString WhoHolds(UObject& Asset)
     McpTellUsers(Users);
     return Users.Num() > 0 ? TEXT("it is used by ") + Users[0] : FString(bUndo ? TEXT("a step of the undo history changed it") : TEXT("the editor uses it"));
 }
+
+// What the editor has given back since it held Held, in whole megabytes.
+double GivenBack(uint64 Held)
+{
+    const uint64 Now = McpLowMemory::EditorHolds();
+    return Now < Held ? FMath::RoundToDouble(static_cast<double>(Held - Now) / (1024.0 * 1024.0)) : 0.0;
+}
 } // namespace
 
 bool HandleUnload(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
@@ -102,12 +109,11 @@ bool HandleUnload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
             : FString(TEXT("something uses it (inspect_asset lookup dependencies, referencers true, names what)")));
         Kept.Add(MakeShared<FJsonValueObject>(Row));
     }
-    const uint64 Now = McpLowMemory::EditorHolds();
-    const double Freed = Now < Held ? static_cast<double>(Held - Now) / (1024.0 * 1024.0) : 0.0;
+    const double Freed = GivenBack(Held);
     const TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetArrayField(TEXT("unloaded"), McpHandlerUtils::ToJsonStringArray(Gone));
     Result->SetArrayField(TEXT("kept"), Kept);
-    Result->SetNumberField(TEXT("freedMegabytes"), FMath::RoundToDouble(Freed));
+    Result->SetNumberField(TEXT("freedMegabytes"), Freed);
     McpHandlerUtils::MarkNoAssetsChanged(Result);
     Bridge->SendAutomationResponse(Socket, RequestId, true, Loaded.Num() == 0 ? FString(TEXT("None of these assets is loaded.")) :
         FString::Printf(TEXT("Unloaded %d of %d loaded asset(s), %.0f MB given back."), Gone.Num(), Loaded.Num(), Freed), Result);
@@ -115,7 +121,8 @@ bool HandleUnload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
 }
 
 // The Content Browser's Reload. A script stopped after an import over a mesh leaves the mesh half undone in the editor and whole in
-// its file. Here what the file holds takes its place, for whatever uses it too.
+// its file. Here what the file holds takes its place, for whatever uses it too. And of a mesh imported in this session the editor
+// keeps the source it saved, some 400 bytes a triangle, until the mesh is read again: that goes, for one the level uses as well.
 bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     TArray<FString> Paths;
@@ -166,12 +173,15 @@ bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
                                        Result, TEXT("DIRTY_PACKAGES"));
         return true;
     }
+    const uint64 Held = McpLowMemory::EditorHolds();
     FText Error;
     const bool bRead = Packages.Num() == 0 || UPackageTools::ReloadPackages(Packages, Error, EReloadPackagesInteractionMode::AssumePositive);
+    const double Freed = GivenBack(Held);
     Result->SetArrayField(TEXT("reloaded"), McpHandlerUtils::ToJsonStringArray(bRead ? Names : TArray<FString>()));
+    Result->SetNumberField(TEXT("freedMegabytes"), Freed);
     Bridge->SendAutomationResponse(Socket, RequestId, bRead, !bRead ? TEXT("The editor could not read them again: ") + Error.ToString()
         : Names.Num() == 0 ? FString(TEXT("None of these assets is loaded: their files are what is read next."))
-        : FString::Printf(TEXT("Read %d asset(s) again from their files. The engine cleared the undo history with it."), Names.Num()),
+        : FString::Printf(TEXT("Read %d asset(s) again from their files, %.0f MB given back. The engine cleared the undo history with it."), Names.Num(), Freed),
         Result, bRead ? FString() : FString(TEXT("RELOAD_FAILED")));
     return true;
 }
