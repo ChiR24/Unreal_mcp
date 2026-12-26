@@ -109,6 +109,8 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a (for ...) whose values are kept"), Picks(TEXT("(let xs (for a (list 1 2 3) (* a 2)))\n(return (sum xs))")), 12.0);
     TestEqual(TEXT("(nth list i instead), (try a b instead) and (str a b)"),
               Picks(TEXT("(let o (obj :a 1))\n(return (+ (nth (list 5) 3 40) (try o.b o.c 2) (if (== (str \"SM_\" 4 \"_\" (nth (list true) 0)) \"SM_4_true\") 100 0)))")), 142.0);
+    TestEqual(TEXT("(concat a b), (append a b) and (length list)"),
+              Picks(TEXT("(let xs (concat (list 1 2) (append (list 3) (list 4))))\n(return (+ (length xs) (sum (map (lambda (length) (* length 10)) xs))))")), 104.0);
     TestEqual(TEXT("a field asked for by a neighbouring name"),
               Picks(TEXT("(let row (obj :assetPath \"/Game/A\" :assetName \"A\" :classPath \"C\" :componentName 7))\n(return (+ row.component_name (if (== (+ row.path row.packagePath row.name) \"/Game/A/Game/AA\") 10 0)))")), 17.0);
     TestEqual(TEXT("all of which the check takes"),

@@ -110,7 +110,7 @@ bool HasHead(const FSExpr& Form, const TCHAR* Word)
     return Form.Type == FSExpr::EType::List && Form.Items.Num() > 0 && Form.Items[0].Type == FSExpr::EType::Symbol && Form.Items[0].Text == Word;
 }
 
-// (elif c ...) as (else (if c ...)), for a script, which runs no third kind of branch.
+// (elif c ...) as (else (if c ...)), for a script, which runs no third kind of branch; and the words other languages have for its own.
 void ElseIf(TArray<FSExpr>& Forms)
 {
     for (FSExpr& Form : Forms)
@@ -128,6 +128,14 @@ void ElseIf(TArray<FSExpr>& Forms)
         else if (Form.Type == FSExpr::EType::Symbol && Form.Text == TEXT("nil"))
         {
             Form.Text = TEXT("null"); // as every other Lisp writes it
+        }
+        else if (Form.Items.Num() > 2 && (HasHead(Form, TEXT("concat")) || HasHead(Form, TEXT("append"))))
+        {
+            Form.Items[0].Text = TEXT("+"); // which joins lists and texts
+        }
+        else if (Form.Items.Num() == 2 && HasHead(Form, TEXT("length"))) // (lambda (length) ...) names its item so
+        {
+            Form.Items[0].Text = TEXT("len");
         }
         ElseIf(Form.Items);
     }
