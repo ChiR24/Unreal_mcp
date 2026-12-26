@@ -126,7 +126,7 @@ bool HandleUnload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
 
 // The Content Browser's Reload. A script stopped after an import over a mesh leaves the mesh half undone in the editor and whole in
 // its file. Here what the file holds takes its place, for whatever uses it too. And of a mesh imported in this session the editor
-// keeps the source it saved, some 400 bytes a triangle, until the mesh is read again: that goes, for one the level uses as well.
+// keeps the source it saved, 200 to 400 bytes a triangle, until the mesh is read again: that goes, for one the level uses as well.
 bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     TArray<FString> Paths;

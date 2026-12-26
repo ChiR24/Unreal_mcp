@@ -218,7 +218,7 @@ export const ASSET_QUERY_RECORDS: readonly CapabilityRecordSource[] = [
       reloaded: arr('The assets read again. One that was not loaded is not listed: its file is what is read next.'),
       kept: arrObj('Those left as they are, each {assetPath, reason}: a level, engine content, or never saved.'),
       unsavedPackages: arr('With DIRTY_PACKAGES: the assets with unsaved changes.'),
-      freedMegabytes: num('Memory the editor gave back: of a mesh imported in this session it keeps the source it saved, some 400 bytes a triangle, until the mesh is read again.'),
+      freedMegabytes: num('Memory the editor gave back: of a mesh imported in this session it keeps the source it saved until the mesh is read again, 40 to 90 MB for one of 200,000 triangles.'),
     }, ['success']),
     WRITE, WRITE_POLICY, MEDIUM,
     { dispatchAction: 'reload_assets',
