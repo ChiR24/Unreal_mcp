@@ -133,7 +133,9 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
         // A literal as it stands: replace false asks for nothing. A value worked out as the script runs may ask, so it does.
         TSharedPtr<FJsonValue> Value;
         FString Unknown;
-        Values->SetField(Param, EvalAtom(Form.Items[At + 1], FNames(), Value, Unknown) ? Value : MakeShared<FJsonValueBoolean>(true));
+        const bool bStands = EvalAtom(Form.Items[At + 1], FNames(), Value, Unknown);
+        if (Unknown = bStands ? WrongChoice(Properties, Param, Value) : FString(); !Unknown.IsEmpty()) return Fail(Key.Line, TEXT("INVALID_PARAMETER_VALUE"), Id + TEXT(": ") + Unknown + TEXT("."));
+        Values->SetField(Param, bStands ? Value : MakeShared<FJsonValueBoolean>(true));
     }
     FString StepCode;
     const FString Why = StepRefusal(Id, Values, Allowed, StepCode);

@@ -1,7 +1,9 @@
 #include "Domains/Scripts/McpScript.h"
 
 #include "Core/Security/McpPrequeueGate.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
+#include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/Search/McpSearchSupport.h"
 #include "Internationalization/Regex.h"
@@ -94,6 +96,16 @@ FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& 
     return FString::Printf(TEXT("%s asks for consent%s: list it in destructive and send the run with a consent grant, which covers the "
                                 "whole list (describe with param destructive returns one)."), *CapabilityId,
                            RaisedBy.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" when it is sent %s"), *RaisedBy));
+}
+
+// A script of 140 steps was undone for one word on its last line, spawn's report "summary", which stood there all along.
+FString WrongChoice(const TSharedPtr<FJsonObject>& Properties, const FString& Param, const TSharedPtr<FJsonValue>& Value)
+{
+    FMcpSchemaViolationDetail Wrong;
+    Wrong.Pointer = TEXT(":") + Param;
+    const TSharedPtr<FJsonObject> Schema = McpHandlerUtils::GetObjectFieldOrNull(Properties, *Param);
+    const bool bFits = !Schema.IsValid() || !Value.IsValid() || Value->IsNull() || McpValidateAgainstCanonicalSchema(Value, Schema, Wrong);
+    return bFits || Wrong.Reason != EMcpSchemaViolation::Enum ? FString() : Wrong.Message;
 }
 
 bool FRunner::ListedForNothing(const TArray<McpGraphCode::FSExpr>& Forms) const

@@ -38,6 +38,8 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
               CodeOf(TEXT("(for i (range 2) (let x i))\n(return i)"), None), FString(TEXT("SCRIPT_UNBOUND_NAME")));
     TestEqual(TEXT("a parameter the contract does not declare"), CodeOf(TEXT("(control_actor.list :colour 1)"), None),
               FString(TEXT("UNDECLARED_PARAMETER")));
+    TestEqual(TEXT("a word that is none of a parameter's choices"), CodeOf(TEXT("(control_actor.spawn :actors (list) :report \"summary\")"), None), FString(TEXT("INVALID_PARAMETER_VALUE")));
+    TestEqual(TEXT("one that is, and one worked out as it runs"), CodeOf(TEXT("(let how \"summary\")\n(control_actor.spawn :actors (list) :report \"failures\")\n(control_actor.spawn :actors (list) :report how)"), None), FString(TEXT("ok")));
     TestEqual(TEXT("an unknown capability"), CodeOf(TEXT("(control_actor.no_such_thing)"), None), FString(TEXT("UNKNOWN_CAPABILITY")));
     TestTrue(TEXT("told which one has that action, or what to search for"), UnknownCapability(TEXT("control_actor.get_property")).Contains(TEXT("inspect.get_property")) &&
              UnknownCapability(TEXT("control_actor.get_bounding_box")).Contains(TEXT("\"get bounding box\"")));
