@@ -71,6 +71,13 @@ static bool IsConsoleNoise(const FString& Message)
            (Message.Contains(TEXT("with 'SetByScalability' was ignored")) || Message.Contains(TEXT("failed FindConsoleObject()")));
 }
 
+// Of an asset read again from its file the engine says that nothing replaces its import notes, which are made anew at every
+// read and which nothing refers to: 72 lines for 24 models.
+static bool IsReloadNoise(const FString& Message)
+{
+    return Message.StartsWith(TEXT("[LogUObjectGlobals] ReloadPackage failed to find a replacement object")) && Message.Contains(TEXT("AssetImportData_"));
+}
+
 FMcpRequestErrorDevice::FMcpRequestErrorDevice(
     UEngineWireSubsystem* InSubsystem)
     : Subsystem(InSubsystem)
@@ -120,7 +127,7 @@ void FMcpRequestErrorDevice::Serialize(
     }
 
     FString Message = FString::Printf(TEXT("[%s] %s"), *Category.ToString(), V);
-    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message) || IsEngineNavSetupNoise(Message) || IsConsoleNoise(Message))
+    if (IsEngineTestListNoise(Message) || IsHeadlessPlatformNoise(Message) || IsEngineNavSetupNoise(Message) || IsConsoleNoise(Message) || IsReloadNoise(Message))
     {
         return;
     }

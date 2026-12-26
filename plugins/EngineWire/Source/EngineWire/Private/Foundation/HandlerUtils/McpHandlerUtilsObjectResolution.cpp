@@ -216,12 +216,19 @@ FPropertyResolveResult ResolveProperty(UObject* Object, const FString& PropertyN
     const FProperty* Deprecated = FindFProperty<FProperty>(Object->GetClass(), FName(*PropertyName));
     if (!Result.Property && !PropertyName.Contains(TEXT(".")) && !(Deprecated && Deprecated->HasAnyPropertyFlags(CPF_Deprecated)))
     {
-        // Most misses are a component property looked up on the actor
-        // (Intensity lives on LightComponent0, not the light actor). The
-        // bare "not found" sent callers hunting; name the way through.
-        Result.Error = FString::Printf(
-            TEXT("Property '%s' not found on %s (%s). If it belongs to a component, use get_component_property or set_component_property with that component's name (control_actor get_components lists them)."),
-            *PropertyName, *Object->GetClass()->GetName(), *Result.Error);
+        // Intensity lives on LightComponent0, not the light actor: the component that has it is named. A material or a game
+        // instance has none, and was sent to look through its components.
+        TArray<FString> Holders;
+        if (const AActor* Actor = Cast<AActor>(Object))
+        {
+            for (const UActorComponent* Component : TInlineComponentArray<UActorComponent*>(Actor))
+            {
+                if (Component && FindFProperty<FProperty>(Component->GetClass(), FName(*PropertyName))) Holders.Add(Component->GetName());
+            }
+        }
+        const FString Where = Holders.Num() == 0 ? FString()
+            : FString::Printf(TEXT(" It is a property of its %s: send that as componentName."), *FString::Join(Holders, TEXT(" and ")));
+        Result.Error = FString::Printf(TEXT("Property '%s' not found on %s (%s).%s"), *PropertyName, *Object->GetClass()->GetName(), *Result.Error, *Where);
     }
 
     return Result;
