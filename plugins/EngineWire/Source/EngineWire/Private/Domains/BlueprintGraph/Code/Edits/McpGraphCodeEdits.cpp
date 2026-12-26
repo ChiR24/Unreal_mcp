@@ -240,10 +240,18 @@ bool CodeToWrite(const McpBlueprintGraphHandlers::FActionContext& Context, FStri
             if (Function) Graphs.AddUnique(Function);
         }
     }
+    // The one event or function named, as read_graph_as_code's entry names it.
+    const FString Entry = GetJsonStringField(Context.Payload, TEXT("entry")), OfFunction = Entry.IsEmpty() ? FString() : EntryOfEventFunction(Graphs, Entry);
+    const TArray<FString> Entries = Entry.IsEmpty() ? TArray<FString>() : TArray<FString>{OfFunction.IsEmpty() ? Entry : OfFunction};
     const TSharedPtr<FJsonObject> Read = MakeShared<FJsonObject>();
     TArray<FString> Names;
     FString Text;
-    ReadAsCode(Context.Blueprint, Graphs, {}, true, *Read, Names);
+    if (ReadAsCode(Context.Blueprint, Graphs, Entries, true, *Read, Names) == INDEX_NONE)
+    {
+        OutError = FString::Printf(TEXT("%s has no event or function '%s'. Its entries: %s."), *Context.Blueprint->GetName(), *Entry, *FString::Join(Names, TEXT(", ")));
+        OutErrorCode = TEXT("ENTRY_NOT_FOUND");
+        return false;
+    }
     Read->TryGetStringField(TEXT("code"), Text);
     if (!EditForms(Text, Edits, OutCode, OutError, OutErrorCode, OutTaken))
     {

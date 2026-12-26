@@ -137,13 +137,14 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
     Context.Blueprint = Blueprint;
     Context.TargetGraph = Events;
     FString Code, Error, ErrorCode;
-    const auto Ask = [&](const TCHAR* Find, const TCHAR* ReplaceWith)
+    const auto Ask = [&](const TCHAR* Find, const TCHAR* ReplaceWith, const TCHAR* Entry = nullptr)
     {
         const TSharedPtr<FJsonObject> Edit = MakeShared<FJsonObject>();
         Edit->SetStringField(TEXT("find"), Find);
         Edit->SetStringField(TEXT("replaceWith"), ReplaceWith);
         Context.Payload = MakeShared<FJsonObject>();
         Context.Payload->SetArrayField(TEXT("edits"), {MakeShared<FJsonValueObject>(Edit)});
+        if (Entry) Context.Payload->SetStringField(TEXT("entry"), Entry);
         Code.Reset();
         Error.Reset();
         ErrorCode.Reset();
@@ -177,6 +178,9 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
         TestFalse(TEXT("write alone does not read the code there is"), Ask(TEXT("TeamA/Door"), TEXT("TeamA/Gate")));
         TestEqual(TEXT("and is told so"), ErrorCode, FString(TEXT("SCOPE_NOT_GRANTED")));
     }
+    TestTrue(TEXT("a text that stands in two events is refused"), !Ask(TEXT("Development|PrintString"), TEXT("Development|PrintText")) && ErrorCode == TEXT("EDIT_AMBIGUOUS"));
+    TestTrue(TEXT("and taken in the one named"), Ask(TEXT("Development|PrintString"), TEXT("Development|PrintText"), TEXT("Custom|Open")) && Code.Contains(TEXT("PrintText \"Opening\"")) && !Code.Contains(TEXT("Door")));
+    TestTrue(TEXT("a name that is no event's lists those there are"), !Ask(TEXT("Development|PrintString"), TEXT(""), TEXT("Custom|Shut")) && ErrorCode == TEXT("ENTRY_NOT_FOUND") && Error.Contains(TEXT("Custom|Open")));
     TestTrue(*FString::Printf(TEXT("the edit gives the event it stands in (%s)"), *Error),
              Ask(TEXT("/Game/TeamA/Door"), TEXT("Door open")) && Code.Contains(TEXT("\"Door open\"")) && !Code.Contains(TEXT("Opening")));
     TestEqual(TEXT("which is written"), McpGraphCodeTestKit::WriteInto(Blueprint, Events, Code, Taken), FString());
