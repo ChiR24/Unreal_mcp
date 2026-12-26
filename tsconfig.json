@@ -1,19 +1,13 @@
 {
   "compilerOptions": {
-  "target": "ES2022",
-  "module": "NodeNext",
-  "moduleResolution": "NodeNext",
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "outDir": "dist",
     "rootDir": "src",
 
     // Strict Type Checking
     "strict": true,
-    "noImplicitAny": true,
-    "strictNullChecks": true,
-    "strictFunctionTypes": true,
-    "strictBindCallApply": true,
-    "strictPropertyInitialization": true,
-    "noImplicitThis": true,
     "alwaysStrict": true,
 
     // Additional Checks
@@ -22,7 +16,6 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "allowUnreachableCode": false,
-    "noUncheckedIndexedAccess": false,
 
     // Module & Interop
     "esModuleInterop": true,
@@ -43,8 +36,7 @@
     "incremental": true,
     "tsBuildInfoFile": "tsconfig.tsbuildinfo",
 
-    "types": ["node"],
-    "noEmitOnError": false
+    "types": ["node"]
   },
   "include": ["src/**/*"],
   "exclude": [
