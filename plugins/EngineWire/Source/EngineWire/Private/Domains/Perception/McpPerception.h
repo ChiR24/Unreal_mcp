@@ -13,6 +13,7 @@ class FEditorViewportClient;
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UWorld;
+struct FExpressionInput;
 namespace McpInspectHandlers
 {
 struct FMcpViewCapture;
@@ -164,6 +165,9 @@ bool RendersBlack(const TArray<FLinearColor>& Shown, const TArray<FColor>& Base,
  *  set did not load. */
 TSharedPtr<FJsonObject> AssetRanges(const FString& Root, FString& OutError);
 
+/** What Input reads in Material where that is a constant or a parameter of its own (told in OutSource); false for a graph. */
+ENGINEWIRE_API bool PlainInput(const UMaterialInterface& Material, const FExpressionInput& Input, FLinearColor& Out, FString* OutSource = nullptr);
+
 /** The actors in view as the G-buffer holds them: the viewport drawn in the Buffer Visualization view mode for base
  *  colour, metallic and roughness and put back; lit, opaque actors judged by FPbrJudge, the others skipped. Null with
  *  OutError when the rule set did not load. */
@@ -171,7 +175,7 @@ TSharedPtr<FJsonObject> PbrAsRendered(FEditorViewportClient& Client, const FFram
 
 /** Every texture a material samples, at every quality level and feature level (McpPerceptionTexel). A primitive
  *  component's own GetUsedTextures asks for one quality level, and with EMaterialQualityLevel::Num it found none on 5.8. */
-TArray<UTexture*> UsedTexturesOf(const UMaterialInterface* Material);
+ENGINEWIRE_API TArray<UTexture*> UsedTexturesOf(const UMaterialInterface* Material);
 
 /** 1 when a slot's texel density is Tolerance times its reference or more, -1 at 1 / Tolerance or less, else 0. */
 int32 TexelVerdict(double Ratio, double Tolerance = 4.0);

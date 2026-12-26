@@ -4,10 +4,12 @@
 // animation texture actions (verify_vertex_animation, make_vertex_animation) it adds to manage_effect, and the upscaler
 // actions (verify_upscaler, configure_upscaler) it adds to build_environment. EngineWire's StartupModule loads this
 // module. The rendering compilers live here too, under Private/Domains as they were laid out in core: lighting
-// moods, volumetric lighting, toon looks and glass caustics (build_environment), game juice (manage_effect).
+// moods, volumetric lighting, toon looks and glass caustics (build_environment), game juice (manage_effect), and the finish
+// that keeps a model in plain colours from looking like clay (manage_asset).
 
 #include "Core/Routing/McpConsolidatedActionRouting.h"
 #include "Domains/Effect/McpEffectPrivate.h"
+#include "Domains/Finish/McpFinish.h"
 #include "Domains/Lighting/Mood/McpLightingMood.h"
 #include "Domains/Lighting/Volumetric/McpVolumetricLighting.h"
 #include "Domains/Toon/McpToonLook.h"
@@ -35,6 +37,7 @@ class FEngineWireRenderingModule final : public IModuleInterface
 public:
 	virtual void StartupModule() override
 	{
+		Assets.Register();
 		Effect.Register();
 		Environment.Register();
 	}
@@ -42,9 +45,13 @@ public:
 	{
 		Environment.Unregister();
 		Effect.Unregister();
+		Assets.Unregister();
 	}
 
 private:
+	FMcpActionPack Assets{TEXT("manage_asset"), {
+		{TEXT("finish_model"), &McpFinish::HandleFinishModel, {}},
+	}};
 	FMcpActionPack Effect{TEXT("manage_effect"), {
 		{TEXT("verify_sparse_volume"), &McpVolume::HandleVerifySparseVolume, {}},
 		{TEXT("make_sparse_volume"), &McpVolume::HandleMakeSparseVolume, {}},

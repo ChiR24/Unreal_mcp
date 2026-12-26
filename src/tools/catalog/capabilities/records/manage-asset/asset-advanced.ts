@@ -68,6 +68,17 @@ const NANITE_OUT = schema({
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
 
+// What mesh_masks bakes and how; finish bakes the same.
+const MASK_INPUT = {
+  assetPath: str('One static mesh asset under /Game; engine meshes are refused (duplicate one into /Game first).'),
+  assetPaths: arr('Several of them, done a few each second while other calls go on.'),
+  longestEdge: { type: 'number', description: 'How short edges get, cm, where a mask changes along them and they are halved (default 0: a fortieth of the mesh\'s diagonal). It is also about how wide a worn edge comes out. Below 0 nothing is split.' },
+  maxTriangles: { type: 'integer', minimum: 1, maximum: 2000000, description: 'Splitting stops at this many triangles (default 200000).' },
+  aoDistance: { type: 'number', minimum: 0, description: 'How far something can be and still shut a spot in, cm (default 0: 15 % of the diagonal).' },
+  curvatureScale: { type: 'number', minimum: 0, description: 'Strength of edges and cracks (default 1: a fold of 90 degrees is a full one; 2: one of 45).' },
+  overwrite: bool('Replace vertex colours painted on a mesh (default false: such a mesh is refused with HAS_VERTEX_COLORS; one colour all over is no paint).'),
+};
+
 export const ASSET_ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
   r('create_render_target', 'asset', 'Create a Texture Render Target 2D asset for a scene capture or a Blueprint to draw into: width and height (default 1024, at most 8192), format (default RGBA8), saved unless save is false (saved says whether it was written). A render target already at that path is kept as it is and answered with alreadyExists and its own size; another asset there is ASSET_ALREADY_EXISTS.',
     schema({ name: str('Render target name.'), packagePath: str('Package path (default /Game/Textures).'), renderTargetPath: str('Full asset path, e.g. /Game/RenderTargets/RT_Capture; replaces name and packagePath.'), width: num('Width in pixels (default 1024; 1 to 8192).'), height: num('Height in pixels (default 1024; 1 to 8192).'), format: str('Render target format (default RGBA8): an ETextureRenderTargetFormat name such as R8, RG8, RGBA8, RGBA8_SRGB, R16f, RGBA16f, RGBA32f or RGB10A2, with or without RTF_; FloatRGBA and A2B10G10R10 are accepted too. Another name is refused.'), save: bool('Save after creation. Defaults to true.') }, [], ['name', 'renderTargetPath']),
@@ -189,6 +200,53 @@ export const ASSET_ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
         'The whole project\'s distance fields are off (use system_control.configure_rendering meshDistanceFields).',
       ],
       examples: [ex('Give a rock a finer distance field', { assetPath: '/Game/Meshes/SM_Rock', buildSettings: { DistanceFieldResolutionScale: 2 } }, { success: true, assetPath: '/Game/Meshes/SM_Rock', lodIndex: 0, changed: ['DistanceFieldResolutionScale'], rebuilt: true, saved: true })] }
+  ),
+  r('bake_mesh_masks', 'asset', 'Bake what a crafted surface needs into the vertex colours of static mesh assets, in place: how open each spot is (R: 1 open, 0 shut in), edges (G: 1 minus the edge), cracks (B: 1 minus the crack) and height (A: 0 at the bottom, 1 at the top). A material reads them with one VertexColor node: paint worn off where G is low, dirt where R or B is low. Faces are split where a mask changes, or a flat one, which has corners only, would read as worn all over; shape, slots, normals and UVs stay. Each mesh is rebuilt and saved; undo does not take it back.',
+    schema(MASK_INPUT, [], ['assetPath', 'assetPaths']),
+    schema({
+      success: bool('Operation succeeded.'),
+      meshes: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each mesh: assetPath, triangles, trianglesBefore when some were split, and the mean of its masks: open, edge, crack (0 to 1). One that failed has error.' },
+      details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
+    }, ['success']),
+    WRITE, WRITE_POLICY, MEDIUM,
+    { topics: ['edge wear mask', 'bake ambient occlusion into a mesh asset', 'mask in vertex colors', 'cavity mask'],
+      whenToUse: [
+        'A material of your own needs an occlusion, edge, crack or height mask without textures or unwrapped UVs.',
+      ],
+      whenNotToUse: [
+        'The model should simply be worn and made, not clay (use process=finish, which bakes the masks and gives the material too).',
+        'The mesh is still a dynamic mesh actor (use manage_geometry edit_dynamic_mesh edit=bake_vertex_colors, then convert it).',
+        'The masks are wanted as textures (use manage_geometry.bake_mesh_maps).',
+      ],
+      examples: [ex('Bake masks into two imported props', { assetPaths: ['/Game/Props/SM_Crate', '/Game/Props/SM_Lamp'] }, { success: true, meshes: [{ assetPath: '/Game/Props/SM_Crate', triangles: 4310, trianglesBefore: 412, open: 0.86, edge: 0.12, crack: 0.04 }, { assetPath: '/Game/Props/SM_Lamp', triangles: 9120, trianglesBefore: 3044, open: 0.79, edge: 0.18, crack: 0.09 }] })] }
+  ),
+  // 83 calls went into one game's material for this, and a model had to know what a mask, a grain and a studio light are.
+  r('finish_model', 'asset', 'Give static meshes in plain colours a crafted surface instead of clay: paint worn bright at the rims, dirt in the cracks, a fine grain, and a studio\'s light for them to reflect. Bakes the masks for it into each mesh (as mesh_masks does), makes one shared material (/Game/EngineWire/Finish/M_Finish) and an instance of it for every plain material (MI_<name>_Finish, beside it) that keeps its colour, metal, roughness and glow, and puts those in the mesh\'s slots. Every number can be changed later on the instances, or by calling again, which changes only the numbers it is sent. A slot that takes its colour from textures, is see-through or is worked out by a graph is left as it is, with the reason. Meshes and instances are saved; undo does not take it back.',
+    schema({
+      ...MASK_INPUT,
+      wear: { type: 'number', minimum: 0, maximum: 1, description: 'Paint worn off at the rims (default 0.3).' },
+      dirt: { type: 'number', minimum: 0, maximum: 1, description: 'Dirt in cracks and shut-in places (default 0.5).' },
+      grain: { type: 'number', minimum: 0, maximum: 1, description: 'Unevenness of colour, gloss and surface (default 0.15).' },
+      grainSize: { type: 'number', minimum: 0.05, description: 'How large a grain is, cm (default 5); larger on a building than on a cup.' },
+      vary: { type: 'number', minimum: 0, maximum: 1, description: 'How far the tint drifts from place to place, so that copies of one model differ (default 0.3).' },
+      light: { type: 'number', minimum: 0, maximum: 2, description: 'A studio\'s lamps and walls reflected in the surface, for scenes with little to reflect (default by its gloss: about 0.8 where it is polished, 0.1 where it is matt; 0: only the scene\'s own).' },
+    }, [], ['assetPath', 'assetPaths']),
+    schema({
+      success: bool('Operation succeeded.'),
+      meshes: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each mesh: assetPath, slots (slot with its new material, or with left: why it kept its own), and triangles, open, edge and crack of its bake (absent where the masks were there). One that failed has error.' },
+      details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
+    }, ['success']),
+    WRITE, WRITE_POLICY, MEDIUM,
+    { topics: ['make a model look less like clay', 'crafted surface for models', 'worn edges on a mesh', 'dirt in the cracks', 'weathered models', 'detail on a plain model', 'stylized worn paint'],
+      whenToUse: [
+        'Imported or modeled meshes in plain colours seem made of clay, plastic or toy blocks.',
+        'A set of props should be worn and handmade alike, without textures or UVs.',
+      ],
+      whenNotToUse: [
+        'The model has textures of its own (use manage_asset material and texture actions).',
+        'Only the masks are wanted, for a material of your own (use process=mesh_masks).',
+      ],
+      examples: [ex('Take the clay out of two props', { assetPaths: ['/Game/Props/SM_Crate', '/Game/Props/SM_Lamp'], wear: 0.5 }, { success: true, meshes: [{ assetPath: '/Game/Props/SM_Crate', slots: [{ slot: 'Wood', material: '/Game/Props/MI_Wood_Finish' }], triangles: 4310, trianglesBefore: 412, open: 0.86, edge: 0.12, crack: 0.04 }, { assetPath: '/Game/Props/SM_Lamp', slots: [{ slot: 'Brass', material: '/Game/Props/MI_Brass_Finish' }, { slot: 'Glass', left: 'it is no opaque, lit surface' }], triangles: 9120, trianglesBefore: 3044, open: 0.79, edge: 0.18, crack: 0.09 }] })] }
   ),
   // A mesh could not leave the editor: a DCC tool, a web viewer or a mesh checker outside Unreal had nothing to open.
   r('export_mesh', 'asset', 'Export a static or skeletal mesh asset (or an animation sequence, on its preview mesh) to a file through the editor\'s own exporters: glb (default: one self-contained glTF binary), gltf (JSON with its buffers and textures beside it), fbx or obj. It is written under Saved/Exports unless outputPath says otherwise; the reply gives the path, the size, the files written beside it and any exporter warnings.',

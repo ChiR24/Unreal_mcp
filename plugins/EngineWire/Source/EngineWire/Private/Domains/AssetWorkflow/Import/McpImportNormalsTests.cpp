@@ -25,6 +25,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportReusedTest, "EngineWire.AssetWorkflow
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportOwnMaterialsTest, "EngineWire.AssetWorkflow.ImportOwnMaterials", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportOverDeletedTest, "EngineWire.AssetWorkflow.ImportOverDeleted", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportStoppedTest, "EngineWire.AssetWorkflow.ImportStopped", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportFinishedTest, "EngineWire.AssetWorkflow.ImportFinished", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // The materials a file shares with those already in the folder are listed, not warned of: a set of imports gave 120 warnings a day.
 bool FMcpImportReusedTest::RunTest(const FString& Parameters)
@@ -45,7 +46,7 @@ bool FMcpImportReusedTest::RunTest(const FString& Parameters)
 namespace
 {
 // A flat plate of one metre as a glTF file, its normals leaning 45 degrees from up. bPainted: twice, once in the material Rust,
-// which reads a texture, and once in the material Foo bar.
+// which reads a texture, and once in the material Foo bar, plain orange and two-sided.
 FString McpLeaningPlate(bool bPainted = false)
 {
     const float L = FMath::Sqrt(0.5f);
@@ -54,7 +55,7 @@ FString McpLeaningPlate(bool bPainted = false)
     TArray<uint8> Bytes(reinterpret_cast<const uint8*>(Numbers), sizeof(Numbers));
     Bytes.Append(reinterpret_cast<const uint8*>(Corners), sizeof(Corners));
     const TCHAR* const Paint = TEXT(R"("meshes":[{"name":"Plate","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0},{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":1}]}],
-"materials":[{"name":"Rust","pbrMetallicRoughness":{"baseColorTexture":{"index":0}}},{"name":"Foo bar"}],"textures":[{"source":0}],
+"materials":[{"name":"Rust","pbrMetallicRoughness":{"baseColorTexture":{"index":0}}},{"name":"Foo bar","doubleSided":true,"pbrMetallicRoughness":{"baseColorFactor":[1,0.2,0,1],"metallicFactor":0,"roughnessFactor":0.7}}],"textures":[{"source":0}],
 "images":[{"name":"RustMap","uri":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}],)");
     const TCHAR* const Bare = TEXT(R"("meshes":[{"name":"Plate","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2}]}],)");
     return FString(TEXT(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"name":"Plate"}],)")) + (bPainted ? Paint : Bare) + TEXT(R"(
@@ -240,6 +241,34 @@ bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("without the option the file's own are made"), FPackageName::DoesPackageExist(Root + TEXT("/Old/Rust")) && FPackageName::DoesPackageExist(Root + TEXT("/Old/RustMap")));
         TestFalse(TEXT("with it no Rust"), FPackageName::DoesPackageExist(Root + TEXT("/New/Rust")));
         TestFalse(TEXT("and no texture of its"), FPackageName::DoesPackageExist(Root + TEXT("/New/RustMap")));
+        IFileManager::Get().Delete(*File, false, true, true);
+        return true;
+    }));
+    return true;
+}
+
+// The finish on an imported model: a plain material is read by the names the importer gives its parameters, a textured one stays.
+bool FMcpImportFinishedTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    const FString File = FPaths::ProjectSavedDir() / TEXT("SM_") + Daily->Name + TEXT(".gltf");
+    TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpLeaningPlate(true), *File));
+    Daily->Start(TEXT(R"ew((asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY")
+(let row (nth (asset.process_asset :process "finish" :assetPath "/Game/DAILY/SM_DAILY").meshes 0))
+(return (map s row.slots (try s.left (+ "given " (len (split s.material "MI_Foo_bar_Finish")))))))ew"));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
+    {
+        if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 120.0)
+        {
+            return false;
+        }
+        TestEqual(TEXT("the textured slot says why it stays"), Daily->IsDone() ? Daily->Finish() : FString(), FString(Daily->bOff ? TEXT("") : TEXT("its look comes from textures (RustMap) given 2")));
+        const UMaterialInterface* Finish = Daily->bOff ? nullptr : LoadObject<UMaterialInterface>(nullptr, *(TEXT("/Game/") + Daily->Name + TEXT("/MI_Foo_bar_Finish")));
+        FLinearColor Color;
+        float Rough = 0.0f;
+        TestTrue(TEXT("the plain one keeps its colour, its roughness and both sides"), Daily->bOff || (Finish && Finish->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Color")), Color) &&
+            Color.Equals(FLinearColor(1.0f, 0.2f, 0.0f), 0.01f) && Finish->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Rough")), Rough) && FMath::IsNearlyEqual(Rough, 0.7f, 0.01f) && Finish->IsTwoSided()));
         IFileManager::Get().Delete(*File, false, true, true);
         return true;
     }));

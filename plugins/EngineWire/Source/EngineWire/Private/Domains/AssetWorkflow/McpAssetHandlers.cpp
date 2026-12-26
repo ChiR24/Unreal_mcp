@@ -33,6 +33,12 @@ namespace McpMeshCollision
     bool HandleSetMeshCollision(UEngineWireSubsystem* Bridge, const FString& RequestId,
                                 const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
 }
+// process_asset process=mesh_masks (Finish/McpMeshMasksHandler.cpp).
+namespace McpMeshMasks
+{
+    bool HandleBakeMeshMasks(UEngineWireSubsystem* Bridge, const FString& RequestId,
+                             const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket);
+}
 // process_asset process=unload and reload (Optimization/McpAssetUnload.cpp).
 namespace McpAssetUnload
 {
@@ -234,6 +240,8 @@ bool UEngineWireSubsystem::HandleAssetAction(
     return McpMeshMaterials::HandleSetMeshMaterials(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("set_mesh_collision"))
     return McpMeshCollision::HandleSetMeshCollision(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("bake_mesh_masks"))
+    return McpMeshMasks::HandleBakeMeshMasks(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("set_mesh_build_settings"))
     return McpMeshBuild::HandleSetMeshBuildSettings(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("export_mesh"))

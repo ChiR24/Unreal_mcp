@@ -47,31 +47,8 @@ FRangeInput ReadInput(const UMaterialInterface& Material, const FExpressionInput
     FRangeInput Out;
     const UMaterialExpression* Expression = Input.Expression;
     Out.Channel = Input.OutputIndex == 5 ? 0 : Input.OutputIndex; // 5 is RGBA where a node has it: the colour
-    if (const UMaterialExpressionConstant* Scalar = Cast<UMaterialExpressionConstant>(Expression))
-    {
-        Out.bKnown = true;
-        Out.Constant = FLinearColor(Scalar->R, Scalar->R, Scalar->R);
-        Out.Source = TEXT("constant");
-    }
-    else if (const UMaterialExpressionConstant3Vector* Vector = Cast<UMaterialExpressionConstant3Vector>(Expression))
-    {
-        Out.bKnown = true;
-        Out.Constant = Vector->Constant;
-        Out.Source = TEXT("constant");
-    }
-    else if (const UMaterialExpressionVectorParameter* VectorParameter = Cast<UMaterialExpressionVectorParameter>(Expression))
-    {
-        Out.bKnown = Material.GetVectorParameterValue(FHashedMaterialParameterInfo(VectorParameter->ParameterName), Out.Constant);
-        Out.Source = FString::Printf(TEXT("parameter %s"), *VectorParameter->ParameterName.ToString());
-    }
-    else if (const UMaterialExpressionScalarParameter* ScalarParameter = Cast<UMaterialExpressionScalarParameter>(Expression))
-    {
-        float Value = 0.f;
-        Out.bKnown = Material.GetScalarParameterValue(FHashedMaterialParameterInfo(ScalarParameter->ParameterName), Value);
-        Out.Constant = FLinearColor(Value, Value, Value);
-        Out.Source = FString::Printf(TEXT("parameter %s"), *ScalarParameter->ParameterName.ToString());
-    }
-    else if (const UMaterialExpressionTextureSample* Sample = Cast<UMaterialExpressionTextureSample>(Expression))
+    Out.bKnown = PlainInput(Material, Input, Out.Constant, &Out.Source);
+    if (const UMaterialExpressionTextureSample* Sample = Cast<UMaterialExpressionTextureSample>(Expression))
     {
         Out.Texture = Sample->Texture;
         if (const UMaterialExpressionTextureSampleParameter* Parameter = Cast<UMaterialExpressionTextureSampleParameter>(Sample))
@@ -119,6 +96,42 @@ FString SkipReason(const UMaterial* Base)
     return Blend != BLEND_Opaque && Blend != BLEND_Masked ? TEXT("translucent") : FString();
 }
 } // namespace
+
+bool PlainInput(const UMaterialInterface& Material, const FExpressionInput& Input, FLinearColor& Out, FString* OutSource)
+{
+    const UMaterialExpression* Expression = Input.Expression;
+    FString Source = TEXT("constant");
+    bool bKnown = true;
+    if (const UMaterialExpressionConstant* Scalar = Cast<UMaterialExpressionConstant>(Expression))
+    {
+        Out = FLinearColor(Scalar->R, Scalar->R, Scalar->R);
+    }
+    else if (const UMaterialExpressionConstant3Vector* Vector = Cast<UMaterialExpressionConstant3Vector>(Expression))
+    {
+        Out = Vector->Constant;
+    }
+    else if (const UMaterialExpressionVectorParameter* VectorParameter = Cast<UMaterialExpressionVectorParameter>(Expression))
+    {
+        bKnown = Material.GetVectorParameterValue(FHashedMaterialParameterInfo(VectorParameter->ParameterName), Out);
+        Source = FString::Printf(TEXT("parameter %s"), *VectorParameter->ParameterName.ToString());
+    }
+    else if (const UMaterialExpressionScalarParameter* ScalarParameter = Cast<UMaterialExpressionScalarParameter>(Expression))
+    {
+        float Value = 0.f;
+        bKnown = Material.GetScalarParameterValue(FHashedMaterialParameterInfo(ScalarParameter->ParameterName), Value);
+        Out = FLinearColor(Value, Value, Value);
+        Source = FString::Printf(TEXT("parameter %s"), *ScalarParameter->ParameterName.ToString());
+    }
+    else
+    {
+        return false;
+    }
+    if (OutSource)
+    {
+        *OutSource = Source;
+    }
+    return bKnown;
+}
 
 TSharedPtr<FJsonObject> AssetRanges(const FString& Root, FString& OutError)
 {
