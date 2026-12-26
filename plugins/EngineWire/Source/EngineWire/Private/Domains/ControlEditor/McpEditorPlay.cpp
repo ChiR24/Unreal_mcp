@@ -2,6 +2,7 @@
 
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Play/McpPlaySession.h"
+#include "Foundation/Viewport/McpPictureQuality.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/WorldSettings.h"
 #include "Kismet/GameplayStatics.h"
@@ -19,6 +20,9 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   if (McpHandlerUtils::IsPlaySessionRunning()) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("alreadyPlaying"), true);
+    if (Payload->HasField(TEXT("quality"))) {
+      McpHandlerUtils::AppendWarning(Resp, TEXT("The Play that runs keeps the quality it began with: stop it and play again for another."));
+    }
     SendAutomationResponse(Socket, RequestId, true, TEXT("Play session already active"), Resp, FString());
     return true;
   }
@@ -51,13 +55,19 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   const FString WindowSize = GetJsonStringField(Payload, TEXT("windowSize"));
   // Engine content changed in memory stays out of the engine's save before launch (it is never saved): named on the answer.
   const TArray<FString> EngineContentNotSaved = bSeparate ? McpPlaySession::DirtyEngineContentNames() : TArray<FString>();
+  if (const FString Why = McpPictureQuality::TakeForPlay(Payload); !Why.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
+    return true;
+  }
   if (NetMode == TEXT("standalone")) {
     FString PlayError;
     if (!McpPlaySession::RequestPlayInWindow(WindowSize, PlayError, FilmFps)) {
+      McpPictureQuality::GiveBack(McpPictureQuality::Play);
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"), PlayError, nullptr);
       return true;
     }
   } else if (!WindowSize.IsEmpty()) {
+    McpPictureQuality::GiveBack(McpPictureQuality::Play);
     SendAutomationError(Socket, RequestId, TEXT("windowSize plays one standalone session in a window of its own; networked Play (netMode) runs in the level viewport. Pass one or the other."), TEXT("INVALID_ARGUMENT"));
     return true;
   } else {
@@ -90,6 +100,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
       const bool bRunning = bStarted && Started && McpHandlerUtils::GetPlayWorld() == Started;
       // What drives the running game (playtest) drives only a session started here: one the user started may be played.
       if (bRunning) { McpPlaySession::NoteStarted(Started, RequestId, TEXT("control_editor play")); }
+      else { McpPictureQuality::GiveBack(McpPictureQuality::Play); }
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
       Resp->SetBoolField(TEXT("success"), bRunning);
       if (Started) { Resp->SetStringField(TEXT("pieWorld"), Started->GetOutermost()->GetName()); }

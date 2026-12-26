@@ -12,6 +12,7 @@
 #include "Domains/Play/McpPlaytest.h"
 #include "Domains/Play/Through/McpPlayThrough.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
+#include "Foundation/Viewport/McpPictureQuality.h"
 
 bool UEngineWireSubsystem::HandleControlEditorAction(
     const FString &RequestId, const FString &Action,
@@ -67,8 +68,14 @@ bool UEngineWireSubsystem::HandleControlEditorAction(
     return HandleControlEditorSetGameSpeed(RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("open_asset"))
     return HandleControlEditorOpenAsset(RequestId, Payload, RequestingSocket);
-  if (LowerSub == TEXT("screenshot") || LowerSub == TEXT("take_screenshot"))
+  if (LowerSub == TEXT("screenshot") || LowerSub == TEXT("take_screenshot")) {
+    // Given back as the reply goes out, however many frames later (SendAutomationResponse).
+    if (const FString Why = McpPictureQuality::Take(RequestId, Payload); !Why.IsEmpty()) {
+      SendAutomationError(RequestingSocket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
     return HandleControlEditorScreenshot(RequestId, Payload, RequestingSocket);
+  }
   if (LowerSub == TEXT("pause"))
     return HandleControlEditorPause(RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("resume"))

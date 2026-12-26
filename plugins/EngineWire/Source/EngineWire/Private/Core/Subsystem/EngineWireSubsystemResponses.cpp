@@ -29,6 +29,7 @@
 #include "Serialization/JsonWriter.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsResponses.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/Viewport/McpPictureQuality.h"
 
 namespace
 {
@@ -94,6 +95,7 @@ void UEngineWireSubsystem::SendAutomationResponse(
     // A reply sent inside the handler's still-open transaction waits until the handler returns (McpUndoLedger::Hold).
     if (McpUndoLedger::Hold(RequestId, [this, TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin]()
         { SendAutomationResponse(TargetSocket, RequestId, bSuccess, Message, Result, ErrorCode, Origin); })) { return; }
+    McpPictureQuality::GiveBack(RequestId);
     // From here until it is sent, a path-restricted caller's reply is built as that caller, however late it comes (held
     // until its handler returned, from a ticker or a task, or as the refusal below): what it is told is judged for it.
     const McpReplyScope::FHeldReply HeldReply(RequestId);

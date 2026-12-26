@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots. With `keep` a long batch that stops early keeps what its finished steps did, and names those assets. They work with `round`, `abs`, `floor`, `ceil`, `sqrt`, `min`, `max`, `sum` and `join`, `(wait 2)` lets the game run on for two seconds, and `(include "opening.txt")` takes statements from a file in `Saved/Imports`.
 - **Sheets of pictures**: `read_output_file` takes `paths` and shows up to 36 screenshots on one numbered sheet. A script that takes pictures while the game runs can return them so, in the same call.
 - **`play_through`**: plays the running game with nothing but held and tapped keys (hold D, tap Space), as somebody does who does not know it, and says where that stops getting anywhere: what the player stood against, the texts on the screen and those that came up meanwhile, how often the game put them back, with a picture of each place.
+- **Quality for a picture**: `screenshot` and `play` take `quality`, 0 (low) to 4 (cinematic). The editor's own setting comes back by itself, also after a script that stops.
 - **Your running calls**: `get_task_result` without `taskId` lists them, for a session that has lost an id. `cancel_task` says that what a stopped script had read by then is kept.
 
 </details>

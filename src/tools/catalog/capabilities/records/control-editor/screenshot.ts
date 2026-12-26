@@ -61,6 +61,7 @@ const SCREENSHOT_PROPS = {
     type: 'boolean',
     description: 'true: when shaders are still compiling (after a scalability or material change) or textures and meshes are still building (a level just loaded, an asset just changed), wait for both to finish before capturing, polling without blocking the game thread, for at most 25 seconds; shaderWait in the reply says how long it waited and how many jobs were left. Default false: capture now and report shadersCompiling.'
   },
+  quality: { type: 'integer', minimum: 0, maximum: 4, description: 'Draw this one picture at a scalability level of its own, 0 low, 1 medium, 2 high, 3 epic, 4 cinematic; the editor\'s is put back after it. Left out: as the editor is set. A level not used before compiles shaders: pass waitForShaders with it.' },
   includeMetadata: P.includeMetadata,
   metadata: P.metadata,
   // A review image from the path tracer needed a view mode switch, two console variables and a guess at when the

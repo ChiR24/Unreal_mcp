@@ -5,11 +5,83 @@
 // Nanite mesh as blobs of its coarsest clusters, which read as a broken mesh. The capture compares the frame with
 // the one it recorded on its previous pass and takes the picture again a beat later until two in a row match.
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
+#include "Foundation/Viewport/McpPictureQuality.h"
 #include "Foundation/Viewport/McpPlayerPicture.h"
 
+#include "Editor.h"
 #include "EditorViewportClient.h"
 #include "Misc/Parse.h"
 #include "RHI.h"
+#include "Scalability.h"
+
+namespace McpPictureQuality
+{
+namespace QualityParts
+{
+struct FHeld
+{
+    FString Holder;
+    int32 Level = 0;
+};
+TArray<FHeld> Held;
+Scalability::FQualityLevels Was; // the editor's own, as the first of them found it
+
+void Draw(int32 Level)
+{
+    Scalability::FQualityLevels Levels;
+    Levels.SetFromSingleQualityLevel(Level);
+    Scalability::SetQualityLevels(Levels);
+}
+} // namespace QualityParts
+
+FString Take(const FString& Holder, const TSharedPtr<FJsonObject>& Payload)
+{
+    using namespace QualityParts;
+    if (!Payload.IsValid() || !Payload->HasField(TEXT("quality")))
+    {
+        return FString();
+    }
+    double Level = -1.0;
+    if (!Payload->TryGetNumberField(TEXT("quality"), Level) || Level < 0.0 || Level > 4.0 || Level != FMath::FloorToDouble(Level))
+    {
+        return TEXT("quality is 0 (low), 1 (medium), 2 (high), 3 (epic) or 4 (cinematic).");
+    }
+    if (Held.Num() == 0)
+    {
+        Was = Scalability::GetQualityLevels();
+    }
+    Held.Add({Holder, static_cast<int32>(Level)});
+    Draw(Held.Last().Level);
+    return FString();
+}
+
+FString TakeForPlay(const TSharedPtr<FJsonObject>& Payload)
+{
+    static bool bListens = false;
+    if (!bListens)
+    {
+        bListens = true;
+        FEditorDelegates::EndPIE.AddLambda([](bool) { GiveBack(Play); });
+        FEditorDelegates::CancelPIE.AddLambda([] { GiveBack(Play); });
+    }
+    return Take(Play, Payload);
+}
+
+void GiveBack(const FString& Holder)
+{
+    using namespace QualityParts;
+    if (!IsInGameThread() || Held.RemoveAll([&Holder](const FHeld& Each) { return Each.Holder == Holder; }) == 0)
+    {
+        return; // all of them take it on the game thread
+    }
+    if (Held.Num() > 0)
+    {
+        Draw(Held.Last().Level);
+        return;
+    }
+    Scalability::SetQualityLevels(Was);
+}
+} // namespace McpPictureQuality
 
 TArray<TSharedPtr<FJsonValue>> ViewCaptureWarningsForMcp(FEditorViewportClient* Client)
 {

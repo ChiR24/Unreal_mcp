@@ -1,7 +1,10 @@
 #include "Foundation/Viewport/McpScreenshotResample.h"
+#include "Domains/Scripts/Tests/McpDailyCalls.h"
+#include "Foundation/Viewport/McpPictureQuality.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Scalability.h"
 
 // A destination column times a source side outgrows 32 bits once a side passes about 46000: a 50000-wide strip fitted
 // into a 49833-wide box read before the start of the strip. Each column of the box averages the strip's columns under
@@ -32,6 +35,45 @@ bool FMcpScreenshotResampleWideTest::RunTest(const FString &Parameters) {
     Wrong += Pixel.R != 7 || Pixel.B != 7 || Pixel.G < Shade(First) || Pixel.G > Shade(Last) ? 1 : 0;
   }
   TestEqual(TEXT("each column averages the strip's columns under it"), Wrong, 0);
+  return true;
+}
+
+// A picture drawn at a quality of its own leaves the editor as it was set: held by hand, a picture inside a Play that has one of its
+// own; and asked for in a script, whose picture this editor may refuse to take (-nullrhi has none).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPictureQualityTest, "EngineWire.Foundation.PictureQuality", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPictureQualityTest::RunTest(const FString &Parameters) {
+  (void)Parameters;
+  const Scalability::FQualityLevels Before = Scalability::GetQualityLevels();
+  const auto Shadows = [] { return Scalability::GetQualityLevels().ShadowQuality; };
+  const auto Asks = [](double Level) {
+    const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetNumberField(TEXT("quality"), Level);
+    return Payload;
+  };
+  TestTrue(TEXT("none asked for, none taken"), McpPictureQuality::Take(TEXT("a"), MakeShared<FJsonObject>()).IsEmpty() && Scalability::GetQualityLevels() == Before);
+  TestFalse(TEXT("a level there is not is refused"), McpPictureQuality::Take(TEXT("a"), Asks(7.0)).IsEmpty());
+  TestTrue(TEXT("a Play at medium"), McpPictureQuality::Take(TEXT("a"), Asks(1.0)).IsEmpty() && Shadows() == 1);
+  TestTrue(TEXT("a picture of it at high"), McpPictureQuality::Take(TEXT("b"), Asks(2.0)).IsEmpty() && Shadows() == 2);
+  McpPictureQuality::GiveBack(TEXT("b"));
+  TestEqual(TEXT("then the Play's again"), Shadows(), 1);
+  McpPictureQuality::GiveBack(TEXT("somebody else"));
+  TestEqual(TEXT("whoever took none gives none back"), Shadows(), 1);
+  McpPictureQuality::GiveBack(TEXT("a"));
+  TestTrue(TEXT("and the editor's own at the end"), Scalability::GetQualityLevels() == Before);
+
+  const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+  Daily->Start(TEXT(R"ew((let taken (try (control_editor.screenshot :quality 4 :returnBase64 false :filename "DAILY") "refused"))
+(return (list "asked")))ew"));
+  ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Before, Until = FPlatformTime::Seconds() + 60.0]() -> bool {
+    if (!Daily->IsDone() && FPlatformTime::Seconds() < Until) {
+      return false;
+    }
+    TestEqual(TEXT("a script asks for it"), Daily->Finish(), FString(Daily->bOff ? TEXT("") : TEXT("asked")));
+    TestTrue(TEXT("and has given it back with its picture's reply"), Scalability::GetQualityLevels() == Before);
+    IFileManager::Get().Delete(*(FPaths::ProjectSavedDir() / TEXT("Screenshots") / (Daily->Name + TEXT(".png"))), false, true, true);
+    return true;
+  }));
   return true;
 }
 #endif
