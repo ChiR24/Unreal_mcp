@@ -12,10 +12,15 @@ bool HandleCreateMaterial(UEngineWireSubsystem* Bridge, const FString& RequestId
       Bridge->SendAutomationError(Socket, RequestId, EnumError, TEXT("INVALID_ENUM"));
       return true;
     }
-    FString Name, ValidatedPath;
+    FString Name, ValidatedPath, Asked = GetJsonStringField(Payload, TEXT("name")), Folder = GetJsonStringField(Payload, TEXT("path"));
+    if (Asked.IsEmpty()) { // materialPath /Game/Props/M_Wood, or with .M_Wood
+      const FString Whole = GetJsonStringField(Payload, TEXT("materialPath"));
+      Folder = FPaths::GetPath(Whole);
+      Asked = FPaths::GetBaseFilename(Whole);
+    }
     bool bParentFolderCreated = false;
-    if (!PrepareNewMaterialAsset(Bridge, RequestId, Socket, GetJsonStringField(Payload, TEXT("name")),
-                                 GetJsonStringField(Payload, TEXT("path")), TEXT("/Game/Materials"), TEXT("Material"),
+    if (!PrepareNewMaterialAsset(Bridge, RequestId, Socket, Asked,
+                                 Folder, TEXT("/Game/Materials"), TEXT("Material"),
                                  Name, ValidatedPath, bParentFolderCreated)) {
       return true;
     }

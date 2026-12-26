@@ -143,6 +143,14 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (let page (asset.list :path "/Engine/BasicShapes" :limit 5000))
 (return (list (len (filter a named.actors (> (len a.properties) 0))) (len (filter a shaped.actors (== a.label "DAILY_B"))) (len found.functions) (len first.location) (> (len page.assets) 4)))
 )ew")), FString(TEXT("5 1 1 3 1")));
+        TestEqual(TEXT("a material by its full path, a component named beside its property, one line without a list and its ends as lists"), Daily.Run(TEXT(R"ew(
+(material.create_material :materialPath "/Game/DAILY/M_DAILY_2" :twoSided true)
+(blueprint.edit_scs :edit "modify" :blueprintPath "/Game/DAILY/BP_DAILY" :compile true :applyAndSave true :operations (list (obj :type "add_component" :componentName "Shape" :componentClass "StaticMeshComponent")))
+(inspect.set_property :blueprintPath "/Game/DAILY/BP_DAILY" :componentName "Shape" :propertyName "BoundsScale" :value 3)
+(let own (inspect.get_property :blueprintPath "/Game/DAILY/BP_DAILY" :componentName "Shape" :propertyNames (list "BoundsScale" "Shape.CachedMaxDrawDistance")).properties)
+(let down (nth (inspect.raycast_world :start (list 100 0 500200) :end (list 100 0 499900)).hits 0))
+(return (list (asset.query_asset :lookup "exists" :assetPath "/Game/DAILY/M_DAILY_2").exists own.0.value (len own) (== down.actorName "DAILY_B") (round down.location.z)))
+)ew")), FString(TEXT("1 3 2 1 500000")));
     }
     return true;
 }

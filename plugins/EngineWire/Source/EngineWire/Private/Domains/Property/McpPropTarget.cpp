@@ -123,6 +123,11 @@ bool ResolvePropertyTarget(UEngineWireSubsystem& Bridge, const FString& RequestI
                                TEXT("INVALID_PROPERTY"));
     return false;
   }
+  // componentName CameraBoom with propertyName TargetArmLength is CameraBoom.TargetArmLength, which may be sent as well.
+  const FString Component = GetJsonStringField(Payload, TEXT("componentName")).TrimStartAndEnd();
+  if (!Component.IsEmpty() && !Out.PropertyName.StartsWith(Component + TEXT("."))) {
+    Out.PropertyName = Component + TEXT(".") + Out.PropertyName;
+  }
 
   if (!Out.BlueprintPath.IsEmpty()) {
     FString NormalizedPath;

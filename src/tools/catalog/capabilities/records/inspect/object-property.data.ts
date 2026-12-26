@@ -147,10 +147,10 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
         items: {
           type: 'object', additionalProperties: false,
           properties: {
-            origin: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Ray start {x, y, z} in the mesh\'s local space, in cm; start outside the mesh to find its outer surface.' },
-            direction: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Ray direction {x, y, z}; any length, it is normalized.' },
-            start: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Line start {x, y, z} in local space, with end in place of origin and direction (the form raycast_world takes).' },
-            end: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Line end {x, y, z} in local space; nothing past it is reported.' },
+            origin: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Ray start {x, y, z} in the mesh\'s local space, in cm; start outside the mesh to find its outer surface.' },
+            direction: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Ray direction {x, y, z}; any length, it is normalized.' },
+            start: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Line start {x, y, z} in local space, with end in place of origin and direction (the form raycast_world takes).' },
+            end: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Line end {x, y, z} in local space; nothing past it is reported.' },
           },
         },
         description: 'Rays in the mesh\'s local space, each {origin, direction} or {start, end}; each answers in hits at the same index.',
@@ -468,17 +468,19 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
         items: {
           type: 'object', additionalProperties: false, required: ['start', 'end'],
           properties: {
-            start: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Line start {x, y, z} in world space, in cm.' },
-            end: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Line end {x, y, z} in world space; nothing past it is reported.' },
+            start: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Line start {x, y, z} in world space, in cm.' },
+            end: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Line end {x, y, z} in world space; nothing past it is reported.' },
           },
         },
         description: 'Lines in world space; each answers in hits at the same index.',
       },
+      start: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Of one line in place of rays: where it starts, {x, y, z} in world space, in cm.' },
+      end: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Where that line ends.' },
       channel: { type: 'string', description: 'Collision channel traced: Visibility (default), Camera, WorldStatic, WorldDynamic, Pawn, PhysicsBody, Vehicle, Destructible, or a project trace channel by its name. What blocks depends on each component\'s response to that channel: most meshes block Visibility, a character capsule blocks Pawn.' },
       traceComplex: { type: 'boolean', description: 'Trace the render triangles of meshes that allow it instead of their simple collision (default false: the shapes the game\'s movement collides with).' },
       ignoreActors: { type: 'array', items: { type: 'string' }, description: 'Actors (label, name or path) the lines pass through, such as the player pawn a line starts inside; an unknown name is refused, and so are more than 100.' },
     },
-    required: ['rays'],
+    requiredOneOf: ['rays', 'start'],
     effect: 'read',
     exampleInput: { action: 'raycast_world', rays: [{ start: { x: 0, y: 0, z: 1000 }, end: { x: 0, y: 0, z: -1000 } }] },
     exampleOutput: { success: true, hitCount: 1, hits: [{ hit: true, location: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 }, distance: 1000, actorName: 'Floor', componentName: 'StaticMeshComponent0' }] },
@@ -596,7 +598,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     // enforces (propertyPath alone used to be refused by a required propertyName);
     // a missing target is refused by the handler, naming the four spellings.
     inputProps: {
-      objectPath: P.runtimeObjectPath, actorName: P.actorName, name: P.name, blueprintPath: P.blueprintPath, propertyName: P.propertyNameWithElements, propertyPath: P.propertyPath,
+      objectPath: P.runtimeObjectPath, actorName: P.actorName, name: P.name, blueprintPath: P.blueprintPath, componentName: { type: 'string', description: 'The component of the actor or Blueprint whose property is meant, in place of its name before the property\'s (CameraBoom.TargetArmLength).' }, propertyName: P.propertyNameWithElements, propertyPath: P.propertyPath,
       propertyNames: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 64, description: 'Several properties of the same target in one call, in place of propertyName: each read as a single call would (dotted paths too, such as CharacterMovement.MaxWalkSpeed). Answered under properties; a name that does not resolve is listed under missingProperties with the reason, and the others still answer. The target is checked once first: one that is missing is refused as a single read is (OBJECT_NOT_FOUND), not once per name; a call where no name resolves fails with the code they share (PROPERTY_NOT_FOUND), or PROPERTY_BATCH_INCOMPLETE when they failed for different reasons.' },
       objectPaths: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 64, description: 'The same read on several objects in one call, in place of objectPath: each entry is a target as objectPath takes it (an actor by name or label, an asset, a class default, PlayerPawn), read as a single call would be, propertyNames included. Answered under targets; a target that cannot be read carries its error and errorCode, and the others still answer (a reason several targets share is written out for the first of them: the others read "The same as for <that objectPath>."). A call that reads none fails with the code the targets share (OBJECT_NOT_FOUND when none of them exists), or PROPERTY_BATCH_INCOMPLETE when they failed for different reasons.' },
     },
@@ -628,7 +630,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       'A value the object works out from another of its settings: the object puts the write back and the call fails with PROPERTY_SET_FAILED naming both values, so change that setting instead. A value the object only adjusts (a clamp) is written, and the message names what it became.',
     ],
     inputProps: {
-      objectPath: P.runtimeObjectPath, actorName: P.actorName, name: P.name, blueprintPath: P.blueprintPath, propertyName: P.propertyNameWithElements, propertyPath: P.propertyPath, value: P.value, markDirty: P.markDirty,
+      objectPath: P.runtimeObjectPath, actorName: P.actorName, name: P.name, blueprintPath: P.blueprintPath, componentName: { type: 'string', description: 'The component of the actor or Blueprint whose property is meant, in place of its name before the property\'s (CameraBoom.TargetArmLength).' }, propertyName: P.propertyNameWithElements, propertyPath: P.propertyPath, value: P.value, markDirty: P.markDirty,
       properties: {
         type: 'object',
         additionalProperties: true,

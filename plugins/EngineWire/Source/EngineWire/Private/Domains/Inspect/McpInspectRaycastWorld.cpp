@@ -39,11 +39,16 @@ bool HandleInspectRaycastWorldAction(
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket)
 {
     UWorld *World = McpHandlerUtils::GetPlayOrEditorWorld();
+    const TArray<TSharedPtr<FJsonValue>> Single = {MakeShared<FJsonValueObject>(Payload)}; // its own start and end
     const TArray<TSharedPtr<FJsonValue>> *Rays = nullptr;
-    if (!Payload->TryGetArrayField(TEXT("rays"), Rays) || !Rays || Rays->Num() == 0 || Rays->Num() > 256)
+    if (!Payload->TryGetArrayField(TEXT("rays"), Rays) && Payload->HasField(TEXT("start")) && Payload->HasField(TEXT("end")))
+    {
+        Rays = &Single;
+    }
+    if (!Rays || Rays->Num() == 0 || Rays->Num() > 256)
     {
         Bridge.SendAutomationError(RequestingSocket, RequestId,
-            TEXT("rays is required: 1-256 entries of {start, end} in world space."), TEXT("INVALID_ARGUMENT"));
+            TEXT("rays (1-256 entries of {start, end} in world space) or start and end of one line are required."), TEXT("INVALID_ARGUMENT"));
         return true;
     }
     const FString ChannelName = GetJsonStringField(Payload, TEXT("channel"));
