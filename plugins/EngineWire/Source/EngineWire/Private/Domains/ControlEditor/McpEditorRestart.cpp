@@ -60,8 +60,8 @@ bool UEngineWireSubsystem::HandleControlEditorRestart(
   const bool bBlockedByUnsaved = DirtyNames.Num() > 0 && !bDiscardUnsaved;
   // A restart answered "requested" while a render went on writing frames, and cut it off.
   if (McpMovieRenderRunning() && !GetJsonBoolField(Payload, TEXT("validateOnly"), false)) {
-    McpPrequeueGate::RefundUnchangedConsent(RequestId); // refused before anything: the grant is issued again
-    SendStandardErrorResponse(this, Socket, RequestId, TEXT("RENDER_IN_PROGRESS"), McpMovieRenderRunningMessage(), nullptr);
+    const FString Holds = McpPrequeueGate::RefundUnchangedConsent(RequestId); // refused before anything: the grant is issued again
+    SendStandardErrorResponse(this, Socket, RequestId, TEXT("RENDER_IN_PROGRESS"), McpMovieRenderRunningMessage() + Holds, nullptr);
     return true;
   }
 
@@ -100,14 +100,14 @@ bool UEngineWireSubsystem::HandleControlEditorRestart(
     Details->SetArrayField(TEXT("unsavedPackages"), NameValues);
     Details->SetNumberField(TEXT("unsavedCount"), DirtyNames.Num());
     // Nothing closed or restarted: the grant is issued again, so the retry with discardUnsaved needs no new describe.
-    McpPrequeueGate::RefundUnchangedConsent(RequestId);
+    const FString Holds = McpPrequeueGate::RefundUnchangedConsent(RequestId);
     SendStandardErrorResponse(
         this, Socket, RequestId, TEXT("UNSAVED_CHANGES"),
         FString::Printf(
             TEXT("%d package(s) have unsaved changes that %s would "
                  "discard. Save them with control_editor.save_all, or pass "
-                 "discardUnsaved to go ahead anyway."),
-            DirtyNames.Num(), bRelaunch ? TEXT("a restart") : TEXT("closing the editor")),
+                 "discardUnsaved to go ahead anyway.%s"),
+            DirtyNames.Num(), bRelaunch ? TEXT("a restart") : TEXT("closing the editor"), *Holds),
         Details);
     return true;
   }

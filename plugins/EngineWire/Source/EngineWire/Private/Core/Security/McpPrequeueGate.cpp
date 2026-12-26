@@ -203,9 +203,11 @@ void NoteDispatchStarted(const FString& RequestId)
 	RememberBurnedNonce(TEXT("dispatched:") + RequestId, TakeBurnedNonce(RequestId));
 }
 
-void RefundUnchangedConsent(const FString& RequestId)
+FString RefundUnchangedConsent(const FString& RequestId)
 {
-	FMcpConsentLedger::Get().Refund(TakeBurnedNonce(TEXT("dispatched:") + RequestId));
+	const FString Nonce = TakeBurnedNonce(TEXT("dispatched:") + RequestId);
+	FMcpConsentLedger::Get().Refund(Nonce);
+	return Nonce.IsEmpty() ? FString() : FString(TEXT(" The consent grant you sent still holds: send it again with the next try."));
 }
 
 void RefundConsentForRequest(const FString& RequestId)

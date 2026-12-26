@@ -447,7 +447,7 @@ describe('consent nonces are minted by the server and required on native /mcp', 
   // changed nothing hands the grant back, and each such handler is listed here on purpose.
   it('a grant is refunded only before its handler started, or by a handler that vouches it changed nothing', () => {
     const gate = gateOrder();
-    const started = gate.slice(gate.indexOf('void NoteDispatchStarted('), gate.indexOf('void RefundUnchangedConsent('));
+    const started = gate.slice(gate.indexOf('void NoteDispatchStarted('), gate.indexOf('FString RefundUnchangedConsent('));
     expect(started).toContain('RememberBurnedNonce(TEXT("dispatched:") + RequestId, TakeBurnedNonce(RequestId));');
     const refund = gate.slice(gate.indexOf('void RefundConsentForRequest('), gate.indexOf('void ForgetConsentForRequest('));
     expect(refund).not.toContain('dispatched:');

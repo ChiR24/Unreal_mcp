@@ -82,8 +82,9 @@ void NoteDispatchStarted(const FString& RequestId);
 
 // The handler of RequestId refused, and knows it changed nothing (it touched nothing yet, or put back all it touched):
 // the grant its request burned is issued again, so a typo in a write does not cost a describe for a fresh one. Call it
-// only from such a refusal; a request that succeeded keeps its grant spent whatever comes after.
-void RefundUnchangedConsent(const FString& RequestId);
+// only from such a refusal; a request that succeeded keeps its grant spent whatever comes after. What it answers goes behind
+// the refusal's message: that the grant still holds, nothing where none was sent. Untold, callers fetched a fresh one.
+FString RefundUnchangedConsent(const FString& RequestId);
 
 // Full gate in refusal order: scope, consent, project, path, console command,
 // then quota. Quota is charged last so a request refused on authorization does

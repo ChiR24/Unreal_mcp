@@ -78,9 +78,9 @@ bool RefuseRolledBack(const McpBlueprintGraphHandlers::FActionContext& Context, 
         Context.SendErrorWithDetails(TEXT("Rollback incomplete. Inspect the Blueprint before saving or retrying."), TEXT("ROLLBACK_INCOMPLETE"), Details);
         return true;
     }
-    if (Details) Context.SendErrorWithDetails(Message, Code, Details);
-    else Context.SendError(Message, Code);
-    McpPrequeueGate::RefundUnchangedConsent(Context.RequestId);
+    const FString Said = Message + McpPrequeueGate::RefundUnchangedConsent(Context.RequestId);
+    if (Details) Context.SendErrorWithDetails(Said, Code, Details);
+    else Context.SendError(Said, Code);
     return true;
 }
 
@@ -96,11 +96,10 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     }
     // A refusal before the compile changed nothing (a build that fails is rolled back first), so it hands the consent
     // grant back: a mistyped node name used to cost a describe for a fresh one.
-    const auto Unchanged = [&Context]() { McpPrequeueGate::RefundUnchangedConsent(Context.RequestId); return true; };
+    const auto Refuse = [&Context](const FString& Message, const FString& Why) { return RefuseRolledBack(Context, Message, Why, nullptr); };
     if (GEditor && GEditor->IsPlaySessionInProgress())
     {
-        Context.SendError(TEXT("Stop Play In Editor first: compiling a Blueprint during PIE reinstances the running game."), TEXT("PIE_ACTIVE"));
-        return Unchanged();
+        return Refuse(TEXT("Stop Play In Editor first: compiling a Blueprint during PIE reinstances the running game."), TEXT("PIE_ACTIVE"));
     }
     UBlueprint* Blueprint = Context.Blueprint;
     FString Code, ErrorCode = TEXT("CODE_PARSE_ERROR");
@@ -109,8 +108,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     TArray<FString> Taken;
     if (!CodeToWrite(Context, Code, Error, ErrorCode, Taken) || !ParseSExpr(Code, Forms, Error) || Forms.Num() == 0 || !InsideCallersPaths(Forms, Error, ErrorCode))
     {
-        Context.SendError(Error.IsEmpty() ? TEXT("code holds no form: write (event Name ...) or (fn Name (params) ...).") : Error, ErrorCode);
-        return Unchanged();
+        return Refuse(Error.IsEmpty() ? FString(TEXT("code holds no form: write (event Name ...) or (fn Name (params) ...).")) : Error, ErrorCode);
     }
     OperatorHeadsToForms(Forms);
     TOptional<McpBlueprintBehaviour::FSnapshot> Early; // from before the functions this write makes, when it makes any
@@ -133,8 +131,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     LoadBlueprintsNamedIn(Forms);
     const McpBlueprintBehaviour::FSnapshot Before = Early.IsSet() ? *Early : McpBlueprintBehaviour::TakeSnapshot(Blueprint);
     if (!Before.bRecoveryReady) {
-        Context.SendError(TEXT("Could not preserve the prior Blueprint. No code was written."), TEXT("BACKUP_FAILED"));
-        return Unchanged();
+        return Refuse(TEXT("Could not preserve the prior Blueprint. No code was written."), TEXT("BACKUP_FAILED"));
     }
     // After the snapshot: a dirty Blueprint compiles there, and spawners gathered before name its old skeleton's members
     // (FollowMenu reads the Blueprint's own again for the same reason).

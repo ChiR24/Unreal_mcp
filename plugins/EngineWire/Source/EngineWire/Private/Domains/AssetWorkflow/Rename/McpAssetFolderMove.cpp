@@ -125,9 +125,9 @@ bool HandleMoveFolder(UEngineWireSubsystem* Bridge, const FString& RequestId, co
     }
     if (World->GetOutermost()->IsDirty())
     {
-        McpPrequeueGate::RefundUnchangedConsent(RequestId); // nothing moved yet: the grant is issued again
+        const FString Holds = McpPrequeueGate::RefundUnchangedConsent(RequestId); // nothing moved yet: the grant is issued again
         Bridge->SendAutomationError(Socket, RequestId,
-                                    FString::Printf(TEXT("%s is open with unsaved changes; save it first (control_editor save_all)."), *Current),
+                                    FString::Printf(TEXT("%s is open with unsaved changes; save it first (control_editor save_all).%s"), *Current, *Holds),
                                     TEXT("UNSAVED_CHANGES"));
         return true;
     }

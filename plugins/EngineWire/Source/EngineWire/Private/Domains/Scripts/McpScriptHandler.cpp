@@ -139,8 +139,8 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     using namespace ScriptHandlerParts;
     auto Refuse = [&](const FString& Code, const FString& Message)
     {
-        if (!Trial.IsValid()) McpPrequeueGate::RefundUnchangedConsent(RequestId); // a trial may follow one that ran
-        Subsystem.SendAutomationError(Socket, RequestId, Sentence(Message) + TEXT(" Nothing ran."), Code);
+        const FString Holds = Trial.IsValid() ? FString() : McpPrequeueGate::RefundUnchangedConsent(RequestId); // a trial may follow one that ran
+        Subsystem.SendAutomationError(Socket, RequestId, Sentence(Message) + TEXT(" Nothing ran.") + Holds, Code);
         return true;
     };
     FMcpCapabilityPrincipal Principal;
