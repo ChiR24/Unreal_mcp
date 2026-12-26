@@ -46,6 +46,16 @@ bool FMcpDailyHalfMadeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("which is said, with the way back: ") + Said, Said.Contains(TEXT("cleanupCall deletes them")) && Said.Contains(TEXT("process reload")));
     Daily.Run(TEXT(R"((asset.process_asset :process "reload" :assetPaths (list "/Game/DAILY/MI_DAILY") :discardUnsaved true))"));
     TestTrue(TEXT("read from its file it has its colour"), IsGreen());
+    // An asset that was there before the script goes back in its file too: undo reaches the editor's copy alone.
+    Daily.bStops = true;
+    const FString Again = Daily.Run(TEXT(R"ew(
+(material.set_material_parameter :parameterKind "vector" :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Color" :value (list 0 0 1 1))
+(control_actor.get_transform :actorName "DAILY_None")
+)ew"));
+    Daily.bStops = false;
+    TestTrue(TEXT("one that was there has its colour back, with nothing left to say of its file: ") + Again, IsGreen() && !Again.Contains(TEXT("filesNotUndone")));
+    Daily.Run(TEXT(R"((asset.process_asset :process "reload" :assetPaths (list "/Game/DAILY/MI_DAILY") :discardUnsaved true))"));
+    TestTrue(TEXT("and has it in its file"), IsGreen());
     return true;
 }
 

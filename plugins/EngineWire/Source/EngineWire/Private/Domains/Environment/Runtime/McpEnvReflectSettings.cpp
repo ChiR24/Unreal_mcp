@@ -1,5 +1,6 @@
 #include "Domains/Environment/McpEnvShared.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Foundation/Reflection/McpReflectedInvoke.h"
 #include "Engine/TextureCube.h"
 #include "UObject/Script.h"
@@ -226,8 +227,8 @@ int32 McpApplyPayloadSettings(UObject *Target, const TSharedPtr<FJsonObject> &Pa
     };
 
     // Recorded before the generic pass writes: after it, the undo record held the new values and undo restored
-    // nothing. false: a call that applies nothing leaves the package clean.
-    Target->Modify(false);
+    // nothing. A call that applies nothing leaves the package clean.
+    FMcpOwnTransaction::Record(Target);
     int32 TotalApplied = SkyApplied + RotationApplied + ApplyObject(Payload);
 
     const TSharedPtr<FJsonObject> *SettingsObj = nullptr;

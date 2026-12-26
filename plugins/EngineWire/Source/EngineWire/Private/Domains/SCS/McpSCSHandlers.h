@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Blueprint.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "ScopedTransaction.h"
 namespace McpScsPropagate { struct FDefaults; }
 
@@ -36,9 +37,8 @@ struct FMcpScsEditStep {
   // Blueprint editor sets the flag as it opens its own step), and Modify() records nothing without it. Nothing is marked
   // dirty here: the edit may still be refused, and one that is made marks the Blueprint modified itself.
   static void Record(UObject *Template) {
-    if (bOwnStepOpen && Template) {
-      Template->SetFlags(RF_Transactional);
-      Template->Modify(false);
+    if (bOwnStepOpen) {
+      FMcpOwnTransaction::Record(Template);
     }
   }
   void Close() {
@@ -60,7 +60,7 @@ struct FMcpScsBatchStep {
     if (!GUndo) {
       Open() = MakeUnique<FScopedTransaction>(FText::FromString(TEXT("Edit Components")));
       FMcpScsEditStep::bOwnStepOpen = true;
-      Blueprint->Modify(false);
+      FMcpOwnTransaction::Record(Blueprint);
     }
   }
   static void End() {

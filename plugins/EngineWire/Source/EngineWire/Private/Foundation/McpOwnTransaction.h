@@ -12,6 +12,7 @@
 #include "Editor/TransBuffer.h"
 #include "ScopedTransaction.h"
 #include "Templates/UniquePtr.h"
+#include "UObject/Package.h"
 #include "UObject/UObjectHash.h"
 #include "UObject/WeakObjectPtr.h"
 
@@ -74,7 +75,7 @@ public:
 	{
 		TUniquePtr<FMcpOwnTransaction> Step;
 		FText Title;
-		/** Records what the request may change (Modify(false) on each object), run as every step opens. */
+		/** Records what the request may change (Record on each object), run as every step opens. */
 		TFunction<void()> Record;
 		/** The steps kept so far, oldest first. */
 		TArray<FGuid> Kept;
@@ -142,6 +143,19 @@ public:
 		return bAll;
 	}
 
+	/** Records Object in the open step before an edit that may yet be refused, so nothing is marked dirty. Its package goes with it: the
+	 *  engine records one only once it was marked inside a step, and ours are marked after the edit. Undone after a save, such an edit
+	 *  left the package looking saved while its file still held what was undone. */
+	static void Record(UObject* Object)
+	{
+		if (Object)
+		{
+			Object->SetFlags(RF_Transactional);
+			Object->GetPackage()->SetFlags(RF_Transactional);
+			Object->Modify(false);
+		}
+	}
+
 	/** Records Asset and every object inside it in the open step, before an edit of them; marks nothing dirty. */
 	static void RecordAsset(UObject* Asset)
 	{
@@ -149,8 +163,7 @@ public:
 		{
 			if (!Object->HasAnyFlags(RF_Transient))
 			{
-				Object->SetFlags(RF_Transactional);
-				Object->Modify(false);
+				Record(Object);
 			}
 		};
 		if (Asset)

@@ -38,7 +38,7 @@ FSCSHandlers::ReparentSCSComponent(const FString &BlueprintPath,
   // construction script as they change them, and the step ends before each compile. A return before a compile (a
   // refusal, or a part already under that parent) leaves none.
   FMcpScsEditStep Step(TEXT("Reparent Component"));
-  Blueprint->Modify(false);
+  FMcpOwnTransaction::Record(Blueprint);
   USCS_Node *NewParentNode = nullptr;
   if (McpSCSHandlers::IsSCSRootAlias(SCS, NewParentName)) {
     // The engine's root: null when native or a parent Blueprint's, whose children sit at the top of the SCS, and the

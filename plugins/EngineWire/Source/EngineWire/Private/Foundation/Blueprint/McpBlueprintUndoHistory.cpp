@@ -1,5 +1,6 @@
 #include "Foundation/Blueprint/McpBlueprintUndoStep.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
+#include "Foundation/McpOwnTransaction.h"
 
 #include "EdGraph/EdGraph.h"
 #include "EdGraph/EdGraphNode.h"
@@ -35,12 +36,12 @@ void McpRecordBlueprintEdit(UBlueprint* Blueprint)
     {
         return;
     }
-    Blueprint->Modify(false);
+    FMcpOwnTransaction::Record(Blueprint);
     TArray<UEdGraph*> Graphs;
     Blueprint->GetAllGraphs(Graphs);
     for (UEdGraph* Graph : Graphs)
     {
-        Graph->Modify(false);
+        FMcpOwnTransaction::Record(Graph);
         // The Modify() of a node made without the flag records nothing: undo left its settings and links as the call set them.
         for (UEdGraphNode* Node : Graph->Nodes)
         {
@@ -59,14 +60,13 @@ void McpRecordClassDefaults(UBlueprint* Blueprint)
     {
         return;
     }
-    Blueprint->Modify(false);
+    FMcpOwnTransaction::Record(Blueprint);
     TArray<UObject*> Objects;
     Defaults->GetDefaultSubobjects(Objects);
     Objects.Add(Defaults);
     for (UObject* Object : Objects)
     {
-        Object->SetFlags(RF_Transactional);
-        Object->Modify(false);
+        FMcpOwnTransaction::Record(Object);
     }
 }
 

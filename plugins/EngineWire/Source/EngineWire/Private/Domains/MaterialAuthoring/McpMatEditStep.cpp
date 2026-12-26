@@ -1,6 +1,7 @@
 #include "Domains/MaterialAuthoring/McpMatEditStep.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/McpOwnTransaction.h"
 
 #include "Materials/Material.h"
 #include "Materials/MaterialExpression.h"
@@ -26,7 +27,7 @@ FMcpMaterialEditStep::FMcpMaterialEditStep(UObject* Host, const TSharedPtr<FJson
     {
         return;
     }
-    Host->Modify(false);
+    FMcpOwnTransaction::Record(Host);
     // A material instance holds its overrides itself: there is no graph to record with it.
     UMaterial* Material = Cast<UMaterial>(Host);
     UMaterialFunction* Function = Cast<UMaterialFunction>(Host);
@@ -36,13 +37,10 @@ FMcpMaterialEditStep::FMcpMaterialEditStep(UObject* Host, const TSharedPtr<FJson
     }
     if (UObject* Data = Material ? MCP_MATERIAL_GRAPH_HOLDER(Material) : MCP_MATERIAL_GRAPH_HOLDER(Function))
     {
-        Data->Modify(false);
+        FMcpOwnTransaction::Record(Data);
     }
     for (UMaterialExpression* Expression : (Material ? MCP_GET_MATERIAL_EXPRESSIONS(Material) : MCP_GET_FUNCTION_EXPRESSIONS(Function)))
     {
-        if (Expression)
-        {
-            Expression->Modify(false);
-        }
+        FMcpOwnTransaction::Record(Expression);
     }
 }

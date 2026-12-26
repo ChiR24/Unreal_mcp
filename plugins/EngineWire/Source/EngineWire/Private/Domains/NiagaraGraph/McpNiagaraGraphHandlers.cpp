@@ -3,6 +3,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "Domains/NiagaraGraph/McpNiagaraGraphPrivate.h"
 #include "Domains/NiagaraGraph/McpNiagaraModuleOrder.h"
 #include "Domains/NiagaraAuthoring/McpNiagaraContext.h"
@@ -199,10 +200,7 @@ bool UEngineWireSubsystem::HandleNiagaraGraphAction(
                 // The module's inputs are keys of the scripts' rapid-iteration stores: the scripts are recorded in the step.
                 for (UNiagaraScript* Script : McpNiagaraAuthoringHandlers::GatherModuleInputScripts(System))
                 {
-                    if (Script)
-                    {
-                        Script->Modify(false);
-                    }
+                    FMcpOwnTransaction::Record(Script);
                 }
                 bRemoved = McpNiagaraGraphHandlers::RemoveNiagaraGraphNodeSafely(TargetGraph, TargetNode, RemovalError, RemovedCount);
                 if (!bRemoved)

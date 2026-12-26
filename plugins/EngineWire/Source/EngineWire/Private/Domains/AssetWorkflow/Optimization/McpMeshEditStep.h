@@ -20,11 +20,7 @@ struct FMcpMeshHandOver : FMcpOwnTransaction::FHandOver
             const UStaticMesh* Static = Cast<UStaticMesh>(Asset);
             for (UObject* Object : {Asset, Static ? static_cast<UObject*>(Static->GetBodySetup()) : nullptr})
             {
-                if (Object)
-                {
-                    Object->SetFlags(RF_Transactional);
-                    Object->Modify(false);
-                }
+                FMcpOwnTransaction::Record(Object);
             }
         }))
     {

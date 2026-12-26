@@ -12,6 +12,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "WidgetBlueprint.h"
 
 bool UEngineWireSubsystem::HandleManageWidgetAuthoringAction(
@@ -83,14 +84,9 @@ bool UEngineWireSubsystem::HandleManageWidgetAuthoringAction(
         {
             return;
         }
-        const auto RecordObject = [](UObject* Object)
-        {
-            Object->SetFlags(RF_Transactional);
-            Object->Modify(false);
-        };
-        Blueprint->Modify(false);
-        RecordObject(Blueprint->WidgetTree);
-        Blueprint->WidgetTree->ForEachWidget([&RecordObject](UWidget* Widget) { RecordObject(Widget); });
+        FMcpOwnTransaction::Record(Blueprint);
+        FMcpOwnTransaction::Record(Blueprint->WidgetTree);
+        Blueprint->WidgetTree->ForEachWidget([](UWidget* Widget) { FMcpOwnTransaction::Record(Widget); });
         // An animation's bindings, and inside it the scene with its tracks, sections and keys.
         for (int32 Index = 0; Index < Blueprint->Animations.Num(); ++Index)
         {

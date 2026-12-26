@@ -7,6 +7,7 @@
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpOwnTransaction.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Security/McpSafeReflectionTarget.h"
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropElements.h"
@@ -40,7 +41,7 @@ void KeepDeclaredDefault(UBlueprint* Blueprint, UObject* DefaultObject, const FS
   }
   FString Text;
   MCP_PROPERTY_EXPORT_TEXT(Variable, Text, Variable->ContainerPtrToValuePtr<void>(DefaultObject), nullptr, nullptr, PPF_None);
-  Blueprint->Modify(false); // into the undo step the write is in
+  FMcpOwnTransaction::Record(Blueprint); // into the undo step the write is in
   Blueprint->NewVariables[Index].DefaultValue = Text;
 }
 
