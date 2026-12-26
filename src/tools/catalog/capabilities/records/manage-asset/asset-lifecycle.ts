@@ -121,13 +121,13 @@ export const ASSET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
   r('reimport', 'asset', 'Bring assets up to date with their source files, as the Content Browser\'s Reimport does but with no dialog: each from the file it was imported from (its import data), or, for one asset, from sourceFile (a file inside the project, as import takes it). Every asset is checked before any is reimported: ASSET_NOT_FOUND, ENGINE_CONTENT, NOT_REIMPORTABLE (no source file recorded: made in the editor, or a kind never imported) SOURCE_FILE_MISSING (sourceFile not there) and SECURITY_VIOLATION (sourceFile outside the project) change nothing. An asset whose recorded file is gone is listed under missingSources and left as it is; when that leaves none, SOURCE_FILE_MISSING. Saved after (save, default true); editor undo does not take a reimport back. REIMPORT_FAILED names the ones the importer refused (the editor log says why). A reimported static or skeletal mesh with closed parts wound inside out gets a warning, as import gives.',
     schema({
       assetPaths: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 50, description: 'The assets to reimport (/Game/Textures/T_Crate).' },
-      sourceFile: str('One asset only: reimport it from this file instead, inside the project folder (relative to it, or absolute under it), which then becomes its source.'),
+      sourceFile: str('One asset only: reimport it from this file instead, inside the project folder (relative to it, or absolute under it), which then becomes its source. An animation clip whose file holds several takes, and that was not imported from there, needs a file of its take alone.'),
       save: bool('Save each reimported asset (default true).'),
     }, ['assetPaths']),
     schema({
       success: bool('Every asset with a source file on disk was reimported.'),
       assets: { type: 'array', description: 'One row per reimport tried.', items: { type: 'object', additionalProperties: false, properties: {
-        assetPath: str('The asset.'), sourceFile: str('The file it was reimported from.'), reimported: bool('Whether the importer took it.'), saved: bool('Whether it was saved.') } } },
+        assetPath: str('The asset.'), sourceFile: str('The file it was reimported from.'), reimported: bool('Whether the importer took it.'), saved: bool('Whether it was saved.'), reason: str('Why it was not reimported, in the engine\'s words.') } } },
       missingSources: { type: 'array', description: 'Assets left as they are: their recorded source file is not on disk.', items: { type: 'object', additionalProperties: false, properties: {
         assetPath: str('The asset.'), sourceFile: str('The file it records.'), reason: str('Why it was left out.') } } },
       reimported: num('Assets reimported.'),

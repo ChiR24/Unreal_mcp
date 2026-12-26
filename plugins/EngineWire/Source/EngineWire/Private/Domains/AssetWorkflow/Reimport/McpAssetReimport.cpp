@@ -6,6 +6,7 @@
 
 #include "Domains/AssetWorkflow/Reimport/McpAssetReimport.h"
 
+#include "Animation/AnimSequence.h"
 #include "Dom/JsonObject.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetFbxImportOptions.h"
 #include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
@@ -109,6 +110,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 	const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
 	TArray<TSharedPtr<FJsonValue>> Rows;
 	TArray<UObject*> Done;
+	FString Why;
 	for (const FPlan& Plan : Plans)
 	{
 		// Automated: no dialog and no toast; another file only through sourceFile, never a file picker. No Message Log
@@ -116,8 +118,14 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 		const FMcpNoMessageLogWindow NoLogWindow;
 		McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
 		McpMendImportNotes(Plan.Asset);
+		// An import that logs an error and makes nothing is a success to Reimport: what was imported again is told of here.
+		bool bTold = false;
+		const int32 Errors = Bridge.GetCapturedErrorCount();
+		const FDelegateHandle Told = FReimportManager::Instance()->OnPostReimport().AddLambda(
+			[&bTold, &Plan](UObject* Asset, bool bImported) { bTold |= bImported && Asset == Plan.Asset; });
 		const bool bDone = FReimportManager::Instance()->Reimport(Plan.Asset, false, false, OverrideFile, nullptr, INDEX_NONE,
-			!OverrideFile.IsEmpty(), true);
+			!OverrideFile.IsEmpty(), true) && (bTold || Bridge.GetCapturedErrorCount() == Errors);
+		FReimportManager::Instance()->OnPostReimport().Remove(Told);
 		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("assetPath"), Plan.Path);
 		Row->SetStringField(TEXT("sourceFile"), Plan.Source);
@@ -130,6 +138,13 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 		{
 			Done.Add(Plan.Asset);
 		}
+		else
+		{
+			const TArray<FString> Logged = Bridge.GetCapturedErrorCount() > Errors ? Bridge.GetCapturedErrorMessages() : TArray<FString>();
+			Why = (Logged.Num() ? Logged.Last() : FString(TEXT("the editor log says why"))) + (Plan.Asset->IsA<UAnimSequence>()
+				? TEXT(" In a file of several takes a clip finds its own only when it was imported from there: give the take a file of its own, as sourceFile.") : TEXT(""));
+			Row->SetStringField(TEXT("reason"), Why);
+		}
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
 	}
 	const int32 Reimported = Done.Num();
@@ -139,8 +154,8 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 	const bool bAll = Reimported == Plans.Num();
 	const FString Missing = Skipped.Num() ? FString::Printf(TEXT("; %d left out, their source file gone (missingSources)"), Skipped.Num()) : FString();
 	Bridge.SendAutomationResponse(Socket, RequestId, bAll, bAll ? FString::Printf(TEXT("Reimported %d asset(s)%s."), Reimported, *Missing)
-		: FString::Printf(TEXT("%d of %d reimport(s) failed (the editor log says why); the rest were reimported%s."), Plans.Num() - Reimported,
-		Plans.Num(), *Missing), Result, bAll ? FString() : FString(TEXT("REIMPORT_FAILED")));
+		: FString::Printf(TEXT("%d of %d reimport(s) failed, the rest were reimported%s. The last one's reason: %s"), Plans.Num() - Reimported,
+		Plans.Num(), *Missing, *Why), Result, bAll ? FString() : FString(TEXT("REIMPORT_FAILED")));
 	return true;
 }
 }
