@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Warnings**: a graph check's finding is told once, not at every edit of the Blueprint, and a script's unsaved assets once, at its end. A cast of the game mode read after a Delay, scenery that stands on scenery without collision, and materials an import finds in its folder (`reusedMaterials`) are none.
 - **`fix_coplanar`** no longer holds the editor for minutes on actors with many instances. It plans for 20 seconds at most and says which pairs are left.
 - **Placement check**: what stands in a shop window read as "sunk" by its own height, and what stands on a floor that collides by its triangles alone as "floating". What is drawn is asked before either is said.
+- **LODs of skeletal meshes** (`process_asset` `lods`) keep the morph targets, and the contract says that skeletal meshes are taken.
 - **Screenshots** taken right after a camera jump wait for the meshes and textures of the new view; they came out coarse and blurred.
 - **Static parts**: a component added as `Static` to an empty actor stood at the level's origin, attached to nothing. The actor's root is made static with it; on a part that moves it is refused with the reason.
 - **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).

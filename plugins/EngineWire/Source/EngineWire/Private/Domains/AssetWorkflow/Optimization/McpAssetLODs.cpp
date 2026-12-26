@@ -30,7 +30,8 @@ static FString OwnLodRefusal(int32 LODIndex) {
 
 // A skeletal mesh gets the same chain as a static one: LOD i keeps 1/2^i of LOD 0's triangles, reduced from LOD 0 by
 // the engine's skeletal mesh reduction, and is drawn below a screen size that halves at each step. LODs past the count
-// and earlier generated LODs are replaced; the reduction keeps the skin weights, so the mesh animates the same.
+// and earlier generated LODs are replaced; the reduction keeps the skin weights and, asked to, the morph targets, so the mesh
+// animates the same: a face stood still from LOD 1 on.
 static bool ApplySkeletalLodsForMcp(USkeletalMesh *Mesh, int32 NumLODs, bool bReplaceImported, FString &OutError) {
   if (!Mesh->GetImportedModel() || Mesh->GetImportedModel()->LODModels.Num() == 0) {
     OutError = TEXT("has no source geometry to reduce");
@@ -61,6 +62,7 @@ static bool ApplySkeletalLodsForMcp(USkeletalMesh *Mesh, int32 NumLODs, bool bRe
     Info->ReductionSettings.TerminationCriterion = SMTC_NumOfTriangles;
     Info->ReductionSettings.NumOfTrianglesPercentage = Keep;
     Info->ReductionSettings.NumOfVertPercentage = Keep;
+    Info->ReductionSettings.bRemapMorphTargets = Mesh->GetMorphTargets().Num() > 0;
     Info->ScreenSize = 0.6f * Keep;
     Info->bHasBeenSimplified = true;
     FLODUtilities::SimplifySkeletalMeshLOD(Context, LODIndex, Platform, false);
