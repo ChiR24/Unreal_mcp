@@ -13,7 +13,7 @@ inline constexpr uint64 GB = 1024ull * 1024 * 1024;
 // Measured on a game's 24 finished models: read again they gave back a gigabyte in 36 seconds. A restart takes minutes and gives back all.
 inline const TCHAR* WayOut()
 {
-    return TEXT("Save everything (control_editor save_all). Then asset process_asset with process reload and the folderPath of what this session imported gives most of it back, at a second or two for each asset (it clears the undo history); control_editor restart_editor gives back all.");
+    return TEXT("Save everything (control_editor save_all). Then asset process_asset with process reload and the folderPath of what this session imported gives about half of it back, at a second or two for each asset (it clears the undo history); control_editor restart_editor gives back all.");
 }
 
 // What this editor holds: on Windows what it committed (its working set says nothing: 6 GB of 47 when that editor closed),
