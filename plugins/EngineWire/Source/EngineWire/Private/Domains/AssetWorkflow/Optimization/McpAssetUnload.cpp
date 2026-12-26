@@ -3,6 +3,7 @@
 // process_asset process=unload and reload. The editor keeps what it has loaded until it closes: a loop over hundreds of meshes,
 // read or exported, grew it past what the machine has, and only a restart gave the memory back, or read a file again.
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetBulkSelection.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Foundation/Diagnostics/McpLowMemory.h"
@@ -10,6 +11,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsUnload.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
+#include "AssetCompilingManager.h"
 #include "Editor.h"
 #include "Editor/Transactor.h"
 #include "PackageTools.h"
@@ -59,9 +61,11 @@ FString WhoHolds(UObject& Asset)
     return Users.Num() > 0 ? TEXT("it is used by ") + Users[0] : FString(bUndo ? TEXT("a step of the undo history changed it") : TEXT("the editor uses it"));
 }
 
-// What the editor has given back since it held Held, in whole megabytes.
+// What the editor has given back since it held Held, in whole megabytes. The allocator keeps what was freed for a while, and that
+// read as nothing given back.
 double GivenBack(uint64 Held)
 {
+    FMemory::Trim();
     const uint64 Now = McpLowMemory::EditorHolds();
     return Now < Held ? FMath::RoundToDouble(static_cast<double>(Held - Now) / (1024.0 * 1024.0)) : 0.0;
 }
@@ -176,6 +180,12 @@ bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
     const uint64 Held = McpLowMemory::EditorHolds();
     FText Error;
     const bool bRead = Packages.Num() == 0 || UPackageTools::ReloadPackages(Packages, Error, EReloadPackagesInteractionMode::AssumePositive);
+    TArray<UObject*> Now; // while a mesh loads what it draws, it holds more than it will
+    for (const FString& Name : Names)
+    {
+        if (UObject* const Asset = LoadedAsset(Name)) Now.Add(Asset);
+    }
+    MCP_FINISH_COMPILATION_FOR_OBJECTS(FAssetCompilingManager::Get(), Now);
     const double Freed = GivenBack(Held);
     Result->SetArrayField(TEXT("reloaded"), McpHandlerUtils::ToJsonStringArray(bRead ? Names : TArray<FString>()));
     Result->SetNumberField(TEXT("freedMegabytes"), Freed);

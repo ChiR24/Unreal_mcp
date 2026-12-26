@@ -118,13 +118,13 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 		const FMcpNoMessageLogWindow NoLogWindow;
 		McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
 		McpMendImportNotes(Plan.Asset);
-		// An import that logs an error and makes nothing is a success to Reimport: what was imported again is told of here.
+		// An import that makes nothing, with an error or without a word, is a success to Reimport: what was imported again is told of here.
 		bool bTold = false;
 		const int32 Errors = Bridge.GetCapturedErrorCount();
 		const FDelegateHandle Told = FReimportManager::Instance()->OnPostReimport().AddLambda(
 			[&bTold, &Plan](UObject* Asset, bool bImported) { bTold |= bImported && Asset == Plan.Asset; });
-		const bool bDone = FReimportManager::Instance()->Reimport(Plan.Asset, false, false, OverrideFile, nullptr, INDEX_NONE,
-			!OverrideFile.IsEmpty(), true) && (bTold || Bridge.GetCapturedErrorCount() == Errors);
+		const bool bRan = FReimportManager::Instance()->Reimport(Plan.Asset, false, false, OverrideFile, nullptr, INDEX_NONE, !OverrideFile.IsEmpty(), true);
+		const bool bDone = bRan && bTold;
 		FReimportManager::Instance()->OnPostReimport().Remove(Told);
 		TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("assetPath"), Plan.Path);
@@ -141,7 +141,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 		else
 		{
 			const TArray<FString> Logged = Bridge.GetCapturedErrorCount() > Errors ? Bridge.GetCapturedErrorMessages() : TArray<FString>();
-			Why = (Logged.Num() ? Logged.Last() : FString(TEXT("the editor log says why"))) + (Plan.Asset->IsA<UAnimSequence>()
+			Why = (Logged.Num() ? Logged.Last() : FString(bRan ? TEXT("the file holds nothing to import for it") : TEXT("the editor log says why"))) + (Plan.Asset->IsA<UAnimSequence>()
 				? TEXT(" In a file of several takes a clip finds its own only when it was imported from there: give the take a file of its own, as sourceFile.") : TEXT(""));
 			Row->SetStringField(TEXT("reason"), Why);
 		}
