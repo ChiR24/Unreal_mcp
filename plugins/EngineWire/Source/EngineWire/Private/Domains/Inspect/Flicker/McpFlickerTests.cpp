@@ -3,11 +3,14 @@
 #include "Domains/Inspect/Flicker/McpFlicker.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Camera/CameraActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "GameFramework/PlayerController.h"
 #include "MaterialEditingLibrary.h"
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
@@ -20,6 +23,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFlickerSurfacesTest, "EngineWire.Inspect.Fl
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFlickerPictureTest, "EngineWire.Inspect.Flicker.Picture",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFlickerGameTest, "EngineWire.Inspect.Flicker.Game",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace FlickerTests
 {
@@ -31,6 +36,51 @@ AStaticMeshActor* Cube(UWorld& World, const FVector& At, const FVector& Scale)
     Actor->SetActorScale3D(Scale);
     Actor->SetActorLocation(At);
     return Actor;
+}
+
+// Glows as Code answers, whatever light there is.
+void Glow(AStaticMeshActor& Actor, const TCHAR* Code)
+{
+    UMaterial* Material = NewObject<UMaterial>(GetTransientPackage());
+    Material->SetShadingModel(MSM_Unlit);
+    UMaterialExpressionCustom* Says = Cast<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionCustom::StaticClass(), -300, 0));
+    Says->Code = Code;
+    Says->OutputType = CMOT_Float1;
+    Says->Inputs.Reset();
+    UMaterialEditingLibrary::ConnectMaterialProperty(Says, FString(), MP_EmissiveColor);
+    McpMaterialAuthoringHandlers::McpRecompileEdited(Material);
+    Actor.GetStaticMeshComponent()->SetMaterial(0, Material);
+}
+
+const TCHAR* const Blinks = TEXT("return View.StateFrameIndexMod8 < 4 ? 0.9 : 0.05;");
+
+FMcpCapturedResponse Find(const TSharedPtr<FJsonObject>& Ask)
+{
+    if (GShaderCompilingManager)
+    {
+        GShaderCompilingManager->FinishAllCompilation();
+    }
+    Ask->SetStringField(TEXT("action"), TEXT("find_flicker"));
+    UEngineWireSubsystem* Bridge = GEditor->GetEditorSubsystem<UEngineWireSubsystem>();
+    return McpCaptureResponse(TEXT("find-flicker"), [&] { McpFlicker::Handle(*Bridge, TEXT("find-flicker"), Ask, nullptr); });
+}
+
+// The actors named at any of the places of a reply.
+TArray<FString> Named(const FMcpCapturedResponse& Said)
+{
+    TArray<FString> Out;
+    const TArray<TSharedPtr<FJsonValue>>* Spots = nullptr;
+    if (Said.bSuccess && Said.Result.IsValid() && Said.Result->TryGetArrayField(TEXT("spots"), Spots))
+    {
+        for (const TSharedPtr<FJsonValue>& Spot : *Spots)
+        {
+            for (const TSharedPtr<FJsonValue>& Each : Spot->AsObject()->GetArrayField(TEXT("standing")))
+            {
+                Out.AddUnique(Each->AsObject()->GetStringField(TEXT("actorName")));
+            }
+        }
+    }
+    return Out;
 }
 } // namespace FlickerTests
 
@@ -105,48 +155,93 @@ bool FMcpFlickerSurfacesTest::RunTest(const FString&)
 // A cube whose light goes on and off with the drawings, in a view that stands still: found, boxed and named. Needs a renderer.
 bool FMcpFlickerPictureTest::RunTest(const FString&)
 {
-    UEngineWireSubsystem* Bridge = GEditor->GetEditorSubsystem<UEngineWireSubsystem>();
     const FVector Far(0.0, 0.0, 60000.0);
     const TSharedPtr<FJsonObject> Ask = MakeShared<FJsonObject>();
-    Ask->SetStringField(TEXT("action"), TEXT("find_flicker"));
     Ask->SetObjectField(TEXT("location"), McpHandlerUtils::VectorToJson(Far - FVector(400.0, 0.0, 0.0)));
     Ask->SetObjectField(TEXT("rotation"), McpHandlerUtils::RotatorToJson(FRotator::ZeroRotator));
-    const auto Answer = [&]
-    {
-        return McpCaptureResponse(TEXT("find-flicker"), [&] { McpFlicker::Handle(*Bridge, TEXT("find-flicker"), Ask, nullptr); });
-    };
     if (!FApp::CanEverRender())
     {
-        TestEqual(TEXT("with no renderer it says so"), Answer().ErrorCode, FString(TEXT("NO_RENDERER")));
+        TestEqual(TEXT("with no renderer it says so"), FlickerTests::Find(Ask).ErrorCode, FString(TEXT("NO_RENDERER")));
         return true;
     }
     AStaticMeshActor* Lamp = FlickerTests::Cube(*GEditor->GetEditorWorldContext().World(), Far, FVector(1.0));
-    UMaterial* Material = NewObject<UMaterial>(GetTransientPackage());
-    Material->SetShadingModel(MSM_Unlit);
-    UMaterialExpressionCustom* Blinks = Cast<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionCustom::StaticClass(), -300, 0));
-    Blinks->Code = TEXT("return View.StateFrameIndexMod8 < 4 ? 0.9 : 0.05;");
-    Blinks->OutputType = CMOT_Float1;
-    Blinks->Inputs.Reset();
-    UMaterialEditingLibrary::ConnectMaterialProperty(Blinks, FString(), MP_EmissiveColor);
-    McpMaterialAuthoringHandlers::McpRecompileEdited(Material);
-    Lamp->GetStaticMeshComponent()->SetMaterial(0, Material);
-    if (GShaderCompilingManager)
-    {
-        GShaderCompilingManager->FinishAllCompilation();
-    }
-    const FMcpCapturedResponse Said = Answer();
+    FlickerTests::Glow(*Lamp, FlickerTests::Blinks);
+    const FMcpCapturedResponse Said = FlickerTests::Find(Ask);
     AddInfo(Said.Message);
-    const TArray<TSharedPtr<FJsonValue>>* Spots = nullptr;
-    if (TestTrue(TEXT("something flickers: ") + Said.Message, Said.bSuccess && Said.Result.IsValid() && Said.Result->TryGetArrayField(TEXT("spots"), Spots) && Spots->Num() > 0))
-    {
-        const TArray<TSharedPtr<FJsonValue>> Standing = (*Spots)[0]->AsObject()->GetArrayField(TEXT("standing"));
-        TestTrue(TEXT("and the lamp stands there"), Standing.Num() > 0 && Standing[0]->AsObject()->GetStringField(TEXT("actorName")) == McpActorRef(Lamp));
-        TestTrue(TEXT("with the picture"), Said.Result->HasField(TEXT("imageBase64")));
-    }
+    TestTrue(TEXT("the lamp flickers, and is named: ") + Said.Message, FlickerTests::Named(Said).Contains(McpActorRef(Lamp)));
+    TestTrue(TEXT("with the picture"), Said.Result.IsValid() && Said.Result->HasField(TEXT("imageBase64")));
     Lamp->GetStaticMeshComponent()->SetMaterial(0, nullptr);
-    const FMcpCapturedResponse Still = Answer();
+    const FMcpCapturedResponse Still = FlickerTests::Find(Ask);
     TestTrue(TEXT("without that light it stands still: ") + Still.Message, Still.bSuccess && Still.Result.IsValid() && Still.Result->GetArrayField(TEXT("spots")).Num() == 0);
     Lamp->Destroy();
+    return true;
+}
+
+// The running game as its player sees it: such a lamp, and two boards whose fronts lie in one plane. Needs a renderer.
+bool FMcpFlickerGameTest::RunTest(const FString&)
+{
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        AddError(TEXT("a Play session runs already; this test starts and ends its own"));
+        return false;
+    }
+    McpPlaySession::RequestPlay();
+    const double Until = FPlatformTime::Seconds() + 120.0;
+    const TSharedRef<int32> Ticks = MakeShared<int32>(0);
+    const TSharedRef<TWeakObjectPtr<AStaticMeshActor>> Lamp = MakeShared<TWeakObjectPtr<AStaticMeshActor>>();
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Ticks, Lamp]() -> bool
+    {
+        UWorld* const World = McpHandlerUtils::GetPlayWorld();
+        APlayerController* const Player = World && World->HasBegunPlay() ? World->GetFirstPlayerController() : nullptr;
+        if ((!Player || (*Ticks)++ < 8) && FPlatformTime::Seconds() < Until)
+        {
+            if (Player && *Ticks == 1)
+            {
+                const FVector Far(0.0, 0.0, 60000.0);
+                const FRotator Turned(0.0, 30.0, 0.0);
+                Player->SetViewTarget(World->SpawnActor<ACameraActor>(Far - FVector(600.0, 0.0, 0.0), FRotator::ZeroRotator));
+                *Lamp = FlickerTests::Cube(*World, Far - FVector(0.0, 200.0, 0.0), FVector(1.0));
+                AStaticMeshActor* const Wall = FlickerTests::Cube(*World, Far + FVector(0.0, 200.0, 0.0), FVector(0.2, 2.0, 2.0));
+                AStaticMeshActor* const Sign = FlickerTests::Cube(*World, Wall->GetActorLocation() - Turned.RotateVector(FVector(5.0, 0.0, 0.0)), FVector(0.1, 1.0, 1.0));
+                Wall->SetActorRotation(Turned);
+                Sign->SetActorRotation(Turned);
+                FlickerTests::Glow(**Lamp, FlickerTests::Blinks);
+                FlickerTests::Glow(*Wall, TEXT("return 0.05;"));
+                FlickerTests::Glow(*Sign, TEXT("return 0.9;"));
+            }
+            return false;
+        }
+        const TSharedPtr<FJsonObject> Ask = MakeShared<FJsonObject>();
+        if (TestTrue(TEXT("Play has begun"), Player && Lamp->IsValid()))
+        {
+            const FMcpCapturedResponse Said = FlickerTests::Find(Ask);
+            FString Reasons;
+            for (const FString& Each : McpHandlerUtils::GetStringArrayField(Said.Result, TEXT("reasons")))
+            {
+                Reasons += TEXT(" | ") + Each;
+            }
+            AddInfo(Said.Message + Reasons);
+            if (FApp::CanEverRender())
+            {
+                TestTrue(TEXT("the lamp flickers, and is named: ") + Said.Message, FlickerTests::Named(Said).Contains(McpActorRef(Lamp->Get())));
+                TestTrue(TEXT("so do the boards, with what parts them:") + Reasons, Reasons.Contains(TEXT("lie in one plane")) && Reasons.Contains(TEXT("fix_coplanar")));
+                TestFalse(TEXT("a paused game stands still again"), World->bIsCameraMoveableWhenPaused);
+            }
+            else
+            {
+                TestEqual(TEXT("with no renderer it says so"), Said.ErrorCode, FString(TEXT("NO_RENDERER")));
+            }
+            Ask->SetObjectField(TEXT("location"), McpHandlerUtils::VectorToJson(FVector::ZeroVector));
+            TestEqual(TEXT("the player's view is not moved"), FlickerTests::Find(Ask).ErrorCode, FString(TEXT("INVALID_ARGUMENT")));
+        }
+        GEditor->CancelRequestPlaySession();
+        GEditor->RequestEndPlayMap();
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Until]() -> bool
+    {
+        return !McpHandlerUtils::IsPlaySessionRunning() || FPlatformTime::Seconds() > Until;
+    }));
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS

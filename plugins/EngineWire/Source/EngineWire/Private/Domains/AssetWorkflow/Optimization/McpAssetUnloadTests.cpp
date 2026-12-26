@@ -72,6 +72,15 @@ bool FMcpAssetReloadTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("asked for, the file is read again"), Said == TEXT("1") && Now && Now->GetLightMapResolution() == Was && !Now->GetPackage()->IsDirty());
     const AStaticMeshActor* const Wearer = Daily.Actor<AStaticMeshActor>(TEXT("_A"));
     TestTrue(TEXT("and the actor wears it"), Wearer && Wearer->GetStaticMeshComponent()->GetStaticMesh() == Now);
+    // What the engine says of an import's notes, which are made anew at every read, reaches no reply; what it says of a part does.
+    UEngineWireSubsystem* const Listens = NewObject<UEngineWireSubsystem>();
+    Listens->BeginErrorCapture();
+    for (const TCHAR* Lost : {TEXT("InterchangeAssetImportData_0"), TEXT("BodySetup_0")})
+    {
+        UE_LOG(LogUObjectGlobals, Warning, TEXT("ReloadPackage failed to find a replacement object for '/Game/SM_A.SM_A:%s' in the new package '/Game/SM_A'."), Lost);
+    }
+    const FString Heard = FString::Join(Listens->EndErrorCapture(), TEXT(" "));
+    TestTrue(TEXT("a reload tells of a lost part, not of the import's notes: ") + Heard, Heard.Contains(TEXT("BodySetup_0")) && !Heard.Contains(TEXT("ImportData")));
     return true;
 }
 

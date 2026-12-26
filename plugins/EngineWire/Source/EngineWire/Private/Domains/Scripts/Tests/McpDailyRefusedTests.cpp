@@ -132,6 +132,10 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
     const AStaticMeshActor* Cube = Daily.Actor<AStaticMeshActor>(TEXT("_B"));
     TestTrue(TEXT("one part gives up its collision, and the actor keeps its own switch"),
              Cube && Cube->GetActorEnableCollision() && Cube->GetStaticMeshComponent()->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+    Daily.bStops = true;
+    const FString Whose = Daily.Run(TEXT(R"((inspect.get_property :actorName "DAILY_B" :propertyName "CastShadow"))"));
+    TestTrue(TEXT("a property the actor has not got is told with the part that has it: ") + Whose, Whose.Contains(TEXT("a property of its StaticMeshComponent0: send that as componentName")));
+    Daily.bStops = false;
     const TSharedPtr<FJsonObject> Press = MakeShared<FJsonObject>();
     Press->SetStringField(TEXT("type"), TEXT("key_press"));
     TestEqual(TEXT("a key press is a tap"), NormalizeSimulatedInputTypeForMcp(Press), FString(TEXT("key_tap")));
