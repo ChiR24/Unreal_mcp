@@ -3,6 +3,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
+#include "MCP/Gateway/Search/McpSearchSupport.h"
 
 TSharedPtr<FJsonObject> McpWrongChoiceNextCall(const FMcpCapabilityRecord& Record, const FString& ParentTool, const FString& Action,
 	const TSharedPtr<FJsonObject>& Sent, FString& OutHint)
@@ -36,8 +37,11 @@ TSharedPtr<FJsonObject> McpWrongChoiceNextCall(const FMcpCapabilityRecord& Recor
 	FString Verb, Noun;
 	McpCapabilityPublicAction(Record).Split(TEXT("_"), &Verb, &Noun);
 	const FString Query = (Noun + TEXT(" ") + Word).Replace(TEXT("_"), TEXT(" ")).TrimStart();
-	const TSharedPtr<FJsonObject> Search = GatewayBuildNextCall(TEXT("search"), FString(), FString(), FString());
-	Search->SetStringField(TEXT("query"), Query);
-	OutHint = FString::Printf(TEXT("Another capability may do that: search '%s'."), *Query);
-	return Search;
+	FMcpUnknownActionGuide Guide;
+	Guide.NextCall = GatewayBuildNextCall(TEXT("search"), FString(), FString(), FString());
+	Guide.NextCall->SetStringField(TEXT("query"), Query);
+	McpSearchSupport::SuggestBySearch(Guide);
+	OutHint = Guide.Suggestions.Num() == 0 ? FString::Printf(TEXT("Another capability may do that: search '%s'."), *Query)
+		: FString::Printf(TEXT("Another capability may do that: a search for '%s' finds %s."), *Query, *FString::Join(Guide.Suggestions, TEXT(", ")));
+	return Guide.NextCall;
 }

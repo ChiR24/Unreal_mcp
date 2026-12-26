@@ -95,8 +95,8 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
     };
     TestTrue(TEXT("a word that is no boolean leaves the setting on"), Consume(TEXT("perhaps")));
     TestEqual(TEXT("and is refused with the reason"), Daily.ErrorCode, FString(TEXT("PROPERTY_SET_FAILED")));
-    TestTrue(TEXT("a choice the family has not got is told the search that finds it"),
-             Daily.Run(TEXT(R"ew((asset.query_asset :lookup "referencers" :assetPath "/Game/DAILY/BP_DAILY"))ew")).Contains(TEXT("search 'asset referencers'")));
+    TestTrue(TEXT("a choice the family has not got is told what a search for it finds"),
+             Daily.Run(TEXT(R"ew((asset.query_asset :lookup "referencers" :assetPath "/Game/DAILY/BP_DAILY"))ew")).Contains(TEXT("a search for 'asset referencers' finds asset.inspect_asset")));
     TestTrue(TEXT("a choice that is a field of the reply is told which choice answers with it"),
              Daily.Run(TEXT(R"ew((blueprint.get_blueprint :blueprintPath "/Game/DAILY/BP_DAILY" :info "variables"))ew")).Contains(TEXT("is a field of what info 'blueprint' answers")));
     TestTrue(TEXT("a statement in a value's place is told where it goes"),
