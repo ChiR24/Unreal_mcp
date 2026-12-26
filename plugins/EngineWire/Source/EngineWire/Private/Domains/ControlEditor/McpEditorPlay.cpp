@@ -178,8 +178,9 @@ bool UEngineWireSubsystem::HandleControlEditorResume(
   const bool bWasPaused = Play->bDebugPauseExecution || (Settings && Settings->GetPauserPlayerState());
   Play->bDebugPauseExecution = false;
   // The game can hold a pause of its own (SetGamePaused, from a pause menu or a title screen): the world then stays still
-  // with the editor's pause off, and "resumed" was untrue. unpauseGame lifts it as the game's own unpause would.
-  if (Settings && Settings->GetPauserPlayerState() && GetJsonBoolField(Payload, TEXT("unpauseGame"))) {
+  // with the editor's pause off, and "resumed" was untrue. unpauseGame lifts it as the game's own unpause would, and so does a
+  // call without it in a Play a call started: each of 187 in real scripts asked for it. A player's own game stays paused.
+  if (Settings && Settings->GetPauserPlayerState() && GetJsonBoolField(Payload, TEXT("unpauseGame"), McpPlaySession::StartedByMcp(Play))) {
     UGameplayStatics::SetGamePaused(Play, false);
   }
   if (const APlayerState *Pauser = Settings ? Settings->GetPauserPlayerState() : nullptr) {

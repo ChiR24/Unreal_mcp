@@ -67,11 +67,11 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_editor', action: 'resume', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
-    summary: 'Resume a paused Play In Editor session; wasPaused false says it was not paused and nothing changed. A pause the game holds itself (a pause menu) is GAME_PAUSED unless unpauseGame is true, and a widget that still holds keyboard focus is named in warnings. No session is NO_ACTIVE_SESSION.',
-    whenToUse: ['A paused PIE session must resume.', 'The running game paused itself (a title screen or a pause menu) and must run again for a test: pass unpauseGame.'],
+    summary: 'Resume a paused Play In Editor session; wasPaused false says it was not paused and nothing changed. A pause the game holds itself (a pause menu) is lifted too in a Play a call started, and in one the user started is GAME_PAUSED unless unpauseGame is true; a widget that still holds keyboard focus is named in warnings. No session is NO_ACTIVE_SESSION.',
+    whenToUse: ['A paused PIE session must resume.', 'The running game paused itself (a title screen or a pause menu) and must run again for a test.'],
     whenNotToUse: ['PIE is not paused.'],
     inputProps: {
-      unpauseGame: { type: 'boolean', description: 'Also lift a pause the game holds itself (SetGamePaused from its pause menu or a title screen), as its own unpause does. Without it, a game that paused itself fails the call with GAME_PAUSED and pausedBy: the editor pause is off, but nothing ticks.' },
+      unpauseGame: { type: 'boolean', description: 'Also lift a pause the game holds itself (SetGamePaused from its pause menu or a title screen), as its own unpause does: the default in a Play a call started. Without it, a game that paused itself fails the call with GAME_PAUSED and pausedBy: the editor pause is off, but nothing ticks.' },
     },
     effect: 'write', behavior: { idempotency: 'idempotent' },
    

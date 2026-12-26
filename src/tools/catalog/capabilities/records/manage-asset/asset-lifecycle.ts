@@ -244,7 +244,7 @@ export const ASSET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       searchText: str('Text to search for.'),
       classNames: arr('Asset classes to filter: a short class name (StaticMesh, Blueprint, ObjectRedirector, InputMappingContext) or a full class path (/Script/Engine.StaticMesh).'),
       packagePaths: arr('Package paths to search within.'),
-      recursivePaths: bool('Recurse into subdirectories.'),
+      recursivePaths: bool('Search the subfolders of packagePaths too (default true).'),
       recursiveClasses: bool('Recurse into child classes.'),
       limit: boundedLimit(500, 50),
       offset: num('Zero-based offset into the full result set.')
