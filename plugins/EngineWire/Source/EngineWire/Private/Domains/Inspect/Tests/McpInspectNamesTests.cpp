@@ -9,10 +9,14 @@
 #include "Engine/PointLight.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpInspectNamesTest, "EngineWire.Inspect.NamesAsPromised",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -81,6 +85,22 @@ bool FMcpInspectNamesTest::RunTest(const FString &Parameters)
     const FMcpCapturedResponse None = Ask(TEXT("inspect"), Several);
     TestTrue(FString::Printf(TEXT("names of which none is there are refused by name (%s)"), *None.Message), !None.bSuccess && None.Message.Contains(TEXT("NoSuchSetting")));
     World->EditorDestroyActor(Light, false);
+
+    // A member of a kind with no value of its own (a field path) stood empty in the reply, and writing that closed the editor.
+    const TSharedRef<FJsonObject> Struct = MakeShared<FJsonObject>();
+    Struct->SetStringField(TEXT("action"), TEXT("inspect_struct"));
+    Struct->SetStringField(TEXT("structPath"), TEXT("/Script/GameplayAbilities.GameplayAttribute"));
+    const TSharedPtr<FJsonObject> Told = Ask(TEXT("inspect"), Struct).Result;
+    if (TestTrue(TEXT("inspect_struct answers"), Told.IsValid()))
+    {
+        Told->SetField(TEXT("empty"), nullptr);
+        Told->SetField(TEXT("hollow"), MakeShared<FJsonValueObject>(TSharedPtr<FJsonObject>()));
+        Told->SetNumberField(TEXT("endless"), std::numeric_limits<double>::infinity());
+        McpMaskSecretsDeep(Told);
+        FString Text;
+        FJsonSerializer::Serialize(Told.ToSharedRef(), TJsonWriterFactory<>::Create(&Text));
+        TestTrue(FString::Printf(TEXT("with every member, and what is missing is null (%s)"), *Text), Text.Contains(TEXT("AttributeOwner")) && Text.Contains(TEXT("\"empty\": null")) && Text.Contains(TEXT("\"hollow\": null")) && Text.Contains(TEXT("\"endless\": null")));
+    }
     return true;
 }
 #endif

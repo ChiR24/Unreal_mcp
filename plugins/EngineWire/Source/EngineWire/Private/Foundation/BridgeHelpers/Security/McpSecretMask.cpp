@@ -22,9 +22,10 @@ bool IsChangedValue(const FJsonObject& Object, const FString& Key)
 
 TSharedPtr<FJsonValue> MaskValue(const TSharedPtr<FJsonValue>& Value, int32 Depth)
 {
-	if (!Value.IsValid())
+	// Every reply comes by here, and JSON has neither: its writer follows an empty pointer, and "inf" is read by no client.
+	if (!Value.IsValid() || (Value->Type == EJson::Number && !FMath::IsFinite(Value->AsNumber())))
 	{
-		return Value;
+		return MakeShared<FJsonValueNull>();
 	}
 	if (Value->Type == EJson::String)
 	{
@@ -39,10 +40,11 @@ TSharedPtr<FJsonValue> MaskValue(const TSharedPtr<FJsonValue>& Value, int32 Dept
 			return MakeShared<FJsonValueString>(TEXT("[REDACTED]"));
 		}
 		const TSharedPtr<FJsonObject>* Object = nullptr;
-		if (Value->TryGetObject(Object) && Object)
+		if (!Value->TryGetObject(Object) || !Object || !Object->IsValid())
 		{
-			MaskSecretsDeepInternal(*Object, Depth + 1);
+			return MakeShared<FJsonValueNull>(); // an object value that holds none is followed too
 		}
+		MaskSecretsDeepInternal(*Object, Depth + 1);
 		return Value;
 	}
 	if (Value->Type == EJson::Array)

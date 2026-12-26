@@ -161,10 +161,7 @@ bool HandleInspectStructAction(
 
         if (DefaultInstance)
         {
-            TSharedPtr<FJsonValue> DefaultValue =
-                McpPropertyReflection::ExportPropertyToJsonValue(
-                    const_cast<uint8*>(DefaultInstance), Prop);
-            Member->SetField(TEXT("default"), DefaultValue);
+            Member->SetField(TEXT("default"), McpPropertyReflection::ExportPropertyToJsonValueOrText(const_cast<uint8*>(DefaultInstance), Prop));
         }
         else
         {

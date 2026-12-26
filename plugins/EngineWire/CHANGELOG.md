@@ -42,6 +42,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Mobility** (`McpApplyComponentProperties`): a part is made `Static` only under a static parent, the engine attaches it to no other; a bare root made on the instance follows it.
 - **Near names** (`McpAssetNotFoundGuidance::NearNames`): one ranking for missing assets, missing actors and `control_actor find`, a number's leading zeros aside.
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
+- **Missing values** (`McpMaskSecretsDeep`): an empty pointer in a reply, or a number without end, becomes null before the JSON writer gets it.
 - **Reimport** (`McpAssetReimport.cpp`): what `OnPostReimport` tells of is reimported; `FReimportManager::Reimport` is true for an import that made nothing.
 - **Bones of a mesh** (`get_skeleton_info`): its own, not those its skeleton keeps from meshes merged into it before.
 - **Recording for undo** (`FMcpOwnTransaction::Record`) in place of `Modify(false)`: the package is recorded with the object, which the engine does only once it was marked inside a step.
