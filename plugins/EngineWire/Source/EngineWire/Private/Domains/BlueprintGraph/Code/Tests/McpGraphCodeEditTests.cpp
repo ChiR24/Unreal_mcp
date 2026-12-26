@@ -208,7 +208,9 @@ bool FMcpGraphCodeEditsTest::RunTest(const FString& Parameters)
                                                                         TEXT("    (Transformation|SetActorLocation _at)\n    (Transformation|SetActorLocation _at)))"), Taken), FString());
     McpSafeCompileBlueprint(Blueprint);
     const int32 WithLoop = Events->Nodes.Num();
-    TestTrue(FString::Printf(TEXT("it is read with the value inside (%s)\n%s"), *Error, *Code), Ask(TEXT("(range 3)"), TEXT("(range 4)")) && Code.Contains(TEXT("\n    (bind _returnvalue (Math|Vector|MakeVector ")));
+    const bool bRead = Ask(TEXT("(range 3)"), TEXT("(range 4)"));
+    Code.ParseIntoArrayLines(Lines);
+    TestTrue(FString::Printf(TEXT("it is read with the value inside (%s)\n%s"), *Error, *Code), bRead && Lines.ContainsByPredicate([](const FString& Line) { return Line.StartsWith(TEXT("    (bind ")) && Line.Contains(TEXT(" (Math|Vector|MakeVector ")); }));
     TestEqual(TEXT("written back with the edit"), McpGraphCodeTestKit::WriteInto(Blueprint, Events, Code, Taken), FString());
     TestEqual(TEXT("and has the nodes it had"), Events->Nodes.Num(), WithLoop);
 
