@@ -11,8 +11,9 @@ class FJsonObject;
 class UStaticMesh;
 
 // Hard-surface modeling (manage_geometry compile_hard_surface, audit_hard_surface). A model is a program: parts
-// (boxes with rounded edges, cylinders, spheres, capsules, extruded profiles, subdivision cages, existing meshes), each
-// placed, repeated in a line or around an axis, and united with, cut from or intersected with everything before it.
+// (boxes with rounded edges, cylinders, spheres, capsules, extruded and turned profiles, tubes along a curve, subdivision
+// cages, existing meshes), each placed, repeated in a line or around an axis, and united with, cut from or intersected with
+// everything before it.
 // The program is evaluated twice, independently:
 // - as a mesh: each part tessellated within the chord tolerance (a cage refined by Catmull-Clark with DeRose's
 //   semi-sharp creases), the chain run exactly through Manifold, normals split at hard edges;
@@ -28,7 +29,9 @@ enum class EShape : uint8
 	Cylinder, // radius, height, along local Z
 	Sphere,   // radius
 	Capsule,  // radius, height (end to end, caps included), along local Z
-	Prism,    // profile (a simple polygon in local XY, counter-clockwise), height along Z, centred
+	Prism,    // profile (a simple polygon in local XY), height along Z, centred; its corners and its rims can be rounded
+	Lathe,    // profile (a simple polygon of [distance from the axis, z]) turned about local Z, its corners rounded
+	Tube,     // points, a curve through them, and a radius at each; closed to a ring, or its ends round or flat
 	Cage,     // a polygon cage refined by Catmull-Clark: cageVertices, cageFaces, creases, corners, levels
 	Mesh      // a static mesh asset (LOD 0), closed by the exact repair when it is not a closed manifold
 };
@@ -51,6 +54,12 @@ struct FPart
 	double Radius = 50.0;
 	double Height = 100.0;
 	TArray<FVector2d> Profile;
+	double CornerRadius = 0.0; // Prism, Lathe: of the profile's corners
+	// Tube
+	TArray<FVector3d> Points;
+	TArray<double> Radii; // one a point; without them Radius is that of all
+	bool bClosed = false;
+	bool bFlatEnds = false;
 	// Cage
 	TArray<FVector3d> CageVertices;
 	TArray<TArray<int32>> CageFaces;
@@ -91,7 +100,7 @@ struct FInstance
 	FTransform Placement = FTransform::Identity;
 	TSharedPtr<const McpSpatial::FMesh, ESPMode::ThreadSafe> Local;
 	double ChordError = 0.0; // the most the tessellation lies from the exact surface
-	// For a cage or mesh part: its surface as a winding-number tree, for the signed distance.
+	// For a part with no exact distance of its own (a cage, a mesh, whatever is swept): its surface as a winding-number tree.
 	TSharedPtr<McpSpatial::FWindingNumber, ESPMode::ThreadSafe> Surface;
 	/** The copy's mesh in model space, made only where a consumer needs one of its own (the engine kernel). */
 	McpSpatial::FMesh Placed() const;
@@ -150,7 +159,6 @@ McpSpatial::FMesh MakeBox(const FVector3d& Size, double Bevel, double Tolerance,
 McpSpatial::FMesh MakeCylinder(double Radius, double Height, double Tolerance, double HardAngleDeg, double& OutChord);
 McpSpatial::FMesh MakeSphere(double Radius, double Tolerance, double HardAngleDeg, double& OutChord);
 McpSpatial::FMesh MakeCapsule(double Radius, double Height, double Tolerance, double HardAngleDeg, double& OutChord);
-McpSpatial::FMesh MakePrism(const TArray<FVector2d>& Profile, double Height, FString& OutError);
 
 /** A polygon cage (faces counter-clockwise seen from outside). */
 struct FCage

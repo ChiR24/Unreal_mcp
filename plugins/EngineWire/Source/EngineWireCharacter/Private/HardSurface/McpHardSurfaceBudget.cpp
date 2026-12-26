@@ -4,6 +4,7 @@
 // into plain meshes, each asset once, and only while the triangles read stay under the ceiling.
 
 #include "HardSurface/McpHardSurface.h"
+#include "HardSurface/Shapes/McpHsShapes.h"
 
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "McpCharWork.h"
@@ -125,7 +126,9 @@ int64 PartTriangles(const FPart& Part, double Tolerance, double HardAngleDeg)
 		const int64 Loops = bSharedEquator ? 2 * Rings - 1 : 2 * Rings;
 		return 2 * N + 2 * N * (Loops - 1);
 	}
-	case EShape::Prism: return FMath::Max<int64>(0, 4 * int64(Part.Profile.Num()) - 4);
+	case EShape::Prism:
+	case EShape::Lathe:
+	case EShape::Tube: return SweptTriangles(Part, Tolerance, HardAngleDeg);
 	case EShape::Cage:
 	{
 		// The first Catmull-Clark level turns an n-sided face into n quads, every later one each quad into four; the

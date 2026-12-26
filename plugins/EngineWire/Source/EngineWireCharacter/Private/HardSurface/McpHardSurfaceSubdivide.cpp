@@ -18,6 +18,48 @@ double Sharpness(const FCage& Cage, int32 A, int32 B)
 }
 } // namespace
 
+bool CheckCage(const FCage& Cage, FString& OutProblem)
+{
+	TMap<TPair<int32, int32>, int32> Directed;
+	for (int32 F = 0; F < Cage.Faces.Num(); ++F)
+	{
+		const TArray<int32>& Face = Cage.Faces[F];
+		if (Face.Num() < 3)
+		{
+			OutProblem = FString::Printf(TEXT("face %d has fewer than three corners"), F);
+			return false;
+		}
+		for (int32 I = 0; I < Face.Num(); ++I)
+		{
+			const int32 A = Face[I], B = Face[(I + 1) % Face.Num()];
+			if (!Cage.Vertices.IsValidIndex(A))
+			{
+				OutProblem = FString::Printf(TEXT("face %d names vertex %d, past the %d given"), F, A, Cage.Vertices.Num());
+				return false;
+			}
+			if (A == B)
+			{
+				OutProblem = FString::Printf(TEXT("face %d repeats vertex %d"), F, A);
+				return false;
+			}
+			if (++Directed.FindOrAdd(TPair<int32, int32>(A, B)) > 1)
+			{
+				OutProblem = FString::Printf(TEXT("edge %d-%d runs the same way in two faces: a face is turned the wrong way, or three faces share it"), A, B);
+				return false;
+			}
+		}
+	}
+	for (const TPair<TPair<int32, int32>, int32>& Edge : Directed)
+	{
+		if (!Directed.Contains(TPair<int32, int32>(Edge.Key.Value, Edge.Key.Key)))
+		{
+			OutProblem = FString::Printf(TEXT("edge %d-%d borders only one face: the cage is open there"), Edge.Key.Key, Edge.Key.Value);
+			return false;
+		}
+	}
+	return true;
+}
+
 FCage CatmullClarkStep(const FCage& Cage)
 {
 	struct FEdge

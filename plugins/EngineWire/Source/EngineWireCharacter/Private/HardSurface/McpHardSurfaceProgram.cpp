@@ -2,6 +2,7 @@
 // The hard-surface program expanded into placed copies with their meshes, and its exact signed distance.
 
 #include "HardSurface/McpHardSurface.h"
+#include "HardSurface/Shapes/McpHsShapes.h"
 
 #include "Algo/Reverse.h"
 #include "Dom/JsonObject.h"
@@ -34,6 +35,13 @@ double Extrude(double Planar, double Axial)
 {
 	const double OX = FMath::Max(Planar, 0.0), OY = FMath::Max(Axial, 0.0);
 	return FMath::Min(FMath::Max(Planar, Axial), 0.0) + FMath::Sqrt(OX * OX + OY * OY);
+}
+
+TSharedPtr<McpSpatial::FWindingNumber, ESPMode::ThreadSafe> SurfaceOf(const McpSpatial::FMesh& Mesh, const std::atomic<bool>* Stop)
+{
+	TSharedPtr<McpSpatial::FWindingNumber, ESPMode::ThreadSafe> Out = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
+	Out->Build(Mesh.Positions, Mesh.Indices, 2.0, 2, Stop);
+	return Out;
 }
 } // namespace
 
@@ -77,15 +85,18 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 		case EShape::Sphere: Local = MakeSphere(Part.Radius, Program.Tolerance, Program.HardAngleDeg, Chord); break;
 		case EShape::Capsule: Local = MakeCapsule(Part.Radius, Part.Height, Program.Tolerance, Program.HardAngleDeg, Chord); break;
 		case EShape::Prism:
+		case EShape::Lathe:
+		case EShape::Tube:
 		{
 			FString Why;
-			Local = MakePrism(Part.Profile, Part.Height, Why);
+			Local = MakeSwept(Part, Program.Tolerance, Program.HardAngleDeg, Why);
 			if (Local.NumTriangles() == 0)
 			{
 				OutError = FString::Printf(TEXT("%s: %s"), *Part.Name, *Why);
 				OutCode = TEXT("INVALID_PROFILE");
 				return false;
 			}
+			if (Part.Shape != EShape::Prism || Part.CornerRadius > 0.0 || Part.Bevel > 0.0) Surface = SurfaceOf(Local, Stop);
 			break;
 		}
 		case EShape::Cage:
@@ -123,8 +134,7 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 				for (TArray<int32>& Face : Cage.Faces) Algo::Reverse(Face);
 			}
 			Local = SubdivideCage(Cage, Part.Levels);
-			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
-			Surface->Build(Local.Positions, Local.Indices, 2.0, 2, Stop);
+			Surface = SurfaceOf(Local, Stop);
 			break;
 		}
 		case EShape::Mesh:
@@ -182,8 +192,7 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 			Bare.Indices = Local.Indices;
 			Local = MoveTemp(Bare);
 			FillCornerProps(Local);
-			Surface = MakeShared<McpSpatial::FWindingNumber, ESPMode::ThreadSafe>();
-			Surface->Build(Local.Positions, Local.Indices, 2.0, 2, Stop);
+			Surface = SurfaceOf(Local, Stop);
 			break;
 		}
 		}
@@ -223,6 +232,13 @@ bool Expand(const FProgram& Program, TArray<FInstance>& Out, FString& OutError, 
 
 double PrimitiveDistance(const FPart& Part, const FInstance& Instance, const FVector3d& Q)
 {
+	if (Instance.Surface.IsValid() && !Instance.Surface->IsEmpty())
+	{
+		int32 Tri = INDEX_NONE;
+		FVector3d Bary;
+		const double D = Instance.Surface->NearestDistance(Q, Tri, Bary);
+		return Instance.Surface->Query(Q) >= 0.5 ? -D : D;
+	}
 	switch (Part.Shape)
 	{
 	case EShape::Box:
@@ -240,17 +256,8 @@ double PrimitiveDistance(const FPart& Part, const FInstance& Instance, const FVe
 		return (Q - FVector3d(0, 0, FMath::Clamp(Q.Z, -H, H))).Size() - Part.Radius;
 	}
 	case EShape::Prism: return Extrude(PolygonDistance(Part.Profile, FVector2d(Q.X, Q.Y)), FMath::Abs(Q.Z) - Part.Height * 0.5);
-	case EShape::Cage:
-	case EShape::Mesh:
-	{
-		if (!Instance.Surface.IsValid() || Instance.Surface->IsEmpty()) return TNumericLimits<double>::Max();
-		int32 Tri = INDEX_NONE;
-		FVector3d Bary;
-		const double D = Instance.Surface->NearestDistance(Q, Tri, Bary);
-		return Instance.Surface->Query(Q) >= 0.5 ? -D : D;
+	default: return TNumericLimits<double>::Max();
 	}
-	}
-	return TNumericLimits<double>::Max();
 }
 
 double ProgramDistance(const FProgram& Program, TArrayView<const FInstance> Instances, const FVector3d& P)
