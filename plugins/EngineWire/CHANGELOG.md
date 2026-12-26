@@ -41,6 +41,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
 - **Recording for undo** (`FMcpOwnTransaction::Record`) in place of `Modify(false)`: the package is recorded with the object, which the engine does only once it was marked inside a step.
 - **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` lets go of saved meshes nothing uses as an import begins; past half the machine's memory the history goes too where it is what holds one, and the reply says so.
+- **Compiling** on every engine version, one file at a time: the headers some files left to their neighbours (hit result, material domain, channel proxy, the constants UE 5.0 lacks), a constant read in a lambda (`McpTextEdits.cpp`), code clang never reaches (`McpFileAccess.cpp`).
 
 ## [0.6.1-beta-d] - 2026-12-25
 

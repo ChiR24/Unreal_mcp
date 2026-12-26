@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).
 - **Memory**: a long set of imports lets go of the finished models nothing uses.
 - **Nanite meshes**: `inspect_object` gives their own triangle count (`naniteTriangleCount`) beside the fallback's, and a translucent material given to one is warned of.
+- **Compiling the plugin** one file at a time (without unity files), or with the older compilers UE 5.0 to 5.2 come with, stopped with errors.
 
 </details>
 
