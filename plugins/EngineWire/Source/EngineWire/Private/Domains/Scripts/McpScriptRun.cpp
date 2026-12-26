@@ -12,7 +12,7 @@ bool FRunner::Fail(int32 Line, const FString& Code, const FString& Message)
     }
     ErrorCode = Code;
     bOnlyRead = bReturning && (Code == TEXT("SCRIPT_VALUE") || Code == TEXT("SCRIPT_TYPE"));
-    Error = Line > 0 ? FString::Printf(TEXT("Line %d: %s"), Line, *Message) : Message;
+    Error = Line > 0 ? FString::Printf(TEXT("Line %s: %s"), *LineOf(Line), *Message) : Message;
     return false;
 }
 

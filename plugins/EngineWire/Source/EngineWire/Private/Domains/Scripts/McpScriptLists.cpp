@@ -58,7 +58,7 @@ TArray<FString> StepRows(const TArray<FStep>& Steps)
     for (const TPair<const FStep*, int32>& Row : Found)
     {
         const FStep& Step = *Row.Key;
-        Rows.Add(FString::Printf(TEXT("line %d %s "), Step.Line, *Step.Capability) +
+        Rows.Add(FString::Printf(TEXT("line %s %s "), *LineOf(Step.Line), *Step.Capability) +
                  (Step.bSuccess ? FString(TEXT("ok")) : Step.ErrorCode + TEXT(": ") + Step.Message) + (Row.Value > 1 ? FString::Printf(TEXT(" x%d"), Row.Value) : FString()));
     }
     return Rows;

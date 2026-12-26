@@ -79,6 +79,9 @@ TSharedPtr<FJsonValue> Apply(const FString& Op, const TSharedPtr<FJsonValue>& A,
 FString ValueTooBig(); // why a value past MaxValueNodes is not made
 FString WhatItIs(const TSharedPtr<FJsonValue>& Value); // for a refusal: an object by its fields, any other value as it reads
 void PutReturned(const TSharedPtr<FJsonValue>& Returned, FJsonObject& Result); // Values/McpScriptReturned.cpp
+// Values/McpScriptFiles.cpp: each (include "file") gives way to that file's statements; false with why. And a form's line as it is told: "12", or "3 of opening.txt".
+bool SpliceFiles(TArray<McpGraphCode::FSExpr>& Forms, FString& OutError, FString& OutCode);
+FString LineOf(int32 Line);
 /** Truth of a value: false, 0, "", null, an empty array or object are false. */
 bool IsTrue(const TSharedPtr<FJsonValue>& Value);
 // A contract's parameter names, sorted, action left out (an UNDECLARED_PARAMETER refusal lists them).

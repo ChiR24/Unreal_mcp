@@ -1,0 +1,114 @@
+// Copyright (c) 2025 EngineWire Contributors
+//
+// (include "opening.txt") in a script (McpScript.h): the statements of that file stand in its place before anything is checked, so
+// they are held to all that lines sent with the call are. Of what real scripts held 27 % had been sent before, word for word:
+// the steps that begin every test of a game. What a name is bound to before it, the file reads; what the file binds is there after it.
+
+#include "Domains/Scripts/McpScript.h"
+
+#include "Domains/SystemControl/McpSystemPrivate.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+namespace McpScript
+{
+namespace ScriptFileParts
+{
+constexpr int32 LinesPerFile = 1000000; // a form's line tells its file too: that many times the file's place in Names, from 1
+constexpr int32 MaxNames = 1000;
+constexpr int32 MaxDepth = 4;           // files that include files
+constexpr int32 MaxChars = 1000000;     // of all files of one script, one named twice counted twice
+
+// Of every file a script has taken since the editor began: a run that waits still names its own while another is checked.
+TArray<FString>& Names()
+{
+    static TArray<FString> Taken;
+    return Taken;
+}
+
+void OfFile(McpGraphCode::FSExpr& Form, int32 File)
+{
+    Form.Line = File * LinesPerFile + Form.Line % LinesPerFile;
+    for (McpGraphCode::FSExpr& Item : Form.Items)
+    {
+        OfFile(Item, File);
+    }
+}
+
+bool Splice(TArray<McpGraphCode::FSExpr>& Forms, int32 Depth, int32& Chars, FString& OutError, FString& OutCode)
+{
+    using McpGraphCode::FSExpr;
+    for (int32 At = 0; At < Forms.Num(); ++At)
+    {
+        if (!HeadIs(Forms[At], TEXT("include")))
+        {
+            if (!Splice(Forms[At].Items, Depth, Chars, OutError, OutCode))
+            {
+                return false;
+            }
+            continue;
+        }
+        const auto Fail = [&](const TCHAR* Code, const FString& Why)
+        {
+            OutCode = Code;
+            OutError = FString::Printf(TEXT("Line %s: %s"), *LineOf(Forms[At].Line), *Why);
+            return false;
+        };
+        const TArray<FSExpr>& Items = Forms[At].Items;
+        if (Items.Num() != 2 || Items[1].Type != FSExpr::EType::String || Items[1].Text.TrimStartAndEnd().IsEmpty())
+        {
+            return Fail(TEXT("SCRIPT_INVALID"), TEXT("(include \"opening.txt\") names one file, as text: under Saved/Imports, or by its path in the project."));
+        }
+        // As read_output_file: those folders lie under none of the paths such a caller is held to.
+        if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+        {
+            return Fail(TEXT("PATH_NOT_PERMITTED"), TEXT("(include ...) reads the project's Saved folder, which lies under none of the caller's allowed paths."));
+        }
+        FString Path = Items[1].Text.TrimStartAndEnd(), Full, Root, Code, Why, Text;
+        Path = Path.Contains(TEXT("/")) || Path.Contains(TEXT("\\")) ? Path : TEXT("Saved/Imports/") + Path;
+        if (!McpSystemControlHandlers::ResolveOutputFile(Path, Full, Root, Code, Why, /*bToRead=*/true))
+        {
+            return Fail(*Code, Why);
+        }
+        if (!FFileHelper::LoadFileToString(Text, *Full) || (Chars += Text.Len()) > MaxChars || Depth >= MaxDepth)
+        {
+            return Fail(TEXT("SCRIPT_INVALID"), Depth >= MaxDepth ? FString::Printf(TEXT("%s is included %d files deep: does one include itself?"), *Path, Depth + 1)
+                                                : FString::Printf(TEXT("%s could not be read, or the files of this script hold more than %d characters."), *Path, MaxChars));
+        }
+        const FString Name = FPaths::GetCleanFilename(Path);
+        TArray<FSExpr> Read;
+        if (!McpGraphCode::ParseScript(Text, Read, Why))
+        {
+            return Fail(TEXT("SCRIPT_PARSE_ERROR"), FString::Printf(TEXT("%s: %s"), *Name, *Why));
+        }
+        const int32 File = Names().Num() < MaxNames || Names().Contains(Name) ? Names().AddUnique(Name) + 1 : 0;
+        for (FSExpr& Form : Read)
+        {
+            OfFile(Form, File);
+        }
+        if (!Splice(Read, Depth + 1, Chars, OutError, OutCode))
+        {
+            return false;
+        }
+        Forms.RemoveAt(At);
+        Forms.Insert(Read, At);
+        At += Read.Num() - 1;
+    }
+    return true;
+}
+} // namespace ScriptFileParts
+
+FString LineOf(int32 Line)
+{
+    using namespace ScriptFileParts;
+    const int32 File = Line / LinesPerFile;
+    return Names().IsValidIndex(File - 1) ? FString::Printf(TEXT("%d of %s"), Line % LinesPerFile, *Names()[File - 1]) : FString::FromInt(Line % LinesPerFile);
+}
+
+bool SpliceFiles(TArray<McpGraphCode::FSExpr>& Forms, FString& OutError, FString& OutCode)
+{
+    int32 Chars = 0;
+    return ScriptFileParts::Splice(Forms, 0, Chars, OutError, OutCode);
+}
+} // namespace McpScript

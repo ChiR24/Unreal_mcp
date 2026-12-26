@@ -163,7 +163,7 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     {
         return Refuse(TEXT("SCRIPT_INVALID"), Error);
     }
-    if (!Check(Forms, Allowed, Error, Code))
+    if (!SpliceFiles(Forms, Error, Code) || !Check(Forms, Allowed, Error, Code))
     {
         return Refuse(Code, Error);
     }

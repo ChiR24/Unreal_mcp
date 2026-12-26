@@ -41,7 +41,7 @@ struct FChecker
     bool Fail(int32 Line, const TCHAR* InCode, const FString& Message)
     {
         Code = InCode;
-        Error = FString::Printf(TEXT("Line %d: %s"), Line, *Message);
+        Error = FString::Printf(TEXT("Line %s: %s"), *LineOf(Line), *Message);
         return false;
     }
 

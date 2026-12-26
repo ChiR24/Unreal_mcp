@@ -142,7 +142,7 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
 
 bool FRunner::Dispatch(int32 Line, const FMcpGatewayExecutePlan& Plan, const FString& StepId, TSharedPtr<FJsonValue>& Out)
 {
-    const FString Where = FString::Printf(TEXT("script step %d (line %d): %s"), Steps.Num(), Line, *Plan.CapabilityId);
+    const FString Where = FString::Printf(TEXT("script step %d (line %s): %s"), Steps.Num(), *LineOf(Line), *Plan.CapabilityId);
     EngineWire::ReportInFlightProgress(RequestId, -1.0f, Where);
     const int32 ErrorsBefore = Subsystem.GetCapturedErrorCount();
     FMcpResponseCaptureRegistry& Capture = FMcpResponseCaptureRegistry::Get();
@@ -229,7 +229,7 @@ bool FRunner::Resume(const FMcpCapturedResponse& Reply)
     // reply cannot see: kept by line, as the step's own warnings are.
     for (const FString& Warning : Reply.LoggedWarnings)
     {
-        Warn(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning));
+        Warn(FString::Printf(TEXT("line %s (%s): %s"), *LineOf(Step.Line), *Step.Capability, *Warning));
     }
     // Judged by the errors the engine logged in the brackets the reply came in, as an in-process step is by this one's.
     TSharedPtr<FJsonValue> Out;
@@ -274,7 +274,7 @@ bool FRunner::Settle(const FMcpCapturedResponse& Reply, int32 NewErrors, const T
         {
             if (Warning.IsValid() && Warning->Type == EJson::String)
             {
-                Warn(FString::Printf(TEXT("line %d (%s): %s"), Step.Line, *Step.Capability, *Warning->AsString()));
+                Warn(FString::Printf(TEXT("line %s (%s): %s"), *LineOf(Step.Line), *Step.Capability, *Warning->AsString()));
             }
         }
     }
