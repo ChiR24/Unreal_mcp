@@ -99,9 +99,22 @@ bool UEngineWireSubsystem::HandleImportAsset(
   FString DestName = FPaths::GetBaseFilename(SafeDestPath);
 
   // If destination is just a folder, use that
-  if (FPaths::GetExtension(SafeDestPath).IsEmpty()) {
+  const FString ObjectName = FPaths::GetExtension(SafeDestPath);
+  if (ObjectName.IsEmpty()) {
     DestPath = SafeDestPath;
     DestName = FPaths::GetBaseFilename(SourcePath);
+  } else if (!ObjectName.Equals(DestName, ESearchCase::IgnoreCase) && !ObjectName.Equals(FPaths::GetExtension(SourcePath), ESearchCase::IgnoreCase)) {
+    // An asset carries its package's name, so /Game/Art/Farm.SM_Stump means SM_Stump in the folder Farm. Taken by its package it
+    // made an asset Farm beside that folder, and the file's twelve materials with it.
+    if (!UEditorAssetLibrary::DoesDirectoryExist(DestPath / DestName)) {
+      SendAutomationError(Socket, RequestId,
+          FString::Printf(TEXT("destinationPath names %s inside a package %s, but an asset carries its package's name: send %s/%s.%s, or a folder. Nothing was imported."),
+                          *ObjectName, *DestName, *DestPath, *ObjectName, *ObjectName),
+          TEXT("INVALID_PATH"));
+      return true;
+    }
+    DestPath /= DestName;
+    DestName = ObjectName;
   }
 
   // Sanitize DestName: UE asset names cannot contain spaces or dots

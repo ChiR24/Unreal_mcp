@@ -153,7 +153,8 @@ bool FMcpImportStoppedTest::RunTest(const FString& Parameters)
 }
 
 // With materialPrefix a file's Rust is the project's MI_Rust: on a mesh made new and on one written over, which the importer
-// leaves its old materials. The file's own Rust is not made then, nor its texture; Foo bar, which the project has not, is.
+// leaves its old materials. The file's own Rust is not made then, nor its texture; Foo bar, which the project has not, is. And
+// folder.name is that name in the folder: taken by its package it made an asset beside the folder, called as the folder is.
 bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
 {
     if (!McpRequireIsolatedTest(*this)) return false;
@@ -164,15 +165,18 @@ bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
 (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Old/SM_DAILY.SM_DAILY")
 (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Old/SM_DAILY.SM_DAILY" :overwrite true :materialPrefix "/Game/DAILY/Mats/MI_")
 (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/New/SM_DAILY.SM_DAILY" :materialPrefix "/Game/DAILY/Mats/MI_")
-(return (list "through")))ew"), {TEXT("asset.import")});
+(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/New.SM_In" :materialPrefix "/Game/DAILY/Mats/MI_")
+(let none (try (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/NoFolder.SM_In") "refused"))
+(return (list "through" none)))ew"), {TEXT("asset.import")});
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 120.0)
         {
             return false;
         }
-        TestEqual(TEXT("three imports"), Daily->IsDone() ? Daily->Finish() : FString(), FString(Daily->bOff ? TEXT("") : TEXT("through")));
+        TestEqual(TEXT("four imports, and one refused that names an asset in another"), Daily->IsDone() ? Daily->Finish() : FString(), FString(Daily->bOff ? TEXT("") : TEXT("through refused")));
         const FString Root = TEXT("/Game/") + Daily->Name;
+        TestTrue(TEXT("folder.name goes into the folder, not beside it"), Daily->bOff || (FPackageName::DoesPackageExist(Root + TEXT("/New/SM_In")) && !FPackageName::DoesPackageExist(Root + TEXT("/New")) && !FPackageName::DoesPackageExist(Root + TEXT("/NoFolder"))));
         for (const TCHAR* Folder : {TEXT("/Old"), TEXT("/New")})
         {
             const UStaticMesh* Mesh = Daily->bOff ? nullptr : LoadObject<UStaticMesh>(nullptr, *(Root + Folder + TEXT("/SM_") + Daily->Name));
