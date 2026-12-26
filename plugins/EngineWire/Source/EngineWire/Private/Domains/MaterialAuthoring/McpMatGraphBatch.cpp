@@ -165,10 +165,7 @@ bool HandleBuildMaterialGraph(UEngineWireSubsystem* Bridge, const FString& Reque
     Result->SetStringField(TEXT("assetPath"), AssetPath);
     McpSetBatchSteps(Result, Results, NodeIds);
     Result->SetNumberField(TEXT("succeeded"), Results.Num());
-    if (bMaterial) { // a function compiles nothing of its own
-      Result->SetBoolField(TEXT("compiled"), Errors.Num() == 0);
-      Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
-    }
+    McpTellCompiled(Host, Errors, Result);
     Result->SetBoolField(TEXT("saved"), bSaved);
     Self.SendAutomationResponse(Socket, RequestId, bSaved, Errors.Num() == 0
         ? FString::Printf(TEXT("Ran %d material graph operations; %s %s%s."), Results.Num(), *AssetPath,

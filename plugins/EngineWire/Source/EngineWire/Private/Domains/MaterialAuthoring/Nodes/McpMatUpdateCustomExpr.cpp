@@ -89,11 +89,7 @@ bool HandleUpdateCustomExpression(UEngineWireSubsystem* Bridge, const FString& R
       return true;
     }
     McpWhenMaterialCompiled(Bridge, RequestId, Socket, HostOuter, [RequestId, Socket, Message, Result](UEngineWireSubsystem& Self, UObject& Host, const TArray<FString>& Errors) {
-      // A material function compiles nothing of its own: it answers neither field.
-      if (Host.IsA<UMaterial>()) {
-        Result->SetBoolField(TEXT("compiled"), Errors.Num() == 0);
-        Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
-      }
+      McpTellCompiled(Host, Errors, Result);
       Result->SetBoolField(TEXT("saved"), McpSafeAssetSave(&Host));
       Self.SendAutomationResponse(Socket, RequestId, true, Errors.Num() > 0 ? Message + TEXT(" ") + McpDoesNotCompile(Errors) : Message, Result);
     });

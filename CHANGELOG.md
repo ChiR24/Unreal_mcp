@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`play_through`**: plays the running game with nothing but held and tapped keys (hold D, tap Space), as somebody does who does not know it, and says where that stops getting anywhere: what the player stood against, the texts on the screen and those that came up meanwhile, how often the game put them back, with a picture of each place.
 - **Quality for a picture**: `screenshot` and `play` take `quality`, 0 (low) to 4 (cinematic). The editor's own setting comes back by itself, also after a script that stops.
 - **Shorter ways to say it**: `get_property` and `set_property` take a `componentName` beside the property, `raycast_world` the `start` and `end` of one line, `create_material` a full `materialPath`.
+- **Screen effects that shake**: compiling a post process material that reads depth, normals or stencil after the anti-aliasing warns of it, and names the place where it does not.
 - **Your running calls**: `get_task_result` without `taskId` lists them, for a session that has lost an id. `cancel_task` says that what a stopped script had read by then is kept.
 
 </details>

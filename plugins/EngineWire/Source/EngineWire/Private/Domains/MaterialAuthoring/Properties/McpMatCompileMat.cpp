@@ -1,8 +1,13 @@
 #include "Domains/MaterialAuthoring/McpMatPrivate.h"
 
 #include "Containers/Ticker.h"
+#include "Engine/BlendableInterface.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
+#include "HAL/IConsoleManager.h"
 #include "MaterialShared.h"
+#include "Materials/MaterialExpressionSceneDepth.h"
+#include "Materials/MaterialExpressionSceneTexture.h"
+#include MCP_MATERIAL_DOMAIN_HEADER
 #include "Misc/App.h"
 #include "RHI.h"
 
@@ -93,6 +98,49 @@ FString McpDoesNotCompile(const TArray<FString>& Errors)
   return FString::Printf(TEXT("WARNING: the material does not compile (the default material renders in its place): %s"), *Errors[0]);
 }
 
+// Depth, normals and stencil are drawn at the render resolution and moved a little every frame, which TSR and TAA even out in the
+// picture alone. A screen effect that reads one after them shakes at every edge: five such made a whole game flicker.
+static FString McpShakes(const UMaterial& Material)
+{
+  const IConsoleVariable* const Smoothing = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"));
+  const int32 Method = Smoothing ? Smoothing->GetInt() : 0, Place = Material.BlendableLocation.GetValue();
+  // After and before depth of field, and on the translucency after it (1, 2, 5) an effect runs before the smoothing. TAA is 2, TSR 4.
+  if (Material.MaterialDomain != MD_PostProcess || Place == 1 || Place == 2 || Place == 5 || (Method != 2 && Method != 4)) {
+    return FString();
+  }
+  TArray<UMaterialExpressionSceneTexture*> Textures;
+  Material.GetAllExpressionsInMaterialAndFunctionsOfType(Textures);
+  TArray<FString> Read;
+  for (const UMaterialExpressionSceneTexture* Each : Textures) {
+    const int32 Id = Each->SceneTextureId.GetValue();
+    // The picture itself, the translucency beside it, and what an effect before this one wrote (32 and on).
+    if (Id != PPI_SceneColor && Id != PPI_SeparateTranslucency && (Id < PPI_PostProcessInput0 || Id > PPI_PostProcessInput6) && Id < 32) {
+      Read.AddUnique(StaticEnum<ESceneTextureId>()->GetDisplayNameTextByValue(Id).ToString());
+    }
+  }
+  TArray<UMaterialExpressionSceneDepth*> Depths;
+  Material.GetAllExpressionsInMaterialAndFunctionsOfType(Depths);
+  if (Depths.Num() > 0) {
+    Read.AddUnique(TEXT("SceneDepth"));
+  }
+  return Read.Num() == 0 ? FString() : FString::Printf(TEXT("This effect runs after the smoothing (TSR, TAA) and reads %s, which is drawn smaller and moved a little every frame: its lines will "
+      "shake. Set BlendableLocation to %s (inspect set_property), which runs before it; what comes in there is the scene's light, not yet the finished colours."),
+      *FString::Join(Read, TEXT(", ")), *StaticEnum<EBlendableLocation>()->GetNameStringByValue(1));
+}
+
+void McpTellCompiled(const UObject& Host, const TArray<FString>& Errors, const TSharedPtr<FJsonObject>& Result)
+{
+  const UMaterial* const Material = Cast<UMaterial>(&Host);
+  if (!Material) {
+    return;
+  }
+  Result->SetBoolField(TEXT("compiled"), Errors.Num() == 0);
+  Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
+  if (const FString Shakes = McpShakes(*Material); !Shakes.IsEmpty()) {
+    McpHandlerUtils::AppendWarning(Result, Shakes);
+  }
+}
+
 bool HandleCompileMaterial(UEngineWireSubsystem* Bridge, const FString& RequestId, const FString& SubAction, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
   if (SubAction == TEXT("compile_material")) {
@@ -107,14 +155,10 @@ bool HandleCompileMaterial(UEngineWireSubsystem* Bridge, const FString& RequestI
       TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
       Result->SetStringField(TEXT("assetPath"), AssetPath);
       Result->SetStringField(TEXT("assetType"), bMaterial ? TEXT("Material") : TEXT("MaterialFunction"));
-      // A material that fails to compile renders as the default material, and this used to answer "compiled"
-      // regardless. A function compiles nothing of its own: it answers neither field, where it said compiled.
-      if (bMaterial) {
-        Result->SetBoolField(TEXT("compiled"), Errors.Num() == 0);
-        Result->SetArrayField(TEXT("compileErrors"), McpHandlerUtils::ToJsonStringArray(Errors));
-        if (!FApp::CanEverRender()) {
-          McpHandlerUtils::AppendWarning(Result, TEXT("This editor runs without rendering (-nullrhi): no shader was compiled, so nothing here says whether the material draws."));
-        }
+      // A material that fails to compile renders as the default material, and this used to answer "compiled" regardless.
+      McpTellCompiled(Host, Errors, Result);
+      if (bMaterial && !FApp::CanEverRender()) {
+        McpHandlerUtils::AppendWarning(Result, TEXT("This editor runs without rendering (-nullrhi): no shader was compiled, so nothing here says whether the material draws."));
       }
       // saved echoed the request; it reports whether the save went through.
       const bool bSaved = bSave && Errors.IsEmpty() && McpSafeAssetSave(&Host);

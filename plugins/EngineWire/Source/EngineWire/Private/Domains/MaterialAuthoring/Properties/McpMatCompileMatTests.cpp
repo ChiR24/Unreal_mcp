@@ -4,13 +4,42 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Editor.h"
+#include "HAL/IConsoleManager.h"
 #include "MaterialEditingLibrary.h"
+#include "Materials/MaterialExpressionSceneTexture.h"
+#include MCP_MATERIAL_DOMAIN_HEADER
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatCompileLaterTest, "EngineWire.MaterialAuthoring.CompileLater",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatShakesTest, "EngineWire.MaterialAuthoring.ShakingEffect",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Outlines drawn from the normals after the smoothing shake, and the reply says so. The same before it do not, nor does an
+// effect that reads the picture alone.
+bool FMcpMatShakesTest::RunTest(const FString& Parameters)
+{
+  (void)Parameters;
+  const IConsoleVariable* const Smoothing = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"));
+  const bool bMoves = Smoothing && (Smoothing->GetInt() == 2 || Smoothing->GetInt() == 4);
+  const auto Warned = [](int32 Place, ESceneTextureId Reads) {
+    UMaterial* const Material = NewObject<UMaterial>(GetTransientPackage());
+    Material->MaterialDomain = MD_PostProcess;
+    Material->BlendableLocation = static_cast<EBlendableLocation>(Place);
+    Cast<UMaterialExpressionSceneTexture>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionSceneTexture::StaticClass(), -300, 0))->SceneTextureId = Reads;
+    const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+    McpMaterialAuthoringHandlers::McpTellCompiled(*Material, TArray<FString>(), Reply);
+    return FString::Join(McpHandlerUtils::GetStringArrayField(Reply, TEXT("warnings")), TEXT(" "));
+  };
+  const FString After = Warned(0, PPI_WorldNormal);
+  TestEqual(TEXT("lines from the normals after the smoothing: ") + After, After.Contains(TEXT("WorldNormal")), bMoves);
+  TestEqual(TEXT("the same before it"), Warned(1, PPI_WorldNormal), FString());
+  TestEqual(TEXT("and an effect on the picture alone"), Warned(0, PPI_PostProcessInput0), FString());
+  return true;
+}
 
 namespace
 {
