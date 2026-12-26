@@ -134,7 +134,7 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
         TSharedPtr<FJsonValue> Value;
         FString Unknown;
         const bool bStands = EvalAtom(Form.Items[At + 1], FNames(), Value, Unknown);
-        if (Unknown = bStands ? WrongChoice(Properties, Param, Value) : FString(); !Unknown.IsEmpty()) return Fail(Key.Line, TEXT("INVALID_PARAMETER_VALUE"), Id + TEXT(": ") + Unknown + TEXT("."));
+        if (Unknown = bStands ? WrongChoice(*Record, Param, Value) : FString(); !Unknown.IsEmpty()) return Fail(Key.Line, TEXT("INVALID_PARAMETER_VALUE"), Id + TEXT(": ") + Unknown.TrimEnd());
         Values->SetField(Param, bStands ? Value : MakeShared<FJsonValueBoolean>(true));
     }
     FString StepCode;

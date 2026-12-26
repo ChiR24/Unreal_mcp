@@ -9,6 +9,7 @@
 
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
+struct FMcpCapabilityRecord;
 struct FMcpCapturedResponse;
 struct FMcpGatewayExecutePlan;
 
@@ -101,8 +102,8 @@ bool AsksConsent(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Par
 /** Why a script may not call the capability with Params (itself, the undo history, or consent it did not list), with
  *  OutCode; empty when it may. */
 FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params, const TSet<FString>& Allowed, FString& OutCode);
-/** What is wrong with Value, written out in a script, for Param of a contract with Properties: none of its choices. Empty when it fits. */
-FString WrongChoice(const TSharedPtr<FJsonObject>& Properties, const FString& Param, const TSharedPtr<FJsonValue>& Value);
+/** What is wrong with Value, written out in a script, for Param of a capability: none of its choices. Empty when it fits. */
+FString WrongChoice(const FMcpCapabilityRecord& Record, const FString& Param, const TSharedPtr<FJsonValue>& Value);
 /** Before anything runs: every call names a capability a script may run, with only parameters its contract declares, none
  *  of them a choice it has not got, and each one it requires; each capability that asks for consent is in Allowed (canonical ids); every name is bound
  *  before use. False with OutError (and its line) and OutCode. */

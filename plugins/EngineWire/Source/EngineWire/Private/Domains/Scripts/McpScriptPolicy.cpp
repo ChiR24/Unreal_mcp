@@ -2,8 +2,10 @@
 
 #include "Core/Security/McpPrequeueGate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "MCP/Execute/Guidance/McpWrongChoiceGuidance.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/Search/McpSearchSupport.h"
 #include "Internationalization/Regex.h"
@@ -99,13 +101,24 @@ FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& 
 }
 
 // A script of 140 steps was undone for one word on its last line, spawn's report "summary", which stood there all along.
-FString WrongChoice(const TSharedPtr<FJsonObject>& Properties, const FString& Param, const TSharedPtr<FJsonValue>& Value)
+FString WrongChoice(const FMcpCapabilityRecord& Record, const FString& Param, const TSharedPtr<FJsonValue>& Value)
 {
     FMcpSchemaViolationDetail Wrong;
     Wrong.Pointer = TEXT(":") + Param;
-    const TSharedPtr<FJsonObject> Schema = McpHandlerUtils::GetObjectFieldOrNull(Properties, *Param);
+    const TSharedPtr<FJsonObject> Schema = McpHandlerUtils::GetObjectFieldOrNull(McpHandlerUtils::GetObjectFieldOrNull(Record.InputSchema, TEXT("properties")), *Param);
     const bool bFits = !Schema.IsValid() || !Value.IsValid() || Value->IsNull() || McpValidateAgainstCanonicalSchema(Value, Schema, Wrong);
-    return bFits || Wrong.Reason != EMcpSchemaViolation::Enum ? FString() : Wrong.Message;
+    if (bFits || Wrong.Reason != EMcpSchemaViolation::Enum)
+    {
+        return FString();
+    }
+    FString Hint; // what a word that is no choice of its family may have meant, as a call made directly is told
+    if (Param == Record.DispatchBySelector)
+    {
+        const TSharedPtr<FJsonObject> Sent = MakeShared<FJsonObject>();
+        Sent->SetField(Param, Value);
+        McpWrongChoiceNextCall(Record, Record.Parent, McpCapabilityPublicAction(Record), Sent, Hint);
+    }
+    return Wrong.Message + TEXT(". ") + Hint;
 }
 
 bool FRunner::ListedForNothing(const TArray<McpGraphCode::FSExpr>& Forms) const
