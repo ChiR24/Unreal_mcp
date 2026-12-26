@@ -32,7 +32,7 @@ struct FMcpDaily
             }
         }
         GEditor->ResetTransaction(FText::FromString(TEXT("daily calls test")));
-        TakeAway(TEXT("/Game/") + Name);
+        TakeAway(TEXT("/Game/DAILY"));
         if (!bHadShared)
         {
             TakeAway(Shared);
@@ -40,9 +40,10 @@ struct FMcpDaily
         World->GetOutermost()->SetDirtyFlag(bWasDirty);
     }
 
+    /** Path as a script names it: Start puts this test's name in for DAILY, and in any case, so a name put in already doubles. */
     void TakeAway(const FString& Path)
     {
-        const FString Folder = FPackageName::LongPackageNameToFilename(Path);
+        const FString Folder = FPackageName::LongPackageNameToFilename(Path.Replace(TEXT("DAILY"), *Name));
         if (IFileManager::Get().DirectoryExists(*Folder))
         {
             Run(*FString::Printf(TEXT(R"((asset.delete :paths (list "%s") :force true))"), *Path), {TEXT("asset.delete")});

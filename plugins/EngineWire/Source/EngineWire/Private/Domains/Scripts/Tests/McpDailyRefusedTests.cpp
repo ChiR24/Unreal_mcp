@@ -100,7 +100,7 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a choice that is a field of the reply is told which choice answers with it"),
              Daily.Run(TEXT(R"ew((blueprint.get_blueprint :blueprintPath "/Game/DAILY/BP_DAILY" :info "variables"))ew")).Contains(TEXT("is a field of what info 'blueprint' answers")));
     TestTrue(TEXT("a statement in a value's place is told where it goes"),
-             Daily.Run(TEXT(R"ew((return (filter a (list 1 2) (try (let r a) 0))))ew")).Contains(TEXT("(let ...) is a statement")));
+             Daily.Run(TEXT(R"ew((return (filter a (list 1 2) (+ a (let r a)))))ew")).Contains(TEXT("(let ...) is a statement")));
     Daily.bStops = false;
     TestFalse(TEXT("no turns it off"), Consume(TEXT("no")));
     TestEqual(TEXT("a filter looks each item up before it judges it, and a function search lists no more than asked"), Daily.Run(TEXT(R"ew(
