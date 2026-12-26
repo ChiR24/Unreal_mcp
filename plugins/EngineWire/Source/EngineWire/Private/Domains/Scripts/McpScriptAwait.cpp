@@ -98,7 +98,7 @@ bool FRunner::FrameCame()
     if (WaitLeft.IsSet())
     {
         // Seconds of the running game, summed: a level that opens meanwhile begins its own clock. Of the editor's where none runs.
-        const UWorld* const Game = GEditor ? GEditor->PlayWorld : nullptr;
+        const UWorld* const Game = McpHandlerUtils::GetPlayWorld();
         WaitLeft = *WaitLeft - (Game && !Game->IsPaused() ? Game->GetDeltaSeconds() : FApp::GetDeltaTime());
         return *WaitLeft <= 0.0;
     }
