@@ -1,15 +1,11 @@
-// src/tools/catalog/capabilities/records/shared/schema-props.ts
-// The primitive JSON-Schema property constructors every record property map is
-// written from.
-//
-// These four were byte-identical in control-actor/properties.ts,
-// gameplay/properties.ts and gameplay/animation-physics/animation-properties.ts.
-// They shape the input schemas that reach clients and that the generated
-// registry is hashed from, so a divergence between copies would surface as a
-// registry drift failure rather than a compile error.
-
 import { CODE_MAX_LENGTH, PROSE_MAX_LENGTH } from '../../constants.js';
 import type { JsonObject } from '../../model.js';
+
+/** Open only where Unreal reflection supplies the fields at runtime. */
+export const REFLECTION_BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
+export const REFLECTION_ROWS = { type: 'array', items: REFLECTION_BOUNDARY } as const;
+export const reflectedObject = (description: string): JsonObject => ({ ...REFLECTION_BOUNDARY, description });
+export const reflectedRows = (description: string): JsonObject => ({ ...REFLECTION_ROWS, description });
 
 /** A described string property: execute holds it to DEFAULT_STRING_MAX_LENGTH, the name limit. */
 export const str = (desc: string): JsonObject => ({ type: 'string', description: desc });

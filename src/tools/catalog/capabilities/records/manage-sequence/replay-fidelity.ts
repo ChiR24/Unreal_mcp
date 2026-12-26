@@ -5,14 +5,12 @@
  * the EngineWireCinematics domain pack (plugins/EngineWire/Source/EngineWireCinematics/Private/Replay/ and PhotoMode/).
  * A replay holds only what replicates, which is what the first two check and fix.
  */
-import type { CapabilityRecordSource, JsonObject } from '../../model.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord } from '../gameplay/helpers.js';
+import { reflectedRows as ROWS, num as NUM, str as STR } from '../shared/schema-props.js';
 
 const T = 'manage_sequence';
 const F = 'replay_fidelity';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
 
 export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
@@ -30,7 +28,6 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
       victim: STR('The killcam\'s victim (an actor label); with killer.'),
       killcamSeconds: { type: 'number', minimum: 0.5, maximum: 600, description: 'The killcam window at the replay\'s end (default the recorded seconds).' },
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: no problem found (notes may remain).' },
       problems: ROWS('Each problem: check (missing_in_replay, frozen_in_replay, diverged, killcam_actor_missing, killcam_victim_unseen, killcam_window_short), count, text, at (up to 10).'),
@@ -58,7 +55,6 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
       actorNames: { type: 'array', items: { type: 'string' }, description: 'Only these actors (default every moving actor of the level).' },
       apply: { type: 'boolean', description: 'Change them (default true); false only lists them.' },
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: every moving actor replicates with its movement.' },
       problems: ROWS('not_in_replays: the actors still left out; check, count, text, at.'),
@@ -67,7 +63,7 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
       rows: ROWS('One per actor: actor, class, moves (why it moves), replicated and replicatedMovement before, replicates and replicatesMovement now.'),
     },
     outputRequired: ['verdict', 'changed'],
-    effect: 'write', latency: 'instant', resources: 'low', editorStates: ['edit'], behavior: { idempotency: 'idempotent' },
+    effect: 'write', behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'fix_replay_coverage' },
     exampleOutput: { success: true, message: '3 moving actors outside replays; 3 changed; ok.', verdict: 'ok', found: 3, changed: 3, rows: [{ actor: 'Crate', class: 'StaticMeshActor', moves: 'simulates physics', replicated: false, replicatedMovement: false, replicates: true, replicatesMovement: true }] },
   }),
@@ -84,7 +80,6 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
       minRadiusCm: { type: 'number', minimum: 0, maximum: 5000, description: 'The radius below which the envelope is cramped (default 150).' },
       directions: { type: 'integer', minimum: 16, maximum: 256, description: 'Sweep directions, spread evenly over the sphere (default 64).' },
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: no problem found (notes may remain).' },
       problems: ROWS('Each problem: check (moves_while_paused, clock_runs_while_paused, camera_starts_inside, cramped_envelope, player_hidden), count, text, at (up to 10).'),
@@ -97,7 +92,7 @@ export const REPLAY_FIDELITY_RECORDS: readonly CapabilityRecordSource[] = [
       pausedByProbe: { type: 'boolean', description: 'True when the probe paused the game (and lifted the pause after); false when it was paused already.' },
     },
     outputRequired: ['verdict'],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['pie'], behavior: { idempotency: 'idempotent' },
+    effect: 'write', latency: 'interactive', editorStates: ['pie'], behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'verify_photo_mode', maxRadiusCm: 800 },
     exampleOutput: { success: true, message: 'Paused 1.0 s and swept the free camera: problems.', verdict: 'problems', problems: [{ check: 'moves_while_paused', count: 1, text: 'Actors that move while the game is paused: a photo shows them mid-motion and they drift between shots.', at: ['Windmill (StaticMeshActor): 0 cm, 38 deg; its Rotator ticks when paused'] }], watched: 12, envelope: { suggestedRadiusCm: 340, playerSeenShare: 0.9 } },
   }),

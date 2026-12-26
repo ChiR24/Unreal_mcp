@@ -4,11 +4,10 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS } from '../shared/schema-props.js';
 
 const F = 'explore';
 const D = 'editor';
-
-const ROWS = (description: string) => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 
 export const EXPLORE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
@@ -44,7 +43,6 @@ export const EXPLORE_RECORDS: readonly CapabilityRecordSource[] = [
       archive: ROWS('With detail: the cells, each {cell, where, parent, chosen, leads, flags}.'),
       stopped: { type: 'string', description: 'Why an exploring call answered: seconds, paused, pawn_lost or world_ended.' },
     },
-    outputRequired: [],
     effect: 'write', behavior: { longRunning: true },
     costLatency: 'long-running', // a call explores up to 22 real seconds
     costResources: 'high',

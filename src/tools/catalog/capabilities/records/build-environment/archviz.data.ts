@@ -4,11 +4,10 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord } from './helpers.js';
-import { int, num, str } from '../shared/schema-props.js';
+import { int, num, str, REFLECTION_BOUNDARY as BOUNDARY } from '../shared/schema-props.js';
 
 const F = 'archviz';
 const XYZ = { type: 'object', additionalProperties: false, required: ['x', 'y', 'z'], properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } } as const;
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const ROOMS = {
   type: 'array',
   items: {
@@ -39,7 +38,7 @@ const AUDIT_OUT = {
 
 export const ARCHVIZ_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.audit_archviz_views', action: 'audit_archviz_views', family: F,
+    action: 'audit_archviz_views', family: F,
     topics: ['check archviz cameras', 'audit interior renders', 'are my real estate shots level', 'camera verticals converge', 'render series exposure mismatch', 'room coverage of cameras'],
     summary: 'Judge presentation cameras by the conventions of architectural photography, writing nothing: the cine cameras named, else those compile_archviz_views placed. Rules: level (pitch and roll within 0.5 degrees, so verticals stay vertical: two-point perspective), eye_height (the floor below between eyeMinCm and eyeMaxCm), clearance (nothing within clearanceCm around the lens), lens (horizontal view between fovMinDeg and fovMaxDeg), focus (manual focus within 25% of the surface it faces, or none), exposure (manual exposure, every camera within 0.1 EV100 of the first, so a series of renders matches), and with rooms: inside (each stands in a room) and coverage (each view shows minViewCoverage of its room\'s floor and wall samples in its frustum and in sight; the views together minRoomCoverage of each room). Refused: INVALID_ARGUMENT (no cameras, a camera or room not found).',
     whenToUse: ['Interior or real-estate render cameras should be checked for tilted verticals, odd lenses, mismatched exposure, or rooms left unshown.'],
@@ -50,11 +49,11 @@ export const ARCHVIZ_RECORDS: readonly CapabilityRecordSource[] = [
       clearanceCm: num('Room kept around each lens (default 40, as compile_archviz_views places them).'),
     },
     outputProps: AUDIT_OUT,
-    required: [], effect: 'read', latency: 'interactive', resources: 'low',
+    effect: 'read', latency: 'interactive',
     exampleInput: { action: 'audit_archviz_views', rooms: [{ name: 'Living', room: { min: { x: 0, y: 0, z: 0 }, max: { x: 600, y: 500, z: 280 } } }] },
   }),
   buildRecord({
-    id: 'build_environment.compile_archviz_views', action: 'compile_archviz_views', family: F,
+    action: 'compile_archviz_views', family: F,
     topics: ['archviz cameras', 'interior render cameras', 'real estate camera placement', 'best camera angles for a room', 'place cameras to show a room', 'architectural visualization shots', 'presentation views'],
     summary: 'Place presentation cameras that show each room, and prove them. Each room\'s floor and walls are sampled every sampleCm; camera spots stand on a gridCm grid at least clearanceCm inside the walls, at eyeHeightCm, kept only where nothing is within clearanceCm and open floor (not furniture) lies below between eyeMinCm and eyeMaxCm. Each spot sees the samples a trace reaches; each of 16 headings frames those in its frustum (hfovDeg, 16:9); a view must show minViewCoverage of the room. The views are laid in two stages (constraint layout): CP-SAT solves maximum coverage exactly over those candidates, up to viewsPerRoom views, no two within separationCm of each other facing within separationDeg (near-duplicate shots), each charged minGain of the room so none is shown for less than that only it frames (greedy coverage is its first hint, and the answer, named so, when the solver library is not present); then simulated annealing moves each view off the grid, up to half a cell and half a heading, keeping it clear and on its own minViewCoverage, for more of the room shown together (annealSteps, seed). Each room row reports the solver, whether it proved the set optimal, and the samples greedy, the solver and the annealing cover. Each becomes a cine camera <namePrefix>_<room>_<k>, level (two-point perspective), on a 36 x 20.25 mm sensor at the focal length of hfovDeg, focused on the surface it faces, at fstop and iso on one manual exposure (ev100), tagged mcp.archviz; one run again moves the same cameras and removes those of its rooms no longer picked. With sun, the directional light is turned to the solar position for latitude, dayOfYear and hour. One undo step; proved by audit_archviz_views on the cameras placed (proof, verdict). Refused: INVALID_ARGUMENT, SUN_NOT_FOUND, SPAWN_FAILED.',
     whenToUse: ['Rooms should get presentation or real-estate render cameras that between them show the space, level and on one exposure.'],

@@ -23,9 +23,8 @@ const LIST_OUT = {
   entryBlueprintSaved: { type: 'boolean', description: 'With entryInterfaceAdded: the entry Widget Blueprint was saved with it.' },
 };
 
-function content(action: string, id: string, summary: string, extraProps: Record<string, unknown> = {}, extraRequired: readonly string[] = []): CapabilityRecordSource {
+function content(action: string, summary: string, extraProps: Record<string, unknown> = {}, extraRequired: readonly string[] = []): CapabilityRecordSource {
   return buildRecord({
-    id,
     action,
     family: FAMILY,
     domain: DOMAIN,
@@ -38,7 +37,6 @@ function content(action: string, id: string, summary: string, extraProps: Record
     outputRequired: ['slotName'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: {
       action, widgetPath: '/Game/UI/WBP_MainUI', slotName: action.replace(/_/g, ' ').replace('add ', 'Widget_'),
@@ -49,20 +47,19 @@ function content(action: string, id: string, summary: string, extraProps: Record
 }
 
 export const WIDGET_CONTENT_RECORDS: readonly CapabilityRecordSource[] = [
-  content('add_text_block', 'blueprint.add_text_block', 'Add a Text Block widget for displaying read-only text.', { text: P.text, fontSize: P.fontSize, colorAndOpacity: P.colorAndOpacity, autoWrap: P.autoWrap, isEnabled: P.isEnabled }),
-  content('add_rich_text_block', 'blueprint.add_rich_text_block', 'Add a Rich Text Block widget for styled/markup text.', { text: P.text, fontSize: P.fontSize, isEnabled: P.isEnabled }),
-  content('add_image', 'blueprint.add_image', 'Add an Image widget for displaying a texture or brush.', { texturePath: P.texturePath, brushSize: P.brushSize, colorAndOpacity: P.colorAndOpacity, isEnabled: P.isEnabled }),
-  content('add_button', 'blueprint.add_button', 'Add a Button widget for click interaction.', { text: { type: 'string', description: 'Label: a dark text block <slotName>_Text inside the button.' }, isEnabled: P.isEnabled, colorAndOpacity: P.colorAndOpacity }),
-  content('add_check_box', 'blueprint.add_check_box', 'Add a Check Box widget for boolean toggle.', { isChecked: P.isChecked, isEnabled: P.isEnabled }),
-  content('add_slider', 'blueprint.add_slider', 'Add a Slider widget for range selection.', { minValue: P.minValue, maxValue: P.maxValue, stepSize: P.stepSize, isEnabled: P.isEnabled, value: P.value }),
-  content('add_progress_bar', 'blueprint.add_progress_bar', 'Add a Progress Bar widget for percentage display.', { percent: P.percent, fillColorAndOpacity: P.fillColorAndOpacity, isMarquee: P.isMarquee, isEnabled: P.isEnabled }),
-  content('add_text_input', 'blueprint.add_text_input', 'Add a Text Input (editable text) widget for user text entry.', { inputType: P.inputType, hintText: P.hintText, isEnabled: P.isEnabled }),
-  content('add_combo_box', 'blueprint.add_combo_box', 'Add a Combo Box (dropdown) widget for option selection.', { options: P.options, selectedOption: P.selectedOption, isEnabled: P.isEnabled }),
-  content('add_spin_box', 'blueprint.add_spin_box', 'Add a Spin Box widget for numeric increment/decrement.', { minValue: P.minValue, maxValue: P.maxValue, delta: P.delta, value: P.value, isEnabled: P.isEnabled }),
-  content('add_list_view', 'blueprint.add_list_view', `Add a List View widget for scrollable entry lists, each entry drawn with entryWidgetClass. ${LIST_ENTRY_NOTE}`, { orientation: P.orientation, isEnabled: P.isEnabled, entryWidgetClass: LIST_ENTRY }, ['entryWidgetClass']),
-  content('add_tree_view', 'blueprint.add_tree_view', `Add a Tree View widget for hierarchical entry display, each entry drawn with entryWidgetClass. ${LIST_ENTRY_NOTE}`, { orientation: P.orientation, isEnabled: P.isEnabled, entryWidgetClass: LIST_ENTRY }, ['entryWidgetClass']),
+  content('add_text_block', 'Add a Text Block widget for displaying read-only text.', { text: P.text, fontSize: P.fontSize, colorAndOpacity: P.colorAndOpacity, autoWrap: P.autoWrap, isEnabled: P.isEnabled }),
+  content('add_rich_text_block', 'Add a Rich Text Block widget for styled/markup text.', { text: P.text, fontSize: P.fontSize, isEnabled: P.isEnabled }),
+  content('add_image', 'Add an Image widget for displaying a texture or brush.', { texturePath: P.texturePath, brushSize: P.brushSize, colorAndOpacity: P.colorAndOpacity, isEnabled: P.isEnabled }),
+  content('add_button', 'Add a Button widget for click interaction.', { text: { type: 'string', description: 'Label: a dark text block <slotName>_Text inside the button.' }, isEnabled: P.isEnabled, colorAndOpacity: P.colorAndOpacity }),
+  content('add_check_box', 'Add a Check Box widget for boolean toggle.', { isChecked: P.isChecked, isEnabled: P.isEnabled }),
+  content('add_slider', 'Add a Slider widget for range selection.', { minValue: P.minValue, maxValue: P.maxValue, stepSize: P.stepSize, isEnabled: P.isEnabled, value: P.value }),
+  content('add_progress_bar', 'Add a Progress Bar widget for percentage display.', { percent: P.percent, fillColorAndOpacity: P.fillColorAndOpacity, isMarquee: P.isMarquee, isEnabled: P.isEnabled }),
+  content('add_text_input', 'Add a Text Input (editable text) widget for user text entry.', { inputType: P.inputType, hintText: P.hintText, isEnabled: P.isEnabled }),
+  content('add_combo_box', 'Add a Combo Box (dropdown) widget for option selection.', { options: P.options, selectedOption: P.selectedOption, isEnabled: P.isEnabled }),
+  content('add_spin_box', 'Add a Spin Box widget for numeric increment/decrement.', { minValue: P.minValue, maxValue: P.maxValue, delta: P.delta, value: P.value, isEnabled: P.isEnabled }),
+  content('add_list_view', `Add a List View widget for scrollable entry lists, each entry drawn with entryWidgetClass. ${LIST_ENTRY_NOTE}`, { orientation: P.orientation, isEnabled: P.isEnabled, entryWidgetClass: LIST_ENTRY }, ['entryWidgetClass']),
+  content('add_tree_view', `Add a Tree View widget for hierarchical entry display, each entry drawn with entryWidgetClass. ${LIST_ENTRY_NOTE}`, { orientation: P.orientation, isEnabled: P.isEnabled, entryWidgetClass: LIST_ENTRY }, ['entryWidgetClass']),
   buildRecord({
-    id: 'blueprint.add_widget_component',
     action: 'add_widget_component',
     family: FAMILY,
     domain: DOMAIN,
@@ -92,13 +89,11 @@ export const WIDGET_CONTENT_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['widgetPath', 'componentName', 'componentType', 'parentName'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'add_widget_component', widgetPath: '/Game/UI/WBP_MainUI', componentType: 'TextBlock', slotName: 'Caption', text: 'Ready' },
     exampleOutput: { success: true, widgetPath: '/Game/UI/WBP_MainUI', componentName: 'Caption', componentType: 'TextBlock', parentName: 'CanvasPanel_0' },
   }),
   buildRecord({
-    id: 'blueprint.set_font',
     action: 'set_font',
     family: FAMILY,
     domain: DOMAIN,
@@ -111,13 +106,11 @@ export const WIDGET_CONTENT_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['widgetPath', 'slotName', 'fontSize'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'set_font', widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', fontSize: 32 },
     exampleOutput: { success: true, widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', fontSize: 32 },
   }),
   buildRecord({
-    id: 'blueprint.set_margin',
     action: 'set_margin',
     family: FAMILY,
     domain: DOMAIN,
@@ -130,7 +123,6 @@ export const WIDGET_CONTENT_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['widgetPath', 'slotName', 'left', 'top', 'right', 'bottom'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'set_margin', widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', left: 8, top: 8, right: 8, bottom: 8 },
     exampleOutput: { success: true, widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', left: 8, top: 8, right: 8, bottom: 8 },

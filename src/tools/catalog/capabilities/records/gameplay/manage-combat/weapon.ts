@@ -8,10 +8,10 @@ import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
 import { P } from '../properties.js';
 import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../shared/play-test-props.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 
 const T = 'manage_combat';
 const F = 'weapon_handling';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const BARS = {
   maxKick: { type: 'number', minimum: 0.1, maximum: 30, description: 'Largest kick a shot may give, degrees (default 3).' },
   maxClimb: { type: 'number', minimum: 1, maximum: 180, description: 'Most a magazine held down may climb, degrees (default 30).' },
@@ -21,7 +21,7 @@ const BARS = {
 const RULES = 'rate (a minute of fire is the rpm within a round, semi capped at 1800), burst (a press fires the burst a cooldown apart), recoil (no kick over maxKick, a magazine climbs at most maxClimb), recovery (the view settles within recoverSeconds), spread (base within the widest; the first round within targetRadius at the zero range), falloff, kill (a magazine kills a target of targetHealth at every tenth of the range), zero (the held pitch puts the round on the line of sight at the zero range within 0.5 cm), reach (the round covers the range within its life), wiring, conformance (a dry probe of the class has its compiled WeaponStep held to the model after every frame: two magazines through a reload, a tap at every frame of the cooldown, reloads mid-magazine and during one, 16 seeded random plays), engine (a projectile\'s own Projectile Movement ticked at 60 Hz stays within 1 cm of the model\'s flight, or the compiled trace shot level at a wall at the zero range strikes within 1 cm of the model\'s height) and restored';
 
 export const WEAPON_HANDLING_RECORDS: readonly CapabilityRecordSource[] = [
-  buildRecord({ parentTool: T, id: `${T}.compile_weapon_handling`, action: 'compile_weapon_handling', family: F,
+  buildRecord({ parentTool: T, action: 'compile_weapon_handling', family: F,
     topics: ['gun handling', 'weapon feel', 'recoil pattern', 'fire rate', 'rpm', 'burst fire', 'semi auto', 'full auto', 'magazine and reload', 'ammo per magazine', 'bullet drop', 'ballistics', 'zeroing', 'spread bloom', 'damage falloff', 'time to kill', 'shooter'],
     summary: 'Write a gun onto a Character Blueprint and prove it. A WeaponStep function runs 60 times a second on a looping timer: the fire key (held, or tapped between steps) and the reload key (Enhanced Input) drive auto, semi or burst fire at an exact rate (the cooldown keeps its fraction, so 700 rpm fires 700 a minute), a magazine that reloads by key or when empty, a recoil pattern (each shot\'s kick in pitch and yaw, in order, repeating) turned onto the controller\'s view and settled back at recover degrees a second after recoverDelay, and spread that blooms per shot and closes. Each shot leaves the muzzle (its Muzzle socket, else the eyes) along the aim tilted up by the zeroing pitch, which compile solves so the round crosses the line of sight sightHeight above the bore at zeroRange, inside the current spread cone; OnWeaponFired is broadcast. With projectileClass the round is spawned and flies on its own Projectile Movement (its speed, gravity scale, top speed and life are read for the model); without, the flight is traced in 32 pieces over the range, and the first blocking hit takes damage falling off from falloffNear to falloffFar (OnWeaponHit). Every value is a Blueprint default a designer can edit. The proof is audit_weapon_handling. With keepPlayTest each pawn of the class in the open level (and the player, when the level\'s game mode gives one) is also kept as a Play test of the level: in the running game its magazine holds 0..magazine rounds, a reload is at most its frames, its spread stays within base..max and its cooldown never runs below 0. Refused: NOT_A_CHARACTER_BLUEPRINT, INVALID_ARGUMENT, COMPONENT_NOT_FOUND, NOT_FOUND.',
     whenToUse: ['A character should shoot with feel and correct ballistics: fire rate, fire mode, magazine, recoil that a player can learn and control, spread, bullet drop with the sights zeroed, damage falloff.'],
@@ -74,7 +74,7 @@ export const WEAPON_HANDLING_RECORDS: readonly CapabilityRecordSource[] = [
       ...PLAY_TEST_OUT,
     },
     exampleInput: { action: 'compile_weapon_handling', blueprintPath: '/Game/Characters/BP_Hero', rpm: 750, magazine: 30, zeroRange: 10000 } }),
-  buildRecord({ parentTool: T, id: `${T}.audit_weapon_handling`, action: 'audit_weapon_handling', family: F,
+  buildRecord({ parentTool: T, action: 'audit_weapon_handling', family: F,
     topics: ['check weapon', 'gun fires too fast', 'recoil too strong', 'bullets miss the crosshair', 'weapon zero', 'time to kill check'],
     summary: `Prove weapon handling as the class holds it now (edited defaults included); the level is left as it was. Rules: ${RULES}. The reply gives a table at each tenth of the range (damage, shots and seconds to kill, drop from the line of sight). Refused: NOT_A_WEAPON, NOT_FOUND.`,
     whenToUse: ['A gun should be checked: is the fire rate what it says, can its recoil be controlled and does it settle, do rounds land on the crosshair at the zero range, can a magazine kill.'],

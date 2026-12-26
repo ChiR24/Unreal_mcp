@@ -5,12 +5,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS, bool, num } from '../shared/schema-props.js';
 
 const T = 'manage_networking' as const;
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const STRINGS = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
-const bool = (description: string): JsonObject => ({ type: 'boolean', description });
-const num = (description: string): JsonObject => ({ type: 'number', description });
 const MODES = ['default', 'predictive_interpolation', 'resimulation', 'none'];
 
 const SCOPE: Record<string, JsonObject> = {
@@ -51,7 +49,6 @@ export const LAG_COMPENSATION_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Before shipping multiplayer physics or movement: does rollback cover the latency, and does the server stay the authority.', 'Replicated physics objects rubber-band or ignore corrections.'],
     whenNotToUse: ['Blueprint replication mistakes (audit_replication); character smoothing only (configure_movement_prediction, configure_server_correction); changing the setup (configure_lag_compensation).'],
     inputProps: { ...SCOPE, ...DELIVERY },
-    required: [],
     outputProps: CHECKS, outputRequired: ['verdict'],
     effect: 'read', costLatency: 'interactive',
     exampleInput: { action: 'verify_lag_compensation', paths: ['/Game/Physics'], targetLatencyMs: 250, jitterMs: 40, lossBurst: 2 },
@@ -75,7 +72,6 @@ export const LAG_COMPENSATION_RECORDS: readonly CapabilityRecordSource[] = [
       persist: bool('Also write the settings to the project\'s config (default false).'),
       ...SCOPE,
     },
-    required: [],
     outputProps: { ...CHECKS, changed: ROWS('Each setting changed: setting, from, to.'), saved: STRINGS('Blueprints saved.'), changedAssets: STRINGS('The same Blueprints.'), affectedActors: STRINGS('Level actors changed (by label).'), persisted: STRINGS('Settings objects written to config.') },
     outputRequired: ['verdict', 'changed'],
     effect: 'write', costLatency: 'interactive', editorStates: ['edit', 'pie'],
@@ -102,7 +98,6 @@ export const LAG_COMPENSATION_RECORDS: readonly CapabilityRecordSource[] = [
       toleranceCm: num('Largest client vs server distance after settling (default 5).'),
       maxQuietCorrectionsPerSecond: num('Corrections a second still steady (default 0.5).'),
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: the clients predicted right, a server change reached them in time and they converged.' },
       problems: ROWS('Each problem: check (steady_corrections, disturbance_uncorrected, slow_correction, diverged, not_settled, view_not_rewindable), count, text, at.'),
@@ -133,7 +128,6 @@ export const LAG_COMPENSATION_RECORDS: readonly CapabilityRecordSource[] = [
       lateInput: { type: 'object', properties: { actor: { type: 'string', description: 'One of the bodies tested.' }, deltaVelocity: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Velocity change [x, y, z], cm/s.' } }, required: ['actor', 'deltaVelocity'], additionalProperties: false, description: 'A late input replayed in the resimulation: the velocity change lands on actor at the rewound step (INVALID_ARGUMENT when actor is not among the bodies).' },
       timeoutSeconds: num('Time limit (default 20).'),
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: the history holds the true past and resimulating reproduces it.' },
       problems: ROWS('Each problem: check (no_resim, history_mismatch, history_unchecked, resim_diverges, history_short, late_input_ignored), count, text, at.'),

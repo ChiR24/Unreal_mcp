@@ -29,27 +29,25 @@ export const ADD_SUBLEVEL_OUT = {
 export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
   ...OPERATIONS_POWER_RECORDS,
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'get_current_level', dispatchAction: 'get_current_level',
+    parentTool: 'manage_level', action: 'get_current_level',
     domain: D, family: 'query',
     topics: ['current level', 'current map', 'which level is open', 'active level', 'level name', 'is the level saved', 'list unsaved changes', 'how many actors are in the level', 'who changed the unsaved packages'],
     summary: 'Return the path of the level currently loaded in the editor.',
     whenToUse: ['The active level path must be inspected.'],
     whenNotToUse: ['All levels must be enumerated; use list_levels.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_current_level' },
     exampleOutput: { success: true, message: 'Current level', levelPath: '/Game/Maps/Demo', unsaved: true, unsavedPackages: ['/Game/Maps/Demo'], unsavedPackageCount: 1 },
     outputProps: { levelPath: P.levelPath, ...UNSAVED_OUT },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'get_summary', dispatchAction: 'get_summary',
+    parentTool: 'manage_level', action: 'get_summary',
     domain: D, family: 'query',
     summary: 'Return a summary of a level asset (native maps to get_level_info).',
     whenToUse: ['Metadata and stats for a specific level must be inspected.'],
     whenNotToUse: ['The current level path is needed; use get_current_level.'],
-    inputProps: { levelPath: P.levelPath },
-    required: [], // levelPath defaults to the loaded world
+    inputProps: { levelPath: P.levelPath }, // defaults to the loaded world
     effect: 'read',
     exampleInput: { action: 'get_summary', levelPath: '/Game/Maps/Demo' },
     exampleOutput: {
@@ -105,7 +103,6 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Placement problems such as sunk, floating, intersecting or z-fighting actors (use control_actor '
       + 'audit_placement).'],
     inputProps: {},
-    required: [],
     effect: 'read', costLatency: 'interactive',
     exampleInput: { action: 'run_map_check' },
     exampleOutput: {
@@ -130,7 +127,7 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   ...OPERATIONS_IO_RECORDS,
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'add_sublevel', topics: ['add streaming level'], dispatchAction: 'add_sublevel',
+    parentTool: 'manage_level', action: 'add_sublevel', topics: ['add streaming level'],
     domain: D, family: 'sublevel',
     summary: 'Add an existing level map to the level open in the editor as a streaming sublevel, loaded and shown in the editor at once. streamingMethod Blueprint (the default) is not loaded when the game starts until something streams it in (stream during Play, or a Load Stream Level node); AlwaysLoaded loads with the open level. A sublevel already there answers alreadyExists with the method it streams with. The level that was current stays current, so new actors are still spawned where they were (currentLevel names it): the editor\'s own Add makes the new sublevel current, and this puts the previous one back; set_current_level makes the sublevel current. The add is not undoable and leaves the open level unsaved: save it to keep the sublevel, or load the level again with discardUnsaved to drop it (and every other unsaved change). Refusals: PARENT_LEVEL_NOT_LOADED (parentLevel is not the open level), PACKAGE_NOT_FOUND or FILE_NOT_FOUND (no such map; nothing is left behind).',
     whenToUse: ['An existing level map must become a sublevel of the open level.'],
@@ -150,14 +147,13 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       parentLevel: P.parentLevel,
       streamingMethod: { ...P.streamingMethod, enum: ['Blueprint', 'AlwaysLoaded'], description: 'Blueprint (default): the game streams it in and out, and it starts unloaded. AlwaysLoaded: loaded whenever the open level is.' },
     },
-    required: [],
     requiredOneOf: ['subLevelPath', 'levelPath'],
     outputProps: ADD_SUBLEVEL_OUT,
     effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'add_sublevel', subLevelPath: '/Game/Maps/Sub01', parentLevel: '/Game/Maps/Demo' },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'remove_sublevel', topics: ['remove streaming level', 'take a sublevel out of the level'], dispatchAction: 'remove_sublevel',
+    parentTool: 'manage_level', action: 'remove_sublevel', topics: ['remove streaming level', 'take a sublevel out of the level'],
     domain: D, family: 'sublevel',
     summary: 'Remove a sublevel from the level open in the editor, as the Levels panel\'s Remove does: its streaming entry goes and its actors leave the editor world, while its map file stays on disk (manage_level delete removes that). Not undoable, as in the editor. A sublevel with unsaved changes is refused (DIRTY_PACKAGES, listing them) unless discardUnsaved is true, a locked one is refused (LEVEL_LOCKED), a Level Instance\'s level is not a sublevel (NOT_A_SUBLEVEL: delete its actor instead), and a name that is not a sublevel of the open level is SUBLEVEL_NOT_FOUND, listing the ones it has. The open level is left unsaved: save it (manage_level save) for the removal to last.',
     whenToUse: ['A sublevel added to the open level (add_sublevel, create_sublevel) must leave it.'],
@@ -167,7 +163,6 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       levelPath: { ...P.levelPath, description: 'Alias of subLevelPath, read when subLevelPath is absent.' },
       discardUnsaved: { type: 'boolean', description: 'Remove it even though its level (or its actors\' own files) has unsaved changes, which are lost (default false: refused with DIRTY_PACKAGES, listing them in unsavedPackages and who changed each in unsavedBy).' },
     },
-    required: [],
     requiredOneOf: ['subLevelPath', 'levelPath'],
     outputProps: {
       subLevelPath: { type: 'string', description: 'The sublevel package that was removed.' },
@@ -179,7 +174,7 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'remove_sublevel', subLevelPath: '/Game/Maps/Sub01' },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'move_actors_to_level', topics: ['move actors to another level', 'move actors into a sublevel', 'put actors in a sublevel'], dispatchAction: 'move_actors_to_level',
+    parentTool: 'manage_level', action: 'move_actors_to_level', topics: ['move actors to another level', 'move actors into a sublevel', 'put actors in a sublevel'],
     domain: D, family: 'sublevel',
     summary: 'Move placed actors into another loaded level of the open world (one of its sublevels, or the open level itself with levelPath persistent), as the Levels panel\'s Move Selection to Level does: they are cut and pasted into it, the clipboard kept as it was, and soft references to them follow. One undo step; both levels then need saving. All or none: every name and the level are checked first (ACTOR_NOT_FOUND, SUBLEVEL_NOT_FOUND naming the loaded levels, LEVEL_NOT_LOADED, LEVEL_LOCKED), and an actor already in that level is left as it is and listed under alreadyThere.',
     whenToUse: ['Actors placed in the open level belong in one of its sublevels (lighting, gameplay, a streaming area), or back in the open level.'],
@@ -203,7 +198,7 @@ export const OPERATIONS_RECORDS: readonly CapabilityRecordSource[] = [
   // effect and policy from its first member. Its name already holds "current level", so the summary leaves the words
   // out: with them it ranked within 10% of save on "save the current level to disk", which then lost its signature.
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'set_current_level', dispatchAction: 'set_current_level',
+    parentTool: 'manage_level', action: 'set_current_level',
     topics: ['make a sublevel current', 'spawn into a sublevel'],
     domain: D, family: 'sublevel',
     summary: 'Choose the loaded level of the open world that the editor spawns and pastes actors into, as the Levels panel does: one of its sublevels, or the open level itself with levelPath persistent. A hidden level is shown (shown). The reply names that level before (previousLevel) and after (currentLevel); undo does not restore the earlier one, so calling this again with previousLevel puts it back. Refusals: PIE_ACTIVE (stop Play first), SUBLEVEL_NOT_FOUND or AMBIGUOUS_LEVEL (naming the loaded levels), NOT_A_SUBLEVEL (a Level Instance\'s level: edit its Level Instance instead), LEVEL_NOT_LOADED, LEVEL_LOCKED (unlock it in the Levels panel first).',

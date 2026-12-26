@@ -4,6 +4,7 @@
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildWorldRecord } from './builder.js';
 import { P } from './properties.js';
+import { num as cm } from '../shared/schema-props.js';
 
 const F = 'primitives';
 const PLUGIN = ['GeometryScripting'] as const;
@@ -17,7 +18,6 @@ const IDENT = { name: { ...P.name, description: 'Label for the new actor (defaul
 // Read by the shared ReadTransformFromPayload helper on every create_* action.
 const XFORM = { location: P.location, rotation: P.rotation, scale: P.scale };
 
-const cm = (d: string): JsonObject => ({ type: 'number', description: d });
 const vec = (d: string): JsonObject => ({ type: 'object', description: d, properties: { x: cm('X'), y: cm('Y'), z: cm('Z') }, additionalProperties: false });
 // create_primitive keeps the first variant's text for a parameter every variant shares, so each shared text speaks for
 // all of them: the disc's "centred hole" was read as the arch's innerRadius, which is its tube.
@@ -73,37 +73,37 @@ export const GEOMETRY_PRIMITIVES_RECORDS: readonly CapabilityRecordSource[] = [
     aliases: ['manage_geometry.create_cube'],
     topics: ['box mesh', 'cube mesh', 'procedural box', 'geometry cube'],
     family: F, summary: 'Create a box dynamic mesh actor.', whenToUse: ['A box primitive must be created.'], whenNotToUse: ['A sphere is needed; use create_sphere.'],
-    inputProps: { ...IDENT, ...XFORM, dimensions: P.dimensions, width: P.width, height: P.boxHeight, depth: P.depth, widthSegments: P.widthSegments, heightSegments: P.heightSegments, depthSegments: P.depthSegments }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, dimensions: P.dimensions, width: P.width, height: P.boxHeight, depth: P.depth, widthSegments: P.widthSegments, heightSegments: P.heightSegments, depthSegments: P.depthSegments }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_box', dimensions: { x: 100, y: 100, z: 100 } },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_sphere', plugins: PLUGIN,
     family: F, summary: 'Create a sphere dynamic mesh actor: a box-sphere of radius (default 50) with the same number of steps along each of its three axes, numRings (default 16), else radialSegments; the two are one count, not rings and segments apart.', whenToUse: ['A sphere primitive must be created.'], whenNotToUse: ['A box is needed; use create_box.'],
-    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, radialSegments: P.radialSegments, numRings: P.numRings }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, radialSegments: P.radialSegments, numRings: P.numRings }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_sphere', radius: 50 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_cylinder', plugins: PLUGIN,
     family: F, summary: 'Create a cylinder dynamic mesh actor.', whenToUse: ['A cylinder primitive must be created.'], whenNotToUse: ['A cone is needed; use create_cone.'],
-    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, height: P.height, numSides: P.numSides }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, height: P.height, numSides: P.numSides }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_cylinder', radius: 50, height: 200 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_cone', plugins: PLUGIN,
     family: F, summary: 'Create a cone dynamic mesh actor.', whenToUse: ['A cone primitive must be created.'], whenNotToUse: ['A cylinder is needed; use create_cylinder.'],
-    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, baseRadius: P.baseRadius, topRadius: P.topRadius, height: P.height, numSides: P.numSides }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, baseRadius: P.baseRadius, topRadius: P.topRadius, height: P.height, numSides: P.numSides }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_cone', radius: 50, height: 200 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_capsule', plugins: PLUGIN,
     family: F, summary: 'Create a capsule dynamic mesh actor.', whenToUse: ['A capsule primitive must be created.'], whenNotToUse: ['A sphere is needed; use create_sphere.'],
-    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, length: P.length, height: P.height, radialSegments: P.radialSegments, numRings: P.numRings, heightSegments: P.heightSegments }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, length: P.length, height: P.height, radialSegments: P.radialSegments, numRings: P.numRings, heightSegments: P.heightSegments }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_capsule', radius: 50, height: 200 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_torus', plugins: PLUGIN,
     family: F, summary: 'Create a torus dynamic mesh actor.', whenToUse: ['A torus primitive must be created.'], whenNotToUse: ['A ring is needed; use create_ring.'],
-    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, innerRadius: INNER_RADIUS, angle: SWEEP, numSides: P.numSides, radialSegments: P.radialSegments, numRings: P.numRings }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, innerRadius: INNER_RADIUS, angle: SWEEP, numSides: P.numSides, radialSegments: P.radialSegments, numRings: P.numRings }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_torus', radius: 100, innerRadius: 20 },
   }),
   buildWorldRecord({
@@ -112,49 +112,49 @@ export const GEOMETRY_PRIMITIVES_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { ...IDENT, ...XFORM, width: P.width, depth: P.depth, widthSegments: P.widthSegments, heightSegments: P.heightSegments,
       facing: { type: 'object', properties: { x: { type: 'number', description: 'X' }, y: { type: 'number', description: 'Y' }, z: { type: 'number', description: 'Z' } }, additionalProperties: false, description: 'Stand the plane so its front (the drawn side) faces this world direction, its texture upright: width runs across, depth runs down, and the top edge is up. In place of rotation: sending both is refused. Straight up or down keeps the texture\'s top toward +X. The reply gives the rotation it used.' },
       fitTexture: { type: 'boolean', description: 'UVs run 0-1 along width and depth, so one texture covers the face exactly whatever the plane\'s shape (default false: the UVs keep the plane\'s aspect, square texels for a tiling material).' } },
-    required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_plane', width: 1400, depth: 700, facing: { x: -1, y: 0, z: 0 }, fitTexture: true },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_disc', plugins: PLUGIN,
     family: F, summary: 'Create a disc dynamic mesh actor.', whenToUse: ['A circular disc primitive must be created.'], whenNotToUse: ['A plane is needed; use create_plane.'],
-    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, innerRadius: INNER_RADIUS, numSides: P.numSides }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, innerRadius: INNER_RADIUS, numSides: P.numSides }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_disc', radius: 100 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_stairs', plugins: PLUGIN,
     family: F, summary: 'Create a stairs dynamic mesh actor.', whenToUse: ['A stair primitive must be created.'], whenNotToUse: ['A ramp is needed; use create_ramp.'],
-    inputProps: { ...IDENT, ...XFORM, steps: { ...P.steps, description: 'Number of steps (default 8; numSteps wins when both are sent).' }, numSteps: P.numSteps, stepWidth: P.stepWidth, stepHeight: P.stepHeight, stepDepth: P.stepDepth, floating: P.floating }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, steps: { ...P.steps, description: 'Number of steps (default 8; numSteps wins when both are sent).' }, numSteps: P.numSteps, stepWidth: P.stepWidth, stepHeight: P.stepHeight, stepDepth: P.stepDepth, floating: P.floating }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_stairs', steps: 10, stepWidth: 200, stepHeight: 20, stepDepth: 30 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_spiral_stairs', plugins: PLUGIN,
     family: F, summary: 'Create a spiral stairs dynamic mesh actor.', whenToUse: ['A spiral stair primitive must be created.'], whenNotToUse: ['A straight stair is needed; use create_stairs.'],
-    inputProps: { ...IDENT, ...XFORM, steps: { ...P.steps, description: 'Number of steps (default 8; numSteps wins when both are sent).' }, numSteps: P.numSteps, radius: RADIUS, innerRadius: INNER_RADIUS, numTurns: P.numTurns, stepWidth: P.stepWidth, stepHeight: P.stepHeight, floating: P.floating }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, steps: { ...P.steps, description: 'Number of steps (default 8; numSteps wins when both are sent).' }, numSteps: P.numSteps, radius: RADIUS, innerRadius: INNER_RADIUS, numTurns: P.numTurns, stepWidth: P.stepWidth, stepHeight: P.stepHeight, floating: P.floating }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_spiral_stairs', steps: 20, radius: 200 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_ring', plugins: PLUGIN,
     family: F, summary: 'Create a ring dynamic mesh actor.', whenToUse: ['A ring/annulus primitive must be created.'], whenNotToUse: ['A torus is needed; use create_torus.'],
-    inputProps: { ...IDENT, ...XFORM, innerRadius: INNER_RADIUS, outerRadius: P.outerRadius, numSides: P.numSides }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, innerRadius: INNER_RADIUS, outerRadius: P.outerRadius, numSides: P.numSides }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_ring', innerRadius: 80, outerRadius: 100 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_arch', plugins: PLUGIN,
     family: F, summary: 'Create an arch dynamic mesh actor.', whenToUse: ['An arch primitive must be created.'], whenNotToUse: ['A pipe is needed; use create_pipe.'],
-    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, innerRadius: INNER_RADIUS, angle: SWEEP, numSides: P.numSides, radialSegments: P.radialSegments, numRings: P.numRings }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, innerRadius: INNER_RADIUS, angle: SWEEP, numSides: P.numSides, radialSegments: P.radialSegments, numRings: P.numRings }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_arch', radius: 300, innerRadius: 50, angle: 180 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_pipe', plugins: PLUGIN,
     family: F, summary: 'Create a pipe dynamic mesh actor.', whenToUse: ['A pipe/tube primitive must be created.'], whenNotToUse: ['A cylinder is needed; use create_cylinder.'],
-    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, innerRadius: INNER_RADIUS, outerRadius: P.outerRadius, height: P.height, numSides: P.numSides, heightSegments: P.heightSegments }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, radius: RADIUS, innerRadius: INNER_RADIUS, outerRadius: P.outerRadius, height: P.height, numSides: P.numSides, heightSegments: P.heightSegments }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_pipe', radius: 30, height: 400 },
   }),
   buildWorldRecord({
     parentTool: 'manage_geometry', action: 'create_ramp', plugins: PLUGIN,
     family: F, summary: 'Create a ramp dynamic mesh actor.', whenToUse: ['A ramp primitive must be created.'], whenNotToUse: ['A stair is needed; use create_stairs.'],
-    inputProps: { ...IDENT, ...XFORM, width: P.width, length: P.length, height: P.height }, required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    inputProps: { ...IDENT, ...XFORM, width: P.width, length: P.length, height: P.height }, effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_ramp', width: 100, length: 200, height: 50 },
   }),
   buildWorldRecord({
@@ -183,7 +183,7 @@ export const GEOMETRY_PRIMITIVES_RECORDS: readonly CapabilityRecordSource[] = [
       watertight: { type: 'boolean', description: 'Every edge of the mesh is shared by two triangles.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}.' },
     },
-    required: ['footprint'], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    required: ['footprint'], effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'create_roof', name: 'HouseRoof', footprint: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 600 }, { x: 0, y: 600 }], pitch: 35, overhang: 40 },
   }),
   buildWorldRecord({

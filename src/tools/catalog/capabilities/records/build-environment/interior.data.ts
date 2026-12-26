@@ -4,11 +4,10 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord } from './helpers.js';
-import { bool, int, num, str } from '../shared/schema-props.js';
+import { bool, int, num, str, REFLECTION_BOUNDARY as BOUNDARY } from '../shared/schema-props.js';
 
 const F = 'procedural';
 const XYZ = { type: 'object', additionalProperties: false, required: ['x', 'y', 'z'], properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } } as const;
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const ROOM = {
   room: { type: 'object', additionalProperties: false, required: ['min', 'max'], properties: { min: XYZ, max: XYZ }, description: 'The room as a box, world cm: its floor at min\'s z, its height the box\'s (else heightCm).' },
   roomActor: str('Or the actor the room stands on (a floor): the room is its extent inside the walls standing round it (solids on it along a side that are declared walls, as control_actor set_transform access wall and the dungeon builder declare them, or, declaring nothing, are at least 150 cm tall, at most 60 cm thin and three times as long; a piece declared front or side, as each this lays is, never; named in roomInsideWalls), its floor the actor\'s top; with no doors given, its doors are the gaps left in those walls 60 cm wide or more where nothing stands on the floor (roomDoorsFromWalls), and a side with no wall is open.'),
@@ -47,7 +46,7 @@ const AUDIT_OUT = {
 
 export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.audit_interior', action: 'audit_interior', family: F,
+    action: 'audit_interior', family: F,
     topics: ['audit a room', 'check furniture layout', 'blocked doorway', 'furniture overlap', 'can the player reach', 'walkable room', 'floating furniture'],
     summary: 'Judge a furnished room as it stands, writing nothing: the actors named, else those compile_interior laid in the room. Rules: inside (each piece within the room and under its ceiling), overlap (no two share space, resting on is not sharing), supported (each stands on the floor or on a piece under it), doors (nothing in a door\'s clearance), reach (on a Recast nav mesh built for the level\'s own nav agent and cells, its radius at least half the walkway, in a world of its own so the level is not touched, floor reached from outside each door (the doorway walked as at least as wide as the agent passes, see narrowDoors) within a standoff of the middle of a face of each piece on the floor: of its front, +X, for those named in frontAccess, else of a side beside it (left or right of its front); a pass means that agent walks to every piece), and relations (each as expect judges it: A on B, A facing B, A near B within N). Verdict pass, fail, or inconclusive when there is no piece; walkableShare is how much of the free floor that nav mesh reaches from a door.',
     whenToUse: ['A room was furnished by hand or by a tool and should be checked for blocked doors, cut-off corners, overlaps and floating pieces.'],
@@ -60,11 +59,11 @@ export const INTERIOR_RECORDS: readonly CapabilityRecordSource[] = [
       ...BRIEF,
     },
     outputProps: AUDIT_OUT,
-    required: [], effect: 'read', latency: 'interactive', resources: 'medium',
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'audit_interior', room: { min: { x: 0, y: 0, z: 0 }, max: { x: 500, y: 400, z: 300 } }, doors: [{ at: [0, 200] }] },
   }),
   buildRecord({
-    id: 'build_environment.compile_interior', action: 'compile_interior', family: F,
+    action: 'compile_interior', family: F,
     topics: ['furnish a room', 'interior layout', 'place furniture', 'arrange objects in a room', 'bedroom layout', 'office layout', 'arrange furniture by rules', 'room blockout', 'seamless interior'],
     summary: 'Furnish a room from what each piece is and how it relates, and prove it. The floor pieces are placed by Google OR-Tools CP-SAT in whole centimetres at quarter turns: no two share floor, no door\'s clearance is covered, each kept to its place (wall: back flush to a wall; corner; center: a walkway clear of every wall; any), a walkway clear in front (+X) of every piece, squarely (over the middle of its front, where it is used from; or beside it, for access side), and each relation held (A facing B: the line ahead of A meets B, and B\'s centre lies within 45 degrees of A\'s front; A near B within N), while the near gaps and how far facing pieces sit off square are minimised. The walk is exact on a grid of cells a sixth of a walkway across, by logic-based Benders: each layout is walked from the doors and every piece not reached adds a cut-set (a block on the edge of the floor walked must open, or the piece must come to that floor) until the walk passes (walkCuts). Then Unreal itself checks the walk with the level\'s own navigation: the pieces are stood in a world of its own with the room\'s walls cut at the doors, a Recast nav mesh is built for the level\'s nav agent and cells (its radius at least half of walkwayCm; the walkway widened to the gap that nav mesh walks through wherever it falls on its cells, navmesh.walkwayCm), and the floor a person reaches from outside each door is flooded and must come within a standoff of the middle of each piece\'s front (or a side); a piece no path reaches is cut, with the pieces round its front, and CP-SAT solves again, for at most navRounds rounds, keeping the layout that reaches the most (navmesh). A piece with on stands on another and is then annealed onto its top with its relations. Everything is spawned (a static mesh scaled to size) or moved (an actor already in the level) in one undo step, tagged and foldered, and proved by audit_interior on what stands (proof, verdict). When no layout exists the answer names the rules that conflict, from CP-SAT\'s infeasible core shrunk to the rules it needs (outcome impossible, conflict, minimal), and the nearest rooms that do hold (corrections): the cheapest minimal sets of rules loosened or dropped (minimal correction sets in cost order, each the cheapest hitting set of the room\'s unsatisfiable cores by implicit hitting sets on CP-SAT, then blocked and the next asked for), each laid and walked on the level\'s nav mesh and kept only when every piece is reached, with the call that lays it, so a finished room is chosen rather than one edited by hand. A loosening: near a walkway further, facing within 90 degrees, a corner a wall, a front reached at a side; a place or relation may be dropped at a higher cost. Running it again with the same names lays the same pieces again rather than doubling them. Needs OR-Tools (scripts/fetch-ortools.mjs). Refused: INVALID_ARGUMENT, ACTOR_NOT_FOUND, SOLVER_FAILED, NO_WORLD, CONFLICT, PATH_NOT_PERMITTED (the level the pieces are laid in is outside the caller\'s paths).',
     whenToUse: ['A room, office, shop or level interior should be furnished or blocked out with pieces that never block a door or cut off a corner.'],

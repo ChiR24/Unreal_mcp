@@ -4,12 +4,11 @@
  * audit_vertical_slice: the level by verify_lock_and_key, the director's compiled logic against its model.
  */
 import type { CapabilityRecordSource } from '../../../model.js';
-import { BP_PLUGINS, buildRecord } from '../helpers.js';
+import { buildRecord } from '../helpers.js';
 import { P } from '../properties.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 
 const FAMILY = 'slice';
-const DOMAIN = 'blueprint';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const LEVEL_INPUT = {
   startActor: { type: 'string', description: 'Where the player starts, for the level check (default the level\'s first PlayerStart).' },
   pawnClass: { type: 'string', description: 'The Character class whose movement the level check uses (default the level game mode\'s pawn).' },
@@ -34,10 +33,8 @@ const AUDIT_OUTPUT = {
 
 export const SLICE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'blueprint.audit_vertical_slice',
     action: 'audit_vertical_slice',
     family: FAMILY,
-    domain: DOMAIN,
     topics: ['check a vertical slice', 'is my level beatable', 'door does not open with the key', 'level cannot be finished', 'game director check'],
     summary: 'Prove a vertical slice\'s director as it stands; the level is left as it was. Its keys, doors, goals and treasures come from the class compile_vertical_slice wrote. Rules: slots (the placed director holds each actor), wiring (DirectorStep and its SliceTick timer are compiled), level (verify_lock_and_key on the same actors, treasures as goals: every one reached in every order of play, with the player\'s own movement over the level\'s collision), reach (along that play each key is taken and each door opened from where the player actually stands), wins (the play ends in the win), conformance (the compiled DirectorStep, called on the placed director, holds the model\'s state after every touch: along the play, with each door tried before its key, and in 12 seeded random orders) and restored (every actor shown and colliding as before, the director\'s state put back). Refused: NOT_A_SLICE, ACTOR_NOT_FOUND, BLUEPRINT_NOT_FOUND, EDITOR_NOT_READY, CONFLICT.',
     whenToUse: ['A vertical slice or lock-and-key game level should be checked: can it be won, do doors open for their keys, is anything out of reach.'],
@@ -49,14 +46,11 @@ export const SLICE_RECORDS: readonly CapabilityRecordSource[] = [
     behavior: { longRunning: true },
     latency: 'long-running',
     resources: 'medium',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'audit_vertical_slice', blueprintPath: '/Game/Slices/BP_Director' },
   }),
   buildRecord({
-    id: 'blueprint.compile_vertical_slice',
     action: 'compile_vertical_slice',
     family: FAMILY,
-    domain: DOMAIN,
     topics: ['vertical slice', 'make the level playable', 'place keys and treasures in a level', 'where to put the key so the level is beatable', 'game loop from a level', 'keys open doors', 'win condition', 'game director', 'level objectives', 'time limit level', 'collect treasures to win'],
     summary: 'Make a level of keys, locked doors, treasures and goals into a game that runs, and prove it. The actors are verify_lock_and_key\'s (locks, keys and goals given, or tagged mcp.lock:<key>[:consumes], mcp.key:<key>, mcp.goal, as generate_dungeon builds them) plus treasures (given, or tagged mcp.treasure). A director Actor Blueprint is written with plain nodes and placed with each actor set: ten times a second it takes the player pawn\'s location and, in this order, takes a key or treasure the pawn touches (hidden, collision off, a line on screen), opens a door the pawn touches holding its key type (hidden, collision off; a consuming door spends the key), marks a goal reached, and wins when every goal (and with requireTreasures every treasure) is reached: "Level complete!", the OnSliceWon dispatcher, and nextLevel after 3 s when set. With timeLimit, running out loses: "Out of time", OnSliceLost, and the level restarts after 3 s. Touching is the pawn\'s location within reach of the actor\'s bounds. With place, the keys, treasures and goals it names (or all of them) are first put by CP-SAT where the player stands, as each one\'s relations ask (near an actor within withinCm, farFrom an actor or the start by atLeastCm, in an actor\'s bounds, againstWall, far from the start, faces an actor), spacingCm apart from each other and from what stays put, as close to where they stood as the rest allows; a key goes where its door can be reached with its doors shut, and every layout is played by the exact lock-and-key search over the level\'s rooms (the player\'s own movement, the doors cutting the floor), a layout that leaves a goal or treasure unreached or soft-locks the player cut and solved again (placement: solver, cuts, items [{actor, at, room, movedCm}]). The proof is audit_vertical_slice on the placed director. Refused: NO_LAYOUT (no place keeps the relations, or no layout plays), NOT_A_CHARACTER, NO_START_SURFACE, ACTOR_NOT_FOUND, INVALID_ARGUMENT (no goal, more than 64 actors, a place number out of its range), NOT_AN_ACTOR_BLUEPRINT, BLUEPRINT_NOT_FOUND, EDITOR_NOT_READY, CONFLICT.',
     whenToUse: ['A blockout, generated dungeon or lock-and-key level should become playable: pickups, doors that open for their keys, a win and a time limit.'],
@@ -108,7 +102,6 @@ export const SLICE_RECORDS: readonly CapabilityRecordSource[] = [
     behavior: { idempotency: 'idempotent', longRunning: true },
     latency: 'long-running',
     resources: 'medium',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'compile_vertical_slice', blueprintPath: '/Game/Slices/BP_Director', timeLimit: 300, treasures: ['Gem1'] },
   }),
 ];

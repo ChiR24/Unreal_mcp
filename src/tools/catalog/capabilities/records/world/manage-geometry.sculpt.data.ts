@@ -7,11 +7,11 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildWorldRecord } from './builder.js';
+import { num as NUM } from '../shared/schema-props.js';
 
 const F = 'sculpt_bake';
 const PLUGIN = ['GeometryScripting'] as const;
 
-const NUM = (d: string): JsonObject => ({ type: 'number', description: d });
 const BOUNDARY = (d: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: d });
 const POINT: JsonObject = { type: 'object', additionalProperties: false, description: 'A point {x, y, z} in the mesh\'s own space, cm.', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } };
 
@@ -49,7 +49,7 @@ export const GEOMETRY_SCULPT_RECORDS: readonly CapabilityRecordSource[] = [
       outputPath: { type: 'string', description: 'Where the mesh is written: a full /Game path or a folder ending in / (default /Game/GeneratedMeshes/SM_Sculpt). A static mesh there is replaced in place; meshPath\'s own asset (INVALID_ARGUMENT) or any other asset there (ASSET_EXISTS) is refused before the sculpt runs, and checked again before the write.' },
       collision: { type: 'string', enum: ['box', 'complex', 'none'], description: 'Collision of the asset (default none: a bake source).' },
     },
-    required: [], effect: 'write', behavior: { longRunning: true }, costLatency: 'long-running', costResources: 'high',
+    effect: 'write', behavior: { longRunning: true }, costLatency: 'long-running', costResources: 'high',
     outputProps: {
       assetPath: { type: 'string', description: 'The static mesh written.' },
       verdict: { type: 'string', enum: ['pass', 'fail'], description: 'pass: every rule held.' },

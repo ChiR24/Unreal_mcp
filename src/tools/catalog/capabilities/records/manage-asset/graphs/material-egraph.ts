@@ -2,8 +2,7 @@
 // extracted under measured shader costs, checked on a compiled twin before it touches the asset; the per-operator
 // cost calibration it uses; and the search for materials (and static switches) that compute the same thing.
 
-import type { CapabilityBehaviorSource } from '../../../model.js';
-import type { RecordSpec } from '../builder.js';
+import type { CapabilityRecordSource, CapabilityBehaviorSource } from '../../../model.js';
 import { arr, arrObj, bool, ex, HIGH, num, READ_POLICY, r, refObj, str, WRITE_POLICY } from '../builder.js';
 import { schema } from '../../shared/record-presets.js';
 
@@ -19,7 +18,7 @@ const LIMITS = {
 };
 
 
-export const MATERIAL_EGRAPH_RECORDS: readonly RecordSpec[] = [
+export const MATERIAL_EGRAPH_RECORDS: readonly CapabilityRecordSource[] = [
   r('simplify_material_graph', 'asset', 'Simplify a Material or Material Function\'s graph by equality saturation: every equivalent form the material rules find is kept in an e-graph, and the cheapest graph under the measured per-operator shader costs is extracted and written back as graph edits. The rewrite is first applied to a transient copy and both are compiled: it is kept only when the copy compiles with no more pixel or vertex shader instructions and no more texture samples. A Material Function has no shader of its own, so its rewrite is judged by the cost model and applied only with measure false. A dry run unless apply is true.',
     schema({
       assetPath: str('Canonical /Game path of a Material or Material Function.'),

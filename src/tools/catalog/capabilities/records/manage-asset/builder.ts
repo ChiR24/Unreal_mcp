@@ -1,13 +1,12 @@
-// Shared builder for manage_asset capability records. Produces concise specs
-// that are expanded to full CapabilityRecordSource objects. Every record shares
-// availability and routing parent; per-record variation is in schemas,
-// behavior, policy, cost and aliases.
+// Asset records can carry several examples and a complete per-action policy.
+import { CapabilityRecordSourceSchema } from '../../record-schema.js';
 import type {
   CapabilityAvailability,
   CapabilityBehaviorSource,
   CapabilityCost,
   CapabilityExample,
   CapabilityPolicy,
+  CapabilityRecordSource,
   Draft202012ObjectSchema,
   JsonObject,
 } from '../../model.js';
@@ -109,24 +108,6 @@ export type Family = 'asset' | 'material' | 'texture' | 'struct' | 'datatable' |
 // so absence is a contract defect rather than a default worth tolerating.
 export type NonEmptyExamples = readonly [CapabilityExample, ...CapabilityExample[]];
 
-export interface RecordSpec {
-  readonly action: string;
-  readonly family: Family;
-  readonly summary: string;
-  readonly input: Draft202012ObjectSchema;
-  readonly output: Draft202012ObjectSchema;
-  readonly behavior: CapabilityBehaviorSource;
-  readonly policy: CapabilityPolicy;
-  readonly cost: CapabilityCost;
-  readonly aliases: readonly string[];
-  readonly topics: readonly string[];
-  readonly dispatchAction: string;
-  readonly examples: NonEmptyExamples;
-  readonly availability: CapabilityAvailability;
-  readonly whenToUse?: readonly string[];
-  readonly whenNotToUse?: readonly string[];
-}
-
 export interface SpecOptions {
   readonly aliases?: readonly string[];
   readonly topics?: readonly string[];
@@ -151,44 +132,28 @@ export function r(
   policy: CapabilityPolicy,
   cost: CapabilityCost,
   options: SpecOptions
-): RecordSpec {
+): CapabilityRecordSource {
   const plugins = options.requiredPlugins
     ? [...new Set([...DEFAULT_AVAILABILITY.requiredPlugins, ...options.requiredPlugins])]
     : DEFAULT_AVAILABILITY.requiredPlugins;
-  return {
-    action, family, summary, input, output, behavior, policy, cost,
+  return CapabilityRecordSourceSchema.parse({
+    id: `${family}.${action}`,
     aliases: options.aliases ?? [],
-    topics: options.topics ?? [],
-    dispatchAction: options.dispatchAction ?? action,
-    examples: options.examples,
-    whenToUse: options.whenToUse ?? [],
-    whenNotToUse: options.whenNotToUse ?? [],
-    availability: { ...DEFAULT_AVAILABILITY, requiredPlugins: plugins }
-  };
-}
-
-// Expand a spec to a plain object matching CapabilityRecordSource shape.
-// createCapabilityRecord (called in index.ts) validates via Zod and mints hashes.
-export function toSource(spec: RecordSpec): Record<string, unknown> {
-  const id = `${spec.family}.${spec.action}`;
-  return {
-    id,
-    aliases: spec.aliases,
-    legacyIds: [{ tool: 'manage_asset', action: spec.action }],
+    legacyIds: [{ tool: 'manage_asset', action }],
     discovery: {
-      domain: spec.family,
-      family: FAMILY_NAMES[spec.family],
-      topics: [spec.action, ...spec.topics],
-      summary: spec.summary,
-      whenToUse: [...(spec.whenToUse ?? [])],
-      whenNotToUse: [...(spec.whenNotToUse ?? [])]
+      domain: family,
+      family: FAMILY_NAMES[family],
+      topics: [action, ...(options.topics ?? [])],
+      summary,
+      whenToUse: options.whenToUse ?? [],
+      whenNotToUse: options.whenNotToUse ?? [],
     },
-    schemas: { input: spec.input, output: spec.output },
-    examples: spec.examples,
-    availability: spec.availability,
-    behavior: spec.behavior,
-    policy: spec.policy,
-    cost: spec.cost,
-    routing: { parentTool: 'manage_asset', dispatchAction: spec.dispatchAction }
-  };
+    schemas: { input, output },
+    examples: options.examples,
+    availability: { ...DEFAULT_AVAILABILITY, requiredPlugins: plugins },
+    behavior,
+    policy,
+    cost,
+    routing: { parentTool: 'manage_asset', dispatchAction: options.dispatchAction ?? action },
+  });
 }

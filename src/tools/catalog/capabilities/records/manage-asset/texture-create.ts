@@ -1,9 +1,8 @@
 // Texture generation records: procedural noise, gradient, pattern,
 // normal-from-height, and ambient-occlusion-from-mesh generation.
 
-import type { RecordSpec } from './builder.js';
 import { ASKING_WRITE_POLICY, bool, ex, HIGH, MEDIUM, num, proseStr, r, str, WRITE } from './builder.js';
-import type { JsonObject } from '../../model.js';
+import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { schema } from '../shared/record-presets.js';
 import { rgba } from '../shared/schema-props.js';
 
@@ -14,7 +13,7 @@ const OUTPUT_PATH = str('Full output asset path, e.g. /Game/Textures/T_Noise; re
 const COLOR = (what: string): JsonObject => rgba(`${what} as {r, g, b, a}, or exactly 3 or 4 numbers [r, g, b] or [r, g, b, a], in 0-1; any other array is refused.`);
 const DONE = { success: true };
 
-export const TEXTURE_CREATE_RECORDS: readonly RecordSpec[] = [
+export const TEXTURE_CREATE_RECORDS: readonly CapabilityRecordSource[] = [
   r('create_noise_texture', 'texture', 'Generate a procedural noise texture.', schema({ name: str('Texture name.'), path: str('Folder to make it in (default /Game/Textures).'), outputPath: OUTPUT_PATH, noiseType: str('Perlin (default), FBM (same as Perlin), Ridged or Billow.'), width: num('Texture width in pixels (default 1024).'), height: num('Texture height in pixels (default 1024).'), seed: num('Random seed.'), octaves: num('Noise octaves, 1-16 (default 4).'), scale: num('Noise scale (default 1).'), persistence: num('Amplitude kept per octave (default 0.5).'), lacunarity: num('Frequency gain per octave (default 2).'), seamless: bool('Tile seamlessly (default false).') }, [], ['name', 'outputPath']), OK, WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { examples: [ex('Generate a 1024px Perlin noise texture', { name: 'T_Noise', path: TEXTURES, noiseType: 'Perlin', width: 1024, height: 1024, seed: 1337, octaves: 4, scale: 8 }, DONE)],
       whenToUse: ['A procedural Perlin, ridged or billow noise texture is needed as a mask, cloud or roughness variation; it can tile.'],

@@ -33,7 +33,6 @@ export const C = {
   homingEnabled: bool('Enable homing behaviour (default true).'),
   homingAcceleration: num('Homing turn acceleration.'),
 
-  hitboxBoneName: str('Bone the hitbox is attached to.'),
   hitboxType: choice(['Capsule', 'Box', 'Sphere'], 'Hitbox shape and component: Capsule (HitboxCapsule), Box (HitboxBox) or Sphere (HitboxSphere); left out, the hitbox the Blueprint has, else Capsule. The component of that name is kept when the Blueprint has it, else added; any other value is refused.'),
   hitboxSize: {
     type: 'object',

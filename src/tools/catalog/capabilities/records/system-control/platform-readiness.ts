@@ -5,14 +5,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS, reflectedObject as MAP, str, num, bool } from '../shared/schema-props.js';
 
 const PT = 'system_control';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const STRINGS = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
-const MAP = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
-const str = (description: string): JsonObject => ({ type: 'string', description });
-const num = (description: string): JsonObject => ({ type: 'number', description });
-const bool = (description: string): JsonObject => ({ type: 'boolean', description });
 
 const PLATFORM_PROBLEMS = 'no_targeted_shader_platform, sdk_not_installed, material_compile_error, lumen_unsupported, lumen_forward_shading';
 const PLATFORM_NOTES = 'no_platform_support, shader_format_missing, material_timed_out, lumen_uses_built_lighting, lumen_reflections_unsupported, virtual_shadows_unsupported, ray_tracing_unsupported, mobile_deferred, nanite_fallback';

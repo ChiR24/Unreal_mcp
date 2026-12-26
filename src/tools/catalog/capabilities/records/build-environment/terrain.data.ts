@@ -5,7 +5,7 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord } from './helpers.js';
 import { P } from './properties.js';
-import { bool, int, num, str } from '../shared/schema-props.js';
+import { bool, int, num, str, REFLECTION_BOUNDARY as BOUNDARY } from '../shared/schema-props.js';
 
 const F = 'landscape';
 const LANDSCAPE = { landscapeName: P.landscapeName, landscapePath: P.landscapePath, landscapeActorPath: P.landscapeActorPath };
@@ -32,7 +32,6 @@ const LANDFORMS = (desc: string) => ({
   } },
 });
 const CHECKS = (desc: string) => ({ type: 'array', description: desc, items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{status: pass, fail or outside_region, the measure, at {x, y} where it is worst}.' } });
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const TILES = { type: 'object', additionalProperties: false, properties: {
   levelsZ: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'number' }, description: 'Each level\'s world height, rising (default: levels from baseZ by levelStepCm).' },
   levels: { type: 'integer', minimum: 1, maximum: 8, description: 'How many levels, without levelsZ (default 3).' },
@@ -71,7 +70,7 @@ const AUDIT_OUT = {
 
 export const TERRAIN_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.compile_terrain', action: 'compile_terrain', family: F,
+    action: 'compile_terrain', family: F,
     topics: ['terrain tiles', 'compile terrain', 'terrain from landforms', 'shape a landscape', 'mountains and valleys', 'flat building plots', 'walkable paths', 'procedural landscape', 'terrain with roads and pads'],
     summary: 'Shape a landscape (or a region of it) from landforms and prove it. peaks, ridges and valleys pull the ground towards their heights, as the smoothest surface through them (a membrane solved coarse to fine); pads are flat plots held exactly at their floor (z, or the ground\'s height at the centre); paths are treads held under their maxGrade end to end, graded along their length and joined to the pads they reach. roughnessCm adds noise where nothing holds the ground, erosion wears it as erode_landscape does, and the held cells are then put back and blended in over blendCm. A region keeps its border by default so the result joins the ground round it; fromZ starts from flat ground instead of the current heights. Written into the edit layer sculpt writes, as one undo step; dryRun writes nothing. The reply\'s proof is audit_terrain on what was written (read back from the landscape): every pad at its floor and every path under its grade, verdict pass or fail (inconclusive when no pad or path was given, or one lies outside the region). With tiles the region is first laid out in landform tiles by wave function collapse with backtracking (side by side tiles agree on their shared corner levels), the ground is pulled to them and the proof also judges the tile map. Refused, changing nothing: TILES_UNSOLVED (no tiling fits the pins and border), LANDSCAPE_NOT_FOUND, INVALID_LANDSCAPE (non-square cells), INVALID_REGION, INVALID_ARGUMENT (a malformed landform, nothing to compile, or more than 4,194,304 vertices). Without a renderer (-nullrhi) the heights land in the edit layer unmerged: terrainMerged false and a warning say how to merge them.',
     whenToUse: ['Terrain should be laid out on purpose: hills, a valley, flat plots for buildings and paths a character or vehicle can climb.', 'A level needs ground that provably keeps its build sites flat and its routes under a grade.'],
@@ -116,11 +115,10 @@ export const TERRAIN_RECORDS: readonly CapabilityRecordSource[] = [
     requiredOneOf: ['landscapeName', 'landscapePath', 'landscapeActorPath'],
     effect: 'write', latency: 'long-running', resources: 'high',
     behavior: { longRunning: true },
-    dispatchAction: 'compile_terrain',
     exampleInput: { action: 'compile_terrain', landscapeName: 'Landscape_1', peaks: [{ location: { x: 3000, y: 3000, z: 4000 }, radiusCm: 2500 }], pads: [{ location: { x: 9000, y: 9000, z: 1500 }, radiusCm: 800 }], paths: [{ points: [{ x: 9000, y: 9000 }, { x: 6000, y: 11800 }], maxGrade: 0.2 }] },
   }),
   buildRecord({
-    id: 'build_environment.audit_terrain', action: 'audit_terrain', family: F,
+    action: 'audit_terrain', family: F,
     topics: ['audit terrain', 'check slopes', 'walkable terrain', 'terrain drainage', 'flat building plot check', 'path grade check', 'can a character reach', 'terrain reachability'],
     summary: 'Judge a landscape (or a region of it), writing nothing: a slope histogram, the share no steeper than walkableSlopeDeg (default 44.765, a character\'s walkable floor), the steepest slope and whether every vertex drains; and the rules asked: pads flat within padToleranceCm of their floor (z, or their own mean), paths no steeper than maxGrade along their centre line, reach rules that one place can be walked to from another with no step steeper than maxGrade (the shortest such walk comes back), and with a tileMap the tiles rule (kit shapes, shared corners agreed, the ground at each tile corner within tileToleranceCm of its level). Read from the edit layer sculpt writes. verdict pass when every rule holds, fail with each failing rule\'s measure and where it is worst, inconclusive when a rule lies outside the region or none was asked (requireDrainage makes drainage a rule).',
     whenToUse: ['Check that terrain keeps its building plots flat and its routes climbable before placing things on it.', 'Measure how much of a landscape a character can walk, and whether it holds standing water.'],
@@ -138,7 +136,6 @@ export const TERRAIN_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: { landscapeName: str('The landscape (its label).'), cells: int('Vertices judged.'), seconds: num('Time the call took.'), ...AUDIT_OUT },
     requiredOneOf: ['landscapeName', 'landscapePath', 'landscapeActorPath'],
     effect: 'read', latency: 'interactive', resources: 'medium',
-    dispatchAction: 'audit_terrain',
     exampleInput: { action: 'audit_terrain', landscapeName: 'Landscape_1', pads: [{ location: { x: 9000, y: 9000 }, radiusCm: 800 }], reach: [{ from: { x: 9000, y: 9000 }, to: { x: 1000, y: 1000 }, maxGrade: 0.15 }] },
   }),
 ];

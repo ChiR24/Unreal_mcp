@@ -8,26 +8,24 @@ const D = 'inspect';
 
 export const STATS_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_scene_stats', dispatchAction: 'get_scene_stats', domain: D, family: 'stats',
+    parentTool: 'inspect', action: 'get_scene_stats', domain: D, family: 'stats',
     editorStates: ANY_EDITOR_STATE,
     summary: 'Return scene statistics (actor counts, component counts, etc.).',
     whenToUse: ['Scene-level statistics must be inspected.'],
     whenNotToUse: ['Runtime performance is needed; use get_performance_stats.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_scene_stats' },
     exampleOutput: { success: true, message: 'Scene stats', actorCount: 42 },
     outputProps: { actorCount: { type: 'number', description: 'Level-actor count — the SAME set control_actor.list reports.' }, totalWorldActors: { type: 'number', description: 'Raw world actor count including editor-internal actors (explains the gap vs actorCount).' } },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_performance_stats', dispatchAction: 'get_performance_stats', domain: D, family: 'stats',
+    parentTool: 'inspect', action: 'get_performance_stats', domain: D, family: 'stats',
     editorStates: ANY_EDITOR_STATE,
     summary: 'Return performance statistics (frame rate, frame time, game, render and GPU thread times, actor count).',
     whenToUse: ['Performance metrics must be inspected.'],
     whenNotToUse: ['Scene composition is needed; use get_scene_stats.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_performance_stats' },
     exampleOutput: {
@@ -60,13 +58,12 @@ export const STATS_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_frame_cost', dispatchAction: 'get_frame_cost', domain: D, family: 'stats',
+    parentTool: 'inspect', action: 'get_frame_cost', domain: D, family: 'stats',
     editorStates: ANY_EDITOR_STATE,
     summary: 'Diagnose what a frame costs: the thread that bounds it (game, render, RHI or GPU; in Play, whether the game or the editor fills the game thread) and what in view weighs on it: movable lights that cast shadows, the heaviest non-Nanite meshes, translucent primitives and ticking actors by class.',
     whenToUse: ['The game or the editor runs slowly and the cause must be found.'],
     whenNotToUse: ['Only the frame rate or the thread times are needed; use get_performance_stats.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_frame_cost' },
     exampleOutput: {
@@ -102,13 +99,12 @@ export const STATS_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_memory_stats', dispatchAction: 'get_memory_stats', domain: D, family: 'stats',
+    parentTool: 'inspect', action: 'get_memory_stats', domain: D, family: 'stats',
     editorStates: ANY_EDITOR_STATE,
     summary: 'Return memory statistics (allocated, virtual, resource counts).',
     whenToUse: ['Memory usage must be inspected.'],
     whenNotToUse: ['Performance timing is needed; use get_performance_stats.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_memory_stats' },
     exampleOutput: {

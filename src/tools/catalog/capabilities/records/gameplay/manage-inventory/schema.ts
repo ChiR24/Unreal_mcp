@@ -16,7 +16,6 @@ import { P } from '../properties.js';
 import type { PropertyMap } from '../properties.js';
 import { str, num, bool } from '../../shared/schema-props.js';
 
-
 /** Inventory parameter vocabulary, keyed by the exact payload field name. */
 export const IP: PropertyMap = {
   name: P.name,
@@ -88,7 +87,6 @@ export interface InventoryActionSpec {
 export function inventoryRecord(spec: InventoryActionSpec): CapabilityRecordSource {
   return buildRecord({
     parentTool: 'manage_inventory',
-    id: `manage_inventory.${spec.action}`,
     action: spec.action,
     family: 'inventory',
     summary: spec.summary,
@@ -103,7 +101,6 @@ export function inventoryRecord(spec: InventoryActionSpec): CapabilityRecordSour
     effect: spec.read === true ? 'read' : 'write',
     latency: 'interactive',
     resources: 'medium',
-    editorStates: ['edit'],
     exampleInput: spec.exampleInput,
     exampleOutput: { success: true, message: `${spec.action} handled` },
   });

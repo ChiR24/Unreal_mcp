@@ -46,7 +46,6 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Realtime rendering must be enabled or disabled.', 'A screenshot warned that the level viewport is not realtime, so effects stood still in it.'],
     whenNotToUse: ['The current realtime state is acceptable.'],
     inputProps: { enabled: P.enabled, realtime: P.realtime },
-    required: [],
     effect: 'read',
    
     outputProps: {
@@ -71,7 +70,6 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The viewport must enter or exit immersive fullscreen.'],
     whenNotToUse: ['The current immersive state is acceptable.'],
     inputProps: { enabled: P.enabled },
-    required: [],
     effect: 'read',
    
     outputProps: {
@@ -86,7 +84,6 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The current game view state is acceptable.',
       'Play In Editor runs and the player is not ejected: the game on screen draws no editor icons anyway, so this is refused with PIE_VIEW_NOT_EJECTED.'],
     inputProps: { enabled: P.enabled },
-    required: [],
     effect: 'read',
    
     outputProps: {
@@ -100,7 +97,6 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A debug stat must be displayed.'],
     whenNotToUse: ['The stat is already shown.'],
     inputProps: { stat: P.stat },
-    required: [],
     effect: 'read',
    
     outputProps: {
@@ -115,7 +111,6 @@ export const VIEWPORT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A debug stat must be hidden.'],
     whenNotToUse: ['The stat is already hidden.'],
     inputProps: { stat: P.stat },
-    required: [],
     effect: 'read',
    
     outputProps: {

@@ -9,7 +9,7 @@ const POINT = { type: 'object', additionalProperties: false, required: ['x', 'y'
 
 export const DECAL_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.place_decals', action: 'place_decals', family: F,
+    action: 'place_decals', family: F,
     topics: ['add a decal', 'place decal', 'decal on a wall', 'stain on the floor', 'project a decal', 'scatter decals', 'dirt patches', 'cracks on the ground', 'puddle decal', 'poster on a wall', 'grime and wear'],
     summary: 'Lay deferred decals onto the surfaces under points, as a level artist drops stains, cracks, moss, puddles or posters: each point is traced along direction (default straight down) to the first surface with collision, and a decal actor is placed flat on what that actor draws there (where the line meets the triangles of its mesh, which can lie well inside a box used as its collision; a mesh that draws nothing along the line, as at the holes of a grate, is passed through), projecting into the surface, its texture upright as seen from outside (its top up a wall, toward world +X on a floor) and turned by angle. points places one per point; area scatters count of them over a disc facing the trace, on a floor or up a wall (spaced half a decal apart, each turned at random unless angle is given, the same for the same seed). The texture covers width x height cm of the surface (default 200 x 200; scaleJitter varies the size by up to that share) and projects depth cm through it (default half its smaller side, at least 20), so keep depth small on thin or curved surfaces or it spills onto what is behind; the box is centred where the line met the surface, so surface under the decal further than half the depth from that spot (behind a bump the line hit, as a fender on a quay wall) gets none of it. Each decal is labelled label_01, label_02 ... (default Decal) in the outliner folder (default Decals) and tagged mcp.decal; all of them are one undo step. onActors limits the surfaces a decal may land on (a point whose surface is another actor is listed in missed, not_listed); a point that hits nothing within traceCm (default 1000) is missed no_surface. dryRun traces and reports without placing. Refused, placing nothing: DECAL_MATERIAL_REQUIRED (the material\'s domain is not Deferred Decal: material.create_material kind decal makes one), MATERIAL_NOT_FOUND, NOTHING_PLACED (every point missed), INVALID_ARGUMENT.',
     whenToUse: ['Surfaces look too clean or too uniform and need grime, cracks, moss, puddles, scorch marks or signs without new meshes or textures.', 'A poster, sign or graffiti must sit flat on a wall.'],
@@ -44,7 +44,7 @@ export const DECAL_RECORDS: readonly CapabilityRecordSource[] = [
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: every decal of the call is one step. Absent under dryRun.' },
     },
     required: ['materialPath'], requiredOneOf: ['points', 'area'],
-    effect: 'write', latency: 'interactive', resources: 'low',
+    effect: 'write', latency: 'interactive',
     exampleInput: { action: 'place_decals', materialPath: '/Game/Decals/M_Decal_Dirt', area: { center: { x: 0, y: 0, z: 200 }, radius: 800, count: 12, seed: 2 }, width: 150, height: 150, scaleJitter: 0.3 },
   }),
 ];

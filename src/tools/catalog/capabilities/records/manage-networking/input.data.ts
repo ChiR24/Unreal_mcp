@@ -49,7 +49,6 @@ export const NETWORKING_INPUT_RECORDS: readonly CapabilityRecordSource[] = [
         items: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { context: { type: 'string' }, priority: { type: 'number' } } } },
       },
     },
-    required: [],
     effect: 'read', costLatency: 'interactive', costResources: 'medium', plugins: ENHANCED,
     outputProps: {
       verdict: { type: 'string', description: 'conflicts when a finding is a defect, else clean.' },

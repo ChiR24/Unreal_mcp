@@ -5,12 +5,12 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildWorldRecord } from './builder.js';
+import { num as NUM } from '../shared/schema-props.js';
 
 const F = 'hard_surface';
 const PLUGIN = ['GeometryScripting'] as const;
 
 const VEC = (d: string): JsonObject => ({ type: 'object', description: d, properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false });
-const NUM = (d: string): JsonObject => ({ type: 'number', description: d });
 const BOUNDARY = (d: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: d });
 
 const PART: JsonObject = {
@@ -139,7 +139,7 @@ export const GEOMETRY_HARD_SURFACE_RECORDS: readonly CapabilityRecordSource[] = 
       ...PROGRAM_INPUT,
       ...AUDIT_INPUT,
     },
-    required: [], requiredOneOf: ['meshPath', 'actorName'], effect: 'read', behavior: { longRunning: true }, costLatency: 'long-running', costResources: 'medium',
+    requiredOneOf: ['meshPath', 'actorName'], effect: 'read', behavior: { longRunning: true }, costLatency: 'long-running', costResources: 'medium',
     outputProps: {
       mesh: { type: 'string', description: 'The asset checked.' },
       programChecked: { type: 'boolean', description: 'A program was given and its rules checked.' },

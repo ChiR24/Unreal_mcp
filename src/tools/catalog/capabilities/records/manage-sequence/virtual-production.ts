@@ -9,12 +9,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildRecord } from '../gameplay/helpers.js';
+import { reflectedRows as ROWS, num as NUM, str as STR } from '../shared/schema-props.js';
 
 const T = 'manage_sequence';
 const F = 'virtual_production';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
 
 const DMX_CHECKS: Record<string, JsonObject> = {
   verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: no problem found (notes may remain).' },
@@ -58,7 +56,7 @@ export const VIRTUAL_PRODUCTION_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { libraryPath: STR('The DMX library.') },
     required: ['libraryPath'],
     outputProps: DMX_CHECKS, outputRequired: ['verdict'],
-    effect: 'read', latency: 'instant', resources: 'low', editorStates: ['edit', 'pie'], plugins: ['DMXEngine'],
+    effect: 'read', editorStates: ['edit', 'pie'], plugins: ['DMXEngine'],
     exampleInput: { action: 'verify_dmx_library', libraryPath: '/Game/DMX/DL_Stage' },
     exampleOutput: { success: true, message: 'DL_Stage: 48 patches in 2 universes; problems.', verdict: 'problems', problems: [{ check: 'overlap', count: 1, text: 'Patches sharing channels in one universe: one console value drives both fixtures.', at: ['Wash 3 and Spot 1 (universe 1, channels 40-45)'] }], patches: 48, universes: 2 },
   }),
@@ -91,7 +89,7 @@ export const VIRTUAL_PRODUCTION_RECORDS: readonly CapabilityRecordSource[] = [
       saved: { type: 'boolean', description: 'The library was saved.' },
     },
     outputRequired: ['verdict', 'libraryPath'],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'], plugins: ['DMXEngine'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', plugins: ['DMXEngine'], behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'patch_dmx_fixtures', libraryPath: '/Game/DMX/DL_Stage', fixtures: [{ channels: 16, count: 24, name: 'Wash' }, { channels: 20, count: 8, name: 'Spot' }] },
     exampleOutput: { success: true, message: 'Patched 32 fixtures and moved 0 in DL_Stage; ok.', verdict: 'ok', libraryPath: '/Game/DMX/DL_Stage.DL_Stage', created: true, placed: [{ name: 'Wash 1', objectPath: '/Game/DMX/DL_Stage.DL_Stage:Wash 1_0', universe: 1, address: 1, channels: 16 }], saved: true },
   }),
@@ -102,9 +100,8 @@ export const VIRTUAL_PRODUCTION_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['An nDisplay LED wall or projection config should be checked before a stage day: overlapping windows or viewports, projection meshes and cameras that are not there, missing calibration files, a bad primary node.'],
     whenNotToUse: ['A new wall config should be made (make_ndisplay_config).'],
     inputProps: { assetPath: STR('The nDisplay config asset.'), actorName: STR('Instead: an nDisplay root actor in the level (the Play level when playing).') },
-    required: [],
     outputProps: NDISPLAY_CHECKS, outputRequired: ['verdict'],
-    effect: 'read', latency: 'instant', resources: 'low', editorStates: ['edit', 'pie'], plugins: ['nDisplay'],
+    effect: 'read', editorStates: ['edit', 'pie'], plugins: ['nDisplay'],
     exampleInput: { action: 'verify_ndisplay_config', assetPath: '/Game/nDisplay/NDC_Stage' },
     exampleOutput: { success: true, message: '/Game/nDisplay/NDC_Stage.NDC_Stage: 4 nodes, 4 viewports; problems.', verdict: 'problems', problems: [{ check: 'missing_projection_target', count: 1, text: 'Projection parameters naming a component that is not there or not of its kind (or a static mesh component with no mesh), or a viewport not on the node.', at: ['Node_2/VP_Panel_2_0 (Mesh: Panel_2_0)'] }], nodes: 4, viewports: 4 },
   }),
@@ -126,7 +123,6 @@ export const VIRTUAL_PRODUCTION_RECORDS: readonly CapabilityRecordSource[] = [
       actorName: STR('Also place a root actor with this label in the level.'),
       location: { type: 'object', additionalProperties: false, properties: { x: NUM('X'), y: NUM('Y'), z: NUM('Z') }, description: 'Where the placed actor stands (default the origin).' },
     },
-    required: [],
     outputProps: {
       ...NDISPLAY_CHECKS,
       assetPath: STR('The config made.'),
@@ -137,7 +133,7 @@ export const VIRTUAL_PRODUCTION_RECORDS: readonly CapabilityRecordSource[] = [
       actorName: STR('The placed root actor\'s label (empty when none was placed).'),
     },
     outputRequired: ['verdict', 'assetPath'],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'], plugins: ['nDisplay'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', plugins: ['nDisplay'], behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'make_ndisplay_config', columns: 4, rows: 2, panelSizeCm: { x: 250, y: 250 }, hosts: ['10.0.0.11', '10.0.0.12'], actorName: 'Wall' },
     exampleOutput: { success: true, message: 'Made NDC_Wall: a 4x2 wall on 8 nodes; ok.', verdict: 'ok', assetPath: '/Game/nDisplay/NDC_Wall.NDC_Wall', panels: 8, wallWidthCm: 1000, wallHeightCm: 500, saved: true, actorName: 'Wall' },
   }),
@@ -148,9 +144,8 @@ export const VIRTUAL_PRODUCTION_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Live Link tracking should be checked before a shoot or a mocap session: subjects missing or silent, bindings to the wrong role, props or cameras not following their tracker.'],
     whenNotToUse: ['An actor should be bound to a subject (bind_live_link_subject).'],
     inputProps: { presetPath: STR('Also check a Live Link preset\'s subjects are all present.') },
-    required: [],
     outputProps: { ...LIVE_LINK_CHECKS, playing: { type: 'boolean', description: 'The Play level was read.' } }, outputRequired: ['verdict'],
-    effect: 'read', latency: 'instant', resources: 'low', editorStates: ['edit', 'pie'], plugins: ['LiveLink'],
+    effect: 'read', editorStates: ['edit', 'pie'], plugins: ['LiveLink'],
     exampleInput: { action: 'verify_live_link' },
     exampleOutput: { success: true, message: 'Live Link: 3 subjects, 2 bindings; problems.', verdict: 'problems', problems: [{ check: 'no_data', count: 1, text: 'Bindings to a subject that has no frame yet: its source sends nothing.', at: ['CineCamera.LiveLinkController (CamTracker as Camera)'] }], subjects: 3, bindings: 2 },
   }),
@@ -181,7 +176,7 @@ export const VIRTUAL_PRODUCTION_RECORDS: readonly CapabilityRecordSource[] = [
       broadcast: STR('The broadcast component on broadcastFrom (empty without it).'),
     },
     outputRequired: ['verdict', 'actorName', 'target'],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'], plugins: ['LiveLink'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', plugins: ['LiveLink'], behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'bind_live_link_subject', actorName: 'HeroProp', subject: 'PropTracker', broadcastFrom: 'StandIn' },
     exampleOutput: { success: true, message: 'Bound HeroProp.DefaultSceneRoot to PropTracker as Transform; ok.', verdict: 'ok', actorName: 'HeroProp', component: 'LiveLinkController', created: true, subject: 'PropTracker', role: 'Transform', target: 'DefaultSceneRoot', broadcast: 'LiveLinkBroadcast' },
   }),

@@ -7,8 +7,7 @@
 // asset-registry scan, not an importer run; `asset.import` remains the route
 // for FBX/PNG/WAV source files.
 
-import type { CapabilityBehaviorSource } from '../../model.js';
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource, CapabilityBehaviorSource } from '../../model.js';
 import { ASKING_WRITE_POLICY, arr, arrObj, bool, boundedLimit, ex, HIGH, LOW, MEDIUM, num, READ, READ_POLICY, r, str } from './builder.js';
 import { OUTPUT_HEADER, schema } from '../shared/record-presets.js';
 
@@ -27,7 +26,7 @@ const SOURCE_ROOT_PARAM = str(
   `Content source root token. One of: ${SOURCE_ROOTS}. A filesystem path is never accepted here — the token is resolved plugin-side, so no directory outside these roots is reachable. megascansLibrary probes both the shell Documents folder and the profile Documents folder (OneDrive redirects the first) and honours MCP_MEGASCANS_LIBRARY_DIR; fabLibrary reads the Fab plugin's own UFabSettings.CacheDirectoryPath and honours MCP_FAB_LIBRARY_DIR. The Fab plugin owns its own sign-in and downloading — these roots only read what it already placed on disk.`
 );
 
-export const CONTENT_SOURCE_RECORDS: readonly RecordSpec[] = [
+export const CONTENT_SOURCE_RECORDS: readonly CapabilityRecordSource[] = [
   r('list_content_sources', 'asset',
     'Enumerate reusable content already installed on this machine: engine templates (vehicle, first person, ...), engine and plugin content, and Quixel Bridge / Fab packs already downloaded by those plugins. Call this before authoring assets from scratch — a production-grade vehicle, track kit or Megascans surface is usually already on disk. Feed a returned sourceRoot + sourceId straight into asset.migrate_assets. Results are paginated (default 50): an unfiltered sweep finds several hundred sources because every engine plugin that ships content counts, so narrow with sourceRoot or filter rather than paging through all of them.',
     schema({

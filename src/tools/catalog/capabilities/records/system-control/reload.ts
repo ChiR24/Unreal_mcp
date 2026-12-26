@@ -4,8 +4,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
-
-const ROW = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
+import { REFLECTION_BOUNDARY as ROW } from '../shared/schema-props.js';
 
 export const RELOAD_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
@@ -13,7 +12,6 @@ export const RELOAD_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'check_reload',
     domain: 'project',
     family: 'diagnostics',
-    editorStates: ['edit'],
     topics: ['after live coding', 'after a hot reload', 'did the reload work', 'stale class', 'REINST', 'HOTRELOAD', 'reinstance', 'module rebuilt', 'editor runs old code', 'reload recovery'],
     summary: 'What a code reload left wrong in the editor, and its recovery. A reload renames each changed class\'s old version (HOTRELOAD_, LIVECODING_, or REINST_ from a Blueprint compile) and re-instances what used it; ' +
       'what it missed stays an instance of a class nothing will load again. Reports level actors and objects of such stale classes (each with the class that replaced it), Blueprints whose parent class is stale (they compile against the old layout), ' +
@@ -24,7 +22,6 @@ export const RELOAD_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       recover: { type: 'boolean', description: 'Re-instance the stale objects and actors, re-parent and compile the stale-parent Blueprints, then check again. A rebuilt module is only reported: loading new code needs a reload or a restart.' },
     },
-    required: [],
     outputProps: {
       stale: { type: 'array', description: 'What is stale now: kind (stale_actor, stale_object, stale_parent, module_rebuilt), object, class, newer (the class that replaced it) or binary (the rebuilt file).', items: ROW },
       clean: { type: 'boolean' },
@@ -38,7 +35,6 @@ export const RELOAD_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['stale', 'clean'],
     effect: 'write',
-    dispatchAction: 'check_reload',
     exampleInput: { action: 'check_reload', recover: true },
     exampleOutput: {
       success: true, message: 'Recovered 2 stale item(s); nothing stale is left.',

@@ -4,16 +4,14 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
+import { reflectedRows as ROWS, reflectedObject as OBJ, num as NUM } from '../../shared/schema-props.js';
 
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
 const POINT = (description: string): JsonObject => ({ 'x-unreal-reflection-boundary': true, description });
 const PROBLEM_ROWS = ROWS('Each finding: check, count, text, at.');
 
 export const AI_PLAYTEST_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.run_bot_playtest', action: 'run_bot_playtest', family: 'ai',
+    parentTool: 'manage_ai', action: 'run_bot_playtest', family: 'ai',
     topics: ['bot playtest', 'automated playtest', 'go-explore', 'can a player reach', 'fall out of the world', 'exploration bot', 'level coverage'],
     summary: 'Playtest the running Play session with a Go-Explore bot. A Character of bot\'s class starts at from (else the first Player Start); the places it stands are binned into cells (cellCm), and an archive keeps the shortest way found to each and the bot\'s state there. Each round picks a cell (the less often picked and seen the likelier), returns there a fresh bot (as a checkpoint would: whatever the game did to the last one, such as killing it or turning its collision off, does not carry over) and plays random actions (walk one of eight ways or stand, with or without a jump, held 0.2-1 s, repeated half the time). The play world is stepped by hand at 30 steps a second, so the engine\'s own movement and collision decide every step, faster than real time, for seconds of game time or until every goal is reached. Each goal reached is replayed from the start by its actions alone (replayed). Problems: goal_unreached (with nearestCm), out_of_bounds (the last floor stood on before the bot left area or fell below KillZ). compareTraversal sets the floors stood on against verify_traversal\'s platforms from the same start: missed (reachable by the jump analysis, never stood on) and beyond (stood on with no way there by the analysis). Refused with NOT_PLAYING, NOT_A_CHARACTER, ACTOR_NOT_FOUND, NO_FLOOR, SPAWN_FAILED (the bot class would not spawn), INVALID_ARGUMENT.',
     whenToUse: ['Check that a level can be completed, or find where a player falls out of it, with the real movement code.', 'Cross-check verify_traversal\'s analysis against play.'],
@@ -32,7 +30,6 @@ export const AI_PLAYTEST_RECORDS: readonly CapabilityRecordSource[] = [
       area: OBJ('Leaving {min, max} (each [x, y, z]) is out of bounds (default only falling below KillZ is).'),
       compareTraversal: { type: 'boolean', description: 'Set the floors stood on against verify_traversal (default false).' },
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: every goal reached, nothing out of bounds.' },
       problems: PROBLEM_ROWS,
@@ -43,13 +40,12 @@ export const AI_PLAYTEST_RECORDS: readonly CapabilityRecordSource[] = [
       traversal: OBJ('With compareTraversal: platforms, reachable, stoodOn, missed, beyond.'),
       ms: NUM('Milliseconds the call took.'),
     },
-    outputRequired: [],
     effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'high', editorStates: ['pie'],
     exampleInput: { action: 'run_bot_playtest', goals: ['Exit_Door'], seconds: 300 },
     exampleOutput: { success: true, message: '412 cells in 87 simulated seconds (61 rounds); 1 of 1 goals reached; 0 places out of bounds.', verdict: 'ok' },
   }),
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.verify_nne_model', action: 'verify_nne_model', family: 'ai',
+    parentTool: 'manage_ai', action: 'verify_nne_model', family: 'ai',
     topics: ['nne', 'neural network engine', 'onnx model', 'ml inference', 'onnx runtime', 'model runs on cpu gpu'],
     summary: 'Judge an NNE model asset (an imported .onnx file) on the registered Neural Network Engine runtimes, changing nothing. Each CPU and GPU runtime that takes the model makes an instance, sets each variable input dimension to batch, and runs it runs times on the same inputs (input repeated to fill, else a fixed ramp); RDG and NPU runtimes report whether they take it. Each runtime row gives its inputs and outputs (shapes, first values, min, max) and msPerRun. Problems: no_runtime, run_failed, non_finite (NaN or infinity out), runtimes_disagree (outputs further than tolerance from the first runtime\'s, relative), not_cooked (a runtime that runs it is not among the model\'s target runtimes, so a packaged game has no data for it). Refused with NOT_AN_NNE_MODEL.',
     whenToUse: ['Before shipping a neural network in a game: does it run, on which runtimes, how fast, and do they agree.'],
@@ -69,8 +65,7 @@ export const AI_PLAYTEST_RECORDS: readonly CapabilityRecordSource[] = [
       runtimes: ROWS('Each runtime: runtime, kind (cpu, gpu, rdg, npu), takesModel, ran, msPerRun, inputs, outputs, comparedWith, largestDifference, error.'),
       targetRuntimes: { type: 'array', items: { type: 'string' }, description: 'The runtimes the model is cooked for (empty: all).' },
     },
-    outputRequired: [],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'verify_nne_model', modelPath: '/Game/ML/NN_Policy' },
     exampleOutput: { success: true, message: 'NN_Policy: 1 of 3 runtimes ran it; no problems.', verdict: 'ok' },
   }),

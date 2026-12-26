@@ -48,7 +48,6 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
       anchorSize: { type: 'integer', minimum: 1, description: 'The size of a head you kept: size of an earlier verify_ledger or read_ledger, or of a result\'s ledger block. Needs anchorRoot.' },
       anchorRoot: { ...HEX64, description: 'The root of that same head, 64 hex digits. Needs anchorSize.' },
     },
-    required: [],
     outputProps: {
       ...SUMMARY_OUT,
       anchor: {
@@ -64,7 +63,6 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['path', 'size', 'root', 'valid'],
     effect: 'read',
-    dispatchAction: 'verify_ledger',
     exampleInput: { action: 'verify_ledger', anchorSize: 120, anchorRoot: '9f0c2a1e5d7b44c0a8e1f3b62d9c7e10b4a5f6c7d8e9f0a1b2c3d4e5f6a7b8c9' },
     exampleOutput: {
       success: true, message: 'The ledger holds 314 entries and reads intact (root 1c8e0b7d5a3f2e19). The anchor (120 entries) is a prefix of it: nothing before it changed.',
@@ -86,7 +84,6 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
       index: { type: 'integer', minimum: 0, description: 'The entry to prove: index in read_ledger, or in the ledger block of its result.' },
       fromSize: { type: 'integer', minimum: 1, description: 'An earlier size to prove consistency from.' },
     },
-    required: [],
     requiredOneOf: ['index', 'fromSize'],
     outputProps: {
       ...SUMMARY_OUT,
@@ -98,7 +95,6 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['size', 'root'],
     effect: 'read',
-    dispatchAction: 'prove_ledger',
     exampleInput: { action: 'prove_ledger', index: 41 },
     exampleOutput: { success: true, message: 'Proofs against the head of 314 entries (root 1c8e0b7d5a3f2e19). Inclusion of entry 41: leaf, then each sibling hash up to the root.', size: 314, root: '1c8e…', inclusion: ['5b1f…', '07aa…'] },
   }),
@@ -119,7 +115,6 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
       principal: { type: 'string', maxLength: 256, description: 'Only this principal, as entries name it.' },
       status: { type: 'string', enum: ['ok', 'error', 'refused'], description: 'Only calls that ended so.' },
     },
-    required: [],
     outputProps: {
       ...SUMMARY_OUT,
       entries: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The page of entries, newest first.' },
@@ -127,7 +122,6 @@ export const LEDGER_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['entries', 'matched', 'valid'],
     effect: 'read',
-    dispatchAction: 'read_ledger',
     exampleInput: { action: 'read_ledger', status: 'refused', limit: 20 },
     exampleOutput: { success: true, message: '2 of 2 matching entries (newest first) from a ledger of 314.', matched: 2, valid: true, entries: [{ index: 300, capability: 'system_control.execute_python', status: 'refused', errorCode: 'CONSENT_REQUIRED' }] },
   }),

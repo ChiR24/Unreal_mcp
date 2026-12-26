@@ -5,11 +5,10 @@
 import type { CapabilityRecordSource, JsonObject } from '../../../../model.js';
 import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../../shared/play-test-props.js';
 import { buildRecord } from '../../helpers.js';
+import { reflectedRows as ROWS, reflectedObject as OBJ } from '../../../shared/schema-props.js';
 
 const T = 'animation_physics';
 const F = 'physics_puzzle';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
 const NAMES = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
 const PLATFORM: JsonObject = { type: ['string', 'integer'], description: 'A platform: its actor label, or its index in platforms.' };
 const RANGE = (description: string, minimum: number, maximum: number): JsonObject => ({
@@ -82,7 +81,7 @@ const SUMMARY_MODEL = 'Each jump between platforms is proven, not sampled: over 
 
 export const PHYSICS_PUZZLE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.compile_physics_puzzle`, action: 'compile_physics_puzzle', family: F,
+    parentTool: T, action: 'compile_physics_puzzle', family: F,
     topics: ['physics puzzle', 'push block puzzle', 'crate puzzle', 'gate and switch', 'drawbridge', 'platforming puzzle', 'sokoban', 'generate puzzle', 'solvable level'],
     summary: `Make a traversal puzzle on a level's platforms, crates, pressure plates, gates and falling bridges, proven solvable for the character. ${SUMMARY_MODEL} With generate, clingo places the elements under named rules, and a placement is kept only when the proven-shortest plan found for it, replayed, shoves every crate, presses every plate, passes every gate and crosses every bridge (others are cut off and the search goes on), so every generated puzzle is solvable and that plan uses each element. Before anything is written the level is read again (LEVEL_CHANGED when its platforms or the character changed during the search) and every check is made: a puzzle with no replayed plan is refused as PUZZLE_UNSOLVABLE, PUZZLE_TIMEOUT, PROOF_FAULT (the plan failed its replay) or PUZZLE_ERROR (the planner failed), one whose generation kept no placement as PUZZLE_UNPLACEABLE, PUZZLE_EXHAUSTED, PUZZLE_TIMEOUT or PUZZLE_ERROR, a bridge not proven to fit as BRIDGE_UNPROVEN. The director is planned: a placed <actorName>_Director that this compiler placed is reused when it runs the director Blueprint, and replaced in the undo step when it runs another (blueprintPath changed, or a level saved as a copy); any other actor answering to that name, or one the caller may not see, is ACTOR_NAME_TAKEN; a director Blueprint whose class already serves an actor this puzzle did not place, in a loaded level (hidden ones too) or a saved one, is BLUEPRINT_IN_USE. The editor's current level, where the elements go, and every level holding this puzzle's earlier actors must lie inside the caller's paths (PATH_NOT_PERMITTED). Two of the puzzle's labels alike are INVALID_ARGUMENT, and a label another actor answers to is ACTOR_NAME_TAKEN. Every asset path is checked (ENGINE_CONTENT, PATH_NOT_PERMITTED, INVALID_PATH, ASSET_ALREADY_EXISTS, ASSET_TYPE_MISMATCH, NOT_AN_ACTOR_BLUEPRINT), and the director's probe is claimed as the director is: one placed in a level, or used by an asset other than its own director's Blueprint, is BLUEPRINT_IN_USE. Then the assets are made and saved: plain materials in puzzleFolder, the director's probe character <director Blueprint>_Probe beside its Blueprint (one per director; a child of the character class falling at its heaviest gravity with its air control and braking, written only when it differs), and the director Actor Blueprint of plain engine nodes (blueprintPath). Last, in one undo step, the puzzle's own earlier elements (by its tag, whatever their labels) are removed, its elements (actorName_<name>: simulating crates, plates, gates whose wall closes the passage between their platforms, planks hinged by a physics constraint at the first platform's edge) placed, and its director reused or placed. An undo cannot take the saved Blueprint back, so the director keeps the id of the build its class was compiled for (PuzzleBuild) and the level's (PuzzleLevelBuild, set in the undo step): when they differ (a recompile undone, or the level not saved after it) it prints so when Play begins and moves nothing until compiled again. A refusal after the probe or the director's recipe was rewritten puts them back as they were and says so; every refusal says which assets were already saved and that the level was left as it was. With keepPlayTest, a Play test replays the plan: each jump's probe is set on its takeoff point and launched at the proven speed, the input held forward when the jump needs it; the test checks that each probe lands on its platform's top with its whole capsule on it, that each gate stands open or shut as the plan leaves it, and that each dropped bridge rests within its proven pitch. A replay longer than the 60 s a Play test holds (or than playTestHoldSeconds) is not kept: playTest says why. Refused also: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY, PACKAGE_ERROR, CREATE_FAILED, PUZZLE_LOOK_FAILED (the elements' materials), PROBE_FAILED, SAVE_FAILED (the probe or director Blueprint, or an element's material, written but not saved), the director recipe's own codes (the director Blueprint not written), SPAWN_FAILED (the level's undo step taken back).`,
     whenToUse: ['A puzzle of crates, pressure plates, gates and bridges should be built on platforms already in the level and be known solvable for the player character.', 'Generating varied puzzles that are each guaranteed solvable and need every element.'],
@@ -109,12 +108,12 @@ export const PHYSICS_PUZZLE_RECORDS: readonly CapabilityRecordSource[] = [
       ...PLAY_TEST_OUT,
     },
     outputRequired: ['verdict'],
-    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'compile_physics_puzzle', platforms: ['Ledge_A', 'Ledge_B', 'Ledge_C', 'Tower'], goal: 'Tower', generate: { crates: 1, plates: 2, gates: 1, bridges: 1, seed: 3 }, keepPlayTest: true },
     exampleOutput: { success: true, message: 'Puzzle compiled: 7 steps to Tower over 4 platforms, 1 crates, 2 plates, 1 gates and 1 bridges, driven by Puzzle_Director.', verdict: 'solvable' },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.audit_physics_puzzle`, action: 'audit_physics_puzzle', family: F,
+    parentTool: T, action: 'audit_physics_puzzle', family: F,
     topics: ['is the puzzle solvable', 'can the player reach', 'jump distance check', 'puzzle conflict', 'unreachable platform', 'bridge fit'],
     summary: `Work out, changing nothing, whether a traversal puzzle on a level's platforms can be solved by the character, and how. ${SUMMARY_MODEL} With generate, the elements are placed by clingo first and reported, or the verdict says why none was kept. Refused: ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, EDITOR_NOT_READY.`,
     whenToUse: ['Checking which platforms the character can jump between and whether a puzzle has a solution, or why not, before building it.'],
@@ -122,7 +121,7 @@ export const PHYSICS_PUZZLE_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: PUZZLE_IN,
     required: ['platforms'],
     outputProps: PUZZLE_OUT, outputRequired: ['verdict'],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'audit_physics_puzzle', platforms: ['Start', 'Middle', 'End'], crates: [{ platform: 'Start' }], plates: [{ platform: 'Start', name: 'P1' }], gates: [{ between: ['Middle', 'End'], plates: ['P1'] }] },
     exampleOutput: { success: true, message: 'Puzzle on 3 platforms is solvable in 3 steps (nothing written).', verdict: 'solvable' },
   }),

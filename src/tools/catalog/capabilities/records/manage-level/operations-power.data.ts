@@ -35,7 +35,6 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
       shouldBeLoaded: { ...P.shouldBeLoaded, description: 'Load it (true, the default) or stream it out (false). In the editor false hides it instead, with a warning; a sublevel added AlwaysLoaded stays loaded in the game and is hidden.' },
       shouldBeVisible: { ...P.shouldBeVisible, description: 'Draw it (true, the default) or keep it loaded but hidden (false); ignored when shouldBeLoaded is false.' },
     },
-    required: [],
     requiredOneOf: ['levelPath', 'levelName'],
     outputProps: STREAM_OUT,
     editorStates: ANY_EDITOR_STATE,
@@ -49,7 +48,6 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A sublevel must stop being drawn: unloaded while the game plays, hidden in the editor.'],
     whenNotToUse: ['The level asset should be deleted; use delete.', 'The open level itself: open another one with load.'],
     inputProps: { levelPath: STREAM_LEVEL_PATH, levelName: STREAM_LEVEL_NAME },
-    required: [],
     requiredOneOf: ['levelPath', 'levelName'],
     outputProps: STREAM_OUT,
     editorStates: ANY_EDITOR_STATE,
@@ -57,13 +55,12 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'unload', levelPath: '/Game/Maps/Sub01' },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'unload_level', dispatchAction: 'unload_level',
+    parentTool: 'manage_level', action: 'unload_level',
     domain: D, family: 'streaming',
     summary: 'Stream a sublevel out (alias of unload): unloaded during Play, hidden with a warning in the editor.',
     whenToUse: ['A sublevel must be streamed out using the unload_level verb.'],
     whenNotToUse: ['Prefer the shorter unload verb.'],
     inputProps: { levelPath: STREAM_LEVEL_PATH, levelName: STREAM_LEVEL_NAME },
-    required: [],
     requiredOneOf: ['levelPath', 'levelName'],
     outputProps: STREAM_OUT,
     editorStates: ANY_EDITOR_STATE,
@@ -84,7 +81,6 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
       lightType: P.lightType, lightClass: P.lightClass, name: P.name, intensity: P.intensity, color: P.color,
       location: P.location, rotation: P.rotation, properties: P.lightProperties,
     },
-    required: [],
     requiredOneOf: ['lightType', 'lightClass'],
     effect: 'write', costLatency: 'interactive',
     exampleInput: {
@@ -93,7 +89,7 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'set_metadata', dispatchAction: 'set_metadata',
+    parentTool: 'manage_level', action: 'set_metadata',
     domain: D, family: 'metadata',
     summary: 'Write key/value pairs into the editor metadata of a /Game level (levelPath; NOT_FOUND when no such map, SECURITY_VIOLATION outside /Game): text as given, numbers and booleans as text, objects and arrays as JSON text; null and empty values are skipped, and an empty metadata object is refused. updatedKeys counts the keys written, and the level is left unsaved. The metadata is editor-only and not kept in a packaged game.',
     whenToUse: ['Level asset metadata must be written.'],
@@ -122,7 +118,6 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
       timeDilation: P.timeDilation,
       enableWorldBoundsChecks: P.enableWorldBoundsChecks,
     },
-    required: [],
     // The handler rejects a call that supplies no setting, so the group is the
     // contract rather than a convenience.
     requiredOneOf: ['gameMode', 'killZ', 'gravityZ', 'timeDilation', 'enableWorldBoundsChecks'],
@@ -144,14 +139,13 @@ export const OPERATIONS_POWER_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'list_levels', dispatchAction: 'list_levels',
+    parentTool: 'manage_level', action: 'list_levels',
     domain: D, family: 'query',
     topics: ['all levels', 'maps in project', 'list maps', 'available levels', 'what maps exist', 'what levels exist'],
     summary: 'List the open level and its streaming sublevels (each with loaded, visible and streamingState) and every map the asset registry knows (allMaps, which can be long and comes in pages past 100k characters). Read from the editor world even while Play In Editor runs; the persistent level\'s name is short, a sublevel\'s is its package path.',
     whenToUse: ['The set of available level assets must be enumerated.'],
     whenNotToUse: ['A single level summary is needed; use get_summary.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'list_levels' },
     exampleOutput: {

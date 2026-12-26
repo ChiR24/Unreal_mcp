@@ -12,13 +12,12 @@ const D = 'inspect';
 
 export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_project_settings', dispatchAction: 'get_project_settings', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'get_project_settings', domain: D, family: 'global',
     topics: ['project settings', 'project config', 'engine version', 'project name', 'game settings'],
     summary: 'Return project settings key/value pairs.',
     whenToUse: ['Project settings must be inspected.'],
     whenNotToUse: ['Editor settings are needed; use get_editor_settings.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_project_settings' },
     exampleOutput: {
@@ -44,12 +43,11 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_world_settings', dispatchAction: 'get_world_settings', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'get_world_settings', domain: D, family: 'global',
     summary: 'Return the current world/level settings summary (worldName, gravity, killZ, time).',
     whenToUse: ['The current level\'s world settings must be inspected.'],
     whenNotToUse: ['Project-wide settings are needed; use get_project_settings.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_world_settings' },
     exampleOutput: {
@@ -79,12 +77,11 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_viewport_info', dispatchAction: 'get_viewport_info', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'get_viewport_info', domain: D, family: 'global',
     summary: 'Return viewport information (view target, camera manager, world type).',
     whenToUse: ['Viewport and camera state must be inspected.'],
     whenNotToUse: ['A screenshot is needed; use control_editor.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_viewport_info' },
     exampleOutput: { success: true, message: 'Viewport info', width: 1920, height: 1080 },
@@ -98,13 +95,12 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_selected_actors', dispatchAction: 'get_selected_actors', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'get_selected_actors', domain: D, family: 'global',
     topics: ['selected actors', 'selection', 'what is selected', 'current selection', 'editor selection'],
     summary: 'Return the actors currently selected in the editor viewport.',
     whenToUse: ['The current editor selection must be inspected.'],
     whenNotToUse: ['All actors are needed; use list_objects.'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_selected_actors' },
     exampleOutput: { success: true, message: 'Selected actors', actors: [] },
@@ -112,13 +108,12 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   // A model asked to fix "this node" or "what I have open" could not tell what that was.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_editor_focus', dispatchAction: 'get_editor_focus', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'get_editor_focus', domain: D, family: 'global',
     topics: ['what is open', 'what the user is looking at', 'open asset editors', 'current blueprint', 'selected nodes', 'focused graph', 'this node', 'recent errors', 'editor focus'],
     summary: 'Read what the user is working on: the open asset editors (most recently used first), each open Blueprint editor\'s graph in front and its selected nodes (title and nodeId), the selected actors, the distinct warnings and errors of the last minute, and the Blueprint runtime errors of the last play session.',
     whenToUse: ['A request names something the user has in front of them ("this node", "the Blueprint I have open", "fix that error") and it must be resolved to an asset, a graph or a node.', 'Work should start from the editor state the user left (the selected nodes, the open editors).'],
     whenNotToUse: ['Only the selected actors are needed (use editorState selected_actors).', 'The whole log is wanted (use the log read).'],
     inputProps: {},
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_editor_focus' },
     exampleOutput: {
@@ -138,7 +133,7 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   // An agent listed the level again every turn to learn what had moved, and never heard what the user did between calls.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'changes_since', dispatchAction: 'changes_since', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'changes_since', domain: D, family: 'global',
     topics: ['what changed', 'what changed in the level', 'what did the user change', 'edits made in the editor', 'changed since the last call', 'what did another agent change'],
     summary: 'List what changed in the editor since a cursor: level actors added, deleted, moved or modified (with the properties edited and their values) and assets or levels created, removed, renamed, modified, saved or opened, each marked by who changed it: mcp (a call through this server, with the clients whose calls they were and whether the asking client is one), user (an edit made in the editor, and its undo and redo) or editor (anything else, such as saving, importing or opening a level by hand). The engine\'s own work on actors and objects (loading a level, compiling) is not kept. The reply hands back the cursor to send next time; without one it lists the most recent changes kept. Changes merge per object; 4096 objects are kept, and a cursor from before an editor restart or older than what is kept answers CHANGE_CURSOR_EXPIRED.',
     whenToUse: [
@@ -153,7 +148,6 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
       since: { type: 'string', description: 'The cursor a previous changes_since reply returned. Omit it to get the most recent changes kept, and a cursor to start from.' },
       limit: { type: 'number', description: 'Most changes to list, oldest first (1-200, default 50). When more are left, truncated is true and the cursor returned continues from the last one listed.' },
     },
-    required: [],
     effect: 'read',
     exampleInput: { action: 'changes_since', since: '3f9a1c2e.120' },
     exampleOutput: {
@@ -171,7 +165,7 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
   // console_command reads a variable typed alone, but it is a write: a client holding only the read scope could not see
   // how the engine is set.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_console_variables', dispatchAction: 'get_console_variables', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'get_console_variables', domain: D, family: 'global',
     editorStates: ANY_EDITOR_STATE,
     topics: ['read console variable', 'cvar value', 'get cvar', 'check console variable', 'engine setting value'],
     summary: 'Read console variables by name (r.ScreenPercentage, sg.ShadowQuality, r.Lumen.DiffuseIndirect.Allow): each one\'s value, type (bool, int, float, string), the layer that set it last (Constructor, Scalability, ProjectSetting, SystemSettingsIni, DeviceProfile, ConsoleVariablesIni, Commandline, Code, Console and the like) and the first line of its help, without running a command. Names it does not know come back in notFound; a name that is not one (letters, digits, dots and underscores) is refused with INVALID_ARGUMENT. A variable whose name has a credential word in it (key, token, secret, password, auth or credential, as in net.EncryptionKey) keeps its value back (withheld).',
@@ -213,7 +207,7 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'describe_engine_roles', dispatchAction: 'describe_engine_roles', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'describe_engine_roles', domain: D, family: 'global',
     topics: ['engine roles', 'engine adapter', 'reflected names', 'engine version differences', 'why unavailable'],
     summary: 'List the engine roles this server reaches by reflection (one class, struct, property or function each) and what plays each on this engine, or why nothing does.',
     whenToUse: [
@@ -222,7 +216,6 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
     ],
     whenNotToUse: ['You want the members of one class; use inspect_class.'],
     inputProps: { domain: { type: 'string', description: 'Only this domain\'s roles (MVVM, PoseSearch); every role when omitted.' } },
-    required: [],
     effect: 'read',
     exampleInput: { action: 'describe_engine_roles', domain: 'PoseSearch' },
     exampleOutput: {
@@ -255,7 +248,7 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'audit_rendering', dispatchAction: 'audit_rendering', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'audit_rendering', domain: D, family: 'global',
     topics: ['rendering audit', 'lumen setup', 'nanite candidates', 'pso precaching', 'shader hitches', 'shader instructions', 'shader permutations', 'distance fields', 'why does it hitch'],
     summary: 'Judge the project\'s rendering setup where it costs frames or hitches, as one list of findings each with its check, kind, subject, detail and whether it is a defect. lumen: Lumen on without what it traces (mesh distance fields for software tracing, ray tracing support for hardware), meshes in the level built without a distance field, static lighting kept beside Lumen. nanite: dense static meshes (naniteCandidateTriangles or more, default 50000) Nanite does not draw, and Nanite meshes drawing translucent or programmable (masked, world position offset) materials. pso: PSO precaching off, or no bundled pipeline cache, so first draws hitch, and a bundled cache left disabled, or dropped by Vulkan, OpenGL or Metal while precaching runs. shader_complexity: materials under path over maxInstructions (default 512). permutations: parent materials under path whose instances\' static switches and usage flags multiply the shaders compiled past maxPermutations (default 64). Both measure materialLimit materials (default 300) by path from materialOffset; when more remain, a materials_truncated note says how many and where the next page starts. looks (only when asked, since it draws every kept look): visual regressions, each look kept for the open level (inspect capture_look) drawn again as diff_look draws it (its camera as it stands, else the pose it was kept at) and judged with FLIP; a look whose mean error is over lookThreshold (default 0.05) is a look_changed defect saying how far and around which actor; facts.looks lists every kept look of the level with its verdict (same, changed, unknown under -nullrhi). facts holds the settings read. Read only.',
     whenToUse: ['Before profiling or shipping: is Lumen, Nanite or PSO caching set up so it does not cost frames or hitch on first draws, and which materials are too heavy.'],
@@ -272,7 +265,6 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
       maxInstructions: { type: 'number', description: 'Instruction budget of a material\'s base pass (default 512).' },
       maxPermutations: { type: 'number', description: 'Shader permutations a parent material may cost through its instances (default 64).' },
     },
-    required: [],
     effect: 'read',
     exampleInput: { action: 'audit_rendering', checks: ['lumen', 'pso'] },
     exampleOutput: {
@@ -286,10 +278,9 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
       facts: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The settings read: lumenGlobalIllumination, lumenReflections, meshDistanceFields, hardwareRayTracing, psoPrecaching, shaderPipelineCache, bundledPipelineCaches; for shader_complexity and permutations materialsTotal (under path), materialsOffset, materialsConsidered and materialsTruncated (more remain after them: the verdict covers only those measured).' },
       checks: { type: 'array', items: { type: 'string' }, description: 'The checks run.' },
     },
-    outputRequired: [],
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'audit_style', dispatchAction: 'audit_style', domain: D, family: 'global',
+    parentTool: 'inspect', action: 'audit_style', domain: D, family: 'global',
     topics: ['style outliers', 'scale outlier', 'inconsistent scale', 'mis-scaled prop', 'level consistency', 'too saturated prop', 'colour that does not fit'],
     summary: 'Find placed props that stand out in the open level, judged against the level itself: a copy of a static mesh scaled unlike the other copies of that mesh (a crate at 3x among forty at 1x), and a prop whose own material colour (the colour parameter its material instance sets) is far more or less saturated, or far lighter or darker, than the other props with one (OKLab). Each outlier names its statistic (scale, saturation or lightness), its value, the typical value and how far apart in robust standard deviations.',
     whenToUse: [
@@ -301,7 +292,6 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
       threshold: { type: 'number', minimum: 2, maximum: 10, description: 'How far from the median a copy must sit to be named, in robust standard deviations (median absolute deviation); 3.5 when omitted.' },
       minCopies: { type: 'integer', minimum: 3, maximum: 100, description: 'Meshes with fewer placed copies than this are not judged; 5 when omitted.' },
     },
-    required: [],
     effect: 'read',
     exampleInput: { action: 'audit_style', threshold: 3.5, minCopies: 5 },
     exampleOutput: {
@@ -331,12 +321,11 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
 ];
 
 export const EDITOR_SETTINGS_RECORD: CapabilityRecordSource = buildCoreRecord({
-  parentTool: 'inspect', action: 'get_editor_settings', dispatchAction: 'get_editor_settings', domain: D, family: 'global',
+  parentTool: 'inspect', action: 'get_editor_settings', domain: D, family: 'global',
   summary: 'Return editor settings key/value pairs.',
   whenToUse: ['Editor settings must be inspected.'],
   whenNotToUse: ['Project settings are needed; use get_project_settings.'],
   inputProps: {},
-  required: [],
   effect: 'read',
   exampleInput: { action: 'get_editor_settings' },
   exampleOutput: {

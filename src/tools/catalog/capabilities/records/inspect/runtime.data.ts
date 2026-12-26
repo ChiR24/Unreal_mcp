@@ -36,7 +36,7 @@ const RUNTIME_REPORT_OUTPUT = {
 
 export const RUNTIME_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'inspect', action: 'runtime_report', dispatchAction: 'runtime_report', domain: D, family: 'runtime',
+    parentTool: 'inspect', action: 'runtime_report', domain: D, family: 'runtime',
     editorStates: ANY_EDITOR_STATE,
     summary: 'Report the running PIE/simulate session: its world, player pawn, controller, view target and camera, and the Blueprint runtime errors it raised with the node that raised each; with filter or actorName, also the matching actors with their components and properties.',
     whenToUse: ['Runtime state of actors/components/properties must be inspected during PIE.', 'PIE-only runtime state must be inspected.', 'A Blueprint failed while the game ran (Accessed None): scriptErrors names the node, graph and Blueprint.'],
@@ -47,10 +47,8 @@ export const RUNTIME_RECORDS: readonly CapabilityRecordSource[] = [
       propertyName: P.propertyName, propertyPath: P.propertyPath,
       propertyNames: { ...P.propertyNames, description: 'Properties to read, each a name or dotted path: read on each matching actor itself (its Blueprint variables, such as bIsOpen, land in the actor properties) and on each reported component (in that component properties). A name found on none of the listed actors is listed once in propertiesNotFound.' },
     },
-    required: [],
     effect: 'read',
     outputProps: { ...RUNTIME_REPORT_OUTPUT },
-    outputRequired: [],
     exampleInput: { action: 'runtime_report', actorName: 'PlayerStart_1' },
     exampleOutput: { success: true, message: 'Runtime report', worldName: 'Demo', worldType: 'PIE', isPIE: true, count: 1, totalActorCount: 39 },
   }),

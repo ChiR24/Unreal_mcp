@@ -8,7 +8,6 @@
 import type { JsonObject } from '../../model.js';
 import { bool, num, str, vec3 } from '../shared/schema-props.js';
 
-
 /** The folder a creator puts its asset in, with the one it takes when the call names none (as its handler has it). */
 export const madeIn = (folder: string): JsonObject => str(`Folder the asset is made in (default ${folder}).`);
 
@@ -51,16 +50,12 @@ export const P: PropertyMap = {
   duration: num('Duration in seconds.'),
   time: num('Time in seconds.'),
   startTime: num('Start time in seconds.'),
-  endTime: num('End time in seconds.'),
   blendTime: num('Blend duration in seconds.'),
   frame: num('Frame index.'),
-  length: num('Sequence length.'),
   frameRate: num('Frames per second.'),
   minValue: num('Minimum numeric value.'),
   maxValue: num('Maximum numeric value.'),
-  sampleValue: num('Blend sample coordinate.'),
   mass: num('Mass value.'),
-  playRate: num('Playback rate.'),
   linearDamping: num('Linear damping value.'),
   angularDamping: num('Angular damping value.'),
   dragCoefficient: num('Drag coefficient.'),
@@ -68,7 +63,6 @@ export const P: PropertyMap = {
   attributeName: str('Target attribute name.'),
   radius: num('Radius in world units.'),
   nodeName: str('Graph node name.'),
-  propertyName: str('Property name.'),
   machineName: str('State machine name.'),
   stateName: str('State name.'),
   fromState: str('Source state name.'),
@@ -82,17 +76,14 @@ export const P: PropertyMap = {
   markerName: str('Animation sync marker name.'),
   curveName: str('Animation curve name.'),
   axisName: str('Axis name.'),
-  interpolationType: str('Interpolation mode.'),
   parentBoneName: str('Parent bone name.'),
   newBoneName: str('Replacement bone name.'),
   sourceBoneName: str('Source bone name.'),
   targetBoneName: str('Target bone name.'),
   morphTargetName: str('Morph target name.'),
-  vehicleType: str('Vehicle type.'),
   bodyA: str('First physics body.'),
   bodyB: str('Second physics body.'),
   activate: bool('Whether to activate the target.'),
-  simulatePhysics: bool('Whether physics simulation is enabled.'),
   collisionEnabled: bool('Whether collision is enabled.'),
   compileReferencers: bool('Whether referring assets are compiled.'),
   rebuildBlendParameters: bool('Whether blend parameters are rebuilt.'),

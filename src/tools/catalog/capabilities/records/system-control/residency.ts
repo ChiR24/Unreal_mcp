@@ -4,8 +4,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
-
-const ROW = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
+import { REFLECTION_BOUNDARY as ROW } from '../shared/schema-props.js';
 
 export const RESIDENCY_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
@@ -26,7 +25,6 @@ export const RESIDENCY_RECORDS: readonly CapabilityRecordSource[] = [
       settleSeconds: { type: 'number', minimum: 0, maximum: 120, description: 'Let the streamer update every texture and finish its reads first, at most this long (default 0: as it is).' },
       limit: { type: 'integer', minimum: 0, description: 'Textures listed, largest resident first (default 50); the totals count all.' },
     },
-    required: [],
     outputProps: {
       textures: { type: 'array', items: ROW, description: '{texture, streamed, mips, residentMips, requestedMips, residentMB, fullMB, heldBy}, largest resident first.' },
       count: { type: 'integer', description: 'Textures the level holds (of those named, when textures is sent).' },
@@ -41,7 +39,6 @@ export const RESIDENCY_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['textures', 'count', 'residentMB', 'fullMB'],
     effect: 'read',
-    dispatchAction: 'texture_residency',
     exampleInput: { action: 'texture_residency', settleSeconds: 10, limit: 5 },
     exampleOutput: {
       success: true, message: '12 texture(s) the level holds: 40.25 MB resident of 96.00 MB whole.',

@@ -4,10 +4,9 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { REFLECTION_BOUNDARY as ROW } from '../shared/schema-props.js';
 
 const PT = 'system_control';
-
-const ROW = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 
 export const CPP_SOURCE_RECORDS: readonly CapabilityRecordSource[] = [
   // A client with no shell on the editor's machine had no way to see the project's C++: it guessed folders in its own
@@ -25,7 +24,6 @@ export const CPP_SOURCE_RECORDS: readonly CapabilityRecordSource[] = [
       moduleName: { type: 'string', description: 'Only this project module (a wrong name lists the modules, MODULE_NOT_FOUND).' },
       filter: { type: 'string', description: 'Only classes whose name, and files whose path, hold this text (case-insensitive).' },
     },
-    required: [],
     outputProps: {
       projectDir: { type: 'string', description: 'The project folder, full path.' },
       sourceDir: { type: 'string', description: 'The project\'s Source folder, full path.' },
@@ -33,7 +31,6 @@ export const CPP_SOURCE_RECORDS: readonly CapabilityRecordSource[] = [
       classes: { type: 'array', items: ROW, description: 'Each class, struct or enum a loaded project module declares: name (AMyActor, FMyRow, EMyState), kind (class, interface, struct or enum), module, parent (classes and structs that derive from one), header and source (project-relative; source only when one .cpp of the header\'s name is in the module).' },
       files: { type: 'array', items: ROW, description: 'Each source file under Source: path (project-relative), module (absent for a Target.cs), kind (header, source or rules), sizeBytes.' },
     },
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'list_cpp_classes', moduleName: 'MyGame' },
     exampleOutput: {
@@ -72,7 +69,6 @@ export const CPP_SOURCE_RECORDS: readonly CapabilityRecordSource[] = [
       startLine: { type: 'integer', minimum: 1, description: 'The first line to return (default 1).' },
       lineCount: { type: 'integer', minimum: 1, description: 'How many lines to return (default to the end of the file).' },
     },
-    required: [],
     requiredOneOf: ['className', 'file'],
     outputProps: {
       file: { type: 'string', description: 'The file read, project-relative.' },
@@ -84,7 +80,6 @@ export const CPP_SOURCE_RECORDS: readonly CapabilityRecordSource[] = [
       lineEnding: { type: 'string', description: 'crlf or lf: how the file ends its lines (edit_cpp_class accepts finds written either way).' },
       nextCall: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'With className: the call that reads the class\'s other file (its .cpp after the header, its header after the .cpp).' },
     },
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'read_cpp_class', className: 'APickupBase', part: 'source' },
     exampleOutput: {

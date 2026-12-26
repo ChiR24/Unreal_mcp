@@ -12,7 +12,7 @@ import { buildWorldRecord } from './builder.js';
 
 export const PCG_DECOMPILE_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
-    parentTool: 'manage_pcg', action: 'decompile_placement', plugins: ['PCG'], dispatchAction: 'decompile_placement',
+    parentTool: 'manage_pcg', action: 'decompile_placement', plugins: ['PCG'],
     topics: ['hand placed to pcg', 'convert placed actors to pcg', 'decompile placement', 'procedural from manual layout', 'fence row to spline', 'ring of chairs', 'grid of pillars'],
     family: 'pcg-decompile', summary: 'Turn hand-placed static mesh actors (named by actors, tag or folder) into PCG rules that regrow them. The placement is decompiled by equality saturation into the smallest program over closed forms (Szalinski-style: a row of equal steps, a grid of rows, a ring round a centre, each with its turn and scale lifted out), and each part becomes a rule with the closed form\'s own parameters: a row is a straight spline sampled N times, a grid is a row copied along another, a whole ring is a closed circular spline sampled N times; each passes a Transform Points node (the turn, absolute or along the spline, and the scale) into a Static Mesh Spawner. A part no rule reproduces within the tolerances (an arc short of a whole turn, random turns, scattered strays) stays as its own points, with why. The graph is written to graphPath on actor name (made with a box round the actors, in folder Decompiled), generated, and proved: each spawned instance against the nearest placed one of its mesh and back, matched one to one (no two placed share a nearest; unmatched counts them), counts per mesh equal, within twice the tolerances (proof, verdict pass, fail or not_run when the generation outlasts 20 s). replace removes the originals once the proof passes, as its own undo step. dryRun decompiles and reports only. A restricted caller\'s actors, tag and folder reach only actors in levels its paths hold. A failed build takes back the rules actor and graph. Refused: NOT_ENOUGH_ACTORS (fewer than 2 found), NAME_TAKEN (name is an actor this action did not make), ASSET_ALREADY_EXISTS (graphPath holds a graph the rules actor does not run), PATH_NOT_PERMITTED, DECOMPILE_FAILED.',
     whenToUse: ['A layout placed by hand (fence posts, columns, chairs round a table, street lamps) should become an editable procedural rule.', 'Finding the regular structure in a set of placed props.'],
@@ -31,7 +31,7 @@ export const PCG_DECOMPILE_RECORDS: readonly CapabilityRecordSource[] = [
       dryRun: { type: 'boolean', description: 'Decompile and report, building nothing (default false).' },
     },
     // replace deletes the hand-placed originals: a call that sends it needs the destructive scope, as a delete does.
-    required: [], effect: 'write', policyOverride: { raisedBy: { replace: 'destructive' }, consentRaisedBy: { replace: 'explicit' } }, behavior: { longRunning: true, safeToRetry: false }, costLatency: 'long-running', costResources: 'medium',
+    effect: 'write', policyOverride: { raisedBy: { replace: 'destructive' }, consentRaisedBy: { replace: 'explicit' } }, behavior: { longRunning: true, safeToRetry: false }, costLatency: 'long-running', costResources: 'medium',
     exampleInput: { action: 'decompile_placement', folder: 'Props/Fence', name: 'FenceRules' },
     exampleOutput: { success: true, message: 'Decompiled 24 actor(s) into 3 part(s) in /Game/PCG/FenceRules_Rules; proof: pass.', verdict: 'pass' },
     outputProps: {

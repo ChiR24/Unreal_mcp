@@ -16,14 +16,12 @@ import { PROSE_MAX_LENGTH } from '../../constants.js';
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
 
-const PT = 'system_control';
+const GROUP = { parentTool: 'system_control', domain: 'project', family: 'plugin' } as const;
 
 export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: PT,
+    ...GROUP,
     action: 'list_plugins',
-    domain: 'project',
-    family: 'plugin',
     topics: ['which are enabled', 'installed', 'content path'],
     summary: 'List every plugin discovered by this editor with its enabled state, category, version and mounted content path; enabledOnly and filter (name or category) narrow the list.',
     whenToUse: [
@@ -55,7 +53,6 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       },
       pluginCount: { type: 'number', description: 'Number of plugins returned.' },
     },
-    required: [],
     effect: 'read',
     costLatency: 'interactive',
     dispatchAction: 'system_control',
@@ -63,10 +60,8 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, pluginCount: 3 },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...GROUP,
     action: 'get_plugin_info',
-    domain: 'project',
-    family: 'plugin',
     topics: ['plugin details', 'plugin dependencies', 'what depends on this plugin', 'which plugin owns this asset', 'plugin modules', 'plugin version'],
     summary: 'Read one plugin from its descriptor: name, description, category, version, author, enabled state and its default, type (engine, project, ...), beta and experimental flags, mounted content path, its modules (type, loading phase), the plugins it needs (dependencies) and the installed plugins that need it (dependents, a disabled one marked). assetPath instead finds the plugin whose content holds that asset; one under /Game, /Engine or /Script is no plugin\'s and is refused PLUGIN_NOT_FOUND, as is a name no installed plugin has.',
     whenToUse: [
@@ -107,10 +102,8 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, pluginName: 'ChaosVehiclesPlugin', enabled: true, type: 'engine', dependents: [] },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...GROUP,
     action: 'create_plugin',
-    domain: 'project',
-    family: 'plugin',
     topics: ['new plugin', 'make a plugin', 'content plugin', 'content only plugin', 'modular content', 'new game feature plugin'],
     summary: 'Make a content-only plugin in this project\'s Plugins folder (the Plugins browser\'s Content Only template: a descriptor, a Content folder and the template icon), mount it and enable it in the project at once, so assets can go under its mountedContentPath (/Name/) straight away. template game_feature makes a game feature plugin instead (the Game Feature (Content Only) template): under Plugins/GameFeatures, loaded by the Game Features subsystem rather than at startup, with its GameFeatureData asset made and saved (gameFeatureData), and activated at once (list_game_features shows when it gets there); it needs the GameFeatures plugin (GAME_FEATURES_DISABLED; GAME_FEATURES_UNAVAILABLE where its EngineWireGameFeatures bridge plugin is not installed, as from Fab; ENGINE_VERSION_UNSUPPORTED on UE 5.0). A plugin with code is not made (it needs a build). A name taken by any installed plugin, or by a folder, is PLUGIN_EXISTS; a name that is no valid identifier is INVALID_ARGUMENT; nothing is created then.',
     whenToUse: [
@@ -143,10 +136,8 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, pluginName: 'ForestKit', mountedContentPath: '/ForestKit/', enabled: true },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...GROUP,
     action: 'remove_plugin',
-    domain: 'project',
-    family: 'plugin',
     topics: ['delete plugin', 'remove a plugin from the project'],
     summary: 'Take a plugin that no longer loads out of this project: its folder moves to Saved/EngineWire/RemovedPlugins/<name> (delete_output_file deletes its files there for good; moving it back restores it) and the .uproject drops it. A plugin this editor has loaded is refused PLUGIN_LOADED (only a restart unloads one: disable_plugin it, restart the editor, then remove it). Only a plugin in this project\'s Plugins folder with no code is removed; an engine or marketplace plugin, or one with code (modules or a Source folder), is refused PLUGIN_NOT_REMOVABLE. A refusal changes nothing; MOVE_FAILED (a file in it is open) leaves the project as it was.',
     whenToUse: ['A content plugin made by mistake, or no longer wanted, should leave the project and the disk (after disable_plugin and a restart).'],
@@ -170,10 +161,8 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, pluginName: 'ForestKit', movedTo: 'Saved/EngineWire/RemovedPlugins/ForestKit', referenceRemoved: true },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...GROUP,
     action: 'enable_plugin',
-    domain: 'project',
-    family: 'plugin',
     summary: 'Enable a plugin for this project by writing it into the .uproject, or limit it to some build targets (targets ["Editor"] keeps an editor-only plugin out of a packaged game). A plugin on only because another plugin needs it is written into the project file. A plugin the editor has not loaded yet needs a restart, so the response reports restartRequired; one turned off in the project file since this editor started is written back on with no restart needed. A plugin already on whose project file reference lacks its platforms (the editor\'s "Project file is out of date" prompt at every start) has that reference brought up to date (referenceUpdated). EngineWire\'s bridge plugin for it (EngineWireDMX for DMXEngine, EngineWireLiveLink, EngineWireNDisplay, EngineWireMutable, EngineWireGroom for HairStrands, EngineWireFlesh for ChaosFlesh, EngineWireChaosCache for ChaosCaching, EngineWireCloth for ChaosClothAsset, EngineWireGameFeatures, EngineWirePlanarCut, EngineWireZoneGraph for ZoneGraph, EngineWireUSD for USDCore, EngineWireUSDStage for USDImporter, EngineWireEpicMcp for ModelContextProtocol, EngineWireTextureGraph for TextureGraph, EngineWireRigLogic for RigLogic), which runs the actions that link it, is enabled with it (bridgePlugins). A bridge that also needs a plugin this engine install does not have (EngineWireRigLogic needs MetaHumanSDK, MetaHumanCoreTech and DNACalib) stays off, since the next start would stop on it: the plugin is still enabled, and bridgesLeftOff names the bridge and what it lacks.',
     whenToUse: [
       'Migrated content depends on a plugin that is installed but disabled (for example ChaosVehicles for the advanced vehicle template).',
@@ -214,10 +203,8 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, enabled: true, restartRequired: true },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...GROUP,
     action: 'disable_plugin',
-    domain: 'project',
-    family: 'plugin',
     topics: ['turn off a plugin', 'stop a plugin loading'],
     summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it). EngineWire\'s bridge plugins that need it are disabled with it (bridgePlugins), since an enabled bridge would turn it back on. Any other plugin that loads at the next start and lists it (EngineWire included) would turn it back on too, since the engine turns on every plugin a loading plugin lists whatever the project file says: that is refused PLUGIN_STILL_NEEDED, naming them, and nothing is written.',
     whenToUse: ['A plugin enabled for a since-removed experiment should no longer load.'],

@@ -22,13 +22,13 @@ const T = 'manage_character';
 const F = 'metahuman';
 
 export const CHARACTER_3: readonly CapabilityRecordSource[] = [
-  buildRecord({ parentTool: T, id: `${T}.metahuman_status`, action: 'metahuman_status', family: F,
+  buildRecord({ parentTool: T, action: 'metahuman_status', family: F,
     topics: ['metahuman', 'digital human', 'realistic character', 'metahuman ready', 'core data'],
     summary: 'Report MetaHuman readiness: plugin present, Core Data installed, and whether a character is rigged and buildable.',
     whenToUse: ['Before authoring or assembling a MetaHuman, to see every blocker at once.'],
     whenNotToUse: ['Use get_character_info for a gameplay Character Blueprint.'],
-    inputProps: { characterPath: C.characterPath }, required: [],
-    effect: 'read', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low',
+    inputProps: { characterPath: C.characterPath },
+    effect: 'read', behavior: { idempotency: 'idempotent' }, latency: 'interactive',
     outputProps: { pluginAvailable: { type: 'boolean', description: 'MetaHuman Creator is loaded on this editor.' },
       coreDataInstalled: { type: 'boolean', description: 'MetaHuman Creator Core Data is installed next to the engine.' },
       ready: { type: 'boolean', description: 'No blockers remain.' },
@@ -37,7 +37,7 @@ export const CHARACTER_3: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'metahuman_status', characterPath: '/Game/MetaHumans/MH_Neo' },
     exampleOutput: { success: true, message: 'MetaHuman has 1 blocker(s).', pluginAvailable: true, coreDataInstalled: false, ready: false, blockers: ['MetaHuman Creator Core Data is not installed'] } }),
 
-  buildRecord({ parentTool: T, id: `${T}.create_metahuman`, action: 'create_metahuman', family: F,
+  buildRecord({ parentTool: T, action: 'create_metahuman', family: F,
     topics: ['metahuman', 'create metahuman', 'digital human', 'photoreal character'],
     summary: 'Create an empty MetaHuman Character asset at path/name (path default /Game/MetaHumans), or report the one already there (created false). It is not rigged or built yet (rig_metahuman, build_metahuman); coreDataInstalled says whether the Core Data it needs is installed, saved whether it reached disk. Needs UE 5.6 or later with the MetaHumanCharacter plugin (FEATURE_UNAVAILABLE otherwise).',
     whenToUse: ['A photoreal human is needed and MetaHuman Creator is available.'],
@@ -49,7 +49,7 @@ export const CHARACTER_3: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'create_metahuman', name: 'MH_Neo', path: '/Game/MetaHumans' },
     exampleOutput: { success: true, message: 'MetaHuman character created', characterPath: '/Game/MetaHumans/MH_Neo', created: true } }),
 
-  buildRecord({ parentTool: T, id: `${T}.rig_metahuman`, action: 'rig_metahuman', family: F,
+  buildRecord({ parentTool: T, action: 'rig_metahuman', family: F,
     topics: ['metahuman', 'auto rig', 'face rig', 'rig character'],
     summary: 'Auto-rig a MetaHuman character so it can be assembled. Runs on an Epic cloud service.',
     whenToUse: ['A MetaHuman must be rigged before build_metahuman will accept it.'],
@@ -62,7 +62,7 @@ export const CHARACTER_3: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'rig_metahuman', characterPath: '/Game/MetaHumans/MH_Neo', rigType: 'JointsAndBlendShapes' },
     exampleOutput: { success: true, message: 'MetaHuman rigged', characterPath: '/Game/MetaHumans/MH_Neo', canBuild: true } }),
 
-  buildRecord({ parentTool: T, id: `${T}.build_metahuman`, action: 'build_metahuman', family: F,
+  buildRecord({ parentTool: T, action: 'build_metahuman', family: F,
     topics: ['metahuman', 'assemble metahuman', 'build metahuman', 'cinematic character'],
     summary: 'Run the MetaHuman assembly pipeline, producing the usable character assets.',
     whenToUse: ['A rigged MetaHuman must be turned into meshes, materials and a Blueprint.'],
@@ -76,7 +76,7 @@ export const CHARACTER_3: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'build_metahuman', characterPath: '/Game/MetaHumans/MH_Neo', pipelineType: 'Cinematic', buildPath: '/Game/MetaHumans' },
     exampleOutput: { success: true, message: 'MetaHuman assembled', characterPath: '/Game/MetaHumans/MH_Neo' } }),
 
-  buildRecord({ parentTool: T, id: `${T}.export_metahuman`, action: 'export_metahuman', family: F,
+  buildRecord({ parentTool: T, action: 'export_metahuman', family: F,
     topics: ['metahuman', 'export metahuman', 'export skeletal mesh', 'export dna'],
     summary: 'Export a MetaHuman as skeletal meshes, material instances, or DNA assets.',
     whenToUse: ['The assembled character must become standalone assets for a shot or a DCC round-trip.'],
@@ -94,7 +94,7 @@ export const CHARACTER_3: readonly CapabilityRecordSource[] = [
     outputRequired: ['characterPath'],
     exampleInput: { action: 'export_metahuman', characterPath: '/Game/MetaHumans/MH_Neo', exportType: 'geometry', projectPath: '/Game/MetaHumans/Exported' },
     exampleOutput: { success: true, message: 'MetaHuman geometry exported', characterPath: '/Game/MetaHumans/MH_Neo', assetsCreated: 2, changedAssets: ['/Game/MetaHumans/Exported/SKM_Neo_Body', '/Game/MetaHumans/Exported/SKM_Neo_Head'] } }),
-  buildRecord({ parentTool: T, id: `${T}.audit_metahuman`, action: 'audit_metahuman', family: F,
+  buildRecord({ parentTool: T, action: 'audit_metahuman', family: F,
     topics: ['metahuman audit', 'metahuman lods', 'groom binding', 'face dna', 'skin weights', 'bone influences', 'lod sync', 'character qa'],
     summary: 'Check a MetaHuman (or any character) for what draws or animates wrong: a Blueprint (blueprintPath: its native and construction-script components up the Blueprint chain) or a placed actor (actorName). face: a face mesh (FACIAL_ bones) without its DNA asset (face_without_dna) or its post-process Anim Blueprint (face_without_post_process). lods: LOD screen sizes out of order (lod_screen_size_order), a LOD with more triangles than the one before (lod_triangles_grow), vertices with no skin weight (unweighted_vertices), more bone influences than platforms draw (many_influences: a note over 8), and several skeletal meshes with no LOD Sync component (lods_not_synced: the head and body change LOD apart). groom: a groom component with no groom (groom_no_asset), no binding (groom_unbound), or a binding made for another groom or mesh (groom_binding_wrong_groom, groom_binding_wrong_mesh). Read only.',
     whenToUse: ['A MetaHuman or character looks wrong: hair floats off the head, the face is frozen, LODs pop apart, or vertices stay in the bind pose.', 'Before shipping a character: its LOD chain, skin weights and groom bindings.'],
@@ -103,7 +103,7 @@ export const CHARACTER_3: readonly CapabilityRecordSource[] = [
       blueprintPath: { type: 'string', description: 'The character Blueprint (a MetaHuman BP_ asset) to read; or give actorName.' },
       actorName: { type: 'string', description: 'A placed character in the open level, by label or name, instead of blueprintPath.' },
     },
-    required: [], requiredOneOf: ['blueprintPath', 'actorName'],
+    requiredOneOf: ['blueprintPath', 'actorName'],
     effect: 'read', latency: 'interactive', resources: 'medium',
     outputProps: {
       verdict: { type: 'string', description: 'issues when a finding is a defect, else clean.' },
@@ -114,7 +114,6 @@ export const CHARACTER_3: readonly CapabilityRecordSource[] = [
       grooms: { type: 'number', description: 'Groom components read.' },
       lodSync: { type: 'boolean', description: 'Whether a LOD Sync component ties the meshes\' LODs.' },
     },
-    outputRequired: [],
     exampleInput: { action: 'audit_metahuman', blueprintPath: '/Game/MetaHumans/Ada/BP_Ada' },
     exampleOutput: { success: true, message: '1 defect(s) and 0 note(s) over 3 skeletal mesh(es) and 2 groom(s) of BP_Ada.', verdict: 'issues', defects: 1 } }),
 ];

@@ -4,11 +4,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS, str } from '../shared/schema-props.js';
 
 const PT = 'system_control';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const STRINGS = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
-const str = (description: string): JsonObject => ({ type: 'string', description });
 
 const PROBLEMS = 'not_project_plugin, not_content_plugin, code_module, engine_mismatch, dependency_not_in_game, undeclared_dependency, editor_only_content, broken_reference, game_references_pack, redirector, game_feature_data_missing, empty_pack';
 const CHECKS: Record<string, JsonObject> = {

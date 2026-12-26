@@ -4,12 +4,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS, num, str } from '../shared/schema-props.js';
 
 const T = 'manage_networking' as const;
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const STRINGS = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
-const num = (description: string): JsonObject => ({ type: 'number', description });
-const str = (description: string): JsonObject => ({ type: 'string', description });
 
 const PROBLEMS = 'unknown_class, not_config_class, wrong_file, unknown_property, not_config_property, bad_value, unknown_cvar, cvar_read_only, cvar_outranked, bad_line, asset_not_found, row_not_found, column_not_found, asset_hotfix_not_game';
 const CHECKS: Record<string, JsonObject> = {
@@ -31,7 +29,6 @@ export const HOTFIX_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Before pushing a hotfix or remote config file to title storage: will each line change what it names in the live game.'],
     whenNotToUse: ['Writing one from the changes wanted (make_hotfix); the project\'s own settings (system_control set_project_setting).'],
     inputProps: { content: str('The hotfix ini text.'), path: str('A hotfix file in the project (relative to the project folder, or absolute), instead of content.'), file: str('The file name the hotfix is served as (default DefaultGame.ini, or path\'s name).') },
-    required: [],
     outputProps: CHECKS, outputRequired: ['verdict'],
     effect: 'read', costLatency: 'interactive',
     exampleInput: { action: 'verify_hotfix', file: 'DefaultGame.ini', content: '[AssetHotfix]\n+DataTable=/Game/Data/DT_Weapons;RowUpdate;Rifle;Damage;32\n' },

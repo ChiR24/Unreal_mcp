@@ -4,11 +4,8 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { REFLECTION_BOUNDARY as BOUNDARY_ROW } from '../shared/schema-props.js';
 
-const PT = 'system_control';
-const DOM = 'performance';
-const FAM = 'performance';
-const BOUNDARY_ROW = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const ALL_STATES = ['edit', 'pie', 'simulate'] as const;
 
 export const PLATFORM = {
@@ -59,12 +56,12 @@ const MANIFEST_OUT = {
   manifest: { ...BOUNDARY_ROW, description: 'The file\'s content as read: version, defaultPlatform, budgets, platforms.' },
 } as const;
 
+export const PERFORMANCE_GROUP = { parentTool: 'system_control', domain: 'performance', family: 'performance' } as const;
+
 export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: PT,
+    ...PERFORMANCE_GROUP,
     action: 'get_budgets',
-    domain: DOM,
-    family: FAM,
     editorStates: ALL_STATES,
     topics: ['project budgets', 'budget manifest', 'performance budget', 'what are the budgets', 'platform budgets'],
     summary: `Read the project's budget manifest (enginewire.manifest.json beside the .uproject) and the budgets that apply for a platform, each with where it came from. The manifest holds base budgets and per-platform overrides: ${BUDGET_FIELDS}. ${DEFAULTS} The file is read fresh on every call, so an edit applies at once; one that does not read answers valid false with its errors. Read only.`,
@@ -77,11 +74,9 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
       'Changing a budget: use set_budgets.',
     ],
     inputProps: { platform: PLATFORM },
-    required: [],
     outputProps: MANIFEST_OUT,
     outputRequired: ['path', 'exists', 'valid'],
     effect: 'read',
-    dispatchAction: 'get_budgets',
     exampleInput: { action: 'get_budgets', platform: 'Mobile' },
     exampleOutput: {
       success: true, message: '6 budget(s) for Mobile: 4 from the manifest, 2 engine default(s).',
@@ -90,10 +85,8 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...PERFORMANCE_GROUP,
     action: 'set_budgets',
-    domain: DOM,
-    family: FAM,
     editorStates: ALL_STATES,
     topics: ['set budgets', 'set a performance budget', 'set the frame time budget', 'budget manifest', 'platform caps', 'texture size cap'],
     summary: `Write budgets into the project's budget manifest (enginewire.manifest.json beside the .uproject), creating it when missing and removing it when it is left setting nothing: budgets merges into the base budgets, or with platform into that platform's overrides; a budget set to null is removed. The budgets are ${BUDGET_FIELDS}. defaultPlatform sets the platform calls use when they name none (empty clears it); removePlatform with platform removes that platform. The whole manifest is checked before it is written (in one move, never half written) and nothing is written on a refusal: INVALID_ARGUMENT names each bad budget, BUDGET_MANIFEST_INVALID leaves a file that does not read as it is unless replace is true (start from an empty manifest). The reply is get_budgets' for the platform, with changed. A file, not an asset: no undo step.`,
@@ -115,7 +108,6 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
       removePlatform: { type: 'boolean', description: 'Remove platform and its overrides (a defaultPlatform naming it is cleared). Takes no budgets.' },
       replace: { type: 'boolean', description: 'Start from an empty manifest instead of the file (default false): the way to rewrite a file that does not read.' },
     },
-    required: [],
     outputProps: {
       ...MANIFEST_OUT,
       changed: { type: 'array', items: { type: 'string' }, description: 'The budgets and keys the call changed.' },
@@ -123,7 +115,6 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['path', 'written'],
     effect: 'write',
-    dispatchAction: 'set_budgets',
     exampleInput: { action: 'set_budgets', platform: 'Mobile', budgets: { frameTimeMs: 33.3, maxTextureSize: 2048, allowNanite: false } },
     exampleOutput: {
       success: true, message: 'Wrote C:/Projects/MyGame/enginewire.manifest.json. 6 budget(s) for Mobile: 4 from the manifest, 2 engine default(s).',
@@ -131,10 +122,8 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...PERFORMANCE_GROUP,
     action: 'audit_budgets',
-    domain: DOM,
-    family: FAM,
     editorStates: ALL_STATES,
     topics: ['audit budgets', 'check the level against the budget', 'over budget', 'platform budget audit', 'texture memory budget', 'triangle budget per mesh', 'mesh memory budget', 'audio memory budget', 'draw call budget', 'lumen on mobile', 'virtual shadow maps budget'],
     summary: 'Judge the loaded level (the game\'s while Play runs) against the project\'s budgets (get_budgets: its budget manifest for platform over the engine defaults), one row per check: frame_time (the busiest thread of the last frame drawn, against frameTimeMs; the GPU only where the RHI times it), texture_memory (every texture the level\'s materials load, as their expressions reference them and their instances override them, at every mip as built for the running platform, against textureMemoryMB, the largest listed; a texture with no built data counts as notBuilt, never as zero), texture_size (the largest side of each, against maxTextureSize, offenders listed), texel_density (each static mesh material slot as audit_materials reckons it, against texelsPerMetre within texelTolerance; without a target against the level\'s median), triangles (first-LOD triangles of each static and skeletal mesh against maxTrianglesPerMesh; Nanite meshes are not counted unless allowNanite is false, when their fallback is what draws), nanite (the Nanite meshes, over when allowNanite is false), shadow_lights (movable and stationary lights casting dynamic shadows against maxShadowCastingLights), mesh_memory and audio_memory (the estimated total resource size of the meshes and of the sounds on audio components the level uses, each asset once as the memreport counts it, largest listed, against meshMemoryMB and audioMemoryMB), asset_memory (textures, meshes and sounds together against assetMemoryMB), draw_calls (mesh sections drawn at the first LOD before culling, plus one per Nanite material, against maxDrawCalls), lumen and virtual_shadow_maps (whether the project renders with them, over when allowLumen or allowVirtualShadowMaps is false). Each row says limit, source, measured and status: within, over, not_budgeted (nothing sets it; measured still says what is there) or not_measured (with why, as a minimized editor, or textures none of which has built data in an editor running without rendering). Loaded actors only. Read only. Refusals: BUDGET_MANIFEST_INVALID (the manifest does not read: nothing is judged against a file it could not read), PLATFORM_NOT_IN_MANIFEST.',
@@ -155,7 +144,6 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
         description: 'Which checks to run (default all). Any other name refuses INVALID_ARGUMENT.',
       },
     },
-    required: [],
     outputProps: {
       checks: { type: 'array', items: BOUNDARY_ROW, description: 'One row per check, in the order listed: {check, budget (its manifest name), unit, limit, source, from, measured, measuredAs, status (within, over, not_budgeted, not_measured), note} with its evidence: frame_time threads and busiestThread; texture_memory textures, notBuilt and largest; texture_size textures, notBuilt and offenders; triangles offenders; texel_density outliers, tolerance and detail (as audit_materials\' texelDensity); nanite meshes or offenders; shadow_lights lights; mesh_memory and audio_memory assets and largest (asset, sizeMB); asset_memory textureMB, meshMB and audioMB; draw_calls meshDraws and naniteMaterials. Lists hold 20 at most, with moreNotShown.' },
       summary: { ...BOUNDARY_ROW, description: 'How many rows are within, over, not_measured and not_budgeted.' },
@@ -165,7 +153,6 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['checks', 'summary'],
     effect: 'read',
-    dispatchAction: 'audit_budgets',
     exampleInput: { action: 'audit_budgets', platform: 'Mobile', checks: ['texture_size', 'triangles', 'nanite'] },
     exampleOutput: {
       success: true, message: '2 of 3 check(s) over budget for Mobile: texture_size, nanite.', platform: 'Mobile',
@@ -178,11 +165,8 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...PERFORMANCE_GROUP,
     action: 'allocate_budgets',
-    domain: DOM,
-    family: FAM,
-    editorStates: ['edit'],
     topics: ['fit texture memory', 'texture budget allocation', 'which textures to shrink', 'lod bias per texture', 'over texture memory budget', 'texture streaming budget', 'fit mesh memory', 'mesh min lod per mesh', 'over asset memory budget'],
     summary: 'Bring the loaded level\'s textures and static meshes within the memory budgets (the manifest\'s textureMemoryMB, meshMemoryMB and assetMemoryMB over both, or ones sent) and the per-view budgets (maxTrianglesPerView, maxDrawCallsPerView, and frameTimeMs through a frameModel) at once, by choosing how many mips each texture drops (its LODBias) and how many LODs each mesh drops (its MinLOD), where the picture loses least. ' +
       'Each 2D texture and each static mesh (not Nanite) is one choice however many components share it. With views (views sent, else the level\'s camera actors and each player start looking four ways at eye height), a use wants what they see: a texture surface, triangle by triangle, wants the texels a metre the pixels of the nearest view whose frustum holds it resolve at its distance (density as the texture streamer reckons it, area from the mesh\'s source triangles); a mesh use wants the LOD the engine draws it at in each view (its bounds\' screen size against the mesh\'s LOD screen sizes), and a coarser one costs the octaves of screen pixels its surface strays from the first LOD there (each LOD\'s measured deviation), so a LOD no view draws costs nothing to drop and a surface no view sees wants nothing. What a view sees is traced: a surface in its frustum but behind a nearer one (complex collision) wants nothing. Each weighs the screen pixels it covers there, so with views loss is in pixels an octave short and meanOctavesLost is per pixel of the picture. Without views (views: [] or none in the level), each texture surface wants texelsPerMetre (else the median) and each mesh surface trianglesPerMetre (else the median). A drop costs the surface\'s area for each halving of linear detail it falls short of what it wants (a mip, or a LOD at a quarter of the triangles), so texture and mesh loss are alike: square metres an octave short. ' +
@@ -208,7 +192,6 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
       maxVariants: { type: 'integer', minimum: 1, maximum: 8, description: 'Variant materials offered per slot group (default 3).' },
       limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Rows of changes at most (default 25), largest saving first.' },
     },
-    required: [],
     outputProps: {
       budgetMB: { type: 'number', description: 'The texture budget (0: none).' },
       budgetSource: { type: 'string', description: 'manifest, platform, default or request.' },
@@ -255,7 +238,6 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write', behavior: { longRunning: true },
     costLatency: 'long-running',
     costResources: 'high',
-    dispatchAction: 'allocate_budgets',
     exampleInput: { action: 'allocate_budgets', textureMemoryMB: 256, meshMemoryMB: 96, assetMemoryMB: 320, views: [] },
     exampleOutput: {
       success: true, message: '540.2 MB of textures and meshes into the budgets: the allocation leaves the surfaces 0.034 octaves short of the detail they want on average, the per-asset caps (1024 px, 20000 triangles) 0.398.',
@@ -269,10 +251,8 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: PT,
+    ...PERFORMANCE_GROUP,
     action: 'audit_ship_readiness',
-    domain: DOM,
-    family: FAM,
     editorStates: ALL_STATES,
     topics: ['ship readiness', 'ready to ship', 'mobile ship check', 'google play target sdk', 'console certification controller', 'xr readiness', 'openxr', 'webgpu limits', 'web build check', 'platform requirements', 'level missing in packaged game', 'level not cooked'],
     summary: 'Judge whether the project ships on mobile (Android and iOS), console, XR and WebGPU, from its configuration (each setting as that platform\'s own ini hierarchy reads it, the renderer as the editor runs it, the plugins enabled), what the loaded level draws and how its input maps. Each platform answers status (not_ready with a blocker, ready_with_warnings, ready) and its findings, blockers first. Every platform: level_left_out (a level the game opens by its name alone, which the cook leaves out). mobile: package_name_default and bundle_id_default (the template\'s Android package name or iOS bundle identifier), target_sdk_low or target_sdk_unset (Google Play takes only apps targeting API level 36 since 31 August 2026), no_arm64 (no 64-bit build), texture_too_large (a texture cooking over 2048 px a side when the project builds for OpenGL ES 3.1, over 4096 for Vulkan alone: what every device takes), nanite_fallback (a Nanite mesh, drawn as its fallback by the mobile renderer). console: action_no_gamepad (an input action no gamepad key maps: certification needs the whole game on a controller), texture_streaming_off, io_store_off. xr: openxr_off (blocker), instanced_stereo_off, mobile_multiview_off (standalone headsets), deferred_shading (no MSAA), lumen_in_stereo. webgpu: this engine has no WebGPU RHI, so the level is judged against the W3C WebGPU default limits and core features: texture_too_large (over 8192, maxTextureDimension2D), material_textures (over 16 sampled textures, maxSampledTexturesPerShaderStage), buffer_too_large (a mesh buffer over 256 MiB, maxBufferSize), nanite_atomics (Nanite needs 64-bit atomics, which core WebGPU lacks). Loaded actors only. Read only.',
@@ -291,14 +271,12 @@ export const BUDGET_RECORDS: readonly CapabilityRecordSource[] = [
         description: 'Which platforms to judge (default all). Any other name refuses INVALID_ARGUMENT.',
       },
     },
-    required: [],
     outputProps: {
       platforms: { type: 'array', items: BOUNDARY_ROW, description: 'One row per platform asked, in the order mobile, console, xr, webgpu: {platform, status (not_ready, ready_with_warnings, ready), blockers, warnings, findings: [{check, severity (blocker or warning), issue}], basis (webgpu: what it was judged against)}.' },
       world: { type: 'string', description: 'The level whose content was judged.' },
     },
     outputRequired: ['platforms'],
     effect: 'read',
-    dispatchAction: 'audit_ship_readiness',
     exampleInput: { action: 'audit_ship_readiness', platforms: ['mobile', 'webgpu'] },
     exampleOutput: {
       success: true, message: 'Not ready for mobile; ready for webgpu.', world: 'Lobby',

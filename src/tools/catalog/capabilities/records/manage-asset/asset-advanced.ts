@@ -3,8 +3,7 @@
 // Models transport divergences for create_render_target (manage_texture)
 // and nanite_rebuild_mesh (manage_render).
 
-import type { JsonObject } from '../../model.js';
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { ASKING_WRITE_POLICY, arr, arrObj, bool, DESTRUCTIVE, DESTRUCTIVE_POLICY, ex, HIGH, LOW, MEDIUM, NON_IDEMPOTENT, num, proseStr, r, READ, READ_POLICY, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -69,7 +68,7 @@ const NANITE_OUT = schema({
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
 
-export const ASSET_ADVANCED_RECORDS: readonly RecordSpec[] = [
+export const ASSET_ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
   r('create_render_target', 'asset', 'Create a Texture Render Target 2D asset for a scene capture or a Blueprint to draw into: width and height (default 1024, at most 8192), format (default RGBA8), saved unless save is false (saved says whether it was written). A render target already at that path is kept as it is and answered with alreadyExists and its own size; another asset there is ASSET_ALREADY_EXISTS.',
     schema({ name: str('Render target name.'), packagePath: str('Package path (default /Game/Textures).'), renderTargetPath: str('Full asset path, e.g. /Game/RenderTargets/RT_Capture; replaces name and packagePath.'), width: num('Width in pixels (default 1024; 1 to 8192).'), height: num('Height in pixels (default 1024; 1 to 8192).'), format: str('Render target format (default RGBA8): an ETextureRenderTargetFormat name such as R8, RG8, RGBA8, RGBA8_SRGB, R16f, RGBA16f, RGBA32f or RGB10A2, with or without RTF_; FloatRGBA and A2B10G10R10 are accepted too. Another name is refused.'), save: bool('Save after creation. Defaults to true.') }, [], ['name', 'renderTargetPath']),
     OK, WRITE, WRITE_POLICY, MEDIUM,

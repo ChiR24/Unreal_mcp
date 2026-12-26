@@ -48,8 +48,7 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
       openRequested: { type: 'boolean', description: 'Whether opening the source was requested (when a source was supplied).' },
       openStatus: { type: 'string', description: 'Open status (pending) when a source was supplied.' },
     },
-    outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: MEDIA_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: MEDIA_PLUGINS,
     exampleInput: { action: 'create_media_player', name: 'MP_Cinematics', path: '/Game/Media' },
     exampleOutput: { success: true, assetType: 'MediaPlayer', assetPath: '/Game/Media/MP_Cinematics', created: true, saved: true, looping: false, playOnOpen: true },
   }),
@@ -67,7 +66,7 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['name', 'path'],
     outputProps: { mediaSourcePath: P.mediaSourcePath },
     outputRequired: ['mediaSourcePath'],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: MEDIA_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: MEDIA_PLUGINS,
     exampleInput: { action: 'create_media_source', name: 'MS_Cinematics', path: '/Game/Media', sourceType: 'file', filePath: 'Content/Movies/Intro.mp4' },
     exampleOutput: { success: true, mediaSourcePath: '/Game/Media/MS_Cinematics' },
   }),
@@ -78,7 +77,7 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A media texture is not needed for audio-only playback.'],
     inputProps: { name: P.name, path: FOLDER, mediaPlayerPath: P.mediaPlayerPath, playerPath: P.playerPath, autoClear: A.autoClear },
     required: ['name', 'path'],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: MEDIA_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: MEDIA_PLUGINS,
     exampleInput: { action: 'create_media_texture', name: 'MT_Cinematics', path: '/Game/Media', mediaPlayerPath: '/Game/Media/MP_Cinematics' },
   }),
   buildRecord({
@@ -89,8 +88,8 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
     // Native HandleCreateMediaSoundComponent (MediaComponents.cpp) adds the
     // component to a level actor; it creates no asset, so there is no path.
     inputProps: { name: P.name, mediaPlayerPath: { ...P.mediaPlayerPath, description: 'Media Player the sound component plays; required, or send it as playerPath.' }, playerPath: { type: 'string', description: 'Alias of mediaPlayerPath.' }, actorName: P.actorName, targetActor: A.targetActor, componentName: A.componentName, activate: A.activate },
-    required: [], requiredOneOf: ['actorName', 'targetActor'],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: MEDIA_PLUGINS,
+    requiredOneOf: ['actorName', 'targetActor'],
+    effect: 'write', latency: 'interactive', plugins: MEDIA_PLUGINS,
     exampleInput: { action: 'create_media_sound_component', actorName: 'MediaScreen', mediaPlayerPath: '/Game/Media/MP_Cinematics', componentName: 'MediaSound' },
   }),
   buildRecord({
@@ -105,7 +104,7 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['name', 'path'],
     outputProps: { playlistPath: P.playlistPath },
     outputRequired: ['playlistPath'],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: MEDIA_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: MEDIA_PLUGINS,
     exampleInput: { action: 'create_media_playlist', name: 'MPL_Cinematics', path: '/Game/Media' },
     exampleOutput: { success: true, playlistPath: '/Game/Media/MPL_Cinematics' },
   }),
@@ -115,8 +114,8 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Media playback must be started on an existing MediaPlayer.'],
     whenNotToUse: ['The media player is already playing.'],
     inputProps: { playerPath: P.playerPath, mediaPlayerPath: P.mediaPlayerPath, mediaSourcePath: P.mediaSourcePath, sourcePath: P.sourcePath, playlistPath: P.playlistPath, filePath: P.filePath, mediaPath: A.mediaPath, playlistIndex: A.playlistIndex },
-    required: [], requiredOneOf: ['playerPath', 'mediaPlayerPath'],
-    effect: 'write', latency: 'instant', resources: 'low', plugins: MEDIA_PLUGINS,
+    requiredOneOf: ['playerPath', 'mediaPlayerPath'],
+    effect: 'write', plugins: MEDIA_PLUGINS,
     exampleInput: { action: 'play_media', playerPath: '/Game/Media/MP_Cinematics', mediaSourcePath: '/Game/Media/MS_Cinematics' },
   }),
   buildRecord({
@@ -125,8 +124,8 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Media playback must be paused.'],
     whenNotToUse: ['The media player is not playing.'],
     inputProps: { playerPath: P.playerPath, mediaPlayerPath: P.mediaPlayerPath },
-    required: [], requiredOneOf: ['playerPath', 'mediaPlayerPath'],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MEDIA_PLUGINS,
+    requiredOneOf: ['playerPath', 'mediaPlayerPath'],
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: MEDIA_PLUGINS,
     exampleInput: { action: 'pause_media', playerPath: '/Game/Media/MP_Cinematics' },
   }),
   buildRecord({
@@ -136,7 +135,7 @@ export const MEDIA_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The media player is not open.'],
     inputProps: { playerPath: P.playerPath, seekTime: { type: 'number', description: 'Seek time in seconds.' }, mediaPlayerPath: P.mediaPlayerPath, timeSeconds: { type: 'number', description: 'Seek time in seconds (<=86400).' }, seconds: { type: 'number', description: 'Seek time in seconds (alias of timeSeconds).' }, time: A.time },
     required: ['seekTime'], requiredOneOf: ['playerPath', 'mediaPlayerPath'],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MEDIA_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: MEDIA_PLUGINS,
     exampleInput: { action: 'seek_media', playerPath: '/Game/Media/MP_Cinematics', seekTime: 5.0 },
   }),
 ];

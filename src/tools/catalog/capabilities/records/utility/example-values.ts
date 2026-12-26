@@ -22,8 +22,6 @@ const FAMILY_DEFAULTS: Readonly<Record<string, { readonly name: string; readonly
   authoring: { name: 'Cue_FootstepConcrete', path: '/Game/Audio/Cues', assetPath: '/Game/Audio/Cues/Cue_FootstepConcrete' },
   metasound: { name: 'MS_EngineTone', path: '/Game/Audio/MetaSounds', assetPath: '/Game/Audio/MetaSounds/MS_EngineTone' },
   runtime: { name: 'ReverbZone_Cavern', path: '/Game/Audio', assetPath: '/Game/Audio/Cues/Cue_FootstepConcrete' },
-  replication: { name: 'BP_PlayerCharacter', path: '/Game/Blueprints', assetPath: '/Game/Blueprints/BP_PlayerCharacter' },
-  session: { name: 'ArenaSession', path: '/Game/Blueprints/Framework', assetPath: '/Game/Blueprints/Framework/BP_ArenaGameMode' },
   gameFramework: { name: 'BP_ArenaGameMode', path: '/Game/Blueprints/Framework', assetPath: '/Game/Blueprints/Framework/BP_ArenaGameMode' },
   input: { name: 'IA_Jump', path: '/Game/Input/Actions', assetPath: '/Game/Input/Actions/IA_Jump' },
 };
@@ -32,10 +30,8 @@ const FAMILY_DEFAULTS: Readonly<Record<string, { readonly name: string; readonly
 const FIELD_EXAMPLES: Readonly<Record<string, JsonValue>> = {
   actionPath: '/Game/Input/Actions/IA_Jump',
   actorName: 'BP_PlayerCharacter_C_0',
-  attenuationRadius: 1200,
   bDelayedStart: true,
   blueprintPath: '/Game/Blueprints/BP_PlayerCharacter',
-  channelName: 'TeamAlpha',
   componentName: 'FootstepAudio',
   condition: 'COND_OwnerOnly',
   contextPath: '/Game/Input/IMC_Default',
@@ -45,14 +41,12 @@ const FIELD_EXAMPLES: Readonly<Record<string, JsonValue>> = {
   effectType: 'SourceEffectFilter',
   enablePrediction: true,
   enabled: true,
-  entryIndex: 0,
   existsAfter: true,
   functionName: 'ServerFireWeapon',
   gameModeBlueprint: '/Game/Blueprints/Framework/BP_ArenaGameMode',
   gameStateClass: '/Game/Blueprints/Framework/BP_ArenaGameState',
   hasAuthority: true,
   inputName: 'Frequency',
-  inputType: 'Float',
   interfaceType: 'Null',
   configFile: 'C:/Projects/Arena/Config/DefaultEngine.ini',
   connectionURL: '127.0.0.1:7777',
@@ -77,7 +71,6 @@ const FIELD_EXAMPLES: Readonly<Record<string, JsonValue>> = {
   compiled: true,
   saved: true,
   variableName: 'PredictionData_Vector',
-  isLocalController: true,
   isLocallyControlled: true,
   key: 'SpaceBar',
   mapName: '/Game/Maps/Arena',
@@ -87,21 +80,16 @@ const FIELD_EXAMPLES: Readonly<Record<string, JsonValue>> = {
   nodeId: 'Node_0',
   nodeType: 'WavePlayer',
   outputName: 'Out',
-  outputType: 'Audio',
-  pawnClass: '/Game/Blueprints/BP_PlayerCharacter',
   playerControllerClass: '/Game/Blueprints/Framework/BP_ArenaPlayerController',
   playerIndex: 1,
   playerName: 'PlayerOne',
   playerStateClass: '/Game/Blueprints/Framework/BP_ArenaPlayerState',
   propertyName: 'Health',
-  pushToTalkEnabled: true,
   reliable: true,
   repNotifyFunc: 'OnRep_Health',
   respawnDelay: 5,
-  role: 'ROLE_Authority',
   rpcType: 'Server',
   serverAddress: '127.0.0.1',
-  sessionName: 'ArenaSession',
   smoothingRate: 0.1,
   soundClassName: 'SFX',
   soundClassPath: '/Game/Audio/Classes/SC_SFX',
@@ -115,9 +103,6 @@ const FIELD_EXAMPLES: Readonly<Record<string, JsonValue>> = {
   targetNodeId: 'Node_1',
   triggerType: 'Pressed',
   voiceEnabled: true,
-  micInputGain: 1.5,
-  // Exactly the fields declared by `VoiceSettings` in handler-session-types.ts.
-  voiceSettings: { volume: 0.8, noiseSuppression: true, echoCancellation: true, sampleRate: 48000 },
 };
 
 /**
@@ -148,13 +133,11 @@ const ACTION_EXAMPLES: Readonly<Record<string, JsonValue>> = {
   'create_input_mapping_context.path': '/Game/Input',
   // set_net_role refuses ROLE_Authority (the server always holds it); the output role keeps it.
   'set_net_role.role': 'ROLE_SimulatedProxy',
-  // The two flat `*Info` payloads report the resolved asset, so `assetClass`
-  // and `type` name a different Unreal class in each and cannot share a value.
+  // Audio and input info report different asset classes.
   'get_audio_info.assetClass': 'SoundCue',
   'get_audio_info.type': 'SoundCue',
   'get_input_info.assetClass': 'InputAction',
   'get_input_info.assetName': 'IA_Jump',
-  'get_input_info.type': 'InputAction',
 };
 
 /**

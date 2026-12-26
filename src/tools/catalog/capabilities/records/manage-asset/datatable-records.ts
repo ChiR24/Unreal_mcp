@@ -1,7 +1,7 @@
 // DataTable records: create, row-struct binding, row CRUD, import, clear
 // (issue #struct-ecosystem).
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { ASKING_WRITE_POLICY, arrObj, bool, DESTRUCTIVE, DESTRUCTIVE_POLICY, ex, LOW, MEDIUM, NON_IDEMPOTENT, READ, READ_POLICY, r, str, WRITE } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -19,7 +19,7 @@ const DT = '/Game/DataTables/DT_Weapons';
 const ROW = '/Game/Structs/S_WeaponRow';
 const DONE = { success: true };
 
-export const DATATABLE_RECORDS: readonly RecordSpec[] = [
+export const DATATABLE_RECORDS: readonly CapabilityRecordSource[] = [
   r('create_data_table', 'datatable', 'Create a new DataTable asset.', schema({ name: str('Name of the new data table (create) or row struct (create_row_struct).'), path: str('Package path of the new asset: default /Game/DataTables for a table, /Game/Structs for a row struct.'), dataTablePath: str('Asset path of the data table: the one to create (create, in place of name and path), or the one every other edit writes, e.g. /Game/DataTables/DT_Weapons.'), rowStructPath: str('Asset path of a row struct: the one the table is bound to (create, set_row_struct), or the new struct (create_row_struct, in place of name and path).'), save: SAVE }, ['rowStructPath'], ['name', 'dataTablePath']), OK, WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { examples: [ex('Create a weapons DataTable', { name: 'DT_Weapons', path: '/Game/DataTables', rowStructPath: ROW }, DONE)],
       whenToUse: ['A new DataTable is needed to hold rows of game data such as weapon stats or item lists; the row struct must already exist.'],

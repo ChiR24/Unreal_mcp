@@ -87,7 +87,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
       renderJobName: P.renderJobName,
     },
     requiredOneOf: JOB_SELECTOR,
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: MRQ_PLUGINS,
     exampleInput: { action: 'configure_output_settings', jobId: 'render-job-1', outputDirectory: '{project_dir}/Saved/MovieRenders', resolution: '1920x1080' },
   }),
   buildRecord({
@@ -102,7 +102,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
       compositeOntoFinalImage: { type: 'boolean', description: 'For the ui pass: draw the UI over the final image (default true); false writes it as its own ViewportUI layer.' },
     },
     requiredOneOf: JOB_SELECTOR,
-    effect: 'write', latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    effect: 'write', plugins: MRQ_PLUGINS,
     exampleInput: { action: 'add_render_pass', jobId: 'render-job-1', renderPass: 'beauty' },
   }),
   buildRecord({
@@ -112,7 +112,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Default anti-aliasing is acceptable.'],
     inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, antiAliasingMethod: P.antiAliasingMethod, method: A.method, spatialSampleCount: P.sampleCount, temporalSampleCount: P.sampleCount, settings: P.mrqSettings },
     requiredOneOf: JOB_SELECTOR,
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: MRQ_PLUGINS,
     exampleInput: { action: 'configure_anti_aliasing', jobId: 'render-job-1', antiAliasingMethod: 'TSAA', spatialSampleCount: 4, temporalSampleCount: 4 },
   }),
   buildRecord({
@@ -133,8 +133,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
       overscanPercentage: { type: 'number', description: 'The overscan now set.' },
       renderAllCameras: { type: 'boolean', description: 'Whether every camera renders (engines that have the option).' },
     },
-    outputRequired: [],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: MRQ_PLUGINS,
     exampleInput: { action: 'configure_render_camera', jobId: 'render-job-1', shutterTiming: 'FrameOpen' },
     exampleOutput: { success: true, shutterTiming: 'FrameOpen', overscanPercentage: 0 },
   }),
@@ -146,7 +145,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, consoleVariables: { type: 'object', description: 'CVar name-value pairs, flat ("r.MotionBlurQuality": 2) or nested by the name\'s dotted parts ({"r": {"Shadow": {"Quality": 3}}}); every value a number.', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
     required: ['consoleVariables'],
     requiredOneOf: JOB_SELECTOR,
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: MRQ_PLUGINS,
     exampleInput: { action: 'configure_console_variables', jobId: 'render-job-1', consoleVariables: { 'r.AntiAliasingMethod': 2 } },
   }),
   buildRecord({
@@ -156,7 +155,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Burn-ins are not needed for the render.'],
     inputProps: { jobId: P.jobId, renderJobName: P.renderJobName, burnIn: { type: 'object', description: 'Burn-in settings.', additionalProperties: false, properties: { enabled: { type: 'boolean', description: 'Whether burn-ins are enabled.' }, compositeOntoFinalImage: { type: 'boolean', description: 'Whether to composite onto the final image.' }, classPath: P.burnInClassPath }, required: ['enabled'] } },
     requiredOneOf: JOB_SELECTOR,
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: MRQ_PLUGINS,
     exampleInput: { action: 'configure_burn_ins', jobId: 'render-job-1', burnIn: { enabled: true, compositeOntoFinalImage: true, classPath: '/Script/MovieRenderPipelineCore.MoviePipelineBurnInWidget' } },
   }),
   buildRecord({
@@ -167,8 +166,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { jobId: P.jobId, renderJobId: A.renderJobId, renderJobName: P.renderJobName, onlyJob: { type: 'boolean', description: 'Whether to queue only this job.' }, useCurrentLevel: P.useCurrentLevel },
     requiredOneOf: JOB_SELECTOR,
     outputProps: { message: P.message },
-    outputRequired: [],
-    effect: 'write', latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    effect: 'write', plugins: MRQ_PLUGINS,
     exampleInput: { action: 'queue_render', jobId: 'render-job-1' },
   }),
   buildRecord({
@@ -186,7 +184,6 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
       renderContinuesAsynchronously: { type: 'boolean', description: 'On MRQ_RENDER_TIMEOUT only: whether the render was still running when the cancellation wait ended.' },
       cancellationDeadlineExpired: { type: 'boolean', description: 'On MRQ_RENDER_TIMEOUT only: whether the cancellation wait ran out before the render stopped.' },
     },
-    outputRequired: [],
     effect: 'write',
     behavior: { longRunning: true, safeToRetry: false },
     latency: 'long-running', resources: 'high', plugins: MRQ_PLUGINS,
@@ -202,9 +199,8 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
     // HandleCancelRender (JobCreation.cpp) reads no parameters: it cancels the active executor's jobs.
     inputProps: {},
     outputProps: { cancelRequested: { type: 'boolean', description: 'The executor was told to cancel its jobs.' } },
-    outputRequired: [],
     // The editor renders inside Play In Editor (the PIE executor), so a render to stop is running while Play is.
-    effect: 'write', latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS, editorStates: ['edit', 'pie'],
+    effect: 'write', plugins: MRQ_PLUGINS, editorStates: ['edit', 'pie'],
     exampleInput: { action: 'cancel_render' },
     exampleOutput: { success: true, cancelRequested: true },
   }),
@@ -222,8 +218,7 @@ export const MRQ_RECORDS: readonly CapabilityRecordSource[] = [
       deletedRenderGraphs: { type: 'array', items: { type: 'string' }, description: 'The compiled render graphs of the renderGraph jobs removed, deleted with them.' },
       notDeletedRenderGraphs: { type: 'array', items: { type: 'string' }, description: 'DELETE_FAILED: the compiled render graphs of removed jobs that could not be deleted.' },
     },
-    outputRequired: [],
-    effect: 'write', latency: 'instant', resources: 'low', plugins: MRQ_PLUGINS,
+    effect: 'write', plugins: MRQ_PLUGINS,
     exampleInput: { action: 'remove_render_job', allJobs: true },
     exampleOutput: { success: true, removedCount: 3, queueJobCount: 0 },
   }),

@@ -5,11 +5,10 @@
  */
 import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
-import { bool, int, num, str } from '../../shared/schema-props.js';
+import { bool, int, num, str, REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../shared/play-test-props.js';
 
 const F = 'lighting';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const MEDIUM = {
   type: 'string', enum: ['haze', 'mist', 'fog', 'smoke', 'dust'],
   description: 'The air: haze (8 km visibility, g 0.70), mist (2 km, 0.75, the default), fog (300 m, 0.85), smoke (150 m, 0.60, albedo 0.5), dust (1 km, 0.65, ochre).',
@@ -39,18 +38,18 @@ const AUDIT_OUT = {
 
 export const VOLUMETRIC_LIGHTING_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.audit_volumetric_lighting', action: 'audit_volumetric_lighting', family: F,
+    action: 'audit_volumetric_lighting', family: F,
     topics: ['check the volumetric fog', 'god rays too strong', 'too many shadowed lights', 'megalights check', 'is lumen on', 'audit light shafts'],
     summary: 'Hold the level\'s air and lights to their targets, writing nothing: those compile_volumetric_lighting kept on the height fog, or the medium given. Rules: medium (volumetric fog on, its density read back as a visibility within 5% of the target, by Koschmieder\'s V = 3.912 / extinction, and its anisotropy within 0.01), shafts (the key\'s in-scattered share of the frame, from renders with and without its volumetric scattering, within 30% of the target or 0.02), shadows (no surface point in view under more shadowed local lights than the budget, unless MegaLights takes them), megalights (on only where the renderer has hardware ray tracing) and lumen (Lumen global illumination and reflections, with distance fields or hardware ray tracing to trace), looks (the air\'s kept looks, Volumetric_<medium> unless lookNames names others, drawn again and judged with FLIP; unchecked when none is kept or looks is false). Inconclusive in an editor without rendering. Refused: NOT_COMPILED (no targets kept and no medium given), PIE_ACTIVE.',
     whenToUse: ['A level\'s volumetric fog, light shafts, shadow cost of many lights, MegaLights or Lumen setup should be checked.'],
     whenNotToUse: ['Setting them up: compile_volumetric_lighting.', 'Exposure and time of day: audit_lighting_mood.'],
     inputProps: { medium: MEDIUM, ...KEY, ...LOOKS_IN, ...VIEW },
     outputProps: AUDIT_OUT,
-    required: [], effect: 'read', latency: 'interactive', resources: 'medium',
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'audit_volumetric_lighting' },
   }),
   buildRecord({
-    id: 'build_environment.compile_volumetric_lighting', action: 'compile_volumetric_lighting', family: F,
+    action: 'compile_volumetric_lighting', family: F,
     topics: ['god rays', 'light shafts', 'volumetric fog', 'foggy atmosphere', 'dusty air', 'smoky room', 'many lights with shadows', 'megalights', 'too many shadow casting lights'],
     summary: 'Make the level\'s air a physical medium, with light shafts and many lights kept affordable, measured from renders, and prove it. The height fog (made if missing) gets volumetric fog of the medium\'s visibility (its density from Koschmieder\'s V = 3.912 / extinction, as the engine reads a density), Henyey-Greenstein anisotropy, albedo and the height over which it halves; the key light casts volumetric shadows. Every surface point in view (from the view\'s depth) counts the shadowed, non-static local lights whose reach covers it (radius, spot cone, rect front); where more than shadowBudget overlap, MegaLights takes them if the renderer has hardware ray tracing (megaLights auto), else the shadows the frame needs least are turned off greedily (a light\'s light on the points it reaches against the over-budget points it relieves) until no point is over. Lumen is made the unbound volume\'s global illumination and reflections (lumen). The key\'s volumetric scattering intensity is then solved, from renders with and without it, until its in-scattered share of the frame is shaftShare. The targets are kept on the fog; audit_volumetric_lighting proves the result (proof, verdict). With keepLook the frame as now lit is drawn settled and kept as a look (Volumetric_<medium>, or the name given) that later audits judge with FLIP; with keepPlayTest as well, it is kept as a Play test of the level too, the running game drawing that view as kept (pose looksLike). One undo step. Refused: NO_RENDERER (an editor without rendering), KEY_NOT_FOUND, PIE_ACTIVE, INVALID_ARGUMENT.',
     whenToUse: ['A level should have fog, haze, smoke or dust in the air with light shafts, or has many shadow-casting lights to keep affordable, or should use Lumen or MegaLights.'],
@@ -87,7 +86,7 @@ export const VOLUMETRIC_LIGHTING_RECORDS: readonly CapabilityRecordSource[] = [
       lookError: str('Why the look could not be kept (CODE: reason).'),
       ...PLAY_TEST_OUT,
     },
-    required: [], effect: 'write', latency: 'interactive', resources: 'medium',
+    effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'compile_volumetric_lighting', medium: 'fog', shaftShare: 0.2, shadowBudget: 4 },
   }),
 ];

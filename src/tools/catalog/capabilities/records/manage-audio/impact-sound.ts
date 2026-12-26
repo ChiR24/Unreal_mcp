@@ -58,7 +58,6 @@ export const IMPACT_SOUND_RECORDS: readonly CapabilityRecordSource[] = [
     ],
     whenNotToUse: ['Checking a made impact sound: use audit_impact_sound.', 'Hand-building a MetaSound graph: use edit_metasound.'],
     inputProps: { ...INPUTS, assetPath: { ...INPUTS.assetPath, description: `${INPUTS.assetPath.description} ${OUTPUT_PATH}` } },
-    required: [],
     effect: 'write',
     costLatency: 'interactive',
     exampleInput: { action: 'compile_impact_sound', actorName: 'Bell', material: 'brass' },
@@ -74,7 +73,6 @@ export const IMPACT_SOUND_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'manage_audio', action: 'audit_impact_sound', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
-    editorStates: ['edit'],
     summary: 'Check that a MetaSound sounds like a mesh of a material struck: the mesh\'s modes are solved as compile_impact_sound does, the MetaSound is played offline through the engine\'s generator, and every mode is read from what it plays by one joint least-squares fit of damped sinusoids after the strike (Levenberg-Marquardt over each mode\'s frequency, decay, amplitude and phase, started from the spectrum\'s peaks), which keeps overlapping resonances apart: solve (the modes satisfy their eigenproblem), discretization (the first mode\'s error under 2%, a Richardson estimate from two voxel sizes), modes (every one within 40 dB of the loudest heard), pitch (within 0.5%), decay (T60 within 10%), balance (levels re the loudest within 1.5 dB, for the modes within 40 dB of it), fit (the modes fitted past the contact explain 99% of the sound from there to the end of the render), headroom (peak between -12 and -1 dBFS); a render too short or silent past the strike fails the rules read from it, saying so. A MetaSound, or anything its graph reaches (a Sound Wave it plays, a MetaSound it plays as a node, a preset\'s parent), outside the caller\'s paths is refused with PATH_NOT_PERMITTED; a mode the engine\'s band pass cannot ring or the contact cannot drive is SOLVE_FAILED, and a render that fails RENDER_FAILED. ' + NO_WORLD + ' Reads only.',
     topics: ['check an impact sound', 'audit modal sound', 'does this MetaSound match the object'],
     whenToUse: ['Checking a compiled or hand-made impact MetaSound against the object and material it should sound like.'],

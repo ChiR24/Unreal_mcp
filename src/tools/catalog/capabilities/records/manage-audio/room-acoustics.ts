@@ -86,7 +86,6 @@ export const ROOM_ACOUSTICS_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'manage_audio', action: 'audit_acoustics', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
-    editorStates: ['edit'],
     summary: 'Check that a level\'s Audio Volumes make its rooms sound like themselves: the region is read as rooms, traced and the plate reverb fitted as compile_acoustics does, and each room\'s volumes are judged by listening to the engine\'s own reverb for each volume\'s Reverb Effect: coverage (95% of the room\'s air under a volume with a reverb), conflict (no spot under two top-priority volumes with different reverbs or wet levels), decay (the mid-band T30 it plays within 5% of the room\'s, the just noticeable difference), high (high over mid decay within 10%), balance (early over late within 2 dB), level (wet within 2 dB of the room\'s reflected sound, both over the direct sound at 1 m), delay (first reflection within 2 ms), insulation (exterior volume within 1.5 dB and low-pass within a third of an octave of what the walls and openings give). A rule missed only as far as the plate\'s own best fit misses it is marked limit (verdict limited). ' + OWN_LEVELS + ' Reads only.',
     topics: ['check room reverb', 'are the audio volumes right', 'audit acoustics', 'does this room sound right'],
     whenToUse: ['Checking hand-placed or older Audio Volumes and reverbs against the rooms they cover.'],

@@ -2,11 +2,11 @@
 // or a Blueprint data asset class), as the Content Browser's Data Asset entry makes it (native
 // Domains/AssetWorkflow/DataAssets). Its fields are set from JSON at creation, or later with inspect.set_property.
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { arr, bool, ex, LOW, NON_IDEMPOTENT, r, str, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
-export const DATA_ASSET_RECORDS: readonly RecordSpec[] = [
+export const DATA_ASSET_RECORDS: readonly CapabilityRecordSource[] = [
   r('create_data_asset', 'asset', 'Make a data asset at assetPath of dataAssetClass, any class that derives from DataAsset (an engine or plugin class such as /Script/Engine.NetworkPhysicsSettingsDataAsset, a project class, or a Blueprint data asset class ending in _C), with its properties set by name from JSON (structs as objects, arrays as arrays, object and soft references as asset paths, enums by name) or the class defaults, and save it; the reply reads every editable property back. A Primary Asset Label made this way puts content in a chunk and sets its cook rule. The properties are checked on a scratch object first. Nothing is made on a refusal: INVALID_ARGUMENT (not a /Game asset path), CLASS_NOT_FOUND, NOT_A_DATA_ASSET_CLASS (not a DataAsset class, or abstract or deprecated), ASSET_EXISTS, PACKAGE_ERROR, INVALID_ARGUMENT for a property that is unknown, read-only or does not take its value; SAVE_FAILED when made but not saved.',
     schema({
       assetPath: str('The new asset (/Game/Data/DA_VehicleNetSettings).'),

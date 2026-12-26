@@ -1,7 +1,7 @@
 // Texture configuration and info records: compression, texture group,
 // LOD bias, virtual texture streaming, streaming priority, and texture info.
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { bool, ex, LOW, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -10,7 +10,7 @@ const OK = schema({ success: bool('Operation succeeded.'), details: { type: 'obj
 const T = '/Game/Textures/T_Rock';
 const DONE = { success: true };
 
-export const TEXTURE_CONFIG_RECORDS: readonly RecordSpec[] = [
+export const TEXTURE_CONFIG_RECORDS: readonly CapabilityRecordSource[] = [
   r('set_compression_settings', 'texture', 'Set a 2D texture\'s compression setting by its engine name, with or without the TC_ prefix (Normalmap or TC_Normalmap). The reply names the setting applied (compressionSettings) and whether the texture reached disk (saved). An unknown name is refused with the valid names and nothing changes.', schema({ assetPath: str('Texture /Game path.'), compressionSettings: str('Engine compression name, with or without TC_: Default, Normalmap, Masks, Grayscale, Displacementmap, VectorDisplacementmap, HDR, EditorIcon (UserInterface2D), Alpha, DistanceFieldFont, HDR_Compressed, BC7, HalfFloat, and from UE 5.1 SingleFloat and HDR_F32.'), save: bool('Save the texture after the change (default true); saved says whether it reached disk.') }, ['assetPath', 'compressionSettings']), OK, WRITE, WRITE_POLICY, LOW,
     { examples: [ex('Compress a normal map as TC_Normalmap', { assetPath: '/Game/Textures/T_Normal', compressionSettings: 'TC_Normalmap', save: true }, DONE)],
       whenToUse: ['A texture needs the compression its use calls for: Normalmap for a normal map, Masks for packed masks read without sRGB, Grayscale for one channel, HDR for HDR images, EditorIcon for UI art.'],

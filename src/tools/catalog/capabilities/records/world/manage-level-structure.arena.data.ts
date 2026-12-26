@@ -5,13 +5,13 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { ENVELOPE_AREA_PROPS } from '../gameplay/manage-character/camera-envelope.js';
 import { buildWorldRecord } from './builder.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../shared/schema-props.js';
 
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const { maxPoints: _maxPoints, from: _from, ...AREA } = ENVELOPE_AREA_PROPS;
 
 export const LEVEL_ARENA_RECORDS: readonly CapabilityRecordSource[] = [
   buildWorldRecord({
-    parentTool: 'manage_level_structure', action: 'audit_arena', dispatchAction: 'audit_arena',
+    parentTool: 'manage_level_structure', action: 'audit_arena',
     topics: ['arena check', 'combat arena', 'is this arena playable', 'soft lock pit', 'enemy spawn points', 'boss room', 'fight space', 'room to fight', 'low ceiling'],
     family: 'arena',
     summary: 'Judge a combat space for play with the player\'s own pawn; the level is left as it was. The area is sampled as prove_reachable samples it: where the pawn\'s capsule stands on walkable floor, walks between cells, and falls or jumps between surfaces. The main floor is the walk-connected surface the start stands on (start, else a PlayerStart in the area), else the largest. Rules: start (the start stands on a surface sampled), floor (the main floor is at least minFloor m2), traps (no surface the player can fall or jump to from the main floor lacks a way back, a soft lock), room (somewhere on it a disc of clearRadius is clear of walls and edges, by an exact distance transform over its cells), headroom (at most headroomShare of it lies under a ceiling lower than a jump needs), spawns (each of spawns and each actor tagged mcp.spawn in the area stands where it can come to the main floor, spawnSpacing from the others and safeRadius from the start) and camera (camera, a Character Blueprint, keeps its spring-arm envelope over the main floor as audit_camera_envelope judges it). verdict is inconclusive when budgetMs ran out before every jump was tried. Refused: INVALID_ARGUMENT (no area, or a pawn that is no Character), ACTOR_NOT_FOUND, NO_STAND_POINTS, BLUEPRINT_NOT_FOUND, COMPONENT_NOT_FOUND (a camera Blueprint with no spring arm).',
@@ -32,7 +32,7 @@ export const LEVEL_ARENA_RECORDS: readonly CapabilityRecordSource[] = [
       maxCells: { type: 'integer', minimum: 100, maximum: 100000, description: 'Most grid cells sampled (default 6000).' },
       budgetMs: { type: 'integer', minimum: 500, maximum: 20000, description: 'Milliseconds for trying jumps (default 8000).' },
     },
-    required: [], effect: 'read', behavior: { longRunning: true }, costLatency: 'long-running', costResources: 'medium',
+    effect: 'read', behavior: { longRunning: true }, costLatency: 'long-running', costResources: 'medium',
     outputProps: {
       verdict: { type: 'string', enum: ['pass', 'fail', 'inconclusive'], description: 'inconclusive: nothing failed but budgetMs ran out.' },
       floorArea: { type: 'number', description: 'The main floor, m2.' },

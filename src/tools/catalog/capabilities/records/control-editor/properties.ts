@@ -1,10 +1,7 @@
 /**
  * Shared JSON-schema property fragments for control_editor capability records.
  */
-import type { JsonObject } from '../../model.js';
-import { str, num, bool } from '../shared/schema-props.js';
-
-const int = (description: string): JsonObject => ({ type: 'integer', description });
+import { str, num, bool, int } from '../shared/schema-props.js';
 
 export const P = {
   actorName: str('Name of the actor to target.'),
@@ -39,7 +36,6 @@ export const P = {
   command: str('Console command string.'),
   filename: str('Screenshot or recording filename.'),
   path: str('Directory or file path.'),
-  resolution: str('Resolution setting (e.g. 1024x1024).'),
   returnBase64: bool('Return the PNG inline as an image (default true); a capture also saves a file unless keepFile is false. With no resolution, an inline image is downscaled to fit 1600x900. false returns only the saved path and metadata, at the full viewport size (system_control read_output_file, with paths several on one sheet, shows the file when it is in a folder list_output_files lists, as the default Saved/Screenshots is; not one saved under another path).'),
   includeMetadata: bool('true: echo metadata back in the reply (default false).'),
   metadata: {

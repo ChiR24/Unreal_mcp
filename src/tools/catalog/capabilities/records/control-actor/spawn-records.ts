@@ -5,7 +5,7 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
 import { bool, num, str, vec3 } from '../shared/schema-props.js';
-import { DOMAIN, P, PLACEMENT_FACTS } from './properties.js';
+import { ACTOR, P, PLACEMENT_FACTS } from './properties.js';
 
 const FAMILY_SPAWN = 'spawn';
 const FAMILY_LIFECYCLE = 'lifecycle';
@@ -58,10 +58,9 @@ const SPAWN_DRESS = {
 
 export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'spawn',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_SPAWN,
     topics: ['spawn actor', 'place actor', 'add actor to level', 'add an actor to the level', 'create actor', 'create an actor', 'create a new actor', 'create an empty actor', 'spawn cube', 'spawn static mesh', 'instantiate class',
       'add a cube to the level', 'place a cube on the floor', 'add a sphere to the level', 'place a sphere in the level', 'build a wall or a tower of cubes', 'set the player spawn point', 'add a floor or add a ceiling', 'add a bridge over a gap or a river'],
@@ -83,11 +82,9 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
       ...SPAWN_ORGANISATION,
       ...SPAWN_DRESS,
     },
-    required: [],
     // The handler places a mesh actor for a bare meshPath; the schema refused that call before it got there.
     requiredOneOf: ['classPath', 'actorClass', 'meshPath'],
     outputProps: { actorName: SPAWNED_ACTOR_NAME, undo: SPAWN_UNDO, ...PLACEMENT_FACTS },
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
     exampleInput: {
@@ -103,10 +100,9 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'spawn_blueprint',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_SPAWN,
     topics: ['spawn blueprint actor', 'place blueprint in level', 'instantiate blueprint'],
     summary:
@@ -135,7 +131,6 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     // of by the handler.
     requiredOneOf: ['blueprintPath'],
     outputProps: { actorName: SPAWNED_ACTOR_NAME, undo: SPAWN_UNDO, ...PLACEMENT_FACTS },
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
     exampleInput: {
@@ -150,10 +145,9 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'spawn_batch',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_SPAWN,
     topics: ['spawn many actors', 'batch spawn', 'place many actors', 'lay out level', 'build level layout',
       'row of actors', 'grid of actors', 'build rooms from parts', 'build a house from meshes', 'spawn children under a parent'],
@@ -237,7 +231,6 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
       report: { type: 'string', description: 'Echoes report when it narrowed results.' },
       undo: SPAWN_UNDO,
     },
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
     costResources: 'medium',
@@ -252,9 +245,8 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: 'Spawned 2 actors', spawned: 2, failed: 0, affectedActors: ['Block_1', 'Block_2'] },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'duplicate',
-    domain: DOMAIN,
     family: FAMILY_LIFECYCLE,
     topics: ['clone actor', 'copy actor', 'make actor copy', 'duplicate a wall, a door or a prop', 'make a copy of an actor or a house', 'duplicate a tree or a rock several times', 'duplicate the selected actors'],
     summary:
@@ -288,9 +280,8 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'rename',
-    domain: DOMAIN,
     family: FAMILY_LIFECYCLE,
     topics: ['rename actor', 'actor label', 'set actor label', 'label actor', 'relabel actor', 'outliner name', 'actor object name', 'give actor a new name', 'change actor name',
       'rename several actors', 'number the actors', 'batch rename', 'rename the cube or the wall', 'rename all the trees or the lights'],
@@ -323,16 +314,13 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
       renamed: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'With actorNames, one row per actor in the order given: {actorName (as later calls should name it), oldLabel, label}.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the rename is one step; with actorNames, absent when no label changed.' },
     },
-    outputRequired: [],
     effect: 'write',
-    costLatency: 'instant',
     exampleInput: { action: 'rename', actorName: 'BP_OldEnemy_C_6', newName: 'Enemy_01', renameObject: true },
     exampleOutput: { success: true, message: 'Actor renamed', actorName: 'Enemy_01', label: 'Enemy_01', oldLabel: 'Enemy_01', objectName: 'Enemy_01', oldObjectName: 'BP_OldEnemy_C_6' },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'replace_actors',
-    domain: DOMAIN,
     family: FAMILY_LIFECYCLE,
     topics: ['replace actors', 'replace the crates with barrels', 'swap actors for another mesh or blueprint', 'replace placeholder cubes with the real mesh'],
     summary: 'Replace placed actors with a static mesh, a Blueprint or an actor class where they stand, as the editor\'s Replace Selected Actors with does: each new actor keeps the old one\'s transform, scale, mobility, label, tags, outliner folder, layers, attachments and the level\'s references to it, and a Blueprint whose class shares a native parent with the old actor\'s takes its property values. Every name and the asset are checked, and that the editor has an actor for it, before anything is replaced; one undo step brings the old actors back, and where each new actor stands is checked like any move.',
@@ -351,18 +339,14 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
       notReplaced: { type: 'array', items: { type: 'string' }, description: 'Labels of actors the editor did not replace (the log says why), left as they were. Absent when every one was.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the replacement is one step, which brings the old actors back.' },
     },
-    outputRequired: [],
     effect: 'destructive',
-    costLatency: 'instant',
-    costResources: 'low',
     exampleInput: { action: 'replace_actors', actorNames: ['Crate_01', 'Crate_02'], meshPath: '/Game/Props/SM_Barrel' },
     exampleOutput: { success: true, message: 'Replaced 2 of 2 actor(s) with SM_Barrel.', replaced: [{ from: 'Crate_01', actorName: 'Crate_01', class: 'StaticMeshActor' }, { from: 'Crate_02', actorName: 'Crate_02', class: 'StaticMeshActor' }] },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'delete',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_LIFECYCLE,
     topics: ['delete actor', 'destroy actor', 'remove actor from level', 'delete selected actor', 'delete spawned actor', 'delete object'],
     aliases: ['control_actor.delete_actor'],
@@ -370,7 +354,6 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['An actor must be permanently removed from the level.'],
     whenNotToUse: ['The actor should only be hidden (use set_visibility).'],
     inputProps: { actorName: P.actorName, actorNames: P.actorNames },
-    required: [],
     requiredOneOf: ['actorName', 'actorNames'],
     effect: 'destructive',
     behavior: { safeToRetry: false },
@@ -379,17 +362,15 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'delete', actorName: 'Cube1' },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'destroy_actor',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_LIFECYCLE,
     summary:
       'Long-form alias for delete. The bridge dispatches both names to the same handler.',
     whenToUse: ['Preferred when callers use the explicit destroy_actor verb.'],
     whenNotToUse: ['Use the shorter delete form to avoid alias normalization.'],
     inputProps: { actorName: P.actorName, actorNames: P.actorNames },
-    required: [],
     requiredOneOf: ['actorName', 'actorNames'],
     effect: 'destructive',
     behavior: { safeToRetry: false },
@@ -398,10 +379,9 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'destroy_actor', actorName: 'Cube1' },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'delete_by_tag',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_LIFECYCLE,
     summary: 'Permanently delete every actor matching a gameplay tag, or any of several tags in one call.',
     whenToUse: ['All actors sharing a tag must be removed in one operation.', 'Actors under several tags must go at once (tags, one consent).'],
@@ -410,7 +390,6 @@ export const SPAWN_RECORDS: readonly CapabilityRecordSource[] = [
       tag: P.tag,
       tags: { type: 'array', items: { type: 'string' }, description: 'Several actor tags at once, in place of tag: every actor carrying any of them is deleted under one consent.' },
     },
-    required: [],
     requiredOneOf: ['tag', 'tags'],
     effect: 'destructive',
     behavior: { safeToRetry: false },

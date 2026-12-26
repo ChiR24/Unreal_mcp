@@ -4,16 +4,15 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { REFLECTION_ROWS as BOUNDARY_ROWS } from '../shared/schema-props.js';
 
 const VEC = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } as const;
-const BOUNDARY_ROWS = { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } } as const;
 const QUERIES = ['summary', 'near', 'within', 'locate', 'room', 'route', 'rooms', 'areas'] as const;
 
 export const WORLD_GRAPH_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'inspect',
     action: 'query_world',
-    dispatchAction: 'query_world',
     domain: 'inspect',
     family: 'world-graph',
     editorStates: ['edit', 'pie', 'simulate'],
@@ -47,7 +46,6 @@ export const WORLD_GRAPH_RECORDS: readonly CapabilityRecordSource[] = [
       withRooms: { type: 'boolean', description: 'Add room and area to each object row (builds the room layers).' },
       limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Rows at most (default 25).' },
     },
-    required: [],
     outputProps: {
       objects: { ...BOUNDARY_ROWS, description: 'Object rows: name, class, center, extent (cm), distance (near), room and area (withRooms).' },
       matched: { type: 'integer', description: 'within: objects overlapping the box; near with radius: objects within it (both before limit).' },

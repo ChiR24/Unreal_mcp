@@ -1,5 +1,6 @@
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { utilityRecord, withInputProps, withTopics } from '../utility/utility-record-builders.js';
+import { REFLECTION_BOUNDARY as OBJ_ITEM } from '../shared/schema-props.js';
 
 const T = 'manage_audio' as const;
 const META = ['MetaSound'] as const;
@@ -9,7 +10,6 @@ const META_LITERAL = {
     + 'array of them for an array input such as Float:Array. Converted to the declared type; a mismatch is refused, and so is '
     + 'any value for an Audio input, which takes a signal: connect a node output to it.',
 };
-const OBJ_ITEM = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 // The generated example cannot express a step list, so the batch carries its own: a beep that can be heard.
 const BUILD_METASOUND_EXAMPLE: { readonly input: JsonObject; readonly output: JsonObject } = {
   input: {

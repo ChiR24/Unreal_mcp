@@ -109,7 +109,6 @@ export const SCREENSHOT_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A visual snapshot of the editor or game viewport is needed.'],
     whenNotToUse: ['A real-time capture stream is needed.', 'One asset is to be seen, not the level: asset.process_asset process=thumbnail draws it, at any size; asset.thumbnail_sheet with assetPaths shows several.'],
     inputProps: SCREENSHOT_PROPS,
-    required: [],
     outputProps: SCREENSHOT_OUTPUT,
     effect: 'read',
     // A folder of the caller's choosing reaches any PNG in the project; the default folder holds only captures.

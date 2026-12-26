@@ -7,8 +7,8 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { REFLECTION_BOUNDARY as ROW } from '../shared/schema-props.js';
 
-const ROW = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const NAMES = { type: 'array', items: { type: 'string', maxLength: 128 }, maxItems: 64 } as const;
 
 export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
@@ -17,7 +17,6 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'mine_write_contracts',
     domain: 'project',
     family: 'audit',
-    editorStates: ['edit'],
     topics: ['mine write contracts', 'learn what each write must leave', 'likely invariants', 'silent write failures', 'postconditions from runs', 'daikon'],
     summary: 'Mine the contracts each write capability\'s calls kept in every observed run, from the traces Record Write Traces (or the editor\'s ENGINEWIRE_WRITE_TRACES=1) wrote under Saved/MCP/WriteContracts/Traces, one folder per run (ENGINEWIRE_WRITE_TRACES_RUN). ' +
       'Each traced call holds its request, its reply, the reflected state of the objects they name (asset paths, actor labels, the elements of a list of objects such as a widget tree\'s children) and what the change journal says it touched and saved. ' +
@@ -34,7 +33,6 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
       maxPerCapability: { type: 'integer', minimum: 1, maximum: 4096, description: 'Most contracts kept for one capability, relations first (default 128).' },
       dryRun: { type: 'boolean', description: 'Report what would be mined without writing or loading it.' },
     },
-    required: [],
     outputProps: {
       observations: { type: 'integer', description: 'Traced calls read.' },
       samples: { type: 'integer', description: 'Scope samples (a call\'s root, and each element of a list of objects in it).' },
@@ -51,7 +49,6 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
     behavior: { longRunning: true },
     costLatency: 'long-running',
     costResources: 'medium',
-    dispatchAction: 'mine_write_contracts',
     exampleInput: { action: 'mine_write_contracts', excludeRuns: ['prefix-check'] },
     exampleOutput: { success: true, message: '412 contract(s) mined for 96 capabilities from 5210 observed call(s).', observations: 5210, samples: 7340, capabilities: 96, contracts: 412, byKind: { equal: 180, const: 150, nonNull: 40, allNonNull: 12, linear: 30 }, runs: ['suites', 'showcase'], path: 'C:/Projects/MyGame/Saved/MCP/WriteContracts/contracts.json' },
   }),
@@ -68,7 +65,6 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       capability: { type: 'string', maxLength: 128, description: 'The capability (as execute names it, such as manage_widget_authoring.add_widget); omitted, counts per capability.' },
     },
-    required: [],
     outputProps: {
       contracts: { type: 'array', items: ROW, description: 'With capability: {scope, kind, var, other, value, a, b, guard, guardValue, samples, chance, states}.' },
       capabilities: { type: 'object', additionalProperties: { type: 'integer' }, description: 'Without capability: contracts per capability.' },
@@ -77,7 +73,6 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['tracesOn', 'checking'],
     effect: 'read',
-    dispatchAction: 'list_write_contracts',
     exampleInput: { action: 'list_write_contracts', capability: 'manage_geometry.create_primitive' },
     exampleOutput: { success: true, message: 'manage_geometry.create_primitive has 1 mined contract(s).', tracesOn: false, checking: true, contracts: [{ scope: '', kind: 'const', var: '@in.name/DynamicMeshComponent.CollisionType', value: 'CTF_UseComplexAsSimple', samples: 41, chance: 1e-9, states: '@in.name/DynamicMeshComponent.CollisionType reads CTF_UseComplexAsSimple' }] },
   }),
@@ -86,7 +81,6 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'snapshot_objects',
     domain: 'project',
     family: 'audit',
-    editorStates: ['edit'],
     topics: ['snapshot asset state', 'did my change survive a restart', 'restart equivalence', 'compare state after restart', 'lost on save'],
     summary: 'Read the saved state of named assets and level actors (every reflected property that is not transient, their subobjects and components; a Blueprint\'s class defaults are left out, being compiled from it again on load) into a snapshot kept under Saved/MCP/WriteContracts/Snapshots, and compare it with an earlier one (compareWith). ' +
       'Taken after a save and again after the editor restarts, every difference is a change that lasted only until the restart (a skeleton saved without its new bones, a default a compile threw away). An asset not loaded yet is loaded to be read; a level actor needs its level open.',
@@ -109,7 +103,6 @@ export const WRITE_CONTRACT_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['objects', 'values'],
     effect: 'write',
-    dispatchAction: 'snapshot_objects',
     exampleInput: { action: 'snapshot_objects', objects: ['/Game/Heroes/SK_Hero', '/Game/Heroes/SKEL_Hero'], name: 'after-restart', compareWith: 'before-restart' },
     exampleOutput: { success: true, message: 'Snapshot after-restart: 2 object(s), 1840 saved value(s). 1 value(s) differ from before-restart.', objects: 2, values: 1840, notFound: [], path: 'C:/Projects/MyGame/Saved/MCP/WriteContracts/Snapshots/after-restart.json', differences: [{ object: '/Game/Heroes/SKEL_Hero', variable: 'BoneTree#', before: 24, after: 1 }], differenceCount: 1, unchanged: false },
   }),

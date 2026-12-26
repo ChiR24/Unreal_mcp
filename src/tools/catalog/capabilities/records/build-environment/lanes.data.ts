@@ -6,13 +6,11 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord, INSTANCED_USAGE_OUT } from './helpers.js';
-import { int, num } from '../shared/schema-props.js';
+import { int, num, reflectedObject as OBJ, reflectedRows as ROWS } from '../shared/schema-props.js';
 
 const F = 'lanes';
 const ZONEGRAPH = ['ZoneGraph'] as const;
 const MASS = ['ZoneGraph', 'MassCrowd'] as const;
-const OBJ = (description: string) => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
-const ROWS = (description: string) => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const AGENT = {
   agentWidthCm: { type: 'number', minimum: 1, maximum: 10000, description: 'The agent\'s width in cm: a lane narrower is reported (default 180).' },
   turnRadiusCm: { type: 'number', minimum: 0, maximum: 100000, description: 'The agent\'s tightest turn in cm: a tighter bend is reported (default 0: any).' },
@@ -22,7 +20,7 @@ const PROBLEMS = ROWS('Each finding: check, count, text, at (rows of {at [x, y, 
 
 export const LANE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.verify_lane_graph', action: 'verify_lane_graph', family: F,
+    action: 'verify_lane_graph', family: F,
     topics: ['zone graph', 'zonegraph lanes', 'traffic lanes', 'lane graph', 'dead end lanes', 'mass traffic lanes', 'crowd lanes', 'road lanes check'],
     whenToUse: ['After placing or editing Zone Shapes (or roads), before running Mass crowds or traffic on them: find lanes that lead nowhere, cannot be reached, are too narrow or tight, float or run into walls.'],
     whenNotToUse: ['Lanes should be made from road splines (build_lane_graph).', 'Traffic should be run on them (simulate_traffic).'],
@@ -41,7 +39,7 @@ export const LANE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: '48 lanes (2310 m) in 1 parts; no problems.', verdict: 'ok' },
   }),
   buildRecord({
-    id: 'build_environment.build_lane_graph', action: 'build_lane_graph', family: F,
+    action: 'build_lane_graph', family: F,
     topics: ['zone graph from roads', 'make traffic lanes', 'road network lanes', 'zone shapes from splines', 'intersections', 'mass traffic setup'],
     whenToUse: ['Road splines are laid out and need ZoneGraph lanes with working intersections for Mass traffic or crowds.'],
     whenNotToUse: ['The lanes exist and should be checked (verify_lane_graph).'],
@@ -64,7 +62,7 @@ export const LANE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: '3 road shapes and 1 intersections from 2 roads; verify_lane_graph: problems.' },
   }),
   buildRecord({
-    id: 'build_environment.simulate_traffic', action: 'simulate_traffic', family: F,
+    action: 'simulate_traffic', family: F,
     topics: ['traffic simulation', 'gridlock', 'traffic jam', 'will cars get stuck', 'intersection deadlock', 'mass traffic test', 'car following'],
     whenToUse: ['Before shipping Mass traffic on a road network: will cars flow, jam or lock up, and where.'],
     whenNotToUse: ['The lanes themselves should be checked (verify_lane_graph).'],
@@ -88,7 +86,7 @@ export const LANE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: '40 cars for 600 s on 48 lanes: mean 1104 cm/s, 48 lanes driven; no problems.', verdict: 'ok' },
   }),
   buildRecord({
-    id: 'build_environment.populate_lanes', action: 'populate_lanes', family: F,
+    action: 'populate_lanes', family: F,
     topics: ['mass crowd on lanes', 'mass traffic cars', 'spawn pedestrians on zonegraph', 'mass spawner setup', 'crowd wander state tree', 'cars driving lanes in game', 'populate city'],
     whenToUse: ['The level has built ZoneGraph lanes and the game needs pedestrians or cars that walk or drive them, as Mass entities.'],
     whenNotToUse: ['The lanes are not built yet (build_lane_graph, or Zone Shapes and a ZoneGraph build).', 'Only a traffic forecast is wanted, without agents in the game (simulate_traffic).'],
@@ -118,7 +116,7 @@ export const LANE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: '30 car agents on 34 lanes, spawned at Begin Play by LaneCarsSpawner; ready. Watch them in Play with verify_lane_agents.', verdict: 'ready' },
   }),
   buildRecord({
-    id: 'build_environment.verify_lane_agents', action: 'verify_lane_agents', family: F,
+    action: 'verify_lane_agents', family: F,
     topics: ['are mass agents moving', 'mass crowd stuck', 'mass traffic test in play', 'agents off lane', 'zonegraph agents verify', 'crowd overlap'],
     whenToUse: ['In Play, with Mass agents on ZoneGraph lanes (populate_lanes, or a crowd set up by hand): do they move along the lanes, and where do they get stuck, leave their lane or drive through each other.'],
     whenNotToUse: ['The editor is not in Play.', 'A forecast without agents is wanted (simulate_traffic).'],
@@ -141,7 +139,7 @@ export const LANE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: '40 agents watched 15 s: 40 moved, mean 131 cm/s on 30 of 34 lanes; ok.', verdict: 'ok' },
   }),
   buildRecord({
-    id: 'build_environment.predict_streaming', action: 'predict_streaming', family: F,
+    action: 'predict_streaming', family: F,
     topics: ['world partition streaming', 'streaming pop in', 'fall through world', 'cells loaded along route', 'streaming budget', 'loading range check', 'fast travel streaming'],
     whenToUse: ['In Play in a World Partition level: will content along a route (a road, a flight path, a race) stream in before a traveller at that speed reaches it, and how much is loaded at once.'],
     whenNotToUse: ['The level is not World Partition.', 'The editor is not in Play (streaming cells are made when Play starts).'],

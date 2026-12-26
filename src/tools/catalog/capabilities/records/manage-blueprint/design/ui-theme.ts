@@ -6,10 +6,10 @@
 import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord, WIDGET_PLUGINS } from '../helpers.js';
 import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../shared/play-test-props.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 
 const FAMILY = 'widget-theme';
 const DOMAIN = 'widget';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const THEME_INPUT = {
   themePath: { type: 'string', description: 'The theme Blueprint, made when missing (default /Game/UI/BP_UITheme).' },
   widgetPaths: { type: 'array', items: { type: 'string' }, maxItems: 24, description: 'Widget Blueprints the theme styles (/Game/UI/WBP_MainMenu), at most 24.' },
@@ -30,7 +30,6 @@ const AUDIT_OUTPUT = {
 
 export const WIDGET_THEME_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'blueprint.audit_ui_theme',
     action: 'audit_ui_theme',
     family: FAMILY,
     domain: DOMAIN,
@@ -47,7 +46,6 @@ export const WIDGET_THEME_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'audit_ui_theme', themePath: '/Game/UI/BP_UITheme', widgetPaths: ['/Game/UI/WBP_MainMenu', '/Game/UI/WBP_HUD'] },
   }),
   buildRecord({
-    id: 'blueprint.compile_ui_theme',
     action: 'compile_ui_theme',
     family: FAMILY,
     domain: DOMAIN,

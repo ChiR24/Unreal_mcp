@@ -41,7 +41,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       note: { type: 'string', description: 'What the class needs before it can be used: a build, a restart, or nothing.' },
       nextCall: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The call that writes the class\'s code: system_control edit_cpp_class with its className.' },
     },
-    outputRequired: [],
     effect: 'write',
     behavior: { longRunning: true },
     costLatency: 'long-running',
@@ -77,7 +76,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       users: { type: 'array', items: { type: 'string' }, description: 'With CLASS_IN_USE: what uses it, up to 20 (actor X in /Game/Maps/L_Main, Blueprint /Game/BP_Door is built on it, /Game/BP_Spawner points at it, <file> includes or names it).' },
       note: { type: 'string', description: 'What happens next: the class stays loaded until a build of the editor target and a restart.' },
     },
-    outputRequired: [],
     effect: 'destructive',
     costLatency: 'interactive',
     exampleInput: { action: 'remove_cpp_class', className: 'AProbeActor' },
@@ -131,7 +129,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       compileResult: { type: 'string', description: 'success, no_changes or failure (Live Coding adds its other results).' },
       classPath: { type: 'string', description: 'The class\'s path (/Script/<Module>.<Name>) after the compile.' },
     },
-    outputRequired: [],
     effect: 'write',
     // Compiled into the editor, the code runs with the editor's full rights, as a Python script does: the same consent,
     // and new code needs Destructive as well as Write, since it can delete what Write cannot.
@@ -221,7 +218,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       targetCreated: { type: 'boolean', description: 'With executableName: true when this call wrote that target file (it stays in the project).' },
       warnings: { type: 'array', items: { type: 'string' }, description: 'Each level the game opens by its name alone, which this cook leaves out: the files that name it and the fix. The progress message at the start says them too, while a cancel still saves the run.' },
     },
-    required: [],
     effect: 'write',
     behavior: { longRunning: true },
     costLatency: 'long-running',
@@ -266,7 +262,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       mapsLoaded: { type: 'array', items: { type: 'string' }, description: 'launch_build only: every map the game logged a LoadMap for, in order; empty means it never reached a level. Absent when the game wrote no log.' },
       psoRecordings: { type: 'array', items: { type: 'string' }, description: 'launch_build logPso only: the pipeline state recordings (*.rec.upipelinecache) the game has saved under the archive so far; bundle_pipeline_cache takes them.' },
     },
-    required: [],
     effect: 'read',
     dispatchAction: 'system_control',
     exampleInput: { action: 'package_status', jobId: '0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0' },
@@ -323,7 +318,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       seconds: { type: 'number', description: 'Length of the run in seconds.' },
       logPso: { type: 'boolean', description: 'Whether the run records its pipeline states.' },
     },
-    required: [],
     effect: 'write',
     costLatency: 'interactive',
     costResources: 'medium',
@@ -352,7 +346,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       stableKeyFiles: { type: 'array', items: { type: 'string' }, description: 'The cook\'s stable shader key files read.' },
       warnings: { type: 'array', items: { type: 'string' }, description: 'Shader formats recorded that got no cache, and why.' },
     },
-    required: [],
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'system_control',
@@ -373,7 +366,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       maxTests: { type: 'number', description: 'Run at most this many of the matching tests, in the order the editor lists them (default 50, at most 200); matched says how many there were.' },
       timeoutSeconds: { type: 'number', description: 'Stop a test still running after this many seconds and count it failed (default 60, at most 600). A test that holds the editor through its whole run cannot be stopped: it finishes, is counted failed for the time alone, and its note says so and whether its own checks held (the held-out search test runs eight minutes this way).' },
     },
-    required: [],
     outputProps: {
       tests: {
         type: 'array',
@@ -419,7 +411,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['New editor log lines must be streamed as they arrive.'],
     whenNotToUse: ['A one-shot historical log read is needed.'],
     inputProps: {},
-    required: [],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_logs',
@@ -434,7 +425,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A log subscription made with subscribe must end.'],
     whenNotToUse: ['No subscription is active.'],
     inputProps: {},
-    required: [],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_logs',
@@ -467,7 +457,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       },
       runsBack: { type: 'number', description: 'With source previous: how many editor runs back to read (default 1, max 20). After a crash and one more restart, the crashed run is 2.' },
     },
-    required: [],
     outputProps: {
       lines: { type: 'array', items: { type: 'string' }, description: 'Matching lines as "[seconds since start] Category: Verbosity: message", oldest first.' },
       returned: { type: 'number', description: 'How many lines were returned.' },
@@ -502,7 +491,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       root: { type: 'string', enum: ['Saved/Screenshots', 'Saved/Captures', 'Saved/EngineWire', 'Saved/Exports', 'Saved/Thumbnails', 'Saved/TextureExports', 'Saved/VideoCaptures', 'Saved/Profiling', 'Saved/unreal-mcp', 'tmp/unreal-mcp', 'temp/unreal-mcp'], description: 'Search only this output folder (default all of them).' },
       extension: { type: 'string', description: 'Only files with this extension, e.g. png or json (a leading dot is ignored, case-insensitive).' },
     },
-    required: [],
     outputProps: {
       files: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each file: path (project-relative, what read_output_file and delete_output_file take), sizeBytes, modified (ISO 8601). Newest first.' },
       total: { type: 'number', description: 'How many files match the root and extension filters, across all pages.' },
@@ -575,7 +563,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       path: { type: 'string', description: 'The file: project-relative as list_output_files shows it (Saved/Screenshots/check.png), or the absolute path inside the project a reply named.' },
       paths: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'Several files, each as path takes it, deleted in one call; each gets its own entry in results. Takes precedence over path.' },
     },
-    required: [],
     requiredOneOf: ['path', 'paths'],
     outputProps: {
       path: { type: 'string', description: 'With path: the file that was deleted.' },
@@ -611,7 +598,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       slotName: { type: 'string', description: 'Slot to read, as listed: its file name without .sav. Omit to list every slot.' },
       userIndex: { type: 'integer', minimum: 0, description: 'User index the game saves under (default 0).' },
     },
-    required: [],
     outputProps: {
       slots: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Without slotName: each slot as {slotName, sizeBytes, modified (ISO 8601)}, newest first.' },
       count: { type: 'number', description: 'Without slotName: how many slots there are.' },
@@ -673,7 +659,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       path: { type: 'string', description: 'Content folder of the SaveGame Blueprints classes reads (default /Game); the project\'s C++ SaveGame classes are read too.' },
       checks: { type: 'array', items: { type: 'string', enum: ['classes', 'files'] }, description: 'Which checks (default both). Another name is INVALID_ARGUMENT. A caller held to content paths audits only its classes (its default): Saved/SaveGames holds every caller\'s slots, so files is refused it (PATH_NOT_PERMITTED).' },
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', description: 'issues when a finding is a defect, else clean.' },
       findings: { type: 'array', description: 'Findings: {check, kind, defect, subject, detail}.', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } },
@@ -698,7 +683,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       category: { type: 'string', description: 'Same as categoryName; categoryName wins when both are given.' },
       enabled: { type: 'boolean', description: 'Show (true, default) or hide (false) the category in game.' },
     },
-    required: [],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     dispatchAction: 'manage_debug',
@@ -749,7 +733,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       coveredBy: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'For each editor call the script makes (unreal.X.method), the capability that does the same work, as {call, capability, does}; a call no capability matched is listed in uncovered and kept as a capability gap.' },
       uncovered: { type: 'array', items: { type: 'string' }, description: 'The script\'s editor calls no capability matched.' },
     },
-    required: [],
     requiredOneOf: ['code', 'file'],
     effect: 'write',
     // The one capability that can do anything at all: a grant for each run. A
@@ -786,10 +769,8 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       searches: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Those searches, most asked first, at most 50 (none for a caller held to path prefixes: they are other callers\' words): each as {query, times, nearest (the capabilities its first rows named), time (last asked)}.' },
       logPath: { type: 'string', description: 'The log file.' },
     },
-    outputRequired: [],
     effect: 'read',
     costLatency: 'interactive',
-    costResources: 'low',
     exampleInput: { action: 'list_capability_gaps', recent: 2 },
     exampleOutput: { success: true, message: '3 Python run(s), 1 with editor calls no capability covers (1 distinct); 1 search(es) no capability clearly matched', runs: 3, runsWithGaps: 1, unclearSearches: 1, searches: [{ query: 'colorblind mode', nearest: ['control_editor.configure_viewport'], time: '2026-12-22T10:15:00.000Z', times: 2 }], uncovered: [{ call: 'get_bounding_box', runs: 1, purposes: ['read every mesh\'s bounds'] }], passedBy: [{ capability: 'control_actor.spawn', runs: 2 }], recent: [], logPath: 'C:/Projects/MyGame/Saved/EngineWire/CapabilityGaps.jsonl' },
   }),
@@ -818,7 +799,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       appliedToConsoleVariable: { type: 'boolean', description: 'Whether a console variable of that name was set too.' },
       appliedToLiveConfig: { type: 'boolean', description: 'Whether the running editor\'s config has it, for a key no settings object holds.' },
     },
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'system_control',
@@ -841,7 +821,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       fov: { type: 'number', minimum: 5, maximum: 170, description: 'That camera\'s horizontal field of view in degrees (5-170), set first; it stays until the editor restarts. The square shows as much across as down.' },
       size: { type: 'integer', minimum: 64, maximum: 1024, description: 'Side of the square picture in pixels (default 512; the editor\'s own capture writes 192).' },
     },
-    required: [],
     outputProps: {
       path: { type: 'string', description: 'The file written: <ProjectDir>/<ProjectName>.png.' },
       width: { type: 'number', description: 'Width of the picture in pixels.' },
@@ -849,7 +828,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       imageBase64: { type: 'string', description: 'The picture as PNG, base64; returned as an image.' },
       mimeType: { type: 'string', description: 'image/png.' },
     },
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'system_control',
@@ -870,7 +848,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       section: { type: 'string', description: 'Settings section: a class path such as /Script/EngineSettings.GameMapsSettings, or its class name (GameMapsSettings).' },
       category: { type: 'string', description: 'A section by friendly name instead of section: general, maps, packaging, rendering, input, physics, collision, audio, engine, navigation.' },
     },
-    required: [],
     // The local TS wrapper re-dispatches to system_control; the native Ui
     // project-settings handler (UiHandlersProjectSettings.cpp:18-57) returns a
     // settings object with engine/project identity plus GameUserSettings values.
@@ -890,7 +867,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       attributionCertain: { type: 'boolean', description: 'With layers: false when the files read here do not add up to the value the engine holds (a layer this does not read set it).' },
       hint: { type: 'string', description: 'How to get a full section dump.' },
     },
-    outputRequired: [],
     effect: 'read',
     costLatency: 'interactive',
     dispatchAction: 'system_control',
@@ -918,7 +894,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       autoExposure: { type: 'boolean', description: 'Auto exposure on by default.' },
       motionBlur: { type: 'boolean', description: 'Motion blur on by default.' },
     },
-    required: [],
     outputProps: {
       settings: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Every setting above as it reads after the call, by the same names and values.' },
       changed: { type: 'array', items: { type: 'string' }, description: 'The settings this call changed.' },
@@ -926,7 +901,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       unavailable: { type: 'array', items: { type: 'string' }, description: 'Settings this engine version does not have; nothing was written for them.' },
       note: { type: 'string', description: 'A setting that cannot work as set, such as Lumen without distance fields or hardware ray tracing.' },
     },
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
     dispatchAction: 'system_control',
@@ -949,7 +923,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       dataValidation: { type: 'boolean', description: 'Also run Data Validation on every asset that loads (default false): an asset row gains dataValidation (valid, invalid or notValidated, the last when no validator checks that kind of asset) with its errors and warnings, a folder row the count of each verdict and issues (up to 20 assets with errors or warnings). An invalid asset makes its row invalid. Blueprints are also read by lint_blueprint\'s rules (lines starting EngineWire lint; a While Loop that never ends is an error). Refused (DATAVALIDATION_PLUGIN_NOT_ENABLED, nothing checked) where the project has turned the Data Validation plugin off.' },
       materialUsage: { type: 'boolean', description: 'Also list the material usage flags the assets\' meshes need and their materials lack (default false): a Nanite static mesh\'s slots, a skeletal mesh\'s (MorphTargets too, for the slots one of its morph targets moves: a face goes to the default material once a morph plays), a Blueprint\'s mesh components and a map\'s placed actors\' components (Nanite, instanced, spline or skeletal; a map\'s rows name the component as <actor label>.<component>), and the materials a Blueprint\'s graphs give a mesh component at run time (a Set Material node and the like, given the material as its own value; the row names the node as <graph>.<node title> in component): the usage of the component\'s kind (skeletal, instanced, spline) and, when the node\'s target is one of the Blueprint\'s own components, Nanite for a static mesh with Nanite on and MorphTargets for a slot a morph target moves. The rows are materialUsage [{material, usage, property, unsaved, component, asset}] (a folder: at most 40, with materialUsageCount). The editor sets such a flag only while it draws the mesh outside play, so a mesh that only appears in play draws the default material there and in a cooked game; material.set_material_property (materialProperty usage, with the row\'s material and usage) sets one and saves it. unsaved true: the flag is set in the editor but that material has unsaved changes, so it may not be on disk yet; save it (control_editor save_all with assetPaths). On UE 5.8 a material instance holds its own flags, so material names the instance; before, its base material. A missing flag makes its row invalid.' },
     },
-    required: [],
     outputProps: {
       isValid: { type: 'boolean', description: 'True when every path loaded (and, with dataValidation, none was invalid; with materialUsage, no flag was missing).' },
       results: {
@@ -982,7 +955,6 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Lumen GI must refresh the scene capture.'],
     whenNotToUse: ['A full lighting build is needed (use build_lighting via build_environment).'],
     inputProps: {},
-    required: [],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
     costLatency: 'interactive',

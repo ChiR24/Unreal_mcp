@@ -5,8 +5,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
-
-const ROWS = (description: string) => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
+import { reflectedRows as ROWS } from '../shared/schema-props.js';
 
 export const FUZZ_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
@@ -29,7 +28,6 @@ export const FUZZ_RECORDS: readonly CapabilityRecordSource[] = [
       functions: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 64, description: 'The functions and custom events to call, a parent Blueprint\'s included (default: the Blueprint\'s own that take inputs, at most 64).' },
       maxCalls: { type: 'number', minimum: 1, maximum: 500, description: 'Calls at most, across every function (default 200).' },
     },
-    required: [],
     requiredOneOf: ['actorName', 'blueprintPath'],
     outputProps: {
       target: { type: 'string', description: 'The actor called.' },
@@ -41,7 +39,6 @@ export const FUZZ_RECORDS: readonly CapabilityRecordSource[] = [
       stoppedBy: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: '{function, inputs}: the call after which the actor was gone, or Play was ending.' },
       seconds: { type: 'number', description: 'Real seconds the calls took.' },
     },
-    outputRequired: [],
     effect: 'write', behavior: { longRunning: true },
     costLatency: 'long-running', // up to 20 s of calls
     costResources: 'medium',

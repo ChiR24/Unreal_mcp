@@ -6,12 +6,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
+import { reflectedRows as ROWS, num as NUM, str as STR } from '../../shared/schema-props.js';
 
 const T = 'animation_physics';
 const F = 'mutable';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
 
 const SWEEP: Record<string, JsonObject> = {
   maxInstances: { type: 'integer', minimum: 1, maximum: 1024, description: 'At most this many instances: the default, each option alone, then option pairs (default 64).' },
@@ -36,7 +34,7 @@ const CHECKS: Record<string, JsonObject> = {
 
 export const MUTABLE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.verify_customizable_object`, action: 'verify_customizable_object', family: F,
+    parentTool: T, action: 'verify_customizable_object', family: F,
     topics: ['check mutable character', 'customizable object options', 'character customization test', 'mutable instance fails', 'customization option does nothing'],
     summary: 'Check a Mutable customizable object as players meet it: compiled now (compile_failed with the compiler\'s errors; its warnings are notes), then instances generated for the default, for every option of every enum and bool parameter alone, and for pairs of options of two parameters not yet seen together, up to maxInstances (pairs_not_covered notes the rest). An instance Mutable fails to generate (generation_failed), one with no triangles (empty_mesh), an option whose instance looks exactly like the default (same meshes, sizes and materials: dead_option) and an instance over maxTriangles, maxBones or maxMaterials (over_budget) are problems; slow instances and parameters with nothing to step through (floats, colours, textures, meshes: unswept) are notes. One row per instance.',
     whenToUse: ['A character customization should be checked before it ships: broken or invisible combinations, options that do nothing, budgets.'],
@@ -44,12 +42,12 @@ export const MUTABLE_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { objectPath: STR('The customizable object.'), ...SWEEP },
     required: ['objectPath'],
     outputProps: CHECKS, outputRequired: ['verdict'],
-    effect: 'read', latency: 'long-running', resources: 'high', editorStates: ['edit'], plugins: ['Mutable'], behavior: { longRunning: true },
+    effect: 'read', latency: 'long-running', resources: 'high', plugins: ['Mutable'], behavior: { longRunning: true },
     exampleInput: { action: 'verify_customizable_object', objectPath: '/Game/Characters/CO_Hero', maxTriangles: 60000 },
     exampleOutput: { success: true, message: 'CO_Hero: 24 instances of 4 choices; problems.', verdict: 'problems', problems: [{ check: 'dead_option', count: 1, text: 'Options that change nothing from the default: the choice is offered but does nothing.', at: ['Gloves=Leather looks the same as Gloves=None'] }], instances: 24 },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.make_customizable_object`, action: 'make_customizable_object', family: F,
+    parentTool: T, action: 'make_customizable_object', family: F,
     topics: ['make mutable character', 'create customizable object', 'character customization from mesh', 'mutable material options'],
     summary: 'Make a Mutable customizable object from a skeletal mesh, authored on its graph as the Customizable Object editor does it: a skeletal mesh component (componentName, default Body) whose mesh Mutable builds from the sections of a skeletal mesh parameter (meshParameter, default BodyMesh, the mesh by default), each section drawn with the mesh\'s own material (the engine default where it has none) or, with looks, switched by an enum parameter (lookParameter, default Look) between copies drawn with each look\'s material. The object is saved at objectPath (default the mesh\'s path plus _CO, made unique if taken), compiled and swept as verify_customizable_object sweeps, and answers with that verdict. Refused with ASSET_NOT_FOUND, INVALID_ARGUMENT, BUILD_FAILED (this engine\'s Mutable editor lacks a node or refuses a wire), PIE_ACTIVE, MUTABLE_NOT_BUILT (the EngineWireMutable bridge plugin is off: enable_plugin Mutable turns it on) or ENGINE_VERSION_UNSUPPORTED (this engine\'s Mutable predates the API the pack builds on).',
     whenToUse: ['A character should get customization options to build on, or a customization pipeline should be tested end to end.'],
@@ -66,7 +64,7 @@ export const MUTABLE_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['meshPath'],
     outputProps: { ...CHECKS, saved: { type: 'boolean', description: 'The object was saved.' } },
     outputRequired: ['verdict', 'objectPath'],
-    effect: 'write', latency: 'long-running', resources: 'high', editorStates: ['edit'], plugins: ['Mutable'], behavior: { idempotency: 'non-idempotent', longRunning: true },
+    effect: 'write', latency: 'long-running', resources: 'high', plugins: ['Mutable'], behavior: { idempotency: 'non-idempotent', longRunning: true },
     exampleInput: { action: 'make_customizable_object', meshPath: '/Game/Hero/SK_Hero', looks: [{ name: 'Plain', material: '/Game/Hero/M_Plain' }, { name: 'Gold', material: '/Game/Hero/M_Gold' }] },
     exampleOutput: { success: true, message: 'SK_Hero_CO: 2 instances of 1 choices; ok.', verdict: 'ok', objectPath: '/Game/Hero/SK_Hero_CO.SK_Hero_CO', instances: 2, saved: true },
   }),

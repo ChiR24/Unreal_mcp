@@ -4,12 +4,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS, bool, num } from '../shared/schema-props.js';
 
 const T = 'manage_networking' as const;
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const STRINGS = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
-const bool = (description: string): JsonObject => ({ type: 'boolean', description });
-const num = (description: string): JsonObject => ({ type: 'number', description });
 
 const SCOPE: Record<string, JsonObject> = {
   paths: STRINGS('Content folders whose Blueprints are checked (default ["/Game"]; [] for none).'),
@@ -39,7 +37,6 @@ export const IRIS_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Before turning Iris on, or after: to find what breaks or slows down when a project moves to Iris.', 'A replicated struct arrives wrong or empty under Iris.'],
     whenNotToUse: ['A Blueprint\'s legacy replication mistakes (audit_replication); Iris should be turned on (configure_iris).'],
     inputProps: { ...SCOPE },
-    required: [],
     outputProps: CHECKS, outputRequired: ['verdict'],
     effect: 'read', costLatency: 'interactive',
     exampleInput: { action: 'verify_iris', paths: ['/Game/Weapons'], structs: ['FHitResult'] },
@@ -59,7 +56,6 @@ export const IRIS_RECORDS: readonly CapabilityRecordSource[] = [
       clearReplicationGraph: bool('Clear the Replication Graph the game net driver names, for this session and in DefaultEngine.ini (default false).'),
       ...SCOPE,
     },
-    required: [],
     outputProps: { ...CHECKS, changed: ROWS('Each console variable set: variable, from, to.'), persisted: STRINGS('Settings written to DefaultEngine.ini.') },
     outputRequired: ['verdict', 'changed'],
     effect: 'write', costLatency: 'interactive',

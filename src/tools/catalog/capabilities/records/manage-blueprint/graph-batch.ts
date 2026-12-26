@@ -10,17 +10,14 @@
  * recipes through this same batch.
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { BP_PLUGINS, RUN_TIME_USAGE_OUT, buildRecord } from './helpers.js';
+import { RUN_TIME_USAGE_OUT, buildRecord } from './helpers.js';
 import { P } from './properties.js';
-
-const ITEM = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
+import { REFLECTION_BOUNDARY as ITEM } from '../shared/schema-props.js';
 
 export const GRAPH_BATCH_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'blueprint.build_graph',
     action: 'build_graph',
     family: 'graph',
-    domain: 'blueprint',
     topics: ['batch graph edit', 'build event graph', 'wire many nodes', 'blueprint graph batch', 'function with body'],
     summary: 'Run many graph edits in one call: add variables, functions (with their bodies), events and event dispatchers, create nodes, connect pins, set pin defaults and node properties, with $id references between steps. dryRun checks a batch without running any step.',
     whenToUse: ['More than a couple of nodes or links must be added to one Blueprint graph.', 'A new function and the nodes inside it must be built in one call.', 'A long batch should be checked before it runs (dryRun: every problem at once, nothing changed).'],
@@ -93,12 +90,10 @@ export const GRAPH_BATCH_RECORDS: readonly CapabilityRecordSource[] = [
       wouldCreate: { type: 'number', description: 'dryRun: the nodes the batch would create.' },
       problems: { type: 'array', items: ITEM, 'x-unreal-reflection-boundary': true, description: 'dryRun: every step that would fail a check, each with index, edit, errorCode and error.' },
     },
-    outputRequired: [],
     effect: 'write',
     behavior: { idempotency: 'non-idempotent', safeToRetry: false },
     latency: 'interactive',
     resources: 'medium',
-    plugins: BP_PLUGINS,
     exampleInput: {
       action: 'build_graph',
       blueprintPath: '/Game/Blueprints/BP_Gate',

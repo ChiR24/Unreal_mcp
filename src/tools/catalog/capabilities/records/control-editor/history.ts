@@ -22,7 +22,6 @@ export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The most recent editor action must be reversed.'],
     whenNotToUse: ['There is nothing to undo.'],
     inputProps: {},
-    required: [],
     effect: 'write',
    
     outputProps: STEP_OUT,
@@ -34,7 +33,6 @@ export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A previously undone action must be re-applied.'],
     whenNotToUse: ['There is nothing to redo.'],
     inputProps: {},
-    required: [],
     effect: 'write',
    
     outputProps: STEP_OUT,
@@ -50,7 +48,6 @@ export const HISTORY_RECORDS: readonly CapabilityRecordSource[] = [
       op: { type: 'string', enum: ['begin', 'status', 'rollback', 'end'], description: 'begin opens the restore point, status lists what changed since it (the default), rollback undoes it, end closes it.' },
       label: { type: 'string', description: 'Name for the restore point (begin); default restore point.' },
     },
-    required: [],
     effect: 'write',
     outputProps: {
       label: { type: 'string', description: 'The name of the restore point.' },

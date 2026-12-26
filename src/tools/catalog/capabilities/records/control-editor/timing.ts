@@ -41,7 +41,6 @@ export const TIMING_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The simulation must advance a fixed number of frames.'],
     whenNotToUse: ['Real-time simulation is preferred.'],
     inputProps: { steps: P.steps },
-    required: [],
     effect: 'write', editorStates: RUNNING,
    
     exampleInput: { action: 'step_frame', steps: 1 },
@@ -56,7 +55,6 @@ export const TIMING_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The simulation must advance exactly one frame.'],
     whenNotToUse: ['Multiple frames are needed (use step_frame with steps).'],
     inputProps: { steps: P.steps },
-    required: [],
     effect: 'write', editorStates: RUNNING,
    
     exampleInput: { action: 'single_frame_step', steps: 1 },

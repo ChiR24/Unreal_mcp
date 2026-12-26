@@ -6,13 +6,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
+import { reflectedRows as ROWS, num as NUM, str as STR, reflectedObject as OBJ } from '../../shared/schema-props.js';
 
 const T = 'manage_character';
 const F = 'gameplay_camera';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
-const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
 
 const PROBE_INPUT: Record<string, JsonObject> = {
   targets: { type: 'array', items: { type: 'string' }, description: 'Actors (enemies, objectives) the camera should keep in view; each gets a row of how often it was on screen and seen.' },
@@ -42,13 +39,12 @@ const PROBE = 'The probe: the player\'s pawn is put back where it stood and the 
 
 export const CAMERA_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.verify_gameplay_camera`, action: 'verify_gameplay_camera', family: F,
+    parentTool: T, action: 'verify_gameplay_camera', family: F,
     topics: ['check gameplay camera', 'camera feel', 'camera clipping through walls', 'camera jitter', 'player hidden behind wall', 'combat framing', 'third person camera check', 'camera keeps enemy in view'],
     summary: `Measure the camera the player sees in a running Play session. ${PROBE} Problems: occluded (the player hidden 0.2 s or more), clipping (the near plane inside a wall), lost_player (outside the middle 90% of the frame, or behind), pop (the camera jumping 30 cm or more beyond the player's own move: an arm snapping), jitter, whip (turning faster than maxTurnDegS), fov_jump. Notes: brief_occlusion, roll, pawn_still (the player hardly moved: movement off or boxed in, so the camera was seen only standing), player_small, player_large, target_out_of_frame. Refused with NOT_PLAYING, NO_PLAYER_PAWN or NOT_FOUND.`,
     whenToUse: ['A game camera should be checked for feel: clipping, jitter, losing the player, keeping the enemy in view.', 'A camera change should be compared with before (the numbers repeat).'],
     whenNotToUse: ['The camera should be fixed (tune_gameplay_camera).', 'A Character has no camera yet (configure_character camera_component).', 'The player is lost at a moment of the game (a launch, a long fall), which the probe does not play: control_actor sample_motion with a judge clause on outOfPicture watches it.'],
     inputProps: PROBE_INPUT,
-    required: [],
     outputProps: { ...MEASURED, pawn: STR('The pawn probed.'), cameraManager: STR('The player camera manager\'s class.') },
     outputRequired: ['verdict'],
     effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['pie'],
@@ -56,7 +52,7 @@ export const CAMERA_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: 'Probed the camera on BP_Hero_C_0 for 7.0 s: problems.', verdict: 'problems', problems: [{ check: 'clipping', count: 12, text: 'Samples with the camera\'s near plane inside blocking geometry: the view cuts into walls.', at: ['3.12 s'] }], distanceCm: 402.5, playerScreenHeight: 0.34, targets: [{ target: 'Boss', onScreen: 0.62, seen: 0.55 }] },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.tune_gameplay_camera`, action: 'tune_gameplay_camera', family: F,
+    parentTool: T, action: 'tune_gameplay_camera', family: F,
     topics: ['tune gameplay camera', 'fix camera clipping', 'fix camera jitter', 'spring arm tuning', 'camera too close or too far', 'fix the player camera while playing', 'improve camera feel', 'auto tune camera'],
     summary: `Tune the player pawn's spring arm in a running Play session by measuring it. ${PROBE} The arm is scored by verify_gameplay_camera's findings (clipping, pop and lost_player weigh three times), hidden samples, targets not seen and how far the player's size on screen is from playerScreenHeight; then, for rounds rounds, each change (collision test on, the arm fitted to the player's size, the arm 25% longer or shorter, the socket 40 cm higher, camera lag on or off or tighter, rotation lag on or off) is probed and kept when it scores better. With apply (default) the kept arm is written to the pawn's Blueprint (the component template, in whichever parent Blueprint adds it), compiled and saved, and the live arm keeps it. Refused with NOT_PLAYING, NO_PLAYER_PAWN, NOT_TUNABLE (no spring arm) or NOT_FOUND.`,
     whenToUse: ['A third person camera clips, pops, loses the player or frames them too small or large, and should be fixed.'],
@@ -66,7 +62,6 @@ export const CAMERA_RECORDS: readonly CapabilityRecordSource[] = [
       rounds: { type: 'number', minimum: 1, maximum: 8, description: 'Passes over the changes (default 3); each pass probes every change.' },
       apply: { type: 'boolean', description: 'Write the kept arm to the Blueprint and save it (default true); false only reports.' },
     },
-    required: [],
     outputProps: {
       verdict: MEASURED.verdict,
       scoreBefore: NUM('The score before (lower is better; 0 is a clean probe at the wanted size).'),

@@ -71,7 +71,6 @@ export const RESULT_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['handle', 'total', 'matched', 'rows', 'stale'],
     effect: 'read',
-    dispatchAction: 'query_result',
     exampleInput: { action: 'query_result', handle: '3F2A9C1E-7B44-4C0A-8E1F-3B62D9C7E10B', where: [{ field: 'class', op: 'contains', value: 'Light' }], groupBy: 'class', aggregates: [{ op: 'max', field: 'location.z' }] },
     exampleOutput: { success: true, message: '212 of 5130 rows match.', handle: '3F2A9C1E-7B44-4C0A-8E1F-3B62D9C7E10B', total: 5130, matched: 212, rows: [], groupBy: 'class', groupCount: 3, groups: [{ value: 'PointLight', count: 180, 'max(location.z)': 1240 }], stale: false, changedSince: [] },
   }),

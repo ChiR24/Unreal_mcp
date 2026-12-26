@@ -6,7 +6,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
-import { DOMAIN, P, PLACEMENT_FACTS } from './properties.js';
+import { ACTOR, P, PLACEMENT_FACTS } from './properties.js';
 
 const FAMILY_TRANSFORM = 'transform';
 const FAMILY_PHYSICS = 'physics';
@@ -103,10 +103,9 @@ const TRANSFORM_OUTPUT_PROPS = {
 
 export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_transform',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_TRANSFORM,
     topics: ['move actor', 'set actor location', 'set position', 'rotate actor', 'set rotation', 'scale actor', 'teleport actor', 'translate'],
     aliases: ['control_actor.move', 'control_actor.move_actor'],
@@ -114,7 +113,6 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['An actor must be moved, rotated, or rescaled in one call.', 'Several actors each need their own new location, rotation or scale (actors).', 'A group of actors must shift, turn or rescale by the same amount (actorNames with offset, rotation or scale).'],
     whenNotToUse: ['Only the transform needs to be read (use get_transform).'],
     inputProps: TRANSFORM_INPUT,
-    required: [],
     requiredOneOf: ['actorName', 'actors', 'actorNames'],
     effect: 'write',
     behavior: { idempotency: 'non-idempotent', safeToRetry: false }, // offset moves on from where the actor stands
@@ -123,16 +121,14 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: TRANSFORM_OUTPUT,
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'teleport_actor',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_TRANSFORM,
     summary: 'Alias of set_transform. The bridge dispatches both names to the same handler.',
     whenToUse: ['Preferred when callers use the teleport_actor verb.'],
     whenNotToUse: ['Use set_transform to avoid alias normalization.'],
     inputProps: TRANSFORM_INPUT,
-    required: [],
     requiredOneOf: ['actorName', 'actors', 'actorNames'],
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
@@ -141,16 +137,14 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: TRANSFORM_OUTPUT,
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_actor_location',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_TRANSFORM,
     summary: 'Alias of set_transform (location-only intent); normalizes to set_transform.',
     whenToUse: ['An actor must be moved to a new location.'],
     whenNotToUse: ['Use set_transform for the full transform verb.'],
     inputProps: TRANSFORM_INPUT,
-    required: [],
     requiredOneOf: ['actorName', 'actors', 'actorNames'],
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
@@ -159,16 +153,14 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: TRANSFORM_OUTPUT,
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_actor_rotation',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_TRANSFORM,
     summary: 'Alias of set_transform (rotation-only intent); normalizes to set_transform.',
     whenToUse: ['An actor must be rotated.'],
     whenNotToUse: ['Use set_transform for the full transform verb.'],
     inputProps: TRANSFORM_INPUT,
-    required: [],
     requiredOneOf: ['actorName', 'actors', 'actorNames'],
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
@@ -177,16 +169,14 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: TRANSFORM_OUTPUT,
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_actor_scale',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_TRANSFORM,
     summary: 'Alias of set_transform (scale-only intent); normalizes to set_transform.',
     whenToUse: ['An actor must be rescaled.'],
     whenNotToUse: ['Use set_transform for the full transform verb.'],
     inputProps: TRANSFORM_INPUT,
-    required: [],
     requiredOneOf: ['actorName', 'actors', 'actorNames'],
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
@@ -195,10 +185,9 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: TRANSFORM_OUTPUT,
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'get_transform',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_TRANSFORM,
     topics: ['actor location', 'read actor location', 'actor position', 'actor rotation', 'where is the actor'],
     summary: 'Read the world transform (location, rotation, scale) of an actor.',
@@ -207,10 +196,8 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { actorName: P.pieActorName },
     // A group of one is required actorName. The fold with sample_motion keeps a group only when every member
     // has one, so this keeps the folded record refusing a call with neither actorName nor spawnOf.
-    required: [],
     requiredOneOf: ['actorName'],
     outputProps: { location: P.location, rotation: P.rotation, scale: P.scale },
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'get_transform', actorName: 'Cube1' },
     exampleOutput: { success: true, message: 'Transform for Cube1', location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
@@ -221,10 +208,9 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
   // polls read as a teleport back to the start.
   {
     ...buildCoreRecord({
-      parentTool: 'control_actor',
+      ...ACTOR,
       action: 'sample_motion',
       editorStates: ANY_EDITOR_STATE,
-      domain: DOMAIN,
       family: FAMILY_TRANSFORM,
       topics: ['sample motion', 'record trajectory', 'track actor over time', 'watch actor move', 'jump height', 'foot sliding', 'bone position over time', 'watch spawned actor', 'track projectile', 'what touched or overlapped an actor in play', 'player leaves the screen', 'camera loses the player'],
       summary: 'Watch an actor over game time in Play-In-Editor and return its location, velocity, rotation and chosen properties at every interval, plus start/end and min/max extents, in one call; it can also follow points on the actor (bones, sockets, components) with their height over the ground, press keys at exact game times (inputs), wait for another actor\'s property to change before it starts (startWhen), and judge the run by clauses (judge: always, ever, at a time, at the end, after an event), each ok, failed or unknown. The warnings say what the game logged while it ran, and a Blueprint runtime error names the node, graph and Blueprint that raised it.',
@@ -343,7 +329,6 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
           description: 'Clauses the run is judged by once it ends, each over the samples (1-16): "pressing Jump lifts the pawn 100-200 cm within 0.6 s" is [{"after": {"expect": "velocity.z > 0"}, "expect": "location.z in 150..250", "when": "ever", "withinSeconds": 0.6}]. Each gets ok, failed (the time and the values read) or unknown (the run ended before it could be judged, or a value it names is in no sample); judgeVerdict sums them up.',
         },
       },
-      required: [],
       requiredOneOf: ['actorName', 'spawnOf'],
       outputProps: {
         actorName: { type: 'string', description: 'The actor watched.' },
@@ -396,7 +381,6 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
         playStarted: { type: 'boolean', description: 'With startPlay: true when this call started the Play it ran in (it then ended it).' },
         playEnded: { type: 'boolean', description: 'With startPlay: whether that Play had ended when the reply was sent (false after 20 s).' },
       },
-      outputRequired: [],
       effect: 'read',
       // Watching is a read; pressing keys acts on the game, and a retry presses them again. A call runs a function as
       // call_actor_function does, so it carries that capability's destructive scope and elevated consent.
@@ -417,11 +401,10 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     }),
   },
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'apply_force',
     topics: ['push actor', 'apply impulse', 'add impulse', 'kick a physics object in play'],
     editorStates: ['pie', 'simulate'],
-    domain: DOMAIN,
     family: FAMILY_PHYSICS,
     summary: 'Push a physics object in the running game with one impulse; the reply gives the mass it moved and the speed the push gave it.',
     whenToUse: ['A physics object in the running game must be pushed, knocked or launched, to see that it slides, rolls or flies as meant.'],
@@ -440,9 +423,8 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'apply_force', actorName: 'Crate1', force: [30000, 0, 0] },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'randomize_transforms',
-    domain: DOMAIN,
     family: FAMILY_TRANSFORM,
     topics: ['randomize rotation', 'random scale', 'randomize the rotation of the trees', 'vary the rocks so no two look the same'],
     summary: 'Give placed actors seeded random turns, tilts, sizes and nudges around where they stand, so scattered rocks, trees and props do not look set by hand: yaw turned by up to yaw degrees either way, pitch and roll by up to tilt, scale multiplied by a factor between scale[0] and scale[1], location moved by up to offset cm along X and Y. The same seed and the same actors in the same order give the same result. Every name is found before anything is touched; one undo step, and where each actor ends up is checked like any move.',
@@ -461,17 +443,13 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
       actors: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each actor as {actor, location [x, y, z], rotation [pitch, yaw, roll], scale [x, y, z]}, read back.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the changes are one step.' },
     },
-    outputRequired: [],
     effect: 'write',
-    costLatency: 'instant',
-    costResources: 'low',
     exampleInput: { action: 'randomize_transforms', actorNames: ['Rock_1', 'Rock_2', 'Rock_3'], yaw: 180, scale: [0.8, 1.25], seed: 7 },
     exampleOutput: { success: true, message: 'Randomized 3 actor(s).', actors: [{ actor: 'Rock_1', location: [0, 0, 0], rotation: [0, 112.4, 0], scale: [1.13, 1.13, 1.13] }] },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'align_actors',
-    domain: DOMAIN,
     family: FAMILY_TRANSFORM,
     topics: ['align actors', 'line up the actors', 'align the tops of the shelves', 'square up a row of crates', 'make the fronts flush', 'line up fence posts or pillars in a row'],
     summary: 'Line actors up on one axis, as a level designer squares up a row of crates, the tops of shelves or the fronts of buildings: each actor moves along axis only, so the edge it is aligned by (the min, max or center of its bounds, or its pivot) lands on the first actor\'s, or on value. Every name is found before anything moves (ACTOR_NOT_FOUND changes nothing); the moves are one undo step (none when nothing moves), dryRun reports them without moving, and where an actor lands is checked like any move.',
@@ -492,10 +470,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
       dryRun: { type: 'boolean', description: 'Whether nothing was moved.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the moves are one step. Absent under dryRun and when nothing moved.' },
     },
-    outputRequired: [],
     effect: 'write',
-    costLatency: 'instant',
-    costResources: 'low',
     exampleInput: { action: 'align_actors', actorNames: ['Shelf_1', 'Shelf_2', 'Shelf_3'], axis: 'z', edge: 'max' },
     exampleOutput: { success: true, message: 'Aligned 2 of 3 actor(s): their max on z = 210.0.', actors: [{ actor: 'Shelf_2', from: [300, 0, 95], to: [300, 0, 105], movedCm: 10 }], line: 210, moved: 2, dryRun: false },
   }),

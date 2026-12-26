@@ -1,7 +1,7 @@
 // Texture adjustment records: resize, levels, curves, blur, sharpen,
 // invert, desaturate, channel pack/extract, and combine.
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { ASKING_WRITE_POLICY, MEDIUM, NON_IDEMPOTENT, WRITE, bool, ex, num, r, str } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -16,7 +16,7 @@ const OTHER_FORMATS = 'Other source formats (G16, RGBA16, float, HDR) fail with 
 const READ_FORMATS = `an 8-bit BGRA8 or single-channel G8 texture (a channel_extract result, read as gray in R, G and B with alpha 255). ${OTHER_FORMATS}`;
 const EDIT_PATH = str(`Texture /Game path. Its source must be 8-bit BGRA8 or single-channel G8 (a channel_extract result); a G8 texture is rewritten as BGRA8 with its gray in R, G and B and alpha 255. ${OTHER_FORMATS}`);
 
-export const TEXTURE_ADJUST_RECORDS: readonly RecordSpec[] = [
+export const TEXTURE_ADJUST_RECORDS: readonly CapabilityRecordSource[] = [
   r('resize_texture', 'texture', 'Resize a texture to new dimensions.', schema({ sourcePath: str(`Source texture path; its source must be ${READ_FORMATS}`), name: str('Output name (default <source>_Resized).'), path: str('Package path (default the source folder).'), outputPath: str('Full output asset path; replaces name and path.'), newWidth: num('New width.'), newHeight: num('New height.'), filterMethod: str('Resampling filter.') }, ['sourcePath']), OK, WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { examples: [ex('Halve a texture to 512px', { sourcePath: T, name: 'T_Rock_512', path: TEXTURES, newWidth: 512, newHeight: 512, filterMethod: 'Bilinear' }, DONE)],
       whenToUse: ['A texture must be copied at a smaller or larger size such as 512px; the source texture is left as it is.'],

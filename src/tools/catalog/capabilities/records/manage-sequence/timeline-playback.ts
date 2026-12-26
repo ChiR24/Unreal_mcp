@@ -25,7 +25,7 @@ export const TIMELINE_PLAYBACK_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The sequence must play in game or Play In Editor: that runs through a level sequence actor placed for it, not the Sequencer preview; to play it when the player walks into an area, manage_blueprint add_behaviour sequence_trigger.'],
     inputProps: { path: P.path, startTime: START_TIME, loopMode: { type: 'string', enum: ['once', 'loop'], description: 'Sequencer loop mode for the preview: once or loop.' } },
     required: ['path'],
-    effect: 'write', latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'play', path: '/Game/Cinematics/SEQ_Master' },
   }),
   buildRecord({
@@ -40,7 +40,7 @@ export const TIMELINE_PLAYBACK_RECORDS: readonly CapabilityRecordSource[] = [
       currentFrame: { type: 'number', description: 'The display-rate frame the playhead is on, read back.' },
       cameraCut: { type: 'string', description: 'Label of the camera actor the camera cut track shows at that frame (the name control_editor screenshot camera takes). Absent when no cut covers that moment or its camera is not in the open level.' },
     },
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: SEQ_PLUGINS,
     exampleInput: { action: 'pause', path: '/Game/Cinematics/SEQ_Master' },
   }),
   buildRecord({
@@ -50,7 +50,7 @@ export const TIMELINE_PLAYBACK_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The sequence should only be paused.'],
     inputProps: { path: P.path },
     required: ['path'],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: SEQ_PLUGINS,
     exampleInput: { action: 'stop', path: '/Game/Cinematics/SEQ_Master' },
   }),
   buildRecord({
@@ -60,7 +60,7 @@ export const TIMELINE_PLAYBACK_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The speed value is not a positive number.'],
     inputProps: { path: P.path, speed: P.speed },
     required: ['path', 'speed'],
-    effect: 'write', latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_playback_speed', path: '/Game/Cinematics/SEQ_Master', speed: 0.5 },
   }),
   buildRecord({
@@ -76,7 +76,7 @@ export const TIMELINE_PLAYBACK_RECORDS: readonly CapabilityRecordSource[] = [
       playbackEnd: { type: 'integer', description: 'Playback end frame.' },
     },
     outputRequired: ['frameRate'],
-    effect: 'read', latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'read', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'get_properties', path: '/Game/Cinematics/SEQ_Master' },
     exampleOutput: { success: true, frameRate: 24, lengthInFrames: 120 },
   }),
@@ -90,7 +90,7 @@ export const TIMELINE_PLAYBACK_RECORDS: readonly CapabilityRecordSource[] = [
       playbackStart: { type: 'integer', description: 'Playback start, in display-rate frames.' },
       playbackEnd: { type: 'integer', description: 'Playback end, in display-rate frames.' } },
     required: ['path'],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_properties', path: '/Game/Cinematics/SEQ_Master', frameRate: 30 },
   }),
 ];

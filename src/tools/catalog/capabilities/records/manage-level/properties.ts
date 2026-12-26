@@ -43,7 +43,6 @@ export const P = {
   color: { type: 'array', items: { type: 'number' }, description: `Light color [r, g, b] or [r, g, b, a]. ${LIGHT_COLOR_WITH_PROPERTIES_TEXT}` } as Prop,
   location: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: LIGHT_LOCATION_TEXT } as Prop,
   rotation: { type: 'object', description: `Actor rotation {pitch, yaw, roll} or {x, y, z, w}. ${LIGHT_AIM_TEXT}`, additionalProperties: true, 'x-unreal-reflection-boundary': true, properties: { pitch: { type: 'number' }, yaw: { type: 'number' }, roll: { type: 'number' } } } as Prop,
-  quality: str('Lighting build quality: Preview, Medium, High, or Production.'),
   useWorldPartition: bool('Create the level with World Partition enabled.'),
   metadata: { type: 'object', description: 'Metadata key/value pairs to write.', additionalProperties: true, 'x-unreal-reflection-boundary': true } as Prop,
   gameMode: str('GameMode override for the level. Accepts the Blueprint asset path or its generated _C class path.'),

@@ -2,14 +2,13 @@
 // semantics), the graph with the fewest pure calls extracted and written back as graph IR edits, checked on a
 // compiled copy and, for function graphs with plain parameters, by calling the function before and after.
 
-import type { CapabilityBehaviorSource } from '../../../model.js';
-import type { RecordSpec } from '../builder.js';
+import type { CapabilityRecordSource, CapabilityBehaviorSource } from '../../../model.js';
 import { arr, arrObj, bool, ex, HIGH, r, str, WRITE_POLICY } from '../builder.js';
 import { schema } from '../../shared/record-presets.js';
 
 const LONG_WRITE: CapabilityBehaviorSource = { effect: 'write', idempotency: 'idempotent', longRunning: true, safeToRetry: true };
 
-export const BLUEPRINT_EGRAPH_RECORDS: readonly RecordSpec[] = [
+export const BLUEPRINT_EGRAPH_RECORDS: readonly CapabilityRecordSource[] = [
   r('simplify_blueprint_graph', 'asset', 'Simplify the pure math of a Blueprint\'s graphs by equality saturation: KismetMathLibrary calls (double, int and bool arithmetic, comparisons, min, max, clamp, lerp, select) are modelled with the VM\'s own semantics (a divide by zero is 0, int32 wraps), every equivalent form the rules find is kept in an e-graph, and the graph with the fewest pure calls is extracted, so duplicated pure nodes are shared and identities such as x*1 removed. Variable reads and other deterministic pure nodes are merged when equal; random and impure nodes never are. Each rewrite is applied to a transient copy, which must compile; a function graph whose parameters are double, float, int or bool values and whose nodes are all pure (besides its entry, result and reroutes) is also called before and after on the same inputs, on two transient copies so the asset\'s own defaults are never touched, and kept only when every output agrees. A dry run unless apply is true.',
     schema({
       assetPath: str('Canonical /Game path of a Blueprint.'),

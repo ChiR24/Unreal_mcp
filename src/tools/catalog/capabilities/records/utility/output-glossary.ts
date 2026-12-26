@@ -1,25 +1,4 @@
-/**
- * Semantic output-field glossary for the utility capability records.
- *
- * WHY THIS FILE EXISTS
- * `helpers.ts` used to build the OUTPUT schema with the same name-keyed
- * inference it uses for INPUTS. That inference has no entry for `success`, so
- * all 127 utility records shipped `success: { type: 'string' }` while both
- * transports write a boolean (`SetBoolField(TEXT("success"), true)` in
- * Private/Domains/{Networking,AudioAuthoring,GameFramework}/...HandlersInfo.cpp)
- * and every example declared `success: true`. The same fallback also stamped
- * `description: <fieldName>`, producing 294 degenerate descriptions.
- *
- * The fix is deliberately NOT "add success to the shared boolean set": that set
- * is keyed on bare field names and is shared with the input schema, so adding
- * `success` there would silently retype any future input named `success`. The
- * output envelope is therefore built explicitly here, and only the output side
- * consults this glossary. `helpers.ts` keeps its input inference untouched.
- *
- * The `success` / `message` wording is copied verbatim from the five already
- * correct builders (`records/core/builder.ts#outputSchema`) so the utility lane
- * is indistinguishable from them downstream.
- */
+// Utility output fields are independent of input pins. buildCoreRecord adds the shared output header.
 import type { JsonObject } from '../../model.js';
 import { str, num, bool } from '../shared/schema-props.js';
 import { OUTPUT_HEADER } from '../shared/record-presets.js';
@@ -141,7 +120,6 @@ export const UTILITY_OUTPUT_FIELDS: Readonly<Record<string, JsonObject>> = Objec
   removedCount: num('How many nodes were removed.'),
   role: str('Network role of the actor, such as ROLE_Authority.'),
   sampleRate: num('Sample rate of the inspected Sound Wave for the current platform.'),
-  serverName: str('Display name of the hosted LAN server.'),
   sessionsInfo: reflected('Current play session: localPlayerCount, inPlaySession, splitScreenEnabled (the project setting), splitScreenActive (whether the Play viewport is split now), splitScreenLayouts (the layouts for two, three and four players, in the names configure_split_screen takes) and pieInstances [{instance, netMode, url}]. Carries no online-subsystem, voice or hosting flags.'),
   spatialize: bool('Whether the inspected Sound Attenuation spatializes its source.'),
   travelURL: str('Listen-server travel URL built for the map and options.'),

@@ -6,9 +6,8 @@
  * body actually consumes - never the full parent-tool union.
  */
 import type { JsonObject } from '../../model.js';
-import { str, num, bool } from '../shared/schema-props.js';
+import { str, num, bool, int } from '../shared/schema-props.js';
 
-const int = (d: string): JsonObject => ({ type: 'integer', description: d });
 const arr = (d: string, item: JsonObject): JsonObject => ({ type: 'array', items: item, description: d });
 const vec3 = (d: string): JsonObject => ({
   type: 'object', description: d,
@@ -181,8 +180,6 @@ export const P = {
   renderTargetPath: str('Render target path string.'),
   lutPath: str('Canonical /Game LUT texture path.'),
   captureOffset: vec3('Capture offset.'),
-  aperture: num('Camera aperture (f-stop).'),
-  distance: num('Focus distance.'),
   blendWeight: num('Blend weight (0-1).'),
   screenPercentage: num('Screen percentage (0-100).'),
   minBrightness: num('Minimum brightness.'), maxBrightness: num('Maximum brightness.'),
@@ -192,7 +189,6 @@ export const P = {
   infiniteUnbound: bool('Whether the volume is infinite and unbound.'),
   collisionEnabled: bool('Whether collision is enabled.'),
   save: bool('Whether to save after the operation.'),
-  propertyValueNumber: num('Numeric property value.'),
   outputPath: str('Filesystem path the heightmap is written to.'),
   count: int('How many instances to place over the brush disc (location + radius) or the area; overrides density.'),
   hardness: num('Landscape layer hardness (0-1).'),

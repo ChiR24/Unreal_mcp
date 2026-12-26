@@ -12,6 +12,7 @@ import type { CapabilityRecordSource } from '../../../model.js';
 import { BT, aiRecord } from './builder.js';
 import { NAV } from './properties-navigation.js';
 import { AI } from './properties.js';
+import { str as OUT_STR, num as OUT_NUM, bool as OUT_BOOL } from '../../shared/schema-props.js';
 
 const A = AI;
 
@@ -36,9 +37,6 @@ export const REMOVED_OUT = {
 } as const;
 const N = NAV;
 
-const OUT_STR = (d: string) => ({ type: 'string', description: d });
-const OUT_NUM = (d: string) => ({ type: 'number', description: d });
-const OUT_BOOL = (d: string) => ({ type: 'boolean', description: d });
 const OUT_STR_ARRAY = (d: string) => ({ type: 'array', items: { type: 'string' }, description: d });
 
 export const AI_SET_RECORDS: readonly CapabilityRecordSource[] = [

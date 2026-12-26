@@ -2,7 +2,7 @@
 // comparison, usage search, recompilation, import/export, and
 // FInstancedStruct property access (issue #510, #struct-ecosystem).
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { ASKING_WRITE_POLICY, arrObj, bool, DESTRUCTIVE, DESTRUCTIVE_POLICY, ex, HIGH, LOW, MEDIUM, NON_IDEMPOTENT, proseStr, READ, READ_POLICY, r, str, WRITE } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -18,7 +18,7 @@ const OK = schema({ success: bool('Operation succeeded.'), details: { type: 'obj
 const S = '/Game/Structs/S_WeaponRow';
 const DONE = { success: true };
 
-export const STRUCT_RECORDS: readonly RecordSpec[] = [
+export const STRUCT_RECORDS: readonly CapabilityRecordSource[] = [
   r('create_struct', 'struct', 'Create a new Blueprint Struct asset.', schema({ name: str('Struct name.'), path: str('Package path (default /Game/Structs).'), structPath: str('Full asset path of the new struct, e.g. /Game/Structs/S_WeaponRow; alternative to name and path.'), members: MEMBERS, save: SAVE }, [], ['name', 'structPath']), OK, WRITE, ASKING_WRITE_POLICY, MEDIUM,
     { examples: [ex('Create a weapon row struct', { name: 'S_WeaponRow', path: '/Game/Structs', members: [{ memberName: 'Damage', memberType: 'Float' }] }, DONE)],
       whenToUse: ['A new Blueprint struct is needed; give its members up front, otherwise it keeps one placeholder member.'],

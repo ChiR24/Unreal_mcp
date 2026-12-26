@@ -33,7 +33,6 @@ export const P = {
   rotation: vec3('Rotation as [pitch, yaw, roll] in degrees.'),
   scale: vec3('Scale as [x, y, z].'),
   force: vec3('The push as [x, y, z], applied once as an impulse in kg cm/s: a 100 kg crate given [30000, 0, 0] starts at 300 cm/s along X. A body that does not simulate is made to, in the running game only.'),
-  offset: vec3('Spawn/duplicate offset as [x, y, z].'),
   componentType: str('Component class to add.'),
   componentName: str('Target component on the actor: its object name (LightComponent0), the actor\'s property that holds it (PointLightComponent), or its class when the actor has one of that class; a name that matches none is refused listing the actor\'s components.'),
   propertyName: str('Component property to read or write: a name (Intensity), or a dotted path through structs at any depth (BodyInstance.CollisionEnabled, LightmassSettings.bShadowIndirectOnly). A bare name that is not on the component itself resolves to the one struct member carrying it (CollisionEnabled reads and writes BodyInstance.CollisionEnabled); a name several structs carry is refused with the full paths to choose from.'),
@@ -47,7 +46,6 @@ export const P = {
   },
   value: { description: 'Property value (any type).' },
   visible: bool('Desired visibility state.'),
-  newName: str('New name for the duplicate or renamed actor.'),
   tag: str('Actor tag: one entry in the Tags list of an actor (not a Gameplay Tag) to add, remove, find or delete by.'),
   variables: {
     type: 'object',
@@ -140,6 +138,6 @@ export const PLACEMENT_FACTS = {
   },
 } as const;
 
-export const DOMAIN = 'actor' as const;
+export const ACTOR = { parentTool: 'control_actor', domain: 'actor' } as const;
 
 

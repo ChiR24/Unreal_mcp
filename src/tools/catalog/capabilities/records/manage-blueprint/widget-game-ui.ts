@@ -31,7 +31,6 @@ const HUD_OUT = {
 
 function hud(action: string, summary: string, defaultSlot: string, extraProps: Record<string, unknown>, example: JsonObject): CapabilityRecordSource {
   return buildRecord({
-    id: `blueprint.${action}`,
     action,
     family: FAMILY,
     domain: DOMAIN,
@@ -53,7 +52,6 @@ function hud(action: string, summary: string, defaultSlot: string, extraProps: R
     outputRequired: ['widgetPath', 'slotName', 'widgets'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action, widgetPath: '/Game/UI/WBP_HUD', ...example },
     exampleOutput: { success: true, widgetPath: '/Game/UI/WBP_HUD', slotName: defaultSlot, widgets: [defaultSlot] },

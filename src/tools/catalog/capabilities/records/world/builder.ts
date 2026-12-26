@@ -12,11 +12,8 @@ export type FoldedActionSpec = {
   readonly pins: JsonObject;
 };
 
-export type WorldRecordSpec = Omit<CoreRecordSpec, 'parentTool' | 'domain' | 'bareInput' | 'id' | 'required' | 'costLatency' | 'costResources'> & {
+export type WorldRecordSpec = Omit<CoreRecordSpec, 'parentTool' | 'domain' | 'bareInput' | 'id'> & {
   readonly parentTool: 'manage_level_structure' | 'manage_geometry' | 'manage_pcg';
-  readonly required: readonly string[];
-  readonly costLatency: NonNullable<CoreRecordSpec['costLatency']>;
-  readonly costResources: NonNullable<CoreRecordSpec['costResources']>;
   /**
    * Old action names this record replaced. Each stays callable by its own
    * name: the pins are the selector values that name implied, injected before

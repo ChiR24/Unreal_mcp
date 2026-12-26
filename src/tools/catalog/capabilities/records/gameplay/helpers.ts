@@ -1,16 +1,10 @@
-/**
- * Gameplay record builder: buildCoreRecord with the gameplay conventions (an
- * explicit id, the parent tool as the discovery domain, and an input schema
- * without the `action` discriminator).
- */
+// Gameplay uses the parent as its discovery domain and omits the action discriminator.
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord, type CoreRecordSpec } from '../core/builder.js';
 
-export type RecordSpec = Omit<CoreRecordSpec, 'domain' | 'bareInput' | 'costLatency' | 'costResources' | 'required' | 'id'> & {
-  readonly id: string;
-  readonly required: readonly string[];
-  readonly latency: NonNullable<CoreRecordSpec['costLatency']>;
-  readonly resources: NonNullable<CoreRecordSpec['costResources']>;
+export type RecordSpec = Omit<CoreRecordSpec, 'domain' | 'bareInput' | 'costLatency' | 'costResources'> & {
+  readonly latency?: CoreRecordSpec['costLatency'];
+  readonly resources?: CoreRecordSpec['costResources'];
 };
 
 export const buildRecord = ({ latency, resources, ...spec }: RecordSpec): CapabilityRecordSource =>

@@ -19,16 +19,19 @@ const SPEC: UtilityRecordSpec = {
   params: ['soundCue'],
   required: ['soundCue'],
   effect: 'write',
-  dispatchAction: 'play_sound',
-  resources: 'low',
 };
 
 describe('utility record builder', () => {
   const record = utilityRecord(SPEC);
 
-  it('routes to the declared parent tool and dispatch action', () => {
-    expect(record.routing.parentTool).toBe('manage_audio');
-    expect(record.routing.dispatchAction).toBe('play_sound');
+  it('dispatches to the parent unless an action is specified', () => {
+    expect(record.routing).toEqual({ parentTool: 'manage_audio', dispatchAction: 'manage_audio' });
+    expect(utilityRecord({ ...SPEC, dispatchAction: 'play_sound' }).routing.dispatchAction).toBe('play_sound');
+  });
+
+  it('keeps the utility action description and interactive cost', () => {
+    expect(record.schemas.input.properties.action).toEqual({ type: 'string', description: 'Action.' });
+    expect(record.cost).toEqual({ latency: 'interactive', resources: 'low' });
   });
 
   it('closes the input schema with action plus declared params', () => {

@@ -2,8 +2,7 @@
 // (plugins/EngineWire/Source/EngineWireWorld/Private/Mesh/), and verify_usd, open_usd_stage and sync_usd_stage,
 // answered by the same pack (Private/Usd/) with the OpenUSD reader of the EngineWireUSD bridge plugin.
 
-import type { JsonObject } from '../../model.js';
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { ASKING_WRITE_POLICY, arr, arrObj, bool, ex, MEDIUM, num, r, READ, READ_POLICY, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -27,7 +26,7 @@ const FILE = str('A USD file (.usd, .usda, .usdc, .usdz) on disk: absolute, or r
 const ACTOR = str('A USD Stage actor in the level, by label or name.');
 const MESH_REPORT = { type: 'object', 'x-unreal-reflection-boundary': true, description: 'check_mesh\'s reading: triangles, vertices, size, closed, volume, openEdges, holes, seamEdges, nonManifoldEdges, flippedEdges, degenerateTriangles, insideOutParts, parts, largestParts.' };
 
-export const EXTERNAL_MESH_RECORDS: readonly RecordSpec[] = [
+export const EXTERNAL_MESH_RECORDS: readonly CapabilityRecordSource[] = [
   r('harden_mesh', 'asset', 'Make a static mesh brought in from outside (USD, FBX, OBJ, glTF, a scan) sound for the engine, repairing LOD 0\'s source geometry: faces with no area are removed; faces wound against their neighbours, across shared edges and across unwelded seams (corners only lying at the same places), are turned to agree with the larger area of their piece; seams are then welded where the faces agree (UV and hard-edge seams stay); and a closed piece that encloses a negative volume (inside out: the engine culls the side a viewer sees) is turned outward. An open piece keeps the side it was authored facing, since a wall or a room seen from inside is not inside out. Turned faces take their normals with them; recomputeNormals rebuilds them all with hard edges past hardEdgeDegrees. The reply gives check_mesh\'s reading before and after, the repairs, and what remains (non_manifold edges and holes are reported, not guessed at: which faces belong together, and whether a surface is meant to be open, are modelling choices). verdict: already_sound (nothing to do), sound, or problems. closeManifold goes further, through the spatial core\'s repair (manage_geometry repair_manifold\'s, in place): exact fills holes (Liepa\'s minimum-weight triangulation), splits non-manifold edges and unions shells that pass through each other, never moving the surface; auto also rebuilds a shell that cannot be closed exactly from its winding number (remesh), and remesh rebuilds every shell. The result keeps the normals, vertex colours, UV channels (up to eight; any beyond are counted in manifold.uvChannelsDropped) and material slots, a rebuilt surface taking them from the nearest original surface of the same UV chart; the reply\'s manifold object gives the repair\'s report. dryRun reports the same and changes nothing; otherwise the change is one undo step, the mesh is rebuilt and saved (save false keeps it unsaved). Refused with NOT_A_STATIC_MESH or INVALID_ARGUMENT.',
     schema({
       meshPath: str('The static mesh asset.'),

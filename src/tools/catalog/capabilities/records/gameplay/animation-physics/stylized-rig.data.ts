@@ -5,14 +5,11 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
+import { num as NUM, str as STR, reflectedRows as ROWS, reflectedObject as BOUNDARY } from '../../shared/schema-props.js';
 
 const T = 'animation_physics';
 const F = 'auto_rig';
 const FACIAL = 'facial';
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const BOUNDARY = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
 
 const LATTICE: JsonObject = {
   type: 'object',
@@ -28,7 +25,6 @@ const LATTICE: JsonObject = {
   required: ['name'],
 };
 
-
 const CHAIN: JsonObject = {
   type: 'object',
   additionalProperties: false,
@@ -42,7 +38,6 @@ const CHAIN: JsonObject = {
   },
   required: ['start', 'end'],
 };
-
 
 const SEGMENT: JsonObject = {
   type: 'object',
@@ -70,7 +65,7 @@ const LAYER: JsonObject = {
 
 export const STYLIZED_RIG_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.compile_stylized_rig`, action: 'compile_stylized_rig', family: F,
+    parentTool: T, action: 'compile_stylized_rig', family: F,
     topics: ['ffd lattice deformer', 'free form deformation', 'lattice cage deform character', 'cartoon squash lattice', 'bernstein lattice morph targets', 'stylized rig'],
     summary: 'Write free-form deformation lattices (Sederberg and Parry 1986) into a skeletal mesh as morph targets, and prove them on what its rebuild made. Each lattice is a box fitted along the principal axes of the vertices its bones hold (or the whole mesh), grown by padding, holding points x points x points control points; a vertex at lattice coordinates (s, t, u) goes to the sum of B_i(s) B_j(t) B_k(u) P_ijk, B the Bernstein polynomials. That map is linear in the control points, so moving one control point one lattice spacing along one box axis is an exact per-vertex offset, and one morph target per movable control point and axis (named FFD_<lattice>_<i>_<j>_<k>_<X|Y|Z>, weight 1 = one spacing, negative weights move it back) makes the engine\'s GPU morph blending evaluate the lattice exactly at any mix of control point moves. A box around part of the mesh keeps its outer layer of control points still (continuity 0: C0 where the surface leaves the box) or two (continuity 1: C1), since a Bernstein volume\'s face values and first derivatives depend only on those layers; one around the whole mesh moves them all. The morphs go into the mesh\'s source data and the mesh is rebuilt. Proof (rule ffd_exact): at proofPoses random lattice poses (default 3, every movable control point up to proofReach spacings, default 0.5, along each axis) the built morph targets blended at the render vertices are held against the Bernstein sum evaluated directly there; it passes when no vertex inside the box is off by more than tolerance (default 0.05 cm), the blend is within 0.001 cm of the deltas the build was given less those under the mesh\'s morph threshold (the build drops every delta shorter than its LOD 0 MorphThresholdPosition, 0.015 cm by default, so a far control point\'s faint pull is lost; morphThreshold sets a smaller one before the build), none outside the box moves, and no morph is missing. The morphs carry position only: normals are those the mesh\'s build recomputes.',
     whenToUse: ['A stylized character or prop needs cartoon-style squash, bulge or bend deformations a skeleton cannot give (a belly, a head, a car body).', 'A lattice deformer must run in the game on the GPU, driven by morph target weights from animation curves or Blueprint.'],
@@ -96,12 +91,12 @@ export const STYLIZED_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       seconds: NUM('Time taken, s.'),
     },
     outputRequired: ['verdict', 'rules', 'lattices'],
-    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'compile_stylized_rig', skeletalMeshPath: '/Game/Characters/Hero', lattices: [{ name: 'Belly', bones: ['spine_01'], points: 4 }] },
     exampleOutput: { success: true, message: '24 lattice morph targets on Hero: pass', skeletalMeshPath: '/Game/Characters/Hero.Hero', morphs: 24, verdict: 'pass', rules: { ffd_exact: { checked: 1, failed: 0 } }, lattices: [{ name: 'Belly', points: 4, frozenLayers: 1, controlPoints: 8, morphs: 24, proof: { maxError: 0.0004, outsideMove: 0 } }] },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.compile_squash_stretch`, action: 'compile_squash_stretch', family: F,
+    parentTool: T, action: 'compile_squash_stretch', family: F,
     topics: ['squash and stretch animation', 'volume preserving stretch', 'cartoon stretch bones', 'smear stretch by speed', 'stretchy spine tail arm', 'stylized animation squash'],
     summary: 'Bake volume-preserving squash and stretch into a clip\'s bone chains as a new sequence, and prove it on the mesh\'s own skin. Per key (rate, default 30 a second) each chain\'s joints are moved by the affine map that scales by s along the chain\'s axis (chord: its first joint to its last; motion: the way its centre moves) and by s^-t across it; s comes from stretch (a number, or keys) or from the chain\'s speed (velocity: s = clamp(1 + gain x m/s, min, max)). Each bone but the last turns with its segment and is scaled by the segment\'s own length change sigma along the local axis its child lies on and by sigma^-t across. t is solved in each key so the chain\'s region keeps its skinned volume: the rigid 1/2 (determinant s (1/sqrt s)^2 = 1) where that already holds it, as for a region bound to its chain alone, else the root of its volume change over t in [0, 3] by bisection, as where smooth weights share the region with bones off the chain; the last bone keeps its orientation and size, and every other child of a chain bone keeps its size while riding the squashed cross-section. The local keys are written as they are (scale tracks included) to a copy of the clip and read back as the engine evaluates it. Proof: every key is skinned on the mesh\'s source surface by linear blend skinning with the bones\' full transforms, and the volume of each chain\'s region (the triangles its segment bones hold most, an open patch measured about its first joint) is held against the clip\'s own in the same key: rule volume (at most maxVolumeChange, default 3%), beside the change the same stretch gives without thinning across (naiveVolumeChange, which grows with s), and rule written (the clip read back within 0.05 cm and 0.001 in scale).',
     whenToUse: ['A stylized character\'s clip needs cartoon squash and stretch (a jump, a smear on a fast swing, a bouncing tail) without the body inflating or shrinking.', 'Stretch keyed by an animator, or driven by speed, must be baked into a sequence the game plays as it is.'],
@@ -128,12 +123,12 @@ export const STYLIZED_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       verdict: { type: 'string', enum: ['pass', 'fail'], description: 'pass: every rule held.' },
     },
     outputRequired: ['verdict', 'rules', 'chains'],
-    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'compile_squash_stretch', animationPath: '/Game/Characters/Jump', chains: [{ start: 'spine_01', end: 'head', stretch: [[0, 1], [0.3, 1.4], [0.6, 0.7], [0.9, 1]] }] },
     exampleOutput: { success: true, message: 'Squash and stretch of Jump on 1 chains: pass', animationPath: '/Game/Characters/Jump_Squash.Jump_Squash', verdict: 'pass', rules: { volume: { checked: 1, failed: 0 } }, chains: [{ name: 'spine_01', peakStretch: 1.4, reachedStretch: 1.4, volumeChange: 0.012, naiveVolumeChange: 0.38 }] },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.bake_facial_layers`, action: 'bake_facial_layers', family: FACIAL,
+    parentTool: T, action: 'bake_facial_layers', family: FACIAL,
     topics: ['facial acting', 'coarticulation lip sync', 'phoneme to viseme animation', 'cohen massaro', 'visemes from phoneme timing', 'layered facial animation', 'blink animation'],
     summary: 'Bake a facial performance from a timed phoneme track, expression layers and blinks into a new sequence of curves, and check it. Speech follows Cohen and Massaro\'s co-articulation model: each phoneme maps to one of 15 visemes (sil PP FF TH DD kk CH SS nn RR aa E ih oh ou) on ARKit curve names (jawOpen, mouthClose, mouthFunnel, mouthPucker, mouthPress*, mouthStretch*, mouthRollLower, mouthUpperUp*, mouthLowerDown*, tongueOut); a segment sets the curves its viseme needs with a dominance a exp(-theta |t - centre|) (theta the anticipatory rate before the centre and the carry-over rate after it; bilabials and labiodentals sharp and strong) and the curves it leaves free with weakDominance (default 0.05, target 0), and each curve is the dominance-weighted mean of the segments\' targets, so a free curve takes its neighbours\' shape (the lips of /s/ already round for the /u/ after it). A bilabial (p b m) that does not reach mouthClose at 75% of its target, as the model undershoots in fast speech, has its dominance doubled until it does (enforceClosure, default true, at most six times). Expression layers (curve values over a span, eased in and out) are summed beneath: a curve the current segment sets is the speech\'s alone, a free one adds the layers (F + (1 - g) E, g the strong share of its dominance). Curves no segment of the line moves are left out. Each frame sums only the segments near enough to matter: a segment is left out where its term is under 1e-7 / (segments) of a term kept, so every curve is within 1e-7 of the sum over all segments. A take runs to the last phoneme\'s or layer\'s end, at most 600 s (else TAKE_TOO_LONG, nothing written); phonemes (at most 20000) start at 0 or later, each no earlier than the one before ends. Blinks are added at blinksPerMinute (default 17, the spontaneous rate in conversation; 0 none), seeded. With meshPath the curves are matched to the rig\'s morph target names (as retarget_facial_animation matches) and written as morph target curves; unmatched ones are kept under their ARKit names. Checks: the facial checks every take gets (spikes, range, dropouts and, with soundPath, the mouth\'s lag behind the voice), rule closure, and the measures targetsReached (share of segment targets within 0.25 at the segment\'s centre) and anticipation (the share of a rounded vowel\'s rounding the free-lipped segment before it already has).',
     whenToUse: ['A dialogue line has phoneme timings (from a forced aligner) and needs facial animation with natural co-articulation, emotion layered under it and blinks.', 'Facial animation for many lines must be generated without a capture session.'],
@@ -170,12 +165,12 @@ export const STYLIZED_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       verdict: { type: 'string', enum: ['pass', 'fail'], description: 'pass: the take passes its checks and every bilabial closes.' },
     },
     outputRequired: ['verdict', 'rules'],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive',
     exampleInput: { action: 'bake_facial_layers', meshPath: '/Game/Characters/Face', phonemes: [{ phoneme: 'HH', start: 0.1, end: 0.18 }, { phoneme: 'EH1', start: 0.18, end: 0.3 }, { phoneme: 'L', start: 0.3, end: 0.38 }, { phoneme: 'OW1', start: 0.38, end: 0.6 }], layers: [{ curves: { mouthSmileLeft: 0.4, mouthSmileRight: 0.4 }, start: 0, end: 1 }] },
     exampleOutput: { success: true, message: 'Baked facial acting into Face_Acting: 18 curves over 28 frames; pass.', animationPath: '/Game/Characters/Face_Acting.Face_Acting', verdict: 'pass', bilabials: 0, closed: 0, targetsReached: 0.9, rules: { closure: { checked: 0, failed: 0 } } },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.verify_stylized_rom`, action: 'verify_stylized_rom', family: F,
+    parentTool: T, action: 'verify_stylized_rom', family: F,
     topics: ['stylized rig range of motion', 'morph target self intersection', 'lattice deform intersection check', 'rig rom test', 'skin pokes through itself', 'verify stylized rig'],
     summary: 'Prove a stylized rig through its whole range of motion: the mesh (LOD 0 source surface, weights and morph targets) is skinned on the CPU by linear blend skinning, morph targets applied first as the engine does, and every pose is tested for faces pushed through each other by a BVH sweep with exact triangle tests, against the crossings the rest pose already has. Poses: every bone to the ends of its range (the audit_skin_weights sweep: range anatomical by default, or uniform with bendDeg and twistDeg; sweepBones narrows it; rule rom_bones, its crossings within one side of a joint), every plain morph target at full weight and every FFD lattice (compile_stylized_rig\'s FFD_<lattice>_ morphs) at latticePoses random control point moves of up to latticeReach spacings both ways (rule rom_shapes), and combinedPoses random poses that bend three bones up to bendDeg (default 45 here) about random axes while every lattice moves and the plain morphs take random weights (rule rom_combined). A new crossing between triangles held most by one bone, or touching a lattice\'s region, is the surface pushed through itself and counts against maxNewIntersections (default 0); one between triangles of different bones is skin meeting skin and is reported apart as a contact. A triangle that already crosses another at rest (overlapping layers the model was built with) is left out of every count, the bone sweep\'s too. It only reads.',
     whenToUse: ['After compile_stylized_rig, or after adding corrective or cartoon morph targets, to find the poses where the mesh pushes through itself.', 'Signing off a stylized character rig before animation starts.'],
@@ -206,7 +201,7 @@ export const STYLIZED_RIG_RECORDS: readonly CapabilityRecordSource[] = [
       verdict: { type: 'string', enum: ['pass', 'fail'], description: 'pass: no pose pushes the surface through itself past the limit.' },
     },
     outputRequired: ['verdict', 'rules'],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'verify_stylized_rom', skeletalMeshPath: '/Game/Characters/Hero', latticeReach: 1.5 },
     exampleOutput: { success: true, message: 'Range of motion of Hero: 13 shape and 8 combined poses; pass', skeletalMeshPath: '/Game/Characters/Hero.Hero', verdict: 'pass', lattices: 2, rules: { rom_shapes: { checked: 13, failed: 0 } } },
   }),

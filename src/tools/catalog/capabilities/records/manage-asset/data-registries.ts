@@ -2,7 +2,7 @@
 // The DataRegistry plugin is reached by reflection (native Domains/AssetWorkflow/DataRegistries), so nothing links it
 // and the plugin is never turned on for a project; one that leaves it off answers DATA_REGISTRY_DISABLED.
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { bool, ex, LOW, MEDIUM, NON_IDEMPOTENT, num, READ, READ_POLICY, r, str, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -10,7 +10,7 @@ const PLUGINS = ['DataRegistry'];
 const SCANNED = bool('Whether the game sets it up: only registries under the DataRegistry settings\' DirectoriesToScan are.');
 const STRINGS = (description: string) => ({ type: 'array', items: { type: 'string' }, description });
 
-export const DATA_REGISTRY_RECORDS: readonly RecordSpec[] = [
+export const DATA_REGISTRY_RECORDS: readonly CapabilityRecordSource[] = [
   r('list_data_registries', 'datatable', 'List the project\'s data registries (DataRegistry assets, found through the asset registry without loading them), each with its registryType (the name the game looks its items up by), itemStruct and scanned: the game sets up only registries under the DataRegistry settings\' directoriesToScan (in the reply, with initializeAllLoaded). A project that leaves the DataRegistry plugin off answers DATA_REGISTRY_DISABLED.',
     schema({}),
     schema({

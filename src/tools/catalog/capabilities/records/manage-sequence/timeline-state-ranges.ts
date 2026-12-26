@@ -21,7 +21,7 @@ export const TIMELINE_STATE_RANGE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The track should be permanently removed.'],
     inputProps: { path: P.path, trackName: P.trackName, muted: { type: 'boolean', description: 'Whether to mute.' } },
     required: ['path', 'trackName'],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_track_muted', path: '/Game/Cinematics/SEQ_Master', trackName: 'Audio', muted: true },
   }),
   buildRecord({
@@ -31,7 +31,7 @@ export const TIMELINE_STATE_RANGE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Multiple tracks need to be audible simultaneously.'],
     inputProps: { path: P.path, trackName: P.trackName, solo: { type: 'boolean', description: 'True (the default) mutes every other track; false unmutes every track of the sequence, those muted before included.' } },
     required: ['path', 'trackName'],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_track_solo', path: '/Game/Cinematics/SEQ_Master', trackName: 'Audio', solo: true },
   }),
   buildRecord({
@@ -41,7 +41,7 @@ export const TIMELINE_STATE_RANGE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The track needs to be edited.'],
     inputProps: { path: P.path, trackName: P.trackName, locked: { type: 'boolean', description: 'Whether to lock.' } },
     required: ['path', 'trackName'],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_track_locked', path: '/Game/Cinematics/SEQ_Master', trackName: 'Transform', locked: true },
   }),
   buildRecord({
@@ -62,7 +62,7 @@ export const TIMELINE_STATE_RANGE_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['path', 'trackName'],
     outputProps: { trackName: { type: 'string', description: 'The track the section is on.' }, sectionIndex: { type: 'integer', description: 'The section that changed.' }, playRate: { type: 'number', description: 'An animation section: its play rate now (1 when it warps time another way).' } },
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_section', path: '/Game/Cinematics/SEQ_Master', trackName: 'MovieSceneSkeletalAnimationTrack_3', endFrame: 130, easeOutFrames: 10 },
   }),
   buildRecord({
@@ -72,7 +72,7 @@ export const TIMELINE_STATE_RANGE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The tick resolution needs changing instead.'],
     inputProps: { path: P.path, frameRate: P.frameRate },
     required: ['path', 'frameRate'],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_display_rate', path: '/Game/Cinematics/SEQ_Master', frameRate: 24 },
   }),
   buildRecord({
@@ -82,7 +82,7 @@ export const TIMELINE_STATE_RANGE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The display rate needs changing instead.'],
     inputProps: { path: P.path, resolution: P.resolution },
     required: ['path', 'resolution'],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_tick_resolution', path: '/Game/Cinematics/SEQ_Master', resolution: '24000/1001' },
   }),
   buildRecord({
@@ -92,7 +92,7 @@ export const TIMELINE_STATE_RANGE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The view range needs changing instead.'],
     inputProps: { path: P.path, start: { ...P.start, description: 'Start in seconds.' }, end: { ...P.end, description: 'End in seconds, after start.' } },
     required: ['path', 'start', 'end'],
-    effect: 'write', latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_work_range', path: '/Game/Cinematics/SEQ_Master', start: 0, end: 5 },
   }),
   buildRecord({
@@ -102,7 +102,7 @@ export const TIMELINE_STATE_RANGE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The work range needs changing instead.'],
     inputProps: { path: P.path, start: { ...P.start, description: 'Start in seconds.' }, end: { ...P.end, description: 'End in seconds, after start.' } },
     required: ['path', 'start', 'end'],
-    effect: 'write', latency: 'instant', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'set_view_range', path: '/Game/Cinematics/SEQ_Master', start: 0, end: 5 },
   }),
 ];

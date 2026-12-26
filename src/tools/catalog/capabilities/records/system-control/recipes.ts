@@ -51,7 +51,6 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
       restored: { type: 'boolean', description: 'Whether every test run was undone, its created assets deleted.' },
       verified: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'When saved: {engine, at, tests}.' },
     },
-    outputRequired: [],
     effect: 'write',
     // The tests run the script: a destructive step it lists may delete what undo cannot bring back, so listing one
     // asks for run_recipe's elevated consent.
@@ -80,7 +79,6 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
       rollback: { type: 'string', description: 'On a failure: what undoing it did, or why it could not undo everything.' },
       cleanupCall: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'On a failure: the call that removes the assets the recipe created.' },
     },
-    outputRequired: [],
     effect: 'destructive',
     policyOverride: { consent: 'elevated' },
     costLatency: 'interactive',
@@ -93,9 +91,7 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Before writing a multi-call script: a saved recipe may already do it.'],
     whenNotToUse: ['Reading what a recipe does step by step: its script is in its file under Saved/EngineWire/Recipes/.'],
     inputProps: { query: { type: 'string', description: 'Words every listed recipe\'s name or summary holds.' } },
-    required: [],
     outputProps: { recipes: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Each {name, summary, paramNames, destructive, verified}.' } },
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'list_recipes', query: 'crate' },
   }),
@@ -112,7 +108,6 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
       name: NAME,
       summary: { type: 'string', maxLength: 300, description: 'Put in saveCall: what the recipe does, in a sentence.' },
     },
-    required: [],
     outputProps: {
       script: { type: 'string', description: 'The recipe script: one (let sN (capability :param value ...)) per call kept, parameters and earlier variables in place of the values they stand for.' },
       paramNames: { type: 'array', items: { type: 'string' }, description: 'The parameters, as save_recipe takes them.' },
@@ -122,7 +117,6 @@ export const RECIPE_RECORDS: readonly CapabilityRecordSource[] = [
       skipped: { type: 'array', items: { type: 'string' }, description: 'Present when calls a script cannot make were left out (run_script, run_recipe, undo).' },
       saveCall: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'The save_recipe execute call with this proposal (name default proposed_recipe): send it to keep the recipe.' },
     },
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'propose_recipe', steps: 3, name: 'red_crate', summary: 'Make a red material and put it on a new crate.' },
   }),

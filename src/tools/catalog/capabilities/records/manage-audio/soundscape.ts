@@ -81,7 +81,6 @@ export const SOUNDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'manage_audio', action: 'audit_soundscape', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
-    editorStates: ['edit'],
     summary: 'Check a level\'s ambience against its layers: listeners stand over the region\'s floors as compile_soundscape stands them, and the Ambient Sounds tagged with the prefix are heard as the engine plays them (each component\'s own attenuation, volume, occlusion and sound class, the Audio Volumes; one that does not start by itself, Auto Activate off, is a note, not a voice): each layer within its band for its share of its zone, under its quiet level elsewhere, and no listener within reach of more emitters than the voice budget. ' + OWN_LEVELS + ' Reads only.',
     topics: ['check ambience levels', 'audit ambient sounds', 'ambience coverage', 'too many ambient voices'],
     whenToUse: ['Checking placed or hand-moved ambience against the levels each layer should be heard at.'],

@@ -6,9 +6,8 @@
  * actually consumes - never the full parent-tool union.
  */
 import type { JsonObject } from '../../model.js';
-import { str, num, bool } from '../shared/schema-props.js';
+import { str, num, bool, int } from '../shared/schema-props.js';
 
-const int = (d: string): JsonObject => ({ type: 'integer', description: d });
 const arr = (d: string, item: JsonObject): JsonObject => ({ type: 'array', items: item, description: d });
 const vec3 = (d: string): JsonObject => ({
   type: 'object', description: d,
@@ -34,7 +33,6 @@ export const P = {
   bShouldBlockOnLoad: bool('Block game until level is loaded.'),
   bDisableDistanceStreaming: bool('Disable distance-based streaming.'),
   streamingDistance: num('Distance/radius for streaming volume.'),
-  streamingUsage: str('Streaming volume usage mode.'),
   createVolume: bool('Create a streaming volume (true) or report existing volumes (false).'),
   bEnableWorldPartition: bool('Enable World Partition for level.'),
   gridCellSize: num('World Partition grid cell size.'),
@@ -44,7 +42,6 @@ export const P = {
   dataLayerName: str('Data layer name.'),
   bIsInitiallyVisible: bool('Data layer initially visible.'),
   bIsInitiallyLoaded: bool('Data layer initially loaded.'),
-  dataLayerType: str('Type of data layer: Runtime or Editor.'),
   actorName: str('Actor name in the level.'),
   actorPath: str('Actor path in the level.'),
   hlodLayerName: str('HLOD layer name.'),
@@ -67,7 +64,6 @@ export const P = {
   bWaterVolume: bool('Whether this is a water volume.'),
   fluidFriction: num('Fluid friction for physics volumes.'),
   terminalVelocity: num('Terminal velocity in the volume.'),
-  priority: num('Priority for audio volume.'),
   bEnabled: bool('Whether the audio volume is enabled.'),
   reverbVolume: num('Volume level for reverb (0.0-1.0).'),
   fadeTime: num('Fade time for audio volume.'),
@@ -94,16 +90,13 @@ export const P = {
   nodeClass: str('Level blueprint graph node class.'),
   nodePosition: { type: 'object', description: 'Node graph position {x, y}.', properties: { x: num('X'), y: num('Y') }, additionalProperties: false } as JsonObject,
   nodeName: str('Level blueprint node name.'),
-  sourceNodeName: str('Source node name for connection.'),
   sourcePinName: str('Source pin name.'),
-  targetNodeName: str('Target node name for connection.'),
   targetPinName: str('Target pin name.'),
   save: bool('Whether to save the level after the operation.'),
   // Level edits do not save by default: saving a level also writes every other unsaved change in it.
   levelEditSave: bool('Save the level after the edit (default false, because saving also writes every other unsaved change in that level); the reply says saved: false while it is only in memory.'),
   // geometry
   dimensions: vec3('Primitive dimensions {x, y, z}.'),
-  radius: num('Primitive radius.'),
   height: num('Primitive height along the primary axis (cylinder, cone, pipe, ramp).'),
   boxHeight: num('Box Y dimension: the box is X=width, Y=height, Z=depth (dimensions.{x,y,z}).'),
   length: num('Length along the primary axis: the capsule shaft, or the ramp run.'),
@@ -114,7 +107,6 @@ export const P = {
   depth: num('Primitive depth: a box\'s size along Z; a plane\'s size along Y (a plane lies flat in XY, centred, facing +Z).'),
   scale: vec3('Spawn scale {x, y, z}.'),
   thickness: num('Shell wall thickness (scalar).'),
-  innerRadius: num('Inner radius (torus minor radius, ring/pipe inner wall).'),
   outerRadius: num('Outer radius for ring and pipe primitives.'),
   widthSegments: int('Tessellation segments along width.'),
   heightSegments: int('Tessellation segments along height (on a plane, along its depth, Y).'),
@@ -135,13 +127,11 @@ export const P = {
   uvRotation: num('UV rotation in degrees (transform_uvs takes a scalar, not a rotator).'),
   outputPath: str('Canonical /Game output asset path.'),
   lodCount: int('Number of LOD levels to generate.'),
-  lodIndex: int('Specific LOD index to configure.'),
   hullCount: int('Number of convex hulls for decomposition.'),
   maxHullCount: int('Maximum hull count for complex collision generation.'),
   targetHullCount: int('Target hull count for collision simplification.'),
   simplificationFactor: num('Collision simplification factor.'),
   reductionPercent: num('Percent of triangles to reduce.'),
-  trianglePercent: num('Percent of triangles to keep for LOD reduction.'),
   recomputeNormals: bool('Recompute normals for the LOD.'),
   recomputeTangents: bool('Recompute tangents for the LOD.'),
   screenSizes: arr('Screen size for each LOD.', num('Screen size.')),
@@ -156,7 +146,6 @@ export const P = {
   uvOffset: { type: 'object', description: 'UV offset {u, v}.', properties: { u: num('U'), v: num('V') }, additionalProperties: false } as JsonObject,
   hardEdgeAngle: num('Angle threshold for hard edges (degrees).'),
   computeWeightedNormals: bool('Use area-weighted normals.'),
-  collisionType: str('Collision complexity type.'),
   strength: num('Deformation strength: bend/twist angle in degrees, taper flare percent, noise displacement in units, stretch factor, spherify/cylindrify blend 0-1.'),
   frequency: num('Noise frequency in cycles per unit; defaults to three bumps across the mesh\'s largest dimension.'),
   weight: num('Weight for lattice deformation.'),
@@ -193,7 +182,6 @@ export const P = {
   splineActorName: str('Spline actor name for extrude/sweep along spline.'),
   keepTool: bool('Keep the tool actor after the operation.'),
   keepInside: bool('Keep geometry inside the tool.'),
-  cap: bool('Cap open ends of tubes.'),
   axis: str('Axis: X, Y or Z, any case; another name is refused.'),
   center: vec3('Center of operation.'),
   offset: vec3('Offset vector.'),
@@ -250,7 +238,6 @@ export const P = {
     type: 'object', description: 'UPCGSettings property key-value pairs applied by reflection.',
     additionalProperties: true, 'x-unreal-reflection-boundary': true,
   } as JsonObject,
-  // shared
 };
 
 export type PropertyMap = JsonObject;

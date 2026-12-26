@@ -3,7 +3,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
-import { DOMAIN } from './properties.js';
+import { ACTOR } from './properties.js';
 
 const FAMILY_RELATIONS = 'relations';
 
@@ -18,9 +18,8 @@ const rows = (description: string) => ({
 
 export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'describe_relations',
-    domain: DOMAIN,
     family: FAMILY_RELATIONS,
     topics: ['spatial relations', 'scene graph', 'what rests on what', 'what is on the table', 'which actors touch each other', 'actors in a row', 'actors in a ring', 'what faces what', 'describe the room layout', 'objects arranged in a grid', 'which props stand in a row', 'is the shelf against the wall', 'what is the chair facing', 'find actors arranged in a row, a grid or a ring'],
     summary: 'Read the level back as relations between its actors, the way one describes a room: what rests on what (on), what hangs on a wall (mounted), what stands inside what (inside), what touches what side by side (nextTo) and what each actor\'s front points at (faces); which actors stand together (groups), which copies of one prop line up in rows or grids or stand in a ring; and the scene\'s roles: the ground, the sun\'s elevation and azimuth, the sky actors, player starts, cameras and the navigation area. Read only.',
@@ -41,7 +40,6 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       radius: { type: 'number', description: 'With center: the radius in cm of the area judged; above 0. Refused without center.' },
       maxActors: { type: 'number', description: 'At most this many actors are judged (1-400, default 300): named actors first, then the nearest to center (with no center, the nearest to the named actors), else the largest. A level cut short says so with truncated and actorsInScope.' },
     },
-    required: [],
     outputProps: {
       relations: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'One row per relation as [subject, relation, object] or [subject, relation, object, detail], grouped by subject, at most 200: ["Lamp", "on", "Table"], ["Chair_1", "faces", "Table", "25 cm away"], ["Shelf", "nextTo", "Wall", "touching its +Y side"]. An on row whose detail says an edge of it rests there stands only partly on that actor. What rests on the ground is listed only for the actors asked about by actorNames or nameFilter; roles.ground counts the rest.' },
       groups: rows('Actors standing together, each {members, center, size}: every member within about a footprint of another, as a table with its chairs and the lamp on it. A level that is one group lists none.'),
@@ -55,7 +53,6 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       relationCount: { type: 'number', description: 'Present when the relations list was cut at 200: how many there were.' },
       missing: { type: 'array', items: { type: 'string' }, description: 'actorNames that matched no actor.' },
     },
-    outputRequired: [],
     effect: 'read',
     costLatency: 'interactive',
     costResources: 'medium',
@@ -63,9 +60,8 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: 'Among 9 actors: relations 4 (on 1, nextTo 1, faces 2), groups 1, rows 1.', relations: [['Lamp', 'on', 'Table'], ['Chair_1', 'faces', 'Table', '25 cm away'], ['Chair_2', 'faces', 'Table', '25 cm away'], ['Wall', 'nextTo', 'Shelf', 'touching its -Y side']], groups: [{ members: ['Table', 'Lamp', 'Chair_1', 'Chair_2'], center: [0, 0, 70], size: [300, 100, 130] }], rows: [{ members: ['Crate_1', 'Crate_2', 'Crate_3'], along: 'x', spacing: 150, even: true }], roles: { ground: { name: 'Floor', supports: 7, top: 10 } }, actorsExamined: 9 },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'arrange_by_relations',
-    domain: DOMAIN,
     family: FAMILY_RELATIONS,
     topics: ['arrange actors by relations', 'lay out a room', 'put the lamp on the table', 'chairs facing the table', 'make the chair face the table', 'push the shelf against the wall', 'place furniture', 'solve a layout', 'move actors until relations hold', 'turn a chair to face a desk', 'stack boxes, crates or cubes on top of each other'],
     summary: 'Move actors until the relations stated hold, overlapping nothing, in one undo step: say where things go (["Lamp on Table", "Chair_1 nextTo Table", "Chair_1 facing Table", "Shelf against Wall"]) instead of computing coordinates. The relations are those execute\'s expect judges: A on B (resting on its top), A inside B, A nextTo B (side by side, touching), A against B (touching, its back to B, its front away), A facing B (the line ahead of its front, its X axis, meets B or points within 20 degrees of the centre of B; beside a side of B it turns square to it) and A near B within d (cm, default 100). A solver plans from where the actors stand now, keeping a rough placement wherever it already fits: each actor is a box turned about Z (what it draws), and their places and turns are annealed over how far each relation misses, how deep they overlap each other or the scene around them, and how far they wander; then each contact is snapped exact. What rests on a moved actor moves with it. Each relation is then judged by the engine as expect judges it.',
@@ -97,7 +93,6 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       sceneInReach: { type: 'integer', description: 'With sceneTruncated: the actors within reach of those arranged.' },
       sceneConsidered: { type: 'integer', description: 'With sceneTruncated: how many of them the plan kept clear of.' },
     },
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
     costResources: 'medium',
@@ -105,9 +100,8 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: 'Moved 3 actor(s): 4 of 4 relations hold.', moved: [{ actorName: 'Chair_1', from: [180, 40, 45], to: [151, 0, 45], turned: 180 }], relations: [{ relation: 'Lamp on Table', verdict: 'ok', actual: 'it rests on it' }, { relation: 'Shelf against Wall', verdict: 'ok', actual: 'touching its -Y side, its back to it' }], unmet: 0, steps: 12000 },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'snap_to_grid',
-    domain: DOMAIN,
     family: FAMILY_RELATIONS,
     topics: ['snap to grid', 'grid snapping', 'align actors to the grid', 'round actor positions'],
     summary: 'Move actors onto a grid, as the editor\'s grid snapping places a dragged actor: each location axis in axes (default xyz; xy keeps heights) rounded to the nearest multiple of gridCm (default the editor\'s own position grid size), and with rotationDeg each rotation axis to a multiple of that. Every name is found before anything moves (ACTOR_NOT_FOUND changes nothing); the moves are one undo step, dryRun reports them without moving, and where an actor lands is checked like any move (sunk, floating, overlapping).',
@@ -128,17 +122,13 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       dryRun: { type: 'boolean', description: 'Whether nothing was moved.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the moves are one step. Absent under dryRun and when nothing moved.' },
     },
-    outputRequired: [],
     effect: 'write',
-    costLatency: 'instant',
-    costResources: 'low',
     exampleInput: { action: 'snap_to_grid', actorNames: ['Wall_1', 'Wall_2'], gridCm: 100, rotationDeg: 90 },
     exampleOutput: { success: true, message: 'Snapped 2 of 2 actor(s) onto the 100 cm grid and 90 degree steps.', actors: [{ actor: 'Wall_1', from: [103, 498, 0], to: [100, 500, 0], rotation: [0, 90, 0], movedCm: 3.6 }], gridCm: 100, moved: 2, dryRun: false },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'distribute_actors',
-    domain: DOMAIN,
     family: FAMILY_RELATIONS,
     topics: ['space the actors evenly', 'distribute actors evenly', 'equal spacing between actors', 'leave equal gaps between them'],
     summary: 'Space actors evenly along one axis, as a level designer lines up pillars, crates or lamps: in their order along axis (default the one their centres spread across most) the first and last stay put and the ones between move so their centres are evenly spaced (stepCm), or with gapCm each sits gapCm past the one before it, measured between their bounds, from the first. Only that coordinate changes. Every name is found before anything moves (ACTOR_NOT_FOUND changes nothing); the moves are one undo step (none when nothing moves), dryRun reports them without moving, and where an actor lands is checked like any move.',
@@ -159,17 +149,13 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       dryRun: { type: 'boolean', description: 'Whether nothing was moved.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the moves are one step. Absent under dryRun and when nothing moved.' },
     },
-    outputRequired: [],
     effect: 'write',
-    costLatency: 'instant',
-    costResources: 'low',
     exampleInput: { action: 'distribute_actors', actorNames: ['Pillar_1', 'Pillar_2', 'Pillar_3', 'Pillar_4'] },
     exampleOutput: { success: true, message: 'Spaced 2 of 4 actor(s) along x.', actors: [{ actor: 'Pillar_2', from: [180, 0, 0], to: [250, 0, 0], movedCm: 70 }], axis: 'x', stepCm: 250, moved: 2, dryRun: false },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'lock_actors',
-    domain: DOMAIN,
     family: FAMILY_RELATIONS,
     topics: ['lock an actor', 'unlock an actor', 'lock the floor and the walls'],
     summary: 'Lock or unlock actors in the editor, as Lock Actor Movement in the Transform menu does: a locked actor cannot be dragged in the viewport, and fix_placement, arrange_by_relations and settle_physics leave it where it is (listed under skipped); set_transform still moves it. Every name is found before anything changes (ACTOR_NOT_FOUND changes nothing); the actors whose lock changes are one undo step, none when every one already is as asked. Saved with the level.',
@@ -187,24 +173,19 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       notAsAsked: { type: 'array', items: { type: 'string' }, description: 'Actors that still do not read as asked: one inside a level instance that is not being edited always reads locked. Absent when every one does.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the changes are one step. Absent when nothing changed.' },
     },
-    outputRequired: [],
     effect: 'write',
-    costLatency: 'instant',
-    costResources: 'low',
     exampleInput: { action: 'lock_actors', actorNames: ['Floor', 'Wall_1'] },
     exampleOutput: { success: true, message: '2 of 2 actor(s) locked.', actors: [{ actor: 'Floor', locked: true, changed: true }, { actor: 'Wall_1', locked: true, changed: true }], locked: true, changed: 2 },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'learn_layout_style',
-    domain: DOMAIN,
     family: FAMILY_RELATIONS,
     topics: ['learn layout', 'learn how props are placed', 'learn from my levels', 'layout style', 'what goes with what'],
     summary: 'Learn how the open level places props around each other, for suggest_companions: for each pair of static meshes, how often one stands on, beside (nextTo) or near (within 3 m) the other, how far apart, in which direction and turned how. Kept per level in Saved/EngineWire/LayoutStats.json; learning a level again replaces its entry, and other levels are learned by opening each in turn. Reads at most 400 actors (the largest first).',
     whenToUse: ['Before dressing a new area in the style of this project\'s finished levels: open each finished level and learn it.'],
     whenNotToUse: ['How the open level is arranged now is wanted (describe_relations).'],
     inputProps: {},
-    required: [],
     outputProps: {
       level: { type: 'string', description: 'The level learned.' },
       actorsRead: { type: 'number', description: 'Actors read.' },
@@ -213,17 +194,14 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       pairs: { type: 'number', description: 'Mesh pairings counted (anchor, other, relation).' },
       levelsLearned: { type: 'number', description: 'Levels kept in the file, this one included.' },
     },
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive',
-    costResources: 'low',
     exampleInput: { action: 'learn_layout_style' },
     exampleOutput: { success: true, message: 'Learned 42 mesh pairing(s) among 18 mesh(es) of /Game/Maps/Tavern; 2 level(s) learned in all.', level: '/Game/Maps/Tavern', actorsRead: 160, meshes: 18, pairs: 42, levelsLearned: 2 },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'suggest_companions',
-    domain: DOMAIN,
     family: FAMILY_RELATIONS,
     topics: ['what goes with this prop', 'dress around a prop', 'props that belong together', 'suggest props'],
     summary: 'Suggest what goes with a placed prop (anchor), from the levels learned with learn_layout_style: the meshes most often found on, beside or near that mesh, best first, each with how many go with one copy (perAnchor), its usual distance, direction (bearing) and turn (yaw) relative to the anchor, and a nextCall that spawns one there (a control_actor spawn call). After spawning, arrange_by_relations settles it (Lamp on Table, Chair nextTo Table). NO_LAYOUT_STATS until a level was learned.',
@@ -243,10 +221,7 @@ export const RELATIONS_RECORDS: readonly CapabilityRecordSource[] = [
       },
       levelsLearned: { type: 'number', description: 'Levels the suggestions come from.' },
     },
-    outputRequired: [],
     effect: 'read',
-    costLatency: 'instant',
-    costResources: 'low',
     exampleInput: { action: 'suggest_companions', anchor: 'Table_1', count: 2 },
     exampleOutput: {
       success: true, message: '2 mesh(es) go with /Game/Props/SM_Table.SM_Table in the levels learned; each row\'s nextCall places one.', anchorMesh: '/Game/Props/SM_Table.SM_Table', levelsLearned: 2,

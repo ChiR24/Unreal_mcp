@@ -56,7 +56,6 @@ const UNDO = { type: 'object', additionalProperties: true, 'x-unreal-reflection-
 export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'manage_audio', action: 'analyze_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring',
-    editorStates: ['edit'],
     summary: 'Find the tempo, beats and bars of music from its Sound Waves, by Ellis\'s dynamic-programming beat tracker (2007): onset strength from a 40-band Mel spectrogram\'s rectified rise, the tempo from its autocorrelation weighted around 120 BPM (duple or triple metre), the beats by dynamic programming between onset strength and a steady period, then the tempo read to a fraction of a sample by least squares through the beats and the grid set on the attacks to a sample; the first beat of the bar by Davies and Plumbley\'s beat-synchronous spectral difference (chords and bass move at the bar line) with the low-frequency accent. Each stem\'s loop is planned as compile_adaptive_music would: a whole number of bars from the first downbeat, a stem that is itself whole bars looping whole, otherwise moved within the tempo\'s uncertainty to where the audio after the end best matches the start. ' + UNPLANNED + ' Reads only.',
     topics: ['find the tempo of music', 'beat tracking', 'BPM detection', 'downbeat', 'bar length'],
     whenToUse: ['The tempo, beats, first downbeat or loop points of a music asset or a set of stems.'],
@@ -91,7 +90,6 @@ export const ADAPTIVE_MUSIC_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'manage_audio', action: 'audit_adaptive_music', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
-    editorStates: ['edit'],
     summary: 'Check that a MetaSound plays an adaptive score: the stems and states are planned as compile_adaptive_music does, the graph is read back from the asset and model checked (every state reachable, every request the whole mix at the next tick, with a counterexample trace; clock and loops in phase in the engine\'s arithmetic; crossfade within the quantum; headroom), and the MetaSound is played offline with state changes requested off the quantum and explained by each stem as its own Wave Player plays it, each stem\'s gain read from the output: changes land on the tick, gains follow the model, the stems explain the output, tempo and phase hold, peak under -1 dBFS (those two advisory). The source and everything its graph reaches (the Sound Waves it plays, a MetaSound it plays as a node, a preset\'s parent) must be within the caller\'s paths (PATH_NOT_PERMITTED). ' + UNPLANNED + ' A MetaSound that plays no stereo Wave Player is no adaptive score (INVALID_ARGUMENT); a render that fails, or a graph or settings changed or a stem reimported while it plays, is RENDER_FAILED, and a stem deleted meanwhile ASSET_NOT_FOUND. Reads only.',
     topics: ['check adaptive music', 'audit music transitions', 'do music changes land on the bar'],
     whenToUse: ['Checking a compiled or hand-edited adaptive music MetaSound against the stems and states it should play.'],

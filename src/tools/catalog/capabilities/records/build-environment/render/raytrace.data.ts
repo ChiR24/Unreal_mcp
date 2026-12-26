@@ -8,7 +8,6 @@ import { P } from '../properties.js';
 
 const F = 'render';
 const WU = ['Render or lighting quality settings must be configured.'];
-const ID = 'build_environment.';
 const CHANNEL_ENABLED = { ...P.enabled, description: 'Turn the channels on (default true) or off.' };
 // A reflection capture is labelled by name (actorName is accepted too), like the scene captures.
 const REFLECTION: JsonObject = {
@@ -19,10 +18,10 @@ const REFLECTION: JsonObject = {
 const CAPTURE_SETTINGS = { ...P.settings, description: 'Reflection capture component properties by name, e.g. {"Brightness": 1.5}.' };
 const R = (action: string, summary: string, inputProps: JsonObject, required: string[] = [],
   effect: 'read' | 'write' = 'write', exampleInput: JsonObject = { action }, requiredOneOf?: string[]): CapabilityRecordSource => buildRecord({
-  id: ID + action, action, family: F, summary, whenToUse: WU,
+  action, family: F, summary, whenToUse: WU,
   whenNotToUse: ['Default rendering settings are sufficient.'],
   inputProps, required, ...(requiredOneOf === undefined ? {} : { requiredOneOf }),
-  effect, behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low',
+  effect, behavior: { idempotency: 'idempotent' }, latency: 'interactive',
   exampleInput,
 });
 

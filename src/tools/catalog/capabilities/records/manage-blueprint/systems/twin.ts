@@ -4,12 +4,11 @@
  * messages to the compiled handler events and puts every target back.
  */
 import type { CapabilityRecordSource } from '../../../model.js';
-import { BP_PLUGINS, buildRecord } from '../helpers.js';
+import { buildRecord } from '../helpers.js';
 import { P } from '../properties.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 
 const FAMILY = 'twin';
-const DOMAIN = 'blueprint';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const COLOR = { type: 'object', additionalProperties: false, properties: { r: { type: 'number' }, g: { type: 'number' }, b: { type: 'number' }, a: { type: 'number' } } } as const;
 const BINDING = {
   type: 'object',
@@ -41,10 +40,8 @@ const AUDIT_OUTPUT = {
 
 export const TWIN_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'blueprint.audit_digital_twin',
     action: 'audit_digital_twin',
     family: FAMILY,
-    domain: DOMAIN,
     topics: ['check a digital twin', 'audit mqtt bindings', 'iot data not showing', 'twin does not update', 'mqtt topic wildcard wrong'],
     summary: 'Prove a digital twin as it stands; the level is left as it was. Its bindings come from the class compile_digital_twin wrote. Rules: filters (each a valid MQTT topic filter), conflicts (no two bindings whose filters some topic matches set the same member), subscribes (the event graph subscribes each filter with its handler), targets (each target exists and the placed twin holds it), movable (no static component, which never changes in game), applies (payloads below, inside and above each range, as plain values or JSON with the field among others, words for a bool, delivered as an MQTT message (a topic the filter matches) to the binding\'s own handler event, which reads it as a broker\'s would, leave the target holding what the mapping gives; a payload without the field changes nothing) and restored (every saved property of each target, of its actor and that actor\'s components, and of the twin, put back and compared whole with what it held before the samples; the level stays dirty when one was not). Refused: NOT_A_TWIN, PLUGIN_REQUIRED, ACTOR_NOT_FOUND, BLUEPRINT_NOT_FOUND.',
     whenToUse: ['A digital twin or MQTT-driven Blueprint should be checked: topics, what each message sets, and conflicts.'],
@@ -54,15 +51,11 @@ export const TWIN_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: AUDIT_OUTPUT,
     effect: 'read',
     latency: 'interactive',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'audit_digital_twin', blueprintPath: '/Game/Twins/BP_PlantTwin' },
   }),
   buildRecord({
-    id: 'blueprint.compile_digital_twin',
     action: 'compile_digital_twin',
     family: FAMILY,
-    domain: DOMAIN,
     topics: ['digital twin', 'mqtt', 'iot sensor data in unreal', 'drive actors from live data', 'mqtt broker', 'factory twin', 'smart building twin', 'sensor dashboard in 3d'],
     summary: 'Make level actors follow live MQTT data, and prove it. An Actor Blueprint is written with plain nodes and the engine\'s MQTT plugin (enabled for the project): at BeginPlay it connects to host:port (BrokerPassword is set on the placed twin), and once connected subscribes each binding\'s topic filter with a handler of its own. A message\'s value is the payload itself, or the text after field\'s key in a JSON object, unquoted: true or on read 1, else its leading number. It is mapped for its member (map clamped from range to range; rounded for an integer; above threshold for a bool; along the colors ramp for a linear colour) and handed to the setter (function) or property of target, or of its component. TwinRead, TwinApply<i> and the TwinConnected and TwinMessage<i> events are plain Blueprint logic, re-runnable (a second run replaces the first). The twin is placed (actorName, at location) or reused, its targets set, and each scene component it drives made movable, in one undo step. Proved by audit_digital_twin (proof, verdict). Refused: PLUGIN_REQUIRED, INVALID_ARGUMENT (a filter, a member that takes no number, integer, bool or linear colour), ACTOR_NOT_FOUND, NOT_AN_ACTOR_BLUEPRINT, BLUEPRINT_NOT_FOUND.',
     whenToUse: ['Actors should reflect live sensor or machine data from an MQTT broker: lights, colours, visibility, values.'],
@@ -92,7 +85,6 @@ export const TWIN_RECORDS: readonly CapabilityRecordSource[] = [
     behavior: { idempotency: 'idempotent' },
     latency: 'interactive',
     resources: 'medium',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'compile_digital_twin', blueprintPath: '/Game/Twins/BP_PlantTwin', host: 'broker.local', bindings: [{ topic: 'plant/line1/motor3/temperature', target: 'Motor3Lamp', function: 'SetLightColor', map: { inMin: 20, inMax: 90, outMin: 0, outMax: 1 }, colors: { low: { r: 0, g: 0.3, b: 1 }, high: { r: 1, g: 0, b: 0 } } }] },
   }),
 ];

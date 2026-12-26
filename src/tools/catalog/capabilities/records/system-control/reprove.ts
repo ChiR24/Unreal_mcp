@@ -4,8 +4,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
-
-const ROW = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
+import { REFLECTION_BOUNDARY as ROW } from '../shared/schema-props.js';
 
 export const REPROVE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
@@ -13,7 +12,6 @@ export const REPROVE_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'reprove',
     domain: 'project',
     family: 'audit',
-    editorStates: ['edit'],
     topics: ['re-run audits', 'incremental audit', 'what did my change break', 'audit again after a change', 'differential re-proof', 'new and resolved findings'],
     summary: 'Run the audits again, but only those a change since their last run touched, and answer each with the findings that are new and the ones that went. ' +
       'An audit\'s footprint is what it reads: the level\'s actors, what those actors draw with, assets of some classes under a folder, the one asset it judges and all that asset uses, files beside the assets, or live state no change record carries (audit_rendering, audit_budgets: always run). ' +
@@ -33,7 +31,6 @@ export const REPROVE_RECORDS: readonly CapabilityRecordSource[] = [
       },
       force: { type: 'boolean', description: 'Run every audit named even if nothing it reads changed.' },
     },
-    required: [],
     outputProps: {
       audits: {
         type: 'array',
@@ -50,7 +47,6 @@ export const REPROVE_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['audits', 'reran', 'reused'],
     effect: 'read',
-    dispatchAction: 'reprove',
     exampleInput: { action: 'reprove' },
     exampleOutput: {
       success: true, message: '1 audit(s) run again, 2 reused, 0 deferred, 0 failed.',

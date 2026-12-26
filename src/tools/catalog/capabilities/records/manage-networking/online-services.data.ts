@@ -4,12 +4,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS, bool, str } from '../shared/schema-props.js';
 
 const T = 'manage_networking' as const;
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const STRINGS = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
-const bool = (description: string): JsonObject => ({ type: 'boolean', description });
-const str = (description: string): JsonObject => ({ type: 'string', description });
 
 const CHECKS: Record<string, JsonObject> = {
   verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: the services start and log in as configured (notes may remain).' },
@@ -31,7 +29,6 @@ export const ONLINE_SERVICES_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Before testing or shipping online play: will EOS (or Steam) start, log players in, find sessions and carry voice.', 'Online features silently act like LAN only.'],
     whenNotToUse: ['Session or voice settings of the game itself (configure_session_interface, configure_voice_settings); changing the setup (configure_online_services).'],
     inputProps: {},
-    required: [],
     outputProps: CHECKS, outputRequired: ['verdict'],
     effect: 'read', costLatency: 'interactive',
     exampleInput: { action: 'verify_online_services' },
@@ -60,7 +57,6 @@ export const ONLINE_SERVICES_RECORDS: readonly CapabilityRecordSource[] = [
       voice: bool('Voice chat on or off.'),
       fixEncryptionKeys: bool('Move EncryptionKey keys that packaged builds strip to ClientEncryptionKey (default true).'),
     },
-    required: [],
     outputProps: { ...CHECKS, changed: ROWS('Each key written: section, key, value (secrets not shown).'), pluginsEnabled: STRINGS('Plugins enabled for the project.'), restartRequired: bool('A plugin enabled now starts at the next editor start.') },
     outputRequired: ['verdict', 'changed'],
     effect: 'write', costLatency: 'interactive',

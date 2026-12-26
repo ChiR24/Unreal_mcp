@@ -19,7 +19,6 @@ import { P } from './properties.js';
 
 export const WIDGET_INFO_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'blueprint.get_widget_info',
     action: 'get_widget_info',
     family: 'widget-info',
     domain: 'widget',
@@ -68,14 +67,11 @@ export const WIDGET_INFO_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['widgetInfo'],
     effect: 'read',
-    latency: 'instant',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'get_widget_info', widgetPath: '/Game/UI/WBP_MainUI' },
     exampleOutput: { success: true, widgetInfo: { widgetClass: 'WBP_MainUI', parentClass: 'UserWidget', slots: ['CanvasPanel_0', 'TitleText'], widgets: [{ name: 'CanvasPanel_0', widgetClass: 'CanvasPanel', isVariable: false }, { name: 'TitleText', widgetClass: 'TextBlock', parentName: 'CanvasPanel_0', slotClass: 'CanvasPanelSlot', isVariable: true, text: 'Neon Drift' }], rootWidget: 'CanvasPanel_0', animations: [] } },
   }),
   buildRecord({
-    id: 'blueprint.get_widget_slot_info',
     action: 'get_widget_slot_info',
     family: 'widget-info',
     domain: 'widget',
@@ -97,8 +93,6 @@ export const WIDGET_INFO_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['widgetPath', 'slotName', 'widgetClass', 'isVisible'],
     effect: 'read',
     behavior: { idempotency: 'idempotent', safeToRetry: true },
-    latency: 'instant',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'get_widget_slot_info', widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText' },
     exampleOutput: { success: true, widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', widgetClass: 'TextBlock', isVisible: true, visibility: 'Visible', slotClass: 'CanvasPanelSlot', parentName: 'CanvasPanel_0', parentClass: 'CanvasPanel' },

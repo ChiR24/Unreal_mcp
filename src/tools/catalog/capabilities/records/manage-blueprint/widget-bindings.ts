@@ -30,11 +30,10 @@ interface BindingExtras<K extends string> {
   readonly example: Record<K, unknown> & JsonObject;
 }
 
-function binding<K extends string>(action: string, id: string, summary: string, extras?: BindingExtras<K>): CapabilityRecordSource {
+function binding<K extends string>(action: string, summary: string, extras?: BindingExtras<K>): CapabilityRecordSource {
   const extraProps = extras?.props ?? {};
   const extraRequired = extras?.required ?? [];
   return buildRecord({
-    id,
     action,
     family: FAMILY,
     domain: DOMAIN,
@@ -48,7 +47,6 @@ function binding<K extends string>(action: string, id: string, summary: string, 
     outputProps: BINDING_OUT,
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action, widgetPath: '/Game/UI/WBP_MainUI', slotName: 'Widget_Text', bindingSource: 'PlayerName', ...(extras?.example ?? {}) },
     exampleOutput: { success: true, message: `${action} bound` },
@@ -56,14 +54,13 @@ function binding<K extends string>(action: string, id: string, summary: string, 
 }
 
 export const WIDGET_BINDINGS_RECORDS: readonly CapabilityRecordSource[] = [
-  binding('bind_text', 'blueprint.bind_text', 'Bind the Text of a widget to a Blueprint variable (any type that converts to text) or pure function.'),
-  binding('bind_visibility', 'blueprint.bind_visibility', 'Bind the Visibility of a widget to a Blueprint variable (a bool maps true to Visible, false to Collapsed) or pure function.'),
-  binding('bind_color', 'blueprint.bind_color', 'Bind the tint of a widget (text or image color, progress fill, border brush) to a Blueprint variable or pure function.'),
-  binding('bind_enabled', 'blueprint.bind_enabled', 'Bind whether a widget is enabled to a Blueprint bool variable or pure function.'),
-  binding('bind_percent', 'blueprint.bind_percent', 'Bind the fill Percent of a Progress Bar (or the Value of a Slider or SpinBox) to a Blueprint float variable or pure function, so a health or loading bar follows it at runtime.'),
-  binding('bind_on_clicked', 'blueprint.bind_on_clicked', 'Wire the OnClicked event of a Button to a Blueprint function (bindingSource), creating the function when missing.'),
+  binding('bind_text', 'Bind the Text of a widget to a Blueprint variable (any type that converts to text) or pure function.'),
+  binding('bind_visibility', 'Bind the Visibility of a widget to a Blueprint variable (a bool maps true to Visible, false to Collapsed) or pure function.'),
+  binding('bind_color', 'Bind the tint of a widget (text or image color, progress fill, border brush) to a Blueprint variable or pure function.'),
+  binding('bind_enabled', 'Bind whether a widget is enabled to a Blueprint bool variable or pure function.'),
+  binding('bind_percent', 'Bind the fill Percent of a Progress Bar (or the Value of a Slider or SpinBox) to a Blueprint float variable or pure function, so a health or loading bar follows it at runtime.'),
+  binding('bind_on_clicked', 'Wire the OnClicked event of a Button to a Blueprint function (bindingSource), creating the function when missing.'),
   buildRecord({
-    id: 'blueprint.bind_on_hovered',
     action: 'bind_on_hovered',
     family: FAMILY,
     domain: DOMAIN,
@@ -75,14 +72,12 @@ export const WIDGET_BINDINGS_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: BINDING_OUT,
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'bind_on_hovered', widgetPath: '/Game/UI/WBP_MainUI', slotName: 'PlayButton', onHoveredFunction: 'OnPlayHovered', onUnhoveredFunction: 'OnPlayUnhovered' },
     exampleOutput: { success: true, message: "OnHovered of 'PlayButton' now calls OnPlayHovered" },
   }),
-  binding('bind_on_value_changed', 'blueprint.bind_on_value_changed', 'Wire the value-changed event of a Slider, SpinBox, CheckBox or ComboBoxString to a Blueprint function (bindingSource) that receives the new value; the function is created when missing.'),
+  binding('bind_on_value_changed', 'Wire the value-changed event of a Slider, SpinBox, CheckBox or ComboBoxString to a Blueprint function (bindingSource) that receives the new value; the function is created when missing.'),
   buildRecord({
-    id: 'blueprint.bind_localized_text',
     action: 'bind_localized_text',
     family: FAMILY,
     domain: DOMAIN,
@@ -101,13 +96,11 @@ export const WIDGET_BINDINGS_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['widgetPath', 'slotName', 'stringTableId', 'stringKey'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'bind_localized_text', widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', stringTableId: '/Game/Localization/ST_UI.ST_UI', stringKey: 'Menu_Title' },
     exampleOutput: { success: true, widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', stringTableId: '/Game/Localization/ST_UI.ST_UI', stringKey: 'Menu_Title' },
   }),
   buildRecord({
-    id: 'blueprint.set_localization_key',
     action: 'set_localization_key',
     family: FAMILY,
     domain: DOMAIN,
@@ -120,7 +113,6 @@ export const WIDGET_BINDINGS_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['widgetPath', 'slotName', 'namespace', 'key'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'set_localization_key', widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', key: 'Menu_Title', namespace: 'Game' },
     exampleOutput: { success: true, widgetPath: '/Game/UI/WBP_MainUI', slotName: 'TitleText', namespace: 'Game', key: 'Menu_Title' },

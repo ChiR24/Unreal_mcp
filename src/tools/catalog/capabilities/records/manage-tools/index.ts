@@ -23,7 +23,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenToUse: ['Enumerate every registered tool and its current visibility.'],
     whenNotToUse: ['When only aggregate counts are needed (use get_status).'],
     inputProps: {},
-    required: [],
     outputProps: {
       tools: {
         type: 'array',
@@ -61,7 +60,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenToUse: ['Inspect the four categories (core, world, gameplay, utility).'],
     whenNotToUse: ['When individual tool states are needed (use list_tools).'],
     inputProps: {},
-    required: [],
     outputProps: {
       categories: {
         type: 'array',
@@ -194,7 +192,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenToUse: ['Check aggregate tool visibility and per-category counts.'],
     whenNotToUse: ['When individual tool detail is needed (use list_tools).'],
     inputProps: {},
-    required: [],
     outputProps: {
       totalTools: { type: 'number' },
       enabledTools: { type: 'number' },
@@ -346,7 +343,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenToUse: ['Checking whether a plugin added capabilities to this server, and why one did not.'],
     whenNotToUse: ['Finding a capability to call (search instead: joined extensions are searched like built-ins).'],
     inputProps: {},
-    required: [],
     outputProps: {
       extensions: {
         type: 'array',
@@ -381,7 +377,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenToUse: ['Checking which capabilities run without a consent grant right now, and for how long.'],
     whenNotToUse: ['Getting a consent grant for a call (describe its capability instead).'],
     inputProps: {},
-    required: [],
     outputProps: {
       windows: {
         type: 'array',
@@ -418,7 +413,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     inputProps: {
       id: { type: 'string', description: 'The window to close; left out, every window closes.' },
     },
-    required: [],
     outputProps: {
       closed: { type: 'number', description: 'How many windows closed.' },
     },
@@ -438,7 +432,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenToUse: ['Checking whether ChatGPT or claude.ai can connect, and at which address.'],
     whenNotToUse: ['Making the link an app connects with (use create_connect_link).'],
     inputProps: {},
-    required: [],
     outputProps: {
       enabled: { type: 'boolean', description: 'Remote access is asked for and its settings are usable; listener says whether the editor listens for it.' },
       problem: { type: 'string', description: 'Why apps cannot reach it although it was asked for (its settings, else its listener); empty otherwise.' },
@@ -500,7 +493,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
       },
       minutes: { type: 'number', minimum: 1, maximum: 60, description: 'How long the link stays usable before an app signs in; 10 when left out.' },
     },
-    required: [],
     outputProps: {
       link: { type: 'string', description: 'The MCP server URL to paste into the app; a secret until an app has used it.' },
       expiresInSeconds: { type: 'number' },
@@ -528,7 +520,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenToUse: ['Reviewing which cloud apps can drive this editor.'],
     whenNotToUse: ['Ending an app\'s access (use revoke_remote_app).'],
     inputProps: {},
-    required: [],
     outputProps: {
       apps: {
         type: 'array',
@@ -568,7 +559,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     inputProps: {
       id: { type: 'string', description: 'The app to sign out; left out, every app and unused link.' },
     },
-    required: [],
     outputProps: {
       revoked: { type: 'number', description: 'How many apps were signed out.' },
     },
@@ -586,7 +576,6 @@ const SPECS: readonly Omit<CoreRecordSpec, 'parentTool' | 'domain'>[] = [
     whenToUse: ['Restore the full default tool set after disabling tools or categories.'],
     whenNotToUse: ['When only a subset needs re-enabling (use enable_tools or enable_category).'],
     inputProps: {},
-    required: [],
     outputProps: {
       enabled: { type: 'number' },
     },

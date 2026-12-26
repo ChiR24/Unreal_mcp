@@ -7,16 +7,15 @@ import { P } from '../properties.js';
 
 const F = 'render';
 const WU = ['Exposure, ambient occlusion, screen, or capture settings must be configured.'];
-const ID = 'build_environment.';
 // example: what a call of this action sends beside its name, so the example is a call that runs.
 const R = (action: string, summary: string, inputProps: JsonObject, required: string[] = [], example: JsonObject = {}): CapabilityRecordSource => buildRecord({
-  id: ID + action, action, family: F, summary, whenToUse: WU,
+  action, family: F, summary, whenToUse: WU,
   whenNotToUse: ['Default settings are sufficient.'],
   // actorName targets the PostProcessVolume (exposure/AO/screen effects) or the
   // scene capture actor explicitly; without it the handlers resolve the sole
   // candidate in the level.
   inputProps: { actorName: P.actorName, ...inputProps }, required,
-  effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low',
+  effect: 'write', behavior: { idempotency: 'idempotent' },
   exampleInput: { action, ...example },
 });
 // The post-process variants also apply the volume's infiniteUnbound and blendWeight when passed.
@@ -31,11 +30,11 @@ export const RENDER_SCREEN_RECORDS: readonly CapabilityRecordSource[] = [
   R('configure_chromatic_aberration', 'Set chromatic aberration: amount (SceneFringeIntensity, 0 by default, 5 at the top of the slider) written after settings, which takes other fields by engine name (ChromaticAberrationStartOffset 0-1). Send at least one.', { settings: P.ppSettings, amount: { type: 'number', description: 'Color fringe intensity; written after settings.' }, ...BLEND }, [], { amount: 1 }),
   R('configure_grain', 'Set film grain: amount (FilmGrainIntensity, 0 by default, 1 at the top of the slider) written after settings, which takes other grain fields by engine name (FilmGrainIntensityShadows, FilmGrainTexelSize, FilmGrainTexture). Send at least one.', { settings: P.ppSettings, amount: { type: 'number', description: 'Film grain intensity; written after settings.' }, ...BLEND }, [], { amount: 0.3 }),
   buildRecord({
-    id: `${ID}configure_screen_percentage`, action: 'configure_screen_percentage', family: F,
+    action: 'configure_screen_percentage', family: F,
     summary: 'Set screen percentage for rendering (the r.ScreenPercentage console variable; no volume involved; before UE 5.3 Play In Editor is also made to use it over the level viewport\'s own). CVAR_UNAVAILABLE when the value did not take.',
     whenToUse: WU, whenNotToUse: ['Default settings are sufficient.'],
     inputProps: { screenPercentage: P.screenPercentage },
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low',
+    effect: 'write', behavior: { idempotency: 'idempotent' },
     exampleInput: { action: 'configure_screen_percentage', screenPercentage: 75 },
   }),
   R('create_scene_capture_2d', 'Create a 2D scene capture actor.', { name: P.name, location: P.location, rotation: P.rotation }, [], { name: 'SceneCapture_Front', location: { x: 0, y: -500, z: 200 } }),

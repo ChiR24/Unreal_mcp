@@ -6,12 +6,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
+import { reflectedRows as ROWS, num as NUM, str as STR } from '../../shared/schema-props.js';
 
 const T = 'animation_physics';
 const F = 'deformable';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
 const MAX_ASPECT = { type: 'number', minimum: 1.5, description: 'A tetrahedron whose longest edge is more than this many times its shortest altitude is a sliver (default 25; a regular tetrahedron is 1.22).' };
 
 const FLESH_CHECKS: Record<string, JsonObject> = {
@@ -39,7 +37,7 @@ const TRI_ASPECT = { type: 'number', minimum: 1.2, description: 'A triangle whos
 
 export const DEFORMABLE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.verify_flesh_asset`, action: 'verify_flesh_asset', family: F,
+    parentTool: T, action: 'verify_flesh_asset', family: F,
     topics: ['check flesh asset', 'chaos flesh tet mesh', 'tetrahedral mesh quality', 'inverted tetrahedra', 'muscle simulation check', 'deformable body check'],
     summary: 'Check a Chaos Flesh asset\'s tetrahedral mesh, changing nothing, the way the deformable solver reads it (one finite element per tetrahedron). Problems: empty, bad_index (a tet naming a missing or repeated vertex), non_finite, degenerate (no volume: a singular element), inverted (turned the other way from the rest of its mesh: folded through its neighbours), sliver (aspect ratio over maxAspectRatio: stiff and jittery). Notes: unused_vertices, islands (pieces sharing no vertex), unconstrained (no kinematic vertex or position target, so the body falls). Refused with ASSET_NOT_FOUND, FLESH_NOT_BUILT (the EngineWireFlesh bridge plugin is off: enable_plugin ChaosFlesh turns it on) or ENGINE_VERSION_UNSUPPORTED (this engine\'s ChaosFlesh lacks the API the bridge is written against).',
     whenToUse: ['A flesh asset (muscle, fat, soft body) should be checked before it is simulated or shipped.'],
@@ -55,7 +53,7 @@ export const DEFORMABLE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: '/Game/Flesh/FA_Bicep.FA_Bicep: 4120 tetrahedra; ok.', verdict: 'ok', tetrahedra: 4120, kinematicVertices: 64, rows: [{ mesh: 0, tetrahedra: 4120, minQuality: 0.18, worstAspectRatio: 7.4 }] },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.make_flesh_asset`, action: 'make_flesh_asset', family: F,
+    parentTool: T, action: 'make_flesh_asset', family: F,
     topics: ['make flesh asset', 'tetrahedralize mesh', 'tet mesh from static mesh', 'soft body from mesh', 'isosurface stuffing', 'create chaos flesh'],
     summary: 'Make a Chaos Flesh asset from a static mesh: its inside (where the winding number passes one half, so a mesh with small holes still has one) is filled with tetrahedra by isosurface stuffing, the engine\'s tet mesher, on resolution cells across the longest side (or cellSizeCm), cut at the mesh\'s own surface. pinBottomPercent makes the lowest vertices kinematic so the body stands. The asset is saved; with actorName a flesh actor is placed on it with a deformable solver of its own (record_sim_cache can then record it); then verify_flesh_asset\'s checks answer. Refused with PIE_ACTIVE, ASSET_NOT_FOUND, INVALID_ARGUMENT, NO_VOLUME, FLESH_NOT_BUILT (the EngineWireFlesh bridge plugin is off: enable_plugin ChaosFlesh turns it on) or ENGINE_VERSION_UNSUPPORTED (this engine\'s ChaosFlesh lacks the API the bridge is written against).',
     whenToUse: ['A mesh should become a simulated soft body (flesh, fat, a jelly prop).'],
@@ -79,12 +77,12 @@ export const DEFORMABLE_RECORDS: readonly CapabilityRecordSource[] = [
       actorName: STR('The flesh actor placed.'), solverName: STR('Its deformable solver actor.'), placeError: STR('Why nothing was placed when only one of the two could be spawned.'),
     },
     outputRequired: ['verdict', 'assetPath'],
-    effect: 'write', latency: 'interactive', resources: 'high', editorStates: ['edit'], plugins: ['ChaosFlesh'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', resources: 'high', plugins: ['ChaosFlesh'], behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'make_flesh_asset', staticMeshPath: '/Game/Meshes/SM_Jelly', resolution: 16, pinBottomPercent: 5, actorName: 'Jelly' },
     exampleOutput: { success: true, message: 'Made /Game/Flesh/FA_SM_Jelly.FA_SM_Jelly: 2950 tetrahedra at 6.3 cm cells, 81 pinned; ok.', verdict: 'ok', assetPath: '/Game/Flesh/FA_SM_Jelly.FA_SM_Jelly', tetrahedra: 2950, pinnedVertices: 81, saved: true, actorName: 'Jelly' },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.verify_cloth_asset`, action: 'verify_cloth_asset', family: F,
+    parentTool: T, action: 'verify_cloth_asset', family: F,
     topics: ['check cloth asset', 'chaos cloth asset check', 'cloth sim mesh quality', 'cloth max distance', 'cloth pinned vertices', 'cloth lod check'],
     summary: 'Check a Chaos Cloth asset, changing nothing, from what the cloth solver is fed: each LOD\'s simulation mesh, weight maps and vertex sets, and the LOD\'s config. A vertex is kinematic where the solver makes it so (MaxDistance, the weighted property over its map, under 0.1 cm, or in the KinematicVertices3D set). Problems: empty, bad_index, non_finite, degenerate (triangles with no area), sliver (aspect ratio over maxAspectRatio), frozen (every vertex kinematic: the cloth never moves). Notes: unpinned (nothing holds it, so it falls away), unused_vertices, islands, no_collision (no physics asset), lod_grows. Refused with ASSET_NOT_FOUND, CLOTH_NOT_BUILT (the EngineWireCloth bridge plugin is off: enable_plugin ChaosClothAsset turns it on) or ENGINE_VERSION_UNSUPPORTED (this engine\'s ChaosClothAsset lacks the API the bridge is written against).',
     whenToUse: ['A cloth asset (a garment, a flag, a curtain) should be checked before it is simulated or shipped.'],
@@ -100,7 +98,7 @@ export const DEFORMABLE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: '/Game/Cloth/CA_Cape.CA_Cape: 2 LODs; ok.', verdict: 'ok', lods: 2, rows: [{ lod: 0, vertices: 1840, triangles: 3502, kinematicVertices: 46 }] },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.make_cloth_asset`, action: 'make_cloth_asset', family: F,
+    parentTool: T, action: 'make_cloth_asset', family: F,
     topics: ['make cloth asset', 'create chaos cloth', 'cloth from static mesh', 'make curtain', 'make flag', 'hanging cloth panel'],
     summary: 'Make a Chaos Cloth asset from a static mesh, or an upright panel (sizeCm across with resolution quads along each side), with the engine\'s cloth tools: the simulation mesh welded on position, bound to the root bone, the same mesh rendered, the engine\'s default cloth config, a MaxDistance map that pins pinPercent of the cloth from its pinSide (top: a curtain; left: a flag that swings down), the rest free to move maxDistanceCm, and long range tethers from the pinned vertices. The asset is built and saved; with actorName it is placed on an actor\'s cloth component (record_sim_cache can then record it); then verify_cloth_asset\'s checks answer. Refused with PIE_ACTIVE, ASSET_NOT_FOUND, INVALID_ARGUMENT, BUILD_FAILED, CLOTH_NOT_BUILT (the EngineWireCloth bridge plugin is off: enable_plugin ChaosClothAsset turns it on) or ENGINE_VERSION_UNSUPPORTED (this engine\'s ChaosClothAsset lacks the API the bridge is written against).',
     whenToUse: ['A mesh or a simple panel should become simulated cloth.'],
@@ -118,14 +116,13 @@ export const DEFORMABLE_RECORDS: readonly CapabilityRecordSource[] = [
       location: { type: 'object', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, description: 'Where the actor goes (default the origin).' },
       maxAspectRatio: TRI_ASPECT,
     },
-    required: [],
     outputProps: {
       ...CLOTH_CHECKS,
       assetPath: STR('The asset made.'), pinnedVertices: NUM('Vertices pinned by the MaxDistance map.'),
       saved: { type: 'boolean', description: 'The asset was saved.' }, actorName: STR('The actor placed.'),
     },
     outputRequired: ['verdict', 'assetPath'],
-    effect: 'write', latency: 'interactive', resources: 'high', editorStates: ['edit'], plugins: ['ChaosClothAsset'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', resources: 'high', plugins: ['ChaosClothAsset'], behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'make_cloth_asset', sizeCm: { x: 300, y: 250 }, resolution: 30, actorName: 'Curtain', location: { x: 0, y: 0, z: 100 } },
     exampleOutput: { success: true, message: 'Made /Game/Cloth/CA_Panel.CA_Panel: 961 sim vertices, 31 pinned; ok.', verdict: 'ok', assetPath: '/Game/Cloth/CA_Panel.CA_Panel', pinnedVertices: 31, saved: true, actorName: 'Curtain' },
   }),

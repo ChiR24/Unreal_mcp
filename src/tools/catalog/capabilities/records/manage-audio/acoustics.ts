@@ -4,12 +4,12 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedObject as call } from '../shared/schema-props.js';
 
 const point = (description: string) => ({
   type: 'object', additionalProperties: false, required: ['x', 'y', 'z'],
   properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, description,
 });
-const call = (description: string) => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
 
 export const ACOUSTICS_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({

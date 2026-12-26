@@ -63,7 +63,7 @@ export const GEOMETRY_SPATIAL_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Before a boolean or a volume measure, to see whether the Manifold library will take a mesh as it is, and which defects stop it.', 'Before repair_manifold, to see what it will have to fix, including crossing triangles and a placed actor\'s mesh.'],
     whenNotToUse: ['The mesh must be fixed; use repair_manifold.', 'Only whether a mesh asset is sound or watertight is asked (holes, flipped faces, loose parts, a skeletal mesh); use inspect check_mesh, which needs no plugin.'],
     inputProps: { actorName: ACTOR, targetActor: P.targetActor, meshPath: MESH_PATH, weldTolerance: WELD, selfIntersections: { type: 'boolean', description: 'Also find crossing triangle pairs (default true; a BVH sweep, slower on very large meshes).' } },
-    required: [], requiredOneOf: ['actorName', 'targetActor', 'meshPath'], effect: 'read', costLatency: 'interactive', costResources: 'low',
+    requiredOneOf: ['actorName', 'targetActor', 'meshPath'], effect: 'read', costLatency: 'interactive',
     outputProps: {
       mesh: { type: 'string', description: 'The actor or asset measured.' },
       manifold: { type: 'boolean', description: 'Closed, oriented, no defect, outward facing, and accepted by Manifold.' },
@@ -97,7 +97,7 @@ export const GEOMETRY_SPATIAL_RECORDS: readonly CapabilityRecordSource[] = [
       outputPath: { ...P.outputPath, description: 'With meshPath: where the repaired asset is written, a folder or a full path (default <name>_Manifold beside the source). A static mesh there is replaced in place.' },
       collision: COLLISION,
     },
-    required: [], requiredOneOf: ['actorName', 'targetActor', 'meshPath'], effect: 'write', costLatency: 'interactive', costResources: 'high',
+    requiredOneOf: ['actorName', 'targetActor', 'meshPath'], effect: 'write', costLatency: 'interactive', costResources: 'high',
     outputProps: {
       mesh: { type: 'string', description: 'The actor or asset repaired.' },
       tier: { type: 'string', enum: ['already_manifold', 'exact', 'remesh', 'solidify'], description: 'The costliest tier any shell needed.' },
@@ -169,7 +169,7 @@ export const GEOMETRY_SPATIAL_RECORDS: readonly CapabilityRecordSource[] = [
       threshold: { type: 'number', minimum: 0, maximum: 1, description: 'Inside when |winding number| >= threshold (default 0.5).' },
       exact: { type: 'boolean', description: 'Also compute the exact O(n) sum per point and report the largest difference (default false).' },
     },
-    required: ['points'], requiredOneOf: ['actorName', 'targetActor', 'meshPath'], effect: 'read', costLatency: 'interactive', costResources: 'low',
+    required: ['points'], requiredOneOf: ['actorName', 'targetActor', 'meshPath'], effect: 'read', costLatency: 'interactive',
     outputProps: {
       mesh: { type: 'string', description: 'The actor or asset tested.' },
       triangles: { type: 'integer', description: 'Triangles in the tree.' },

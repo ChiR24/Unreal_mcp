@@ -4,7 +4,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
-import { DOMAIN, P } from './properties.js';
+import { ACTOR, P } from './properties.js';
 
 const FAMILY_VISIBILITY = 'visibility';
 const FAMILY_QUERY = 'query';
@@ -65,9 +65,8 @@ const VISIBILITY_OUT = {
 
 export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_visibility',
-    domain: DOMAIN,
     family: FAMILY_VISIBILITY,
     topics: ['hide actor', 'show actor', 'toggle visibility', 'hidden in game', 'make actor invisible', 'unhide actor', 'hide a light', 'hide or show all the trees', 'hide the wall or the door'],
     aliases: ['control_actor.hide_actor', 'control_actor.show_actor'],
@@ -75,7 +74,6 @@ export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['An actor must be shown or hidden without being deleted.', 'Many actors must be shown or hidden together (actorNames does them in one call).'],
     whenNotToUse: ['The actor should be removed (use delete).'],
     inputProps: { actorName: P.actorName, actorNames: VISIBILITY_ACTOR_NAMES, visible: P.visible },
-    required: [],
     requiredOneOf: ['actorName', 'actorNames'],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
@@ -84,15 +82,13 @@ export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'set_visibility', actorName: 'Cube1', visible: false },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_actor_visible',
-    domain: DOMAIN,
     family: FAMILY_VISIBILITY,
     summary: 'Alias of set_visibility. The bridge dispatches both names to the same handler.',
     whenToUse: ['Preferred when callers use the explicit set_actor_visible verb.'],
     whenNotToUse: ['Use set_visibility to avoid alias normalization.'],
     inputProps: { actorName: P.actorName, actorNames: VISIBILITY_ACTOR_NAMES, visible: P.visible },
-    required: [],
     requiredOneOf: ['actorName', 'actorNames'],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
@@ -100,9 +96,8 @@ export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'set_actor_visible', actorName: 'Cube1', visible: true },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'get_components',
-    domain: DOMAIN,
     family: FAMILY_QUERY,
     summary: 'List all components attached to an actor with their relative transforms.',
     whenToUse: ['The component composition of an actor must be inspected.'],
@@ -110,15 +105,13 @@ export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { actorName: P.actorName, componentNames: COMPONENT_NAMES },
     required: ['actorName'],
     outputProps: { components: P.components, missingComponents: MISSING_COMPONENTS },
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'get_components', actorName: 'Cube1' },
     exampleOutput: { success: true, message: 'Actor components retrieved', components: [{ name: 'StaticMeshComponent0', componentName: 'StaticMeshComponent0', class: '/Script/Engine.StaticMeshComponent', relativeLocation: { x: 0, y: 0, z: 50 }, relativeRotation: { pitch: 0, yaw: 0, roll: 0 }, relativeScale: { x: 1, y: 1, z: 1 } }] },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'get_actor_bounds',
-    domain: DOMAIN,
     family: FAMILY_QUERY,
     summary: 'Read the world-space bounding box of an actor, including components without collision.',
     whenToUse: ['The spatial extent of an actor must be measured.'],
@@ -135,16 +128,14 @@ export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
       origin: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'World-space centre of the bounding box as [x, y, z].' },
       extent: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Half-size of the bounding box along each axis as [x, y, z].' },
     },
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'get_actor_bounds', actorName: 'Cube1' },
     exampleOutput: { success: true, message: 'Bounds for Cube1', origin: [0, 0, 50], extent: [50, 50, 50] },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'list',
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_QUERY,
     topics: ['list actors', 'all actors in level', 'actors in scene', 'enumerate actors', 'world outliner', 'actors in level', 'level actors', 'actor positions', 'actor locations', 'actor transforms', 'level layout', 'variable values of many actors', 'how many actors', 'how many cubes are there', 'count actors', 'actors in the level', 'actors near point', 'actors in an area', 'nearby actors', 'actors within radius', 'actors around a location', 'count enemies', 'measure distance between actors', 'actors near the player', 'actors of a level that is not open', 'read a saved level without opening it'],
     aliases: ['control_actor.list_actors'],
@@ -152,9 +143,7 @@ export const STATE_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The actors present in the level must be enumerated.', 'Every actor with one tag, of one class or in one outliner folder must be found, for example to see what a delete_by_tag would remove.', 'Something seen in a screenshot or at a coordinate must be identified: list the actors near that point, nearest first.', 'The lights, props, volumes or material overrides of saved levels must be read without opening them: levelPath.'],
     whenNotToUse: ['A specific known actor name is already available (use find_by_name).'],
     inputProps: LIST_INPUTS,
-    required: [],
     outputProps: LIST_OUTPUT,
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'list', limit: 50, filter: 'Cube' },
     exampleOutput: { success: true, message: 'Found 1 actors: Cube1', actors: [{ label: 'Cube1', name: 'Cube1', location: { x: 0, y: 0, z: 50 }, rotation: { pitch: 0, yaw: 0, roll: 0 }, scale: { x: 1, y: 1, z: 1 } }], count: 1, totalCount: 1, excludedCount: 9 },

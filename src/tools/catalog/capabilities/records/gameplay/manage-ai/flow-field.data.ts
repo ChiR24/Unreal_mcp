@@ -4,10 +4,7 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
-
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
+import { reflectedRows as ROWS, reflectedObject as OBJ, num as NUM } from '../../shared/schema-props.js';
 
 const GOALS: JsonObject = { type: 'array', items: { 'x-unreal-reflection-boundary': true }, description: 'Where units arrive: actor labels or names, or [x, y, z] points, each on the navmesh.' };
 const GRID = {
@@ -30,21 +27,19 @@ const VERDICT_OUT = {
 
 export const AI_FLOW_FIELD_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.verify_flow_field', action: 'verify_flow_field', family: 'ai',
+    parentTool: 'manage_ai', action: 'verify_flow_field', family: 'ai',
     topics: ['flow field', 'rts pathfinding', 'crowd pathfinding', 'units get stuck', 'can every unit reach', 'vector field navigation', 'flow field stale'],
     summary: 'Prove whether every unit on the navmesh reaches a goal by following a flow field, changing nothing. The navmesh is sampled into cells of cellCm: a cell is open where the mesh covers its centre and costs its nav area\'s cost under the filter, and a step between neighbours whose floors differ by more than the agent can step and climb is cut. With goals, the field is solved now: the arrival time is the eikonal solution (Fast Marching, so paths are not bent to 45 degree steps), every step the field takes is raycast along the navmesh and any the mesh does not join is cut and solved again, and every open cell is walked to prove it ends at a goal. With field (a field actor generate_flow_field placed), its stored directions are walked on today\'s navmesh instead and compared with a fresh solve, under the filter it was solved with unless filterClass names another. Problems: unreachable (cells with no way to any goal), stuck (walks that stop, loop or enter a blocked cell), unwalkable (steps across a gap or ledge), stale (the stored field no longer matches the level). Refused with NO_NAVMESH, ACTOR_NOT_FOUND, NOT_A_FLOW_FIELD, GOAL_OFF_NAVMESH, TOO_MANY_CELLS.',
     whenToUse: ['An RTS or crowd level must let every unit reach its goal, or a flow field may have gone stale after the level changed.'],
     whenNotToUse: ['One agent\'s path between two points is wanted (get_navigation_path).', 'Whether the player can jump to a point is wanted (prove_reachable).'],
     inputProps: { goals: GOALS, field: { type: 'string', description: 'A field actor (label) to judge as stored, in place of goals.' }, ...GRID },
-    required: [],
     outputProps: { ...VERDICT_OUT, field: { type: 'string', description: 'The field actor judged.' } },
-    outputRequired: [],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'verify_flow_field', goals: ['Base_Rally'] },
     exampleOutput: { success: true, message: '1 problem(s): 36 unreachable, 0 stuck, 0 unwalkable step(s), 0 stale of 6400 navmesh cell(s).', verdict: 'problems', unreachableCells: 36 },
   }),
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.generate_flow_field', action: 'generate_flow_field', family: 'ai',
+    parentTool: 'manage_ai', action: 'generate_flow_field', family: 'ai',
     topics: ['make a flow field', 'rts unit movement', 'move many units to a goal', 'flow field follow', 'swarm movement', 'crowd to goal'],
     summary: 'Solve a flow field to the goals over the navmesh (as verify_flow_field, with every step the mesh does not join routed round) and put it in the game: an actor labelled name of the Blueprint at blueprintPath (made as an Actor Blueprint when missing) gets the FlowField behaviour, plain Blueprint variables FlowOrigin, FlowCellCm, FlowWidth, FlowHeight, FlowDirections, FlowArrival and FlowGoals holding the field, and the pure function FlowAt(Location) giving Direction, Arrival and Found. Each Pawn Blueprint in units gets the FollowFlowField behaviour: every tick it moves along FlowAt\'s direction (AddMovementInput) until it is within stopCm of a goal; its FlowField variable picks the field (default the level\'s first). Both run in a packaged game. A rerun replaces the field and the behaviours. The field actor keeps the filterClass it was solved with (verify_flow_field on it uses that one unless given another). The field actor and its data are one undo step, taken back when a later step is refused. The reply carries verify: verify_flow_field on the stored field. Refused with NO_NAVMESH, GOAL_OFF_NAVMESH, NOT_A_PAWN, PATH_NOT_PERMITTED, PIE_ACTIVE, TOO_MANY_CELLS.',
     whenToUse: ['Many units (an RTS army, a crowd, a swarm) should move to shared goals without one path query each.'],
@@ -68,8 +63,7 @@ export const AI_FLOW_FIELD_RECORDS: readonly CapabilityRecordSource[] = [
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'verify_flow_field\'s verdict.' },
       verify: OBJ('verify_flow_field\'s full reply on the stored field.'),
     },
-    outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'generate_flow_field', goals: ['Base_Rally'], units: ['/Game/Units/BP_Soldier'] },
   }),
 ];

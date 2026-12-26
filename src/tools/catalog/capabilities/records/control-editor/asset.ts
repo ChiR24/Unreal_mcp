@@ -98,7 +98,6 @@ export const ASSET_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { levelPath: P.levelPath, ...LOAD_LEVEL_INPUTS },
     required: ['levelPath'],
     outputProps: LOAD_LEVEL_OUT,
-    outputRequired: [],
     effect: 'write',
     costLatency: 'interactive', costResources: 'medium',
     exampleInput: { action: 'open_level', levelPath: '/Game/Maps/EntryMap' },
@@ -127,14 +126,12 @@ export const ASSET_RECORDS: readonly CapabilityRecordSource[] = [
       actorNames: { type: 'array', maxItems: 500, items: { type: 'string' }, description: 'The actors, by label, object name or path; with mode replace, none clears the selection.' },
       mode: { type: 'string', enum: ['replace', 'add', 'remove'], description: 'replace (default): these actors become the selection; add: they join it; remove: they leave it. add and remove need actorNames.' },
     },
-    required: [],
     outputProps: {
       selected: { type: 'array', items: { type: 'string' }, description: 'Labels of the actors selected after the call (the first 100).' },
       selectedCount: { type: 'number', description: 'How many actors are selected after the call.' },
       notSelected: { type: 'array', items: { type: 'string' }, description: 'Named actors the editor would not select or deselect: one in a locked level, or one it selects through its parent actor.' },
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: the change is one step. Absent when the selection was already what was asked.' },
     },
-    outputRequired: [],
     effect: 'write',
     exampleInput: { action: 'set_selected_actors', actorNames: ['Wall_1', 'Wall_2'] },
     exampleOutput: { success: true, message: '2 actor(s) selected.', selected: ['Wall_1', 'Wall_2'], selectedCount: 2 },
@@ -152,7 +149,6 @@ export const ASSET_RECORDS: readonly CapabilityRecordSource[] = [
       // contract pointed at a per-asset save that did not exist.
       assetPaths: { type: 'array', items: { type: 'string' }, description: 'Save only these assets or levels, e.g. ["/Game/UI/WBP_Menu"], and leave every other dirty package as it is; omit to save everything dirty. A named asset the editor has loaded is written even when it is not marked dirty (a material usage flag the editor set while loading).' },
     },
-    required: [],
     outputProps: {
       compensation: COMPENSATION,
       leftDirtyPackages: { type: 'array', items: { type: 'string' }, description: 'With assetPaths: the other packages that still hold unsaved changes, left as they were.' },

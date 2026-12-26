@@ -33,7 +33,6 @@ export const PLAYTEST_RECORDS: readonly CapabilityRecordSource[] = [
       maxSeconds: { type: 'number', description: 'Game seconds the leg may take (default 15, at most 60; at most 25 real seconds).' },
       checks: { type: 'array', items: { type: 'string' }, description: 'Assertions judged when the leg ends, in execute\'s expect language (Door_1 hidden, BP_Player.Health > 0), at most 16.' },
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['pass', 'fail', 'inconclusive', 'error'], description: 'The judgement of the leg.' },
       ended: { type: 'string', description: 'How the leg ended: reached, stuck, fell, timeout, paused, pawn_lost, world_ended, or the reason no leg was tried (no_path, partial, start_off_navmesh, goal_off_navmesh).' },
@@ -45,7 +44,6 @@ export const PLAYTEST_RECORDS: readonly CapabilityRecordSource[] = [
       traveled: { type: 'number', description: 'How far it moved, in cm.' },
       frames: { type: 'number', description: 'Frames the leg ran.' },
     },
-    outputRequired: [],
     effect: 'write', behavior: { longRunning: true },
     costLatency: 'long-running', // a leg runs up to 25 real seconds, after waiting up to 10 for the nav mesh
     costResources: 'medium',

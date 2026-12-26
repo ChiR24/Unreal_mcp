@@ -53,7 +53,7 @@ function trackRecord(id: string, action: string, summary: string, extraProps: Re
     inputProps: { path: P.path, save: A.save, ...extraProps },
     required,
     ...(requiredOneOf === undefined ? {} : { requiredOneOf }),
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action, path: '/Game/Cinematics/SEQ_Master', ...example },
   });
 }
@@ -74,7 +74,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
       assetPath: { ...P.assetPath, description: 'Alias of sequencePath.' },
       frameRate: P.frameRate, startFrame: P.startFrame, durationFrames: A.durationFrames, endFrame: int('Playback range end frame (exclusive); used when durationFrames is absent.'),
     },
-    required: [], requiredOneOf: ['name', 'sequencePath', 'assetPath'],
+    requiredOneOf: ['name', 'sequencePath', 'assetPath'],
     outputProps: { sequencePath: P.sequencePath, saved: { type: 'boolean', description: 'Whether the new sequence was saved; false when the save failed, which leaves it in memory only.' }, alreadyExists: { type: 'boolean', description: 'True when a Level Sequence was already at the path: it was kept as it was and nothing was made.' } },
     outputRequired: ['sequencePath'],
     effect: 'write', latency: 'interactive', resources: 'medium', plugins: SEQ_PLUGINS,
@@ -92,8 +92,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { path: masterPath, subsequencePath: P.subsequencePath, ...SECTION_RANGE, save: A.save },
     required: ['path', 'subsequencePath'],
     outputProps: { sectionName: sectionNameOutput },
-    outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'add_subsequence', path: '/Game/Cinematics/SEQ_Master', subsequencePath: '/Game/Cinematics/SEQ_Shot01' },
   }),
   buildRecord({
@@ -107,8 +106,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     // The handler reads the shot as shotSequencePath, else subsequencePath.
     required: ['path'], requiredOneOf: ['shotSequencePath', 'subsequencePath'],
     outputProps: { sectionName: sectionNameOutput },
-    outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'add_shot_track', path: '/Game/Cinematics/SEQ_Master', shotSequencePath: '/Game/Cinematics/SEQ_Shot01' },
   }),
   buildRecord({
@@ -121,7 +119,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     // then name. Only the range fields sent move the shot.
     inputProps: { path: masterPath, shotSequencePath: { type: 'string', description: 'Picks the shot whose section plays this shot sequence (alternative to sectionIndex or sectionName).' }, sectionName: { type: 'string', description: 'Shot section display name to configure (alternative to sectionIndex).' }, shotName: P.name, displayName: A.displayName, sectionIndex: A.sectionIndex, ...SECTION_RANGE, save: A.save },
     required: ['path'],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'configure_shot_settings', path: '/Game/Cinematics/SEQ_Master', sectionIndex: 0, displayName: 'Shot 01', startFrame: 0, endFrame: 120 },
   }),
   buildRecord({
@@ -136,15 +134,13 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     // focus fields. Emits actorName/actorPath (+bindingGuid when a sequence is
     // supplied) on success, so they are declared as receipt-visible outputs.
     inputProps: { ...CAMERA_SETTINGS, path: { ...P.path, description: 'Level Sequence to bind the new camera to (sequencePath is read in its place); left out, the camera is placed unbound.' }, sequencePath: { ...P.sequencePath, description: 'Alias of path.' }, actorName: P.actorName, label: A.label, location: { type: 'object', description: 'Camera location.', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] }, rotation: { type: 'object', description: 'Camera rotation as {pitch, yaw, roll} (x/y/z are accepted as aliases).', additionalProperties: false, properties: { pitch: { type: 'number' }, yaw: { type: 'number' }, roll: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } } },
-    required: [],
     outputProps: {
       actorName: { type: 'string', description: 'Label of the created camera actor.' },
       actorPath: { type: 'string', description: 'Path to the created camera actor.' },
       bindingGuid: { type: 'string', description: 'Sequencer binding GUID (present when a sequence path was supplied).' },
       appliedProperties: { type: 'array', items: { type: 'string' }, description: 'Camera properties applied to the created actor.' },
     },
-    outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'create_cine_camera_actor', path: '/Game/Cinematics/SEQ_Master', actorName: 'CineCam_01' },
     exampleOutput: { success: true, actorName: 'CineCam_01', actorPath: '/Game/Level/SUB_01.CineCam_01' },
   }),
@@ -157,7 +153,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     // ResolveActor finds from actorName or cameraName; it never loads a sequence.
     inputProps: { focalLength: { type: 'number', description: 'Focal length in mm.' }, aperture: { type: 'number', description: 'Aperture f-stop.' }, focusDistance: { type: 'number', description: 'Focus distance.' }, cameraName: P.actorName, actorName: P.actorName, ...CAMERA_SETTINGS },
     requiredOneOf: ['actorName', 'cameraName'],
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'configure_camera_settings', actorName: 'CineCam_01', focalLength: 35, aperture: 2.8 },
   }),
   buildRecord({
@@ -173,8 +169,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { path: P.path, actorName: P.actorName, cameraName: P.actorName, actorPath: { type: 'string', description: 'Actor path (alias of actorName).' }, bindingGuid: A.bindingGuid, ...SECTION_RANGE, save: A.save },
     required: ['path'],
     outputProps: { bindingGuid: { type: 'string', description: 'Binding GUID of the targeted camera or created cut.' } },
-    outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'add_camera_cut_track', path: '/Game/Cinematics/SEQ_Master' },
     exampleOutput: { success: true, bindingGuid: 'ABC-123' },
   }),
@@ -187,7 +182,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     // the cameraName actor, as Sequencer does; without it the track is unbound.
     inputProps: { path: P.path, cameraShakeClass: P.cameraShakeClass, cameraShakePath: A.cameraShakePath, cameraName: { type: 'string', description: 'Level actor with a camera component that the shake track is bound to.' }, ...SECTION_RANGE, save: A.save },
     required: ['path'],
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'add_camera_shake_track', path: '/Game/Cinematics/SEQ_Master', cameraShakeClass: '/Script/EngineCameras.DefaultCameraShakeBase', cameraName: 'CineCam_01' },
   }),
   // The rig handlers (CameraRigs.cpp ConfigureRig) edit or spawn a level actor;
@@ -198,7 +193,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A camera must move along a rail for dolly shots.'],
     whenNotToUse: ['No rail-based camera movement is needed.'],
     inputProps: { positionOnRail: { type: 'number', minimum: 0, maximum: 1, description: 'Where the camera mount sits along the rail spline: 0 at its start, 1 at its end.' }, actorName: P.actorName, label: A.label },
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'configure_camera_rig_rail', positionOnRail: 0.5 },
   }),
   buildRecord({
@@ -207,7 +202,7 @@ export const CINEMATIC_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A camera must boom or swing on a crane arm.'],
     whenNotToUse: ['No crane-based camera movement is needed.'],
     inputProps: { cranePitch: { type: 'number', description: 'Crane pitch in degrees.' }, craneYaw: { type: 'number', description: 'Crane yaw in degrees.' }, craneArmLength: { type: 'number', description: 'Crane arm length.' }, actorName: P.actorName, label: A.label },
-    effect: 'write', latency: 'interactive', resources: 'low', plugins: SEQ_PLUGINS,
+    effect: 'write', latency: 'interactive', plugins: SEQ_PLUGINS,
     exampleInput: { action: 'configure_camera_rig_crane', craneArmLength: 300 },
   }),
   trackRecord('sequence.cinematic.add_fade_track', 'add_fade_track',

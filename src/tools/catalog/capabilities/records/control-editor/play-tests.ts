@@ -16,7 +16,6 @@ const TEST_ROW = {
 export const PLAY_TEST_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     parentTool: 'control_editor', action: 'run_play_tests', domain: D, family: F,
-    editorStates: ['edit'],
     summary: 'Run play tests in the running game: the ones generated from calls\' expectations, or new ones given in assertions (did the logic just written run? `logged "Door ready" >= 1` after a Blueprint prints it on BeginPlay; keep true also keeps them as a test of the level). Each runs in a Play session of its own on the open level: Play starts, the game is stepped at fixed steps of fps (default 20; raised to the physics clock\'s own rate, 1 / the project\'s MaxPhysicsDeltaTime (30 by default) or its substeps\' when that is finer, so physics runs at game speed; each result\'s fps is the step it ran at) so the samples land on the same game times everywhere, every assertion (expect and invariants, in execute\'s expect language) is judged in the running game every sampleSeconds from warmupSeconds to holdSeconds (defaults 0.25, 0.5, 3), and Play ends. A test passes only when every assertion held at every sample and no Blueprint runtime error was logged: what was set in the editor must also be what the game shows once its Blueprints, physics and game code have run. fail names the first assertion that did not hold, the game time it failed at, what was found and the call that fixes it; inconclusive when one could not be judged; error when Play did not start, ended early, or game time stopped advancing (the game paused itself), and for a kept test of the open level whose file no longer loads (a class it spawns or an action it presses is gone); not_run for a test of another level (the open level is never changed). ids picks tests (default every test of the open level). Each test is also Unreal Automation test EngineWire.Generated.<id>. Refused: INVALID_ARGUMENT (an assertion in assertions does not parse, or reads the call\'s own reply, as noWarnings does), PIE_ACTIVE (Play is running: a test starts its own), PLAYTEST_RUNNING, TEST_NOT_FOUND.',
     topics: ['run play tests', 'regression tests in play', 'functional test', 'does it still hold in game', 'generated tests', 'test the level in play', 'check blueprint runs in game', 'does my blueprint work', 'verify logic at runtime', 'test begin play', 'prove the event fires'],
     whenToUse: ['After writing Blueprint logic, to see it run in the game, not only compile: give assertions on what it prints or sets (write_graph_from_code answers this call ready to send, as checkInPlay).', 'After changes, to prove that what earlier calls expected still holds in the running game.', 'Before a release, as a regression pass over a level.'],
@@ -30,7 +29,6 @@ export const PLAY_TEST_RECORDS: readonly CapabilityRecordSource[] = [
       holdSeconds: { type: 'number', minimum: 0, maximum: 60, description: 'Game seconds each assertion must keep holding, for every test run (default each test\'s own, 3; a run holds on to its last window and release).' },
       fps: { type: 'number', minimum: 10, maximum: 120, description: 'Fixed game steps per second (default each test\'s own, 20); a run steps at least as often as the physics clock (each result\'s fps).' },
     },
-    required: [],
     outputProps: {
       kept: { type: 'boolean', description: 'With keep: whether the assertions were kept as a test.' },
       keptId: { type: 'string', description: 'With assertions and keep: the id the assertions are kept under.' },
@@ -56,7 +54,6 @@ export const PLAY_TEST_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       level: { type: 'string', description: 'Only this level\'s tests (its package, /Game/Maps/Arena).' },
     },
-    required: [],
     outputProps: {
       tests: { type: 'array', items: TEST_ROW, description: 'The kept tests.' },
       unloadable: { type: 'array', items: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' }, level: { type: 'string', description: 'Empty when the file broke before naming one.' }, error: { type: 'string' } }, required: ['id', 'level', 'error'] }, description: 'Kept tests whose file no longer loads (a class they spawn or an action they press is gone, the JSON broke).' },

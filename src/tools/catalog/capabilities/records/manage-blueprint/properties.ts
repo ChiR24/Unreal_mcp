@@ -6,11 +6,7 @@
  * properties, operations, parameters) per the shared json-schema validator.
  */
 import type { JsonObject } from '../../model.js';
-import { proseStr } from '../shared/schema-props.js';
-
-const S = (d: string): JsonObject => ({ type: 'string', description: d });
-const N = (d: string): JsonObject => ({ type: 'number', description: d });
-const B = (d: string): JsonObject => ({ type: 'boolean', description: d });
+import { proseStr, str as S, num as N, bool as B } from '../shared/schema-props.js';
 
 export const P = {
   // Common
@@ -74,7 +70,6 @@ export const P = {
       + 'cannot be set afterwards.',
   ),
   pinName: S('Pin name on a graph node.'),
-  linkedTo: S('Target pin descriptor for a pin link.'),
   nodeGuid: S('Node GUID accepted in place of nodeId.'),
   sourceNode: S('Source node id accepted in place of fromNodeId.'),
   targetNode: S('Target node id accepted in place of toNodeId.'),
@@ -125,13 +120,6 @@ export const P = {
   },
   // Compilation
   saveAfterCompile: B('Whether to save the asset after compiling.'),
-  // Probe / handle
-  operations: {
-    type: 'array',
-    description: 'Batch operations for probe_handle.',
-    items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
-    'x-unreal-reflection-boundary': true,
-  },
   // Widget paths
   path: S('Destination /Game folder for a new Widget Blueprint.'),
   widgetPath: S('Canonical /Game Widget Blueprint asset path.'),
@@ -200,8 +188,6 @@ export const P = {
   // Widget panels
   scrollBarVisibility: { type: 'string', enum: ['Visible', 'Collapsed', 'Hidden'], description: 'Scroll bar visibility: Visible shows the bar while the content overflows (always with alwaysShowScrollbar); Collapsed and Hidden show none, Hidden keeping its space.' },
   alwaysShowScrollbar: B('Always show scrollbar.'),
-  columnCount: N('Number of columns in a uniform/grid panel.'),
-  rowCount: N('Number of rows in a uniform/grid panel.'),
   slotPadding: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Padding between uniform grid slots.' },
   parentName: S('Optional parent panel name to add the widget under.'),
   value: N('Numeric value for a slider, spin box, or animation keyframe.'),

@@ -5,11 +5,10 @@
  */
 import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
-import { bool, int, num, str } from '../../shared/schema-props.js';
+import { bool, int, num, str, REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../shared/play-test-props.js';
 
 const F = 'lighting';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const TRIPLE = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 } as const;
 const VIEW = {
   viewLocation: { ...TRIPLE, description: 'The view the look is solved and judged from, [x, y, z] cm (default the level viewport\'s); with viewRotation.' },
@@ -38,7 +37,7 @@ const AUDIT_OUT = {
 
 export const TOON_LOOK_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.audit_toon_look', action: 'audit_toon_look', family: F,
+    action: 'audit_toon_look', family: F,
     topics: ['check the toon shading', 'are the cel bands flat', 'outline check', 'audit the cartoon look', 'stylized rendering check'],
     summary: 'Draw the level\'s toon look from the view and hold it to its own numbers and to ground truth its shader does not make, writing nothing (what it switches to measure is put back). Ground truth: each actor that may show in the view is drawn into custom depth with a stencil of its own (a stencil holds 255; with more actors in view a second pass draws a second digit, so up to 65025 are told apart, and past that the outlines rule is not judged), so the true silhouettes are where the stencil changes and the nearer side lies in front; self-occlusions where 1/z bulges against both neighbours; folds where two normals of one actor turn more than creaseDegrees. The drawn outline is observed, not taken from the shader: the pixels black in a frame with the outline painted black and white in one with it painted white (no bloom or vignette). Rules: material (the look\'s instance on an unbound volume, compiled), bands (every band holds at least minBandShare of the lit surface), flatness (inside each band, away from its edges (the softness, or three times the frame\'s noise in the light) and from what the tone curve clips, the regression slope, within each albedo, of log2 of the look\'s paint (the frame drawn without bloom, flares, grain, vignette or local exposure, which come after it) over the base colour on the light received, over the same slope without the look, is at most flatness either way: the band passes at most that share of the light\'s variation), exposure (the frame\'s log-average luminance, the outline\'s ink left out, within a quarter stop of the same frame without the look), outlines (recall of the true silhouettes at least minRecall, the share of the drawn outline on a true contour at least minPrecision, and its width within a pixel or half the asked width) and looks (kept looks judged again with FLIP). Needs an editor that renders: without one the verdict is inconclusive. Refused: TOON_LOOK_NOT_FOUND, NO_WORLD, PIE_ACTIVE, INVALID_ARGUMENT, CAPTURE_FAILED, PATH_NOT_PERMITTED (the level, the look\'s volume, its instance or shared materials, or an actor in view is outside the caller\'s paths; outside[] names them).',
     whenToUse: ['A toon or cel-shaded look should be checked: banding, outlines, exposure, or that it still renders as kept.'],
@@ -52,11 +51,11 @@ export const TOON_LOOK_RECORDS: readonly CapabilityRecordSource[] = [
       creaseDegrees: { type: 'number', minimum: 1, maximum: 179, description: 'How far two normals of one actor must turn to count as a fold (default 40).' },
     },
     outputProps: AUDIT_OUT,
-    required: [], effect: 'read', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
+    effect: 'read', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'audit_toon_look' },
   }),
   buildRecord({
-    id: 'build_environment.compile_toon_look', action: 'compile_toon_look', family: F,
+    action: 'compile_toon_look', family: F,
     topics: ['toon shading', 'cel shading', 'cartoon look', 'anime style rendering', 'outline shader', 'stylized NPR look', 'make the level look hand drawn', 'ink outlines'],
     summary: 'Draw the level as cel animation through one post-process material on an unbound volume (the volume tagged MCP_ToonLook, else the level\'s first unbound post-process volume, which is tagged, else one made; where the engine has local exposure, it is kept neutral on that volume), its numbers solved from the view, and prove it. The view is first drawn through a probe that writes what the look\'s shader reads: for each surface pixel the light it receives, s = log2 of the lit frame\'s luminance over its base colour\'s (pre-exposure taken out), and two edge terms. The bands are the Lloyd-Max quantiser of the frame\'s own s (thresholds at the midpoints of the levels, each level the mean of its cell, iterated to a fixed point): the least squared error in stops for that many bands, and the frame\'s mean light kept in the hard bands (the softened edges move the drawn mean a little, which the proof\'s exposure rule measures on the frame drawn). A band left empty (repeated light values) takes the upper part of the band holding two distinct values with the most error; with fewer distinct values than bands, some stay empty (bands.distinct). The probe is drawn through the look\'s volume switched on and unbound while it reads, whatever the volume\'s own state. Each band is painted flat, as a cel is: a pixel\'s base colour lit by its band\'s light colour (the mean colour, at unit luminance, of the light the band\'s pixels received; a black base colour, such as an emissive surface\'s, is painted in that light colour) at the band\'s level, softened over softness stops at each threshold, so inside a band the frame depends on the albedo alone. Outlines: the depth term is the second difference of 1/z over the outline width, which is exactly zero on any plane, drawn on the nearer side of a jump; the normal term is 1 minus the least cosine to the neighbouring normals. The depth threshold is Otsu\'s for its term\'s histogram in log space, the normal threshold 1 - cos(creaseDegrees), the fold the audit\'s ground truth also uses (small steps of the stored normals at seams stay unoutlined); either can be given. The two shared materials (M_ToonLook, M_ToonProbe under /Game/EngineWire/Toon) compile once; the look is kept as MI_Toon_<name>, saved. audit_toon_look proves it (proof, verdict). With keepLook the toon frame is kept as a look (Toon_<name>, or the name given) for later audits to judge with FLIP; with keepPlayTest as well, as a Play test of the level. One undo step for the volume, which holds one toon look: a look of another name on it is taken off. A refusal once the step has begun (SPAWN_FAILED, CAPTURE_FAILED, SAVE_FAILED) takes it back. Refused: NO_RENDERER (an editor without rendering), MATERIAL_FAILED, CAPTURE_FAILED (the view shows only sky), SPAWN_FAILED, SAVE_FAILED, PATH_NOT_PERMITTED (the level, volume, a look asset or an actor in view, which the proof draws with a stencil, is outside the caller\'s paths; outside[] names them), ASSET_EXISTS (MI_Toon_<name> holds something other than a toon look\'s instance: nothing is written), NO_WORLD, PIE_ACTIVE, INVALID_ARGUMENT, UNDO_UNAVAILABLE_NO_TRANSACTION_BUFFER or UNDO_UNAVAILABLE_NON_TRANSACTIONAL_OBJECT (editor undo cannot record the step).',
     whenToUse: ['A level should look toon or cel shaded, anime or comic styled, with flat light bands and ink outlines.'],
@@ -89,7 +88,7 @@ export const TOON_LOOK_RECORDS: readonly CapabilityRecordSource[] = [
       lookError: str('Why the look could not be kept (CODE: reason).'),
       ...PLAY_TEST_OUT,
     },
-    required: [], effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
+    effect: 'write', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'compile_toon_look', bands: 3, outlineWidth: 2 },
   }),
 ];

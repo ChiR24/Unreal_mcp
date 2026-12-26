@@ -18,7 +18,7 @@ export const CAMERA_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A fixed camera position is preferred (use set_camera).'],
     inputProps: { actorName: P.actorName, name: P.name, objectPath: P.objectPath, location: P.location, rotation: P.rotation, blendTime: P.blendTime },
     // The handler takes the actor as actorName, objectPath or name, in that order.
-    required: [], requiredOneOf: ['actorName', 'objectPath', 'name'],
+    requiredOneOf: ['actorName', 'objectPath', 'name'],
     effect: 'read',
    
     exampleInput: { action: 'set_view_target', actorName: 'BP_CameraTarget' },
@@ -32,7 +32,7 @@ export const CAMERA_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A fixed camera position is preferred (use set_camera).'],
     inputProps: { actorName: P.actorName, name: P.name, objectPath: P.objectPath, location: P.location, rotation: P.rotation, blendTime: P.blendTime },
     // The handler takes the actor as actorName, objectPath or name, in that order.
-    required: [], requiredOneOf: ['actorName', 'objectPath', 'name'],
+    requiredOneOf: ['actorName', 'objectPath', 'name'],
     effect: 'read',
    
     exampleInput: { action: 'set_game_view_target', actorName: 'BP_CameraTarget' },

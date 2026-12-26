@@ -1,11 +1,11 @@
 // Interchange cleanup records: audit_import judges what an import left wrong in meshes, textures and names, and
 // clean_import fixes it in place, proved by auditing again.
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { ASKING_WRITE_POLICY, arr, bool, ex, MEDIUM, num, READ, READ_POLICY, r, str, WRITE } from './builder.js';
 import { schema } from '../shared/record-presets.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../shared/schema-props.js';
 
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const SCOPE = {
   paths: arr('Assets to judge, such as /Game/Imports/Chair.'),
   folder: str('A content folder whose assets are judged, sub-folders included, such as /Game/Imports.'),
@@ -26,7 +26,7 @@ const REPORT = {
   findings: { type: 'array', items: { ...BOUNDARY, description: '{asset, rule, severity, fixable, detail}.' }, description: 'The findings, at most maxFindings.' },
 } as const;
 
-export const IMPORT_CLEANUP_RECORDS: readonly RecordSpec[] = [
+export const IMPORT_CLEANUP_RECORDS: readonly CapabilityRecordSource[] = [
   r('audit_import', 'asset', `Judge imported assets for what the import left wrong, writing nothing. Static meshes from their source triangles and build settings, textures from their settings and source picture, every asset by its class's naming prefix. Rules: ${RULES}. Errors: orientation, units, uvs, lightmap, collision, texture_settings; the rest are warnings. Refused: INVALID_ARGUMENT (no paths or folder, more than maxAssets), NO_ASSETS (a folder with none), ASSET_NOT_FOUND, SECURITY_VIOLATION.`,
     schema(SCOPE, []),
     schema({ success: bool('Operation succeeded.'), ...REPORT }, ['success']),

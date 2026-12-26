@@ -7,12 +7,10 @@
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
 import { P } from '../properties.js';
+import { reflectedRows as ROWS, num as NUM, str as STR } from '../../shared/schema-props.js';
 
 const T = 'manage_effect';
 const F = 'volume';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
 
 const LIMITS: Record<string, JsonObject> = {
   budgetMb: { type: 'number', minimum: 0.1, maximum: 65536, description: 'The most the streaming pool may take, in MB (default 128).' },
@@ -41,7 +39,7 @@ const CHECKS: Record<string, JsonObject> = {
 
 export const SPARSE_VOLUME_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.verify_sparse_volume`, action: 'verify_sparse_volume', family: F,
+    parentTool: T, action: 'verify_sparse_volume', family: F,
     topics: ['check openvdb volume', 'sparse volume texture', 'embergen export check', 'houdini vdb smoke', 'heterogeneous volume', 'volumetric smoke flickers', 'vdb memory budget'],
     summary: 'Check a sparse volume texture (volumePath: the asset an OpenVDB, EmberGen or Houdini volume imports as, static or animated) frame by frame from its built pages: empty frames and dropped frames (under dropRatio of both neighbours\' pages: a cache frame the solver lost, so the smoke blinks), and a streaming pool (the largest frame times StreamingPoolSizeFactor) over budgetMb. Noted: bounds popping between frames, 32-bit voxels where 16-bit do, bounds off the origin. With actorName (a Heterogeneous Volume; alone it names the texture through its material) the player is checked too: the renderer off, a material not in the Volume domain or sampling no or another texture, VolumeResolution or frame range out of step, playing at frame rate 0; noted: not playing, coarse StepFactor, non-uniform scale. One row per frame. Refused with SPARSE_VOLUME_NOT_BUILT where the engine has no voxel build API.',
     whenToUse: ['An imported or baked volume (smoke, fire, clouds) should be checked before use: flicker, popping, memory, or a Heterogeneous Volume that shows nothing or plays wrong.'],
@@ -51,14 +49,13 @@ export const SPARSE_VOLUME_RECORDS: readonly CapabilityRecordSource[] = [
       actorName: STR('A Heterogeneous Volume actor that plays it, checked with it; alone it names the texture through its material.'),
       ...LIMITS,
     },
-    required: [],
     outputProps: CHECKS, outputRequired: ['verdict'],
-    effect: 'read', latency: 'interactive', resources: 'low', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive',
     exampleInput: { action: 'verify_sparse_volume', volumePath: '/Game/FX/SVT_Explosion', actorName: 'Explosion' },
     exampleOutput: { success: true, message: 'SVT_Explosion: 96 frames, 42.3 MB pool; problems.', verdict: 'problems', problems: [{ check: 'dropped_frames', count: 1, text: 'Frames holding under 50% of both neighbours\' pages: a dropped cache frame flickers.', at: ['frame 41: 12 pages between 88 and 90'] }], volumePath: '/Game/FX/SVT_Explosion.SVT_Explosion', poolMb: 42.3 },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.make_sparse_volume`, action: 'make_sparse_volume', family: F,
+    parentTool: T, action: 'make_sparse_volume', family: F,
     topics: ['make volumetric smoke', 'procedural vdb', 'sparse volume texture from code', 'smoke plume volume', 'volumetric cloud asset', 'heterogeneous volume smoke'],
     summary: 'Write a procedural sparse volume texture at outputPath (made unique): shape plume (default: a smoke column rising from its base and widening as it climbs, its billows carried upward, frames default 24) or cloud (a still cumulus, one frame). Density from fractal noise at resolution^3 voxels (16-128, default 64), scaled by density, 16-bit float, voxels under 3% left empty; each frame cropped to what it holds and the sequence shifted to the origin, as the OpenVDB importer does. place puts a Heterogeneous Volume at location, voxelSize cm a voxel (default 4), playing at frameRate (default 24) and looping, with a material instance of the engine\'s SparseVolumeMaterial sampling the texture. Answers with verify_sparse_volume\'s checks on what was made (and its player). Refused with INVALID_ARGUMENT (a bad path or shape), PIE_ACTIVE or BUILD_FAILED.',
     whenToUse: ['Volumetric smoke or a cloud is wanted without an OpenVDB file, or a known-good volume to test a Heterogeneous Volume setup with.'],
@@ -78,7 +75,7 @@ export const SPARSE_VOLUME_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['outputPath'],
     outputProps: { ...CHECKS, saved: { type: 'boolean', description: 'The texture was saved.' } }, outputRequired: ['verdict', 'volumePath'],
-    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', resources: 'medium', behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'make_sparse_volume', outputPath: '/Game/FX/SVT_Smoke', shape: 'plume', resolution: 64, frames: 24, place: true, location: [0, 0, 0] },
     exampleOutput: { success: true, message: 'Made a plume in SVT_Smoke: 24 frames, 4.1 MB pool; ok.', verdict: 'ok', volumePath: '/Game/FX/SVT_Smoke.SVT_Smoke', actorName: 'SVT_Smoke', frames: 24, poolMb: 4.1, saved: true },
   }),

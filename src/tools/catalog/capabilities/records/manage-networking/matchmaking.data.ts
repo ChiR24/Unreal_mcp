@@ -4,13 +4,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS, num, bool, reflectedObject as OBJ } from '../shared/schema-props.js';
 
 const T = 'manage_networking' as const;
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const STRINGS = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
-const num = (description: string): JsonObject => ({ type: 'number', description });
-const bool = (description: string): JsonObject => ({ type: 'boolean', description });
-const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
 
 export const MATCHMAKING_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
@@ -31,7 +28,6 @@ export const MATCHMAKING_RECORDS: readonly CapabilityRecordSource[] = [
       join: bool('A second player joins the session found, as a real client process, and the host checks it connects, logs in and replicates (Play only; default false).'),
       joinTimeoutSeconds: num('Time limit for the join, client start-up included (default 240, 10 to 600).'),
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'ok: a player searching for these attributes finds the host and can join it.' },
       problems: ROWS('Each problem: check, count, text, at.'),

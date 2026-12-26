@@ -5,12 +5,12 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
+import { REFLECTION_BOUNDARY as CHECK } from '../shared/schema-props.js';
 
 const D = 'inspect';
 const F = 'explain';
 const REPLY = 'The reply gives verdict (failed, unknown when a check could not be made, or ok), cause (the first failed check: check, code, detail and, when one fixes it, nextCall), causes (every failed check) and checks (each check made, in order, passed, failed or unknown). Nothing is changed.';
 
-const CHECK = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true };
 const EXPLAIN_OUT = {
   verdict: { type: 'string', description: 'failed, unknown (a check could not be made) or ok.' },
   cause: { ...CHECK, description: 'The first failed check: check, code, detail and, when a call fixes it, nextCall.' },
@@ -20,7 +20,7 @@ const EXPLAIN_OUT = {
 
 export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'inspect', action: 'explain_collision', dispatchAction: 'explain_collision', domain: D, family: F,
+    parentTool: 'inspect', action: 'explain_collision', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
     topics: ['why no overlap', 'overlap not firing', 'collision not working', 'hit event not firing', 'trigger does nothing'],
     summary: `Explain why actorName and otherActor do not overlap (event overlap, the default) or hit each other (event hit), from what the engine uses to decide: collision turned off on an actor (ACTOR_COLLISION_DISABLED), no component taking part in collision queries (NO_COLLIDING_COMPONENT), a static mesh with no collision shape (NO_COLLISION_SHAPE), a channel response on either side that ignores the other's object type (RESPONSE_IGNORES; a hit needs Block both ways, RESPONSE_DOES_NOT_BLOCK), two blockers that raise hits rather than overlaps (BLOCKS_INSTEAD), Generate Overlap Events off on a side (OVERLAP_EVENTS_OFF), a simulating body without hit events (HIT_EVENTS_OFF), one told to ignore the other (IGNORED_WHEN_MOVING), and whether they touch now. Reads the running game during Play, the editor level otherwise. ${REPLY}`,
@@ -37,7 +37,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'explain_collision', actorName: 'TriggerBox_Door', otherActor: 'BP_Player', event: 'overlap' },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'explain_visible', dispatchAction: 'explain_visible', domain: D, family: F,
+    parentTool: 'inspect', action: 'explain_visible', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
     topics: ['why invisible', 'why is actor invisible', 'actor not showing', 'cannot see actor', 'mesh not rendering', 'object disappeared'],
     summary: `Explain why actorName is not seen, from the player's camera during Play or the editor viewport otherwise: hidden in the game or in the editor (HIDDEN_IN_GAME, HIDDEN_IN_EDITOR), editor-only during Play (EDITOR_ONLY), its streaming level not visible (LEVEL_HIDDEN), no component that draws (NOTHING_TO_DRAW: each hidden, unregistered, or a mesh component with no mesh), beyond a component's draw distance (CULLED_BY_DISTANCE), nearer than the near clip plane (INSIDE_NEAR_CLIP), outside the camera's field of view (OUT_OF_VIEW), drawn only for its owner or hidden from its owner (ONLY_OWNER_SEES, OWNER_NO_SEE), or buried in the surface under it (BURIED, with the location that rests it on top). The reply names the view it judged from (viewFrom). ${REPLY}`,
@@ -52,7 +52,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'explain_visible', actorName: 'SM_Crate_12' },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'explain_input', dispatchAction: 'explain_input', domain: D, family: F,
+    parentTool: 'inspect', action: 'explain_input', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
     topics: ['key does nothing', 'input not working', 'button press ignored', 'jump key dead', 'enhanced input not firing'],
     summary: `Explain why the Enhanced Input action at actionPath (pressed with key, when given) does nothing: no mapping context under /Game maps it (NOT_MAPPED), no Add Mapping Context node adds such a context in the game mode's player controller or pawn Blueprints, or during Play the player has none of them added (CONTEXT_NOT_ADDED: every key stays dead), and no event for the action in those Blueprints (NOT_HANDLED); during Play also no possessed pawn (NO_PAWN), a paused game (GAME_PAUSED) and a widget holding keyboard focus (WIDGET_HAS_FOCUS). A missing action is ACTION_NOT_FOUND. ${REPLY}`,
@@ -68,7 +68,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'explain_input', actionPath: '/Game/Input/IA_Jump', key: 'SpaceBar' },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'explain_widget', dispatchAction: 'explain_widget', domain: D, family: F,
+    parentTool: 'inspect', action: 'explain_widget', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
     topics: ['widget not showing', 'hud not visible', 'ui does not appear', 'menu not on screen'],
     summary: `Explain why the Widget Blueprint at widgetPath is not on screen. During Play: no instance exists (NOT_CREATED), one exists but was never added to the viewport or to another widget (NOT_IN_VIEWPORT), its visibility is Collapsed or Hidden (HIDDEN), its render opacity is 0 (TRANSPARENT), or its desired size is 0 by 0 (ZERO_SIZE). Outside Play: no Create Widget node for it in the game mode's player controller, pawn or HUD Blueprint or the level's own (NOT_CREATED_ANYWHERE), or the Blueprint that creates it never adds it to the viewport (NOT_ADDED); whether it is on screen is then unknown until Play. A missing Widget Blueprint is WIDGET_NOT_FOUND. ${REPLY}`,
@@ -83,7 +83,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'explain_widget', widgetPath: '/Game/UI/WBP_HUD' },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'explain_audible', dispatchAction: 'explain_audible', domain: D, family: F,
+    parentTool: 'inspect', action: 'explain_audible', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
     topics: ['sound not playing', 'cannot hear sound', 'no audio', 'ambient sound silent'],
     summary: `Explain why actorName's sound is not heard: no audio component (NO_AUDIO_COMPONENT), no sound on it (NO_SOUND), not playing during Play (NOT_PLAYING) or not starting by itself (NOT_AUTO_ACTIVATED), a volume multiplier of 0 (MUTED), or the listener beyond its attenuation range (OUT_OF_RANGE: inner radius plus falloff). The listener is the player's during Play (often the camera, far from the pawn in a side view) and the editor viewport otherwise (listener in the reply). ${REPLY}`,
@@ -98,7 +98,7 @@ export const EXPLAIN_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'explain_audible', actorName: 'AmbientSound_Fire' },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'explain_lit', dispatchAction: 'explain_lit', domain: D, family: F,
+    parentTool: 'inspect', action: 'explain_lit', domain: D, family: F,
     editorStates: ANY_EDITOR_STATE,
     topics: ['light not working', 'light does not light', 'actor too dark', 'lighting has no effect'],
     summary: `Explain why the light actorName lights nothing, or does not light targetActor: hidden or not affecting the world (LIGHT_OFF), an intensity of 0 (NO_INTENSITY), a Static light with lighting unbuilt (UNBUILT_LIGHTING), and against targetActor: beyond the attenuation radius (OUT_OF_RANGE, with the radius that reaches it), outside a spot light's outer cone (OUTSIDE_CONE), or no lighting channel in common (CHANNEL_MISMATCH). A light not found is LIGHT_NOT_FOUND. Auto exposure can also hide a lighting change: look with a fixed exposure before judging by eye. ${REPLY}`,

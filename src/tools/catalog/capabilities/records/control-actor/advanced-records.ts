@@ -5,7 +5,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
-import { DOMAIN, P } from './properties.js';
+import { ACTOR, P } from './properties.js';
 import { bool, str, vec3 } from '../shared/schema-props.js';
 
 const FAMILY_ATTACH = 'attachment';
@@ -17,9 +17,8 @@ const FAMILY_PHYSICS = 'physics';
 
 export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'attach',
-    domain: DOMAIN,
     family: FAMILY_ATTACH,
     topics: ['attach actor', 'parent actor', 'attach to actor', 'child actor', 'attach to socket', 'set actor parent'],
     summary: 'Attach a child actor to a parent actor in the scene hierarchy, or to a bone or socket of one of its components (a weapon or a case to a hand). Both must stand in one level, as the editor requires: across levels neither level could be saved again, so the call is refused with DIFFERENT_LEVELS (manage_level move_actors_to_level moves one first).',
@@ -42,9 +41,8 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'attach', childActor: 'Sword', parentActor: 'Knight' },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'detach',
-    domain: DOMAIN,
     family: FAMILY_ATTACH,
     summary: 'Detach an actor from its parent, keeping where it stands in the world (KeepWorldTransform) and clearing its owner, in one undo step. An actor attached to nothing answers success with detached false. While Play In Editor runs it detaches the playing copy, not the editor actor.',
     whenToUse: ['An actor must stop following its parent (a picked-up item dropped, a part taken off a vehicle).'],
@@ -58,11 +56,10 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'detach', actorName: 'Sword' },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_blueprint_variables',
     aliases: ['manage_blueprint.set_blueprint_variables'],
     topics: ['actor variable'],
-    domain: DOMAIN,
     family: FAMILY_BLUEPRINT,
     summary: 'Set Blueprint variables on one placed actor (actorName, the playing copy during Play) from variables {name: value}, or on many actors with actors, each with its own; an actor reference takes an actor\'s name. Every name is checked first: one the class lacks refuses the call (PROPERTY_NOT_FOUND, listing its variables) and nothing is set. The construction script reruns, as a Details panel edit does, and the call is one undo step (a batch too). A value a variable will not take fails with VARIABLE_NOT_SET naming it (VARIABLE_BATCH_INCOMPLETE for actors); updated lists what was set.',
     whenToUse: ['Instance variables on a Blueprint actor must be configured.', 'Several actors each need their own variable values (actors).'],
@@ -79,7 +76,6 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
         description: 'Many actors in one call, each {actorName, variables} with its own values; every actor is reported, the actors that took a variable come back under affectedActors (which the receipt lists as changes, with an actor handle each), and the call fails naming any that did not take all of its variables.',
       },
     },
-    required: [],
     requiredOneOf: ['actorName', 'actors'],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
@@ -95,9 +91,8 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'set_blueprint_variables', actorName: 'Lamp1', variables: { Brightness: 2.0 } },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'create_snapshot',
-    domain: DOMAIN,
     family: FAMILY_SNAPSHOT,
     summary: 'Remember an actor\'s transform (location, rotation and scale only) under snapshotName, in editor memory, to put back later (inspect create_snapshot with snapshotOp restore). A name used again replaces the old snapshot; snapshots last until the editor closes.',
     whenToUse: ['An actor\'s placement must be kept before trying a move, to put it back exactly.'],
@@ -108,9 +103,8 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'create_snapshot', actorName: 'Cube1', snapshotName: 'before_move' },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_actor_collision',
-    domain: DOMAIN,
     family: FAMILY_COLLISION,
     summary: 'Turn collision on or off for an actor, give its components a collision preset (BlockAll blocks everything, OverlapAllDynamic overlaps what moves, NoCollision...), or set how they answer one channel (Pawn Ignore lets a character walk through, Pawn Block stops it); many actors at once with actorNames, as one undoable step.',
     topics: ['collision preset', 'collision response', 'walk through', 'block the player', 'ignore collision with player'],
@@ -136,7 +130,6 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
       },
       componentName: str('Only the primitive component of this name (the capsule of a character, not its mesh); every primitive component of the actor otherwise.'),
     },
-    required: [],
     requiredOneOf: ['actorName', 'actorNames'],
     editorStates: ANY_EDITOR_STATE,
     effect: 'write',
@@ -144,13 +137,12 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'set_actor_collision', actorName: 'Cube1', collisionEnabled: true },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'call_actor_function',
     aliases: ['control_actor.call_function'],
     // Recorded runs searched "activate gameplay ability" four times and got the GAS asset editors.
     topics: ['activate gameplay ability', 'try activate ability', 'activate an ability by its tag', 'call function on component'],
     editorStates: ANY_EDITOR_STATE,
-    domain: DOMAIN,
     family: FAMILY_FUNCTION,
     summary:
       'Call a named function on an actor, or while Play In Editor runs on the game\'s GameInstance, GameMode or another framework object, with optional arguments; normalizes to call_function. A console (exec) function such as the player controller\'s ServerExec is refused (CONSOLE_FUNCTION): run it with system_control console_command.',
@@ -173,7 +165,6 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['actorName', 'functionName'],
     outputProps: { value: P.value },
-    outputRequired: [],
     effect: 'destructive',
     policyOverride: { consent: 'elevated' },
     costLatency: 'interactive',
@@ -181,9 +172,8 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: 'Called ToggleLight on Lamp1', value: true },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'settle_physics',
-    domain: DOMAIN,
     family: FAMILY_PHYSICS,
     // No "rest", "simulate", "crate" or "scatter" in a topic: with the domain's "actor" they would name every word of
     // "what does each actor rest on", "simulate physics", "make the crate fall" and "scatter rocks", which other records answer.
@@ -217,7 +207,6 @@ export const ADVANCED_RECORDS: readonly CapabilityRecordSource[] = [
       fps: { type: 'number', description: 'Editor frames per second during the run; physics steps at most 1/30 s a frame, so a low rate makes the run take longer, never fall short.' },
       dryRun: { type: 'boolean', description: 'Present and true when nothing was kept because dryRun was set.' },
     },
-    outputRequired: [],
     effect: 'write', behavior: { longRunning: true },
     costLatency: 'long-running', // Simulate starts, settles and ends: 2-26 s
     costResources: 'high',

@@ -57,7 +57,6 @@ export const AI = {
   toState: P.toState,
   properties: P.properties,
   value: P.value,
-  save: P.save,
 
   // --- asset paths owned by manage_ai ---
   savePath: str('Directory path used when saving the created Behavior Tree.'),

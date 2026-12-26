@@ -30,7 +30,7 @@ export const LOAD_LEVEL_OUT = {
 
 export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'load', dispatchAction: 'load', domain: D, family: F,
+    parentTool: 'manage_level', action: 'load', domain: D, family: F,
     topics: ['open level', 'load map', 'open map', 'switch level', 'change level', 'reload level'],
     summary: 'Load a level into the editor, or with streaming=true stream it into the open level as a sub-level.',
     whenToUse: ['A level must be opened or streamed into the current session.'],
@@ -46,12 +46,11 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       // streaming:true is add_sublevel, which answers.
       ...ADD_SUBLEVEL_OUT,
     },
-    outputRequired: [],
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive', costResources: 'medium',
     exampleInput: { action: 'load', levelPath: '/Game/Maps/Demo', saveDirtyPackages: true },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'save', dispatchAction: 'save', domain: D, family: F,
+    parentTool: 'manage_level', action: 'save', domain: D, family: F,
     topics: ['save level', 'save map', 'save current level', 'persist level'],
     summary: 'Save the current level, optionally to a target path.',
     whenToUse: ['The current level must be persisted.'],
@@ -59,7 +58,6 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     // levelName used to sit here and was never read; the save always acts on
     // the open level, which levelPath can pin and savePath can redirect.
     inputProps: { levelPath: P.openLevelPath, savePath: { ...P.savePath, description: 'Save the open level to this /Game path instead of in place (a save-as).' } },
-    required: [],
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     exampleInput: { action: 'save', levelPath: '/Game/Maps/Demo' },
   }),
@@ -74,7 +72,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'save_as', savePath: '/Game/Maps/DemoCopy' },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'save_level_as', dispatchAction: 'save_level_as', domain: D, family: F,
+    parentTool: 'manage_level', action: 'save_level_as', domain: D, family: F,
     summary: 'Save the current level to a new path (alias of save_as).',
     whenToUse: ['The current level must be saved to a new path using the save_level_as verb.'],
     whenNotToUse: ['Prefer the shorter save_as verb.'],
@@ -128,7 +126,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: { deleted: { type: 'boolean', description: 'True once the map file and its built data and external actor files are gone.' }, cleanedReferencingLevels: { type: 'array', items: { type: 'string' }, description: 'Levels that streamed the deleted one, cleaned and saved.' }, unsavedReferencingLevels: { type: 'array', items: { type: 'string' }, description: 'Levels that streamed it and had unsaved edits: cleaned in memory, left for the user to save.' }, failedReferencingLevels: { type: 'array', items: { type: 'string' }, description: 'Levels that streamed it whose save failed.' } },
   }),
   buildCoreRecord({
-    parentTool: 'manage_level', action: 'delete_level', dispatchAction: 'delete_level', domain: D, family: F,
+    parentTool: 'manage_level', action: 'delete_level', domain: D, family: F,
     summary: 'Delete a level asset from disk (alias of delete).',
     whenToUse: ['A level asset must be permanently removed using the delete_level verb.'],
     whenNotToUse: ['Several levels must go: call delete once per level.'],
@@ -148,7 +146,6 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       levelPath: P.levelPath, sourcePath: P.sourcePath, newName: P.newName, overwrite: P.overwrite,
       destinationPath: { ...P.destinationPath, description: 'Full destination package path; moves the level there instead of renaming it in place (newName is then ignored).' },
     },
-    required: [],
     requiredOneOf: ['newName', 'destinationPath'],
     effect: 'write', costLatency: 'interactive',
     exampleInput: { action: 'rename_level', levelPath: '/Game/Maps/Demo', newName: 'NewDemo' },

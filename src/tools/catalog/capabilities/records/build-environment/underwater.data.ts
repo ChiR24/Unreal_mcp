@@ -4,11 +4,9 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord } from './helpers.js';
-import { bool, int, num, str } from '../shared/schema-props.js';
+import { bool, int, num, str, reflectedObject as OBJ, reflectedRows as ROWS } from '../shared/schema-props.js';
 
 const F = 'water';
-const OBJ = (description: string) => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
-const ROWS = (description: string) => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
 const JUDGE = {
   characterPath: str('Character Blueprint whose swim speed, capsule radius and Oxygen behaviour (MaxOxygen) the check uses (default the engine\'s: 300 cm/s, 34 cm, no oxygen).'),
   breathSeconds: { type: 'number', minimum: 0, description: 'Seconds of breath (default the character\'s MaxOxygen, else 30).' },
@@ -20,7 +18,7 @@ const JUDGE = {
 
 export const UNDERWATER_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.verify_underwater', action: 'verify_underwater', family: F,
+    action: 'verify_underwater', family: F,
     topics: ['can the player swim', 'drowning', 'underwater cave', 'out of breath', 'swim volume', 'oxygen check', 'underwater check', 'character walks on the bottom instead of swimming'],
     summary: 'Find where a character cannot swim or drowns, changing nothing. A Character swims only inside a physics volume marked Water Volume; Water plugin bodies draw water but add none. Each water body is checked for a water volume under it (swim_volume), whose top is its surface within surfaceToleranceCm (surface: above it the character swims in air, below it wades out), and for an underwater post process material (look). The space around the level\'s water volumes is sampled into cells of cellCm, each solid (a sphere of the swimmer\'s capsule radius hits blocking geometry), water (inside a water volume) or air, and the shortest swim from every water cell to air is found over the 26 neighbours with their true lengths, never cutting the corner of rock. Water with no way up to air always drowns (sealed); water farther from air than half the breath (breathSeconds x swimSpeed, there and back) is a trap (breath). The reply gives the farthest water and the path from it to air. Read only. Refused with NOT_A_CHARACTER, TOO_MANY_CELLS (raise cellCm or maxCells).',
     whenToUse: ['After building water, an underwater cave or a flooded level: prove the player can swim it and reach air in time.', 'A character walks along the bottom instead of swimming, or drowns where it should not.'],
@@ -46,7 +44,7 @@ export const UNDERWATER_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: '1 problem(s) under water: 0 sealed and 212 out-of-breath cell(s) of 5400.', verdict: 'problems', trapCells: 212 },
   }),
   buildRecord({
-    id: 'build_environment.setup_swimming', action: 'setup_swimming', family: F,
+    action: 'setup_swimming', family: F,
     topics: ['make water swimmable', 'swimming', 'add swim volume', 'oxygen', 'breath meter', 'drowning damage', 'underwater post process'],
     summary: 'Make the level\'s water bodies swimmable and prove it with verify_underwater. Each body (waterBodies, default all) gets water physics volumes whose top is its surface and whose bottom reaches the deepest bed under it: one box for a lake or ocean, a chain of boxes along a river\'s course, each short enough that the surface falls no more than twice surfaceToleranceCm along it and long enough past its ends to close the outside of a bend. A rerun replaces the volumes an earlier run made for the body. underwaterLook (default true) fills its missing underwater post process material from the body type\'s defaults. With characterPath, the Character can swim (Can Swim on, swimSpeed when sent) and gets the Oxygen behaviour, plain Blueprint nodes that run in a packaged game: every 0.1 s, while its head is under water (it swims, and a trace from above its water volume down to its eyes enters the volume) Oxygen falls, at 0 it takes drownDamagePerSecond and OnDrowning fires, and out of the water it refills at refillPerSecond; OnOxygenChanged reports each value. The Blueprint compiles and saves, all or nothing. The reply carries verify: verify_underwater\'s verdict on the result. Refused with ACTOR_NOT_FOUND, NOT_A_CHARACTER, NO_WATER, PIE_ACTIVE, WATER_PLUGIN_NOT_ENABLED.',
     whenToUse: ['Water exists and a character should swim in it, hold its breath and drown when it runs out.'],

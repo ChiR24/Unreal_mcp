@@ -4,12 +4,11 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildRecord } from './helpers.js';
-import { bool, int, num, str } from '../shared/schema-props.js';
+import { bool, int, num, str, REFLECTION_BOUNDARY as BOUNDARY } from '../shared/schema-props.js';
 
 const F = 'decal';
 const XYZ = { type: 'object', additionalProperties: false, required: ['x', 'y', 'z'], properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } } as const;
 const FACING = { type: 'number', minimum: 0, maximum: 89, description: 'The most a decal\'s projection may be off square to its surface before it smears, degrees (default 30).' };
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const WEAR = { type: 'object', additionalProperties: false, properties: {
   cellCm: { type: 'number', minimum: 10, maximum: 2000, description: 'Size of the wear map\'s cells, about a decal\'s (default 150); deposits are gathered on them.' },
   apart: { type: 'array', items: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'string' } }, description: 'Pairs of layer names never laid in side by side cells; a layer paired with itself never abuts.' },
@@ -25,7 +24,7 @@ const AUDIT_OUT = {
 
 export const WEATHERING_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'build_environment.audit_decals', action: 'audit_decals', family: F,
+    action: 'audit_decals', family: F,
     topics: ['audit decals', 'check decals', 'floating decal', 'stretched decal', 'decal flicker', 'decal sort order', 'decal not showing'],
     summary: 'Judge decals as they stand, writing nothing: those named, else every decal in area, else every decal in the level. Rules: material (a Deferred Decal material), surface (its box reaches a surface along its projection, +X, where the surface\'s drawn triangles are, not only its collision), facing (it meets that surface within maxFacingDeg of square, or it smears), receives (the surface\'s component receives decals) and sort (no two decals of one sort order with different materials overlap on the same surface: their draw order would be left to chance); with wear and layers, wear (no two decals of layers kept apart stand in side by side cells of one face plane of one surface, each decal\'s layer found by its material). Verdict pass, fail, or inconclusive when there is no decal.',
     whenToUse: ['Decals were placed by hand or by a tool and should be checked for floating, smeared, hidden or flickering ones.'],
@@ -40,11 +39,11 @@ export const WEATHERING_RECORDS: readonly CapabilityRecordSource[] = [
       } } },
     },
     outputProps: AUDIT_OUT,
-    required: [], effect: 'read', latency: 'interactive', resources: 'medium',
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'audit_decals', area: { min: { x: -5000, y: -5000, z: -500 }, max: { x: 5000, y: 5000, z: 3000 } } },
   }),
   buildRecord({
-    id: 'build_environment.compile_weathering', action: 'compile_weathering', family: F,
+    action: 'compile_weathering', family: F,
     topics: ['weather a building', 'rain streaks', 'grime where dirt collects', 'age a ruin', 'procedural weathering', 'dirt at the base of walls', 'dust on ledges', 'exposure-based wear'],
     summary: 'Weather actors with decals where the weather would mark them, and prove the decals. Each layer\'s agent is traced at the actors by gamma-ton tracing (Chen et al. 2005): rain falls along rainDirection and runs down every face it cannot sit on a cell at a time, leaving streaks below ledges and none in a shelter; dust comes from the whole sky and settles on what faces up; splash rises from the ground round them and fades over the first metre and a half. Where the agent gathered most (at least minShare of the most, spacingCm apart, up to count) the layer\'s decal is laid onto the drawn surface, square to it, rain decals upright so streaks run down, each layer at its own sort order (default its index) so overlapping layers never flicker, all in one undo step, and proved by audit_decals on what was laid (proof, verdict). Particles that hit something else first count as sheltered. dryRun traces and lists the spots, laying nothing. With wear the decals follow a wear map laid by wave function collapse with backtracking instead (layers kept apart never side by side, cells over requireShare always worn), proved by audit_decals\' wear rule too. Refused: WEAR_UNSOLVED, ACTOR_NOT_FOUND, MATERIAL_NOT_FOUND, DECAL_MATERIAL_REQUIRED, INVALID_ARGUMENT; NOTHING_PLACED when no agent reached the actors.',
     whenToUse: ['A building, ruin, statue or prop looks too clean and should get streaks, grime and dirt where weather would leave them.'],

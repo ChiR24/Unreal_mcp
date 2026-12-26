@@ -6,7 +6,7 @@
  * Property-only module; no records are constructed here.
  */
 import type { JsonObject } from '../../model.js';
-import { str, bool, num } from '../shared/schema-props.js';
+import { str, bool } from '../shared/schema-props.js';
 
 type Prop = JsonObject;
 
@@ -34,9 +34,6 @@ export const P = {
   componentNames: arrStr('Components to describe on each listed actor, each named as componentName names one (default: all, at most 12); a camera and a spring arm are always among them.'),
   value: { description: 'Property value to set, in the form get_property reads back: a number, string or bool, {"X": 0, "Y": 0, "Z": 100} for a vector, an object of its fields for any other struct (one left out stays as it is), an object or asset path, an array for an Array or Set, and a JSON object of key: value for a Map ({"Apple": 3}), which replaces the whole map. An actor\'s ActorLocation, ActorRotation or ActorScale3D takes {x, y, z} ({pitch, yaw, roll}) or exactly three numbers; any other value is refused (INVALID_VALUE).' } as Prop,
   valueRead: { description: 'The value read; its type follows the property: three numbers for a vector or a rotator, an object of its fields for any other struct, the path for an asset or an object.' } as Prop,
-  structPath: str('UserDefinedStruct asset /Game path to introspect.'),
-  limit: num('Maximum objects to return (default 100).'),
-  offset: num('Matching objects to skip before the first one returned, for paging (default 0); hasMore says whether more follow.'),
   markDirty: bool('Default true: mark the package dirty and save an asset package. false leaves the package untouched and unsaved, so the change lives in memory only.'),
   format: str('Exporter format by file extension, default T3D (the text form of the object); fails with EXPORT_FAILED when no exporter for that format handles the object.'),
   outputPath: str('File to also write the export to, inside the project (relative to it, or absolute under it), e.g. Saved/Exports/Actor.t3d. A path outside the project is refused with INVALID_PATH.'),

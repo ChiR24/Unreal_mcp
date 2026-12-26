@@ -3,7 +3,7 @@
 // actions and materialPath for others; the split is deliberate, not an inconsistency to tidy.
 // The material reads and the compile read BOTH (assetPath, then materialPath), so they declare both.
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { arr, arrObj, BLEND_MODE, bool, ex, LOW, MATERIAL_DOMAIN, num, READ, READ_POLICY, r, refObj, SHADING_MODEL, str, TRANSLUCENCY_LIGHTING_MODE, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -67,7 +67,7 @@ const MI = '/Game/Materials/MI_Base_Rusty';
 const MF = '/Game/Materials/Functions/MF_HeightBlend';
 const DONE = { success: true };
 
-export const MATERIAL_PARAMS_RECORDS: readonly RecordSpec[] = [
+export const MATERIAL_PARAMS_RECORDS: readonly CapabilityRecordSource[] = [
   r('set_blend_mode', 'material', 'Set the blend mode of a material.', schema({ assetPath: MAT_OR_INSTANCE, blendMode: BLEND_MODE, save: SAVE }, ['assetPath', 'blendMode']), OK, WRITE, WRITE_POLICY, LOW,
     { whenToUse: ['A material must become translucent, cut out (Masked) or additive instead of Opaque.'],
       whenNotToUse: ['Only a parameter of a material instance must change (use material.set_material_parameter).', 'A new material is being created with the blend mode already known (use material.create_material with blendMode).'],

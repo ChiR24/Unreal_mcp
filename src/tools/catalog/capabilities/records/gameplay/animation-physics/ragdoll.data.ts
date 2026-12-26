@@ -5,13 +5,10 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
+import { num as NUM, str as STR, reflectedRows as ROWS, reflectedObject as BOUNDARY } from '../../shared/schema-props.js';
 
 const T = 'animation_physics';
 const F = 'ragdoll';
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const BOUNDARY = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
 
 const PROOF_INPUT: Record<string, JsonObject> = {
   hitSpeed: { type: 'number', minimum: 0, maximum: 5000, description: 'The speed a hit gives the body it lands on, cm/s (default 300).' },
@@ -29,7 +26,7 @@ const PROOF_OUTPUT = BOUNDARY('verdict, failedRules, rules {interpenetration, re
 
 export const RAGDOLL_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.compile_ragdoll`, action: 'compile_ragdoll', family: F,
+    parentTool: T, action: 'compile_ragdoll', family: F,
     topics: ['make a ragdoll', 'ragdoll from skeletal mesh', 'physics asset from skin', 'ragdoll masses and joint limits', 'physical animation profiles', 'hit reaction table', 'character falls apart in physics'],
     summary: 'Compile a ragdoll physics asset from a skeletal mesh\'s own skin and skeleton, then prove it. Stage 1: the bone tree is read as a body by shape (spine, neck, shoulders, arms, legs, fingers, tails) into classes (pelvis, abdomen, thorax, neck, head, clavicle, upper arm, forearm, hand, finger, thigh, shank, foot, toe, tail); twist and helper bones ride their nearest classed ancestor, fingers their hand unless fingers is true, a biped\'s toes their foot (a toe body between the floor and a leg\'s weight gives way at its joint) while a four-legged body, standing on its toes, keeps them, unless toes says otherwise. Stage 2: one capsule per body from the vertices its bone moves at least minWeight: the principal axis of their weight-weighted covariance (Jacobi eigen-decomposition), the extent from weighted 2% and 98% quantiles along it, the radius the weighted 60% quantile around it, the taper a weighted least-squares line of radius along it; siblings shrink to clearance (default 0.25 cm) but never below 40% of their fit; other bodies that touch at rest are kept from colliding. Written as sphyls: Chaos simulates a tapered capsule as a straight one of mean radius, so the taper is reported (radius0, radius1), not written. Stage 3: masses by Dempster\'s segment fractions (Winter\'s table) of totalMass (default the bodies\' volume at water\'s density), each side\'s limb its segment\'s whole fraction (a left and a right thigh 0.1 each), shared within a segment by volume, tails and other chains by volume, then parent/child ratios clamped to maxMassRatio (default 5:1); motion-aware collision detection and inertia conditioning on. Stage 4: a joint per body to its parent with the anatomical range of its class (AAOS human values, or canine goniometry for a four-legged body): the frame turned so each range is centred (swing 1 flexion about Z, swing 2 abduction about Y, twist about the bone), hinges bending the way the body bends, an axis with no range locked only when all three are (else a 1 degree hard limit: Chaos locks through a quaternion component that couples with a hinge\'s offset frame), hard limits with projection, mass conditioning on, linear motion locked. Stage 4b (animationPaths): the reference pose is rarely the anatomical position (a T or A pose holds the arms out, and a skeleton with no radius carries the forearm\'s pronation as the wrist\'s twist), so a clip\'s ordinary pose can sit past those ranges and a hard limit holds a driven body off its animation; each joint is read at every key of the clips (30 Hz) as twist and swing angles, and one a key lies past is refitted: past is judged on the limits as written (the 1 degree floor counted), twist beyond its half range or swing radially beyond Chaos\'s swing ellipse of the written halves, in degrees, so a hinge bent off its flexion axis counts; per axis its range becomes the hull of the anatomical one and the keys\' angles widened by clipMargin (default 5 degrees) with its frame turned to the middle, the two swing halves scaled together until every key is inside the swing ellipse, repeated on the turned frame until every key is in (data-driven limits: the anatomy is the floor, the clips widen it). The capsules are posed at every key too, and a pair that comes within the clearance in a clip is kept from colliding, as a pair touching at rest is. Stage 5: physical animation profiles CombatStiff (6 Hz), HitReactMedium (2.5 Hz) and LimpRagdoll (0.6 Hz) on every body as critically damped acceleration drives on orientation only (local drives: the physical animation component zeroes a local drive\'s linear part) (strength w^2, damping 2 zeta w, each multiplied by the body\'s driveLoad: Chaos scales an acceleration drive by the body\'s own inertia, but the body swings its whole subtree, so the load is that subtree\'s composite rigid-body inertia about the joint over the body\'s own, means over axes, and every subtree swings at the profile\'s frequency; each divided by the engine\'s drive scale: the physical animation component multiplies a profile\'s strengths by Chaos\'s constraint drive scales, reported as driveScale, so the spring that reaches the solver is the designed one), each subtree\'s frequency held inside the discrete stability bound of a 60 Hz step, w dt <= 2(sqrt(zeta^2+1) - zeta), with a tenth to spare. Stage 6: a hit-reaction table (from front, back, left, right, above, below onto the upper, middle and lower body: the body facing the hit and the impulse giving it hitSpeed) and a get-up table (how the body lies, read from the belly axis in the pelvis\'s frame, and the get-up for each). ' + PROOF_TEXT,
     whenToUse: ['A character or creature needs a ragdoll that falls, takes hits and gets up without stretching, exploding or folding.', 'A physics asset generated by the editor gives wrong masses, overlapping bodies or limits that bend knees backwards.'],
@@ -75,12 +72,12 @@ export const RAGDOLL_RECORDS: readonly CapabilityRecordSource[] = [
       assigned: { type: 'boolean', description: 'It became the mesh\'s physics asset.' },
     },
     outputRequired: ['physicsAssetPath', 'bodies'],
-    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'compile_ragdoll', skeletalMeshPath: '/Game/Characters/SKM_Hero', totalMass: 80 },
     exampleOutput: { success: true, message: 'Ragdoll SKM_Hero_Ragdoll: 15 bodies, 14 joints, 80.0 kg; pass', physicsAssetPath: '/Game/Characters/SKM_Hero_Ragdoll.SKM_Hero_Ragdoll', bodies: [{ bone: 'pelvis', class: 'pelvis', mass: 11.2, radius: 14.1, length: 9.8 }], totalMass: 80, verdict: 'pass' },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.prove_ragdoll`, action: 'prove_ragdoll', family: F,
+    parentTool: T, action: 'prove_ragdoll', family: F,
     topics: ['test a ragdoll', 'ragdoll explodes', 'ragdoll stretches', 'knees bend backwards in ragdoll', 'physics asset stability check', 'ragdoll gets stuck'],
     summary: 'Prove a physics asset on its skeletal mesh (the mesh\'s own, or physicsAssetPath). It writes nothing. The mesh\'s skeleton is read as a body (classes, chains, belly and lateral axes) for the hinge, accordion and get-up rules. ' + PROOF_TEXT,
     whenToUse: ['A ragdoll must be checked before it ships: overlaps at rest, explosions, stretching joints, knees or elbows bending backwards, bodies folding or getting stuck.'],
@@ -106,7 +103,7 @@ export const RAGDOLL_RECORDS: readonly CapabilityRecordSource[] = [
       treeDiameter: NUM('The body tree\'s longest path, in joints.'),
     },
     outputRequired: ['verdict', 'rules'],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'prove_ragdoll', skeletalMeshPath: '/Game/Characters/SKM_Hero' },
     exampleOutput: { success: true, message: 'Ragdoll proof of SKM_Hero_PhysicsAsset on SKM_Hero: fail', verdict: 'fail', failedRules: 1, rules: { interpenetration: { checked: 91, failed: 0 }, accordion: { checked: 5, failed: 1 } } },
   }),

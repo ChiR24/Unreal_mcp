@@ -1,19 +1,5 @@
-// INPUT-field type pins and descriptions for the utility capability records.
-//
-// WHY THIS FILE EXISTS
-// `helpers.ts` used to decide a field's declared type from its bare name and,
-// for any name with no entry in `FIELD_DESCRIPTIONS`, invent a description by
-// de-camel-casing it (`humanizeFieldName`). That inference is CONTENT-FREE for
-// a field whose name is not English (`attenuationFalloff` shipped "Attenuation
-// falloff."), which is the MCPBB-091 defect class, and it is a silent trap: a
-// field's declared type changes the moment its name is added to one of these
-// sets. Three fields relied on it (`action`, `details`, plus any future name),
-// so those descriptions are pinned explicitly here instead.
-//
-// The pins are keyed on BARE FIELD NAMES and are shared with the INPUT schema
-// only. The output envelope is built in `utility-output-schema.ts` and must not
-// consult this map - adding `success` here would retype any input named
-// `success` (`utility-contract-honesty.test.ts` pins that invariant).
+// Input types and descriptions are keyed by field name. Outputs use output-glossary.ts:
+// a field with the same name need not have the same type on both sides.
 
 import { PROSE_MAX_LENGTH } from '../../constants.js';
 import type { JsonObject } from '../../model.js';
@@ -22,10 +8,7 @@ import type { JsonObject } from '../../model.js';
 export const BOOLEAN_FIELDS = new Set([
   'enabled', 'enable', 'replicated', 'reliable', 'withValidation', 'alwaysRelevant',
   'onlyRelevantToOwner', 'usePushModel', 'enablePrediction', 'replicateMovement',
-  'autoPlay', 'looping', 'save', 'muted', 'voiceEnabled', 'pushToTalkEnabled',
-  'bIsLANMatch', 'bAllowJoinInProgress', 'bAllowInvites', 'bUsesPresence',
-  'bUseLobbiesIfAvailable', 'bShouldAdvertise', 'executeTravel', 'forceRespawn',
-  'canRespawn', 'systemWide', 'makeDefault',
+  'autoPlay', 'looping', 'save', 'muted', 'voiceEnabled', 'executeTravel', 'systemWide', 'makeDefault',
   'indefinite', 'bypass', 'applyToChildren', 'applyEQ', 'spatialize', 'replace',
   // Legacy input-mapping modifier flags. The native handler reads these with
   // TryGetBoolField (McpInputLegacyMappings.cpp), so
@@ -38,15 +21,10 @@ export const BOOLEAN_FIELDS = new Set([
 /** Field names whose JSON-Schema type is `number` on the wire. */
 export const NUMBER_FIELDS = new Set([
   'volume', 'pitch', 'startTime', 'fadeTime', 'fadeInTime', 'fadeOutTime',
-  'targetVolume', 'innerRadius', 'falloffDistance', 'windowSize', 'dopplerIntensity',
-  'velocityScale', 'occlusionVolumeScale', 'occlusionFilterScale',
-  'occlusionInterpolationTime', 'netUpdateFrequency', 'minNetUpdateFrequency',
-  'netPriority', 'netCullDistanceSquared', 'correctionThreshold', 'smoothingRate',
-  'priority', 'serverPort', 'attenuationRadius',
-  'attenuationFalloff', 'numRounds', 'roundTime', 'intermissionTime', 'numTeams',
-  'teamSize', 'scorePerKill', 'scorePerAssist', 'scorePerObjective', 'winScore',
-  'respawnDelay', 'teamIndex', 'scale',
-  'lowPassFilterFrequency', 'maxRespawns',
+  'targetVolume', 'innerRadius', 'falloffDistance', 'dopplerIntensity',
+  'occlusionVolumeScale', 'occlusionFilterScale', 'occlusionInterpolationTime',
+  'netUpdateFrequency', 'minNetUpdateFrequency', 'netPriority', 'netCullDistanceSquared', 'smoothingRate',
+  'priority', 'serverPort', 'respawnDelay', 'teamIndex', 'scale', 'lowPassFilterFrequency',
   'loopCount', 'delay', 'childIndex', 'pitchAdjuster', 'eqPriority', 'lowFrequency', 'lowGain',
   'midFrequency', 'midGain', 'highMidFrequency', 'highMidGain', 'highFrequency', 'highGain',
   'density', 'diffusion', 'gain', 'gainHF', 'decayTime', 'decayHFRatio', 'lfeBleed',
@@ -54,7 +32,6 @@ export const NUMBER_FIELDS = new Set([
   'maxSeconds', 'volumeAdjuster', 'reverbDistanceMin', 'reverbDistanceMax', 'reverbWetLevelMin', 'reverbWetLevelMax',
 ]);
 
-/** Field names whose value is an arbitrary reflection-boundary object. */
 /** Field names that are whole numbers on the wire, with the bounds their handler holds (each is cast to int32). */
 export const INTEGER_FIELDS: Readonly<Record<string, { minimum: number; maximum?: number }>> = {
   maxPlayers: { minimum: 1 },
@@ -62,8 +39,6 @@ export const INTEGER_FIELDS: Readonly<Record<string, { minimum: number; maximum?
   playerIndex: { minimum: 0 },
   localPlayerNum: { minimum: 0, maximum: 255 },
 };
-
-export const OBJECT_FIELDS = new Set(['properties', 'settings', 'voiceSettings', 'eqSettings']);
 
 /**
  * Three-number vectors. Declared as arrays so both gateways convert an {x, y, z}
@@ -73,7 +48,7 @@ export const OBJECT_FIELDS = new Set(['properties', 'settings', 'voiceSettings',
 export const VECTOR_FIELDS = new Set(['location', 'rotation', 'size']);
 
 /** Field names whose JSON-Schema type is `array`. */
-export const ARRAY_FIELDS = new Set(['states', 'sessions', 'players', 'mappings', 'targetVoices', 'inputs']);
+export const ARRAY_FIELDS = new Set(['targetVoices', 'inputs']);
 
 /** String fields that carry prose, so they may run past the default string length (DEFAULT_STRING_MAX_LENGTH). */
 export const PROSE_FIELDS = new Set(['spokenText']);
@@ -95,7 +70,6 @@ export const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   axisName: 'Legacy input axis name. Overrides name when both are supplied.',
   scale: 'Axis scale value.',
   actorName: 'Target actor label or name in the current level.',
-  analysisType: 'Audio analysis type to enable (for example spectrum or loudness).',
   assetPath: 'Canonical /Game asset path.',
   attachPointName: 'Socket or bone name to attach the sound to.',
   attenuationPath: 'Canonical /Game SoundAttenuation asset path.',
@@ -135,7 +109,6 @@ export const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   parentClass: 'Parent class path or short name.',
   path: 'Canonical /Game folder for the created asset.',
   pitch: 'Pitch multiplier.',
-  properties: 'Key-value property map applied by reflection.',
   reverbDistanceMax: 'Distance at which the reverb wet level reaches its maximum.',
   reverbDistanceMin: 'Distance at which the reverb send starts.',
   reverbEffect: 'Canonical /Game ReverbEffect asset path.',
@@ -149,25 +122,19 @@ export const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   soundCue: 'Sound cue.',
   soundName: 'Actor label/name or AudioComponent name of the playing sound.',
   soundPath: 'Canonical /Game sound asset path (SoundWave, SoundCue or MetaSound).',
-  sourceNode: 'Source node id or name.',
   sourceNodeId: 'Source graph node id.',
   nodeId: 'Graph node id (the id add_node returned, or one from get_metasound_graph).',
   nodeIds: 'Several graph node ids, in place of nodeId.',
   sourceOutputName: 'Output pin name on the source node.',
-  sourcePin: 'Output pin name on the source node.',
   spatialization: 'Spatialization algorithm: Default (the panner) or Binaural (HRTF). Left unchanged when omitted.',
   speakerPath: 'Canonical /Game DialogueVoice asset path of the speaker.',
   startTime: 'Playback start offset in seconds.',
   targetInputName: 'Input pin name on the target node.',
-  targetNode: 'Target node id or name.',
   targetNodeId: 'Target graph node id.',
-  targetPin: 'Input pin name on the target node.',
   targetVolume: 'Target volume multiplier (0-1).',
-  velocityScale: 'Velocity scale for Doppler calculations.',
   volume: 'Volume multiplier.',
   volumeAdjuster: 'Volume multiplier applied by the mix modifier.',
   wavePath: 'Canonical /Game SoundWave asset path.',
-  windowSize: 'Analysis window size in samples.',
   all: 'Also act on every sound the editor and a running Play In Editor game play, game music included (default false: only the 2D sounds play_sound started). Stop silences every audio device; pause and resume take soundPath to narrow it to one sound.',
   applyEQ: 'Whether the mix applies its EQ (default true).',
   applyToChildren: 'Whether the modifier also applies to the child sound classes (default true).',
@@ -205,38 +172,22 @@ export const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   spokenText: 'Transcript of the spoken line.',
   targetVoices: 'Canonical /Game DialogueVoice asset paths the line is spoken to.',
   voiceCenterChannelVolume: 'Share of the sound sent to the centre speaker (0 to 1).',
-  sessionName: 'Session name.',
   maxPlayers: 'Max players.',
-  bIsLANMatch: 'Whether lan match applies.',
-  bAllowJoinInProgress: 'Whether allow join in progress applies.',
-  bAllowInvites: 'Whether allow invites applies.',
-  bUsesPresence: 'Whether uses presence applies.',
-  bUseLobbiesIfAvailable: 'Whether use lobbies if available applies.',
-  bShouldAdvertise: 'Whether advertise applies.',
   interfaceType: 'Online subsystem name: Null (LAN and local play), Steam, EOS, ... Its OnlineSubsystem<Name> plugin must be enabled; LAN (use Null) and Utils (a helper module) are refused.',
   splitScreenType: 'Split-screen layout name: None (off), TwoPlayer_Horizontal, TwoPlayer_Vertical, ThreePlayer_FavorTop, ThreePlayer_FavorBottom, ThreePlayer_Vertical, ThreePlayer_Horizontal, FourPlayer_Grid, FourPlayer_Vertical or FourPlayer_Horizontal.',
   controllerId: 'Controller id.',
   playerIndex: 'Player index.',
   serverPort: 'Game port, a whole number (engine default 7777). configure_lan_play takes 1024 to 65535; a join without it uses the project default port.',
   mapName: 'Map name.',
-  serverName: 'Server name.',
-  serverPassword: 'Server password.',
   travelOptions: 'Extra URL options appended to the travel URL, such as Name=Player1 or ?Team=2.',
   executeTravel: 'Execute travel.',
   serverAddress: 'IP address, or host name with a dot in it, of the server to join, such as 127.0.0.1 (not localhost; no port, which goes in serverPort).',
   voiceEnabled: 'Whether voice chat is on. settings writes the startup switches [Voice] bEnabled and [OnlineSubsystem] bHasVoiceEnabled; enable answers NOT_SUPPORTED.',
-  voiceSettings: 'Voice settings.',
-  channelName: 'Channel name.',
-  channelType: 'Channel type.',
   playerName: 'Player name.',
   targetPlayerId: 'Target player id.',
   muted: 'Muted.',
   localPlayerNum: 'Local player num.',
   systemWide: 'System wide.',
-  attenuationRadius: 'Attenuation radius.',
-  attenuationFalloff: 'Attenuation falloff.',
-  pushToTalkEnabled: 'Push to talk enabled.',
-  pushToTalkKey: 'Push to talk key.',
   blueprintPath: 'Blueprint path (canonical /Game asset path).',
   propertyName: 'Property name.',
   replicated: 'Whether the variable replicates (default true).',
@@ -247,7 +198,6 @@ export const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   dormancy: 'Dormancy.',
   spatiallyLoaded: 'Spatially loaded.',
   netLoadOnClient: 'Net load on client.',
-  replicationPolicy: 'Replication policy.',
   functionName: 'Function name.',
   rpcType: 'Rpc type.',
   reliable: 'Reliable.',
@@ -262,8 +212,6 @@ export const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   repNotifyFunc: 'Rep notify func.',
   usePushModel: 'false clears each replicated variable\'s PushModel entry; true is refused (push model is set for the whole project).',
   enablePrediction: 'Whether prediction applies.',
-  predictionThreshold: 'Prediction threshold.',
-  correctionThreshold: 'Correction threshold.',
   smoothingRate: 'Smoothing rate.',
   dataType: 'Data type.',
   variableName: 'Variable name.',
@@ -291,45 +239,16 @@ export const FIELD_DESCRIPTIONS: Readonly<Record<string, string>> = {
   pawnClass: 'Pawn class.',
   bDelayedStart: 'Whether delayed start applies.',
   makeDefault: 'Also make this game mode the project default game mode (DefaultEngine.ini); default false changes only the class on this game mode.',
-  states: 'States.',
-  numRounds: 'Num rounds.',
-  roundTime: 'Round time.',
-  intermissionTime: 'Intermission time.',
-  numTeams: 'Num teams.',
-  teamSize: 'Team size.',
-  autoBalance: 'Auto balance.',
-  friendlyFire: 'Friendly fire.',
-  scorePerKill: 'Score per kill.',
-  scorePerAssist: 'Score per assist.',
-  scorePerObjective: 'Score per objective.',
-  scorePerDeath: 'Score per death.',
-  winScore: 'Win score.',
-  spawnSelectionMethod: 'Spawn selection method.',
   respawnDelay: 'Respawn delay.',
-  respawnLocation: 'Respawn location.',
-  usePlayerStarts: 'Use player starts.',
-  canRespawn: 'Can respawn.',
-  maxRespawns: 'Max respawns.',
   teamIndex: '1-based team number; sets the PlayerStart tag TeamN (the engine picks no start by team; a game mode must read the tag). Give it or playerStartTag.',
-  forceRespawn: 'Force respawn.',
-  respawnLives: 'Respawn lives.',
-  allowSpectating: 'Allow spectating.',
   spectatorClass: 'Spectator class.',
-  spectatorViewMode: 'Spectator view mode.',
   playerStartName: 'Label or name of the PlayerStart in the open level; optional only when the level has exactly one.',
   playerStartTag: 'Tag to set on the PlayerStart (PlayerStartTag); give it or teamIndex.',
   micInputGain: 'Microphone input gain as a linear multiplier, 0 to 10 (console variable voice.MicInputGain, default 1).',
   noiseGateThreshold: 'Noise gate threshold in linear amplitude, 0 to 1: quieter input is sent as silence (voice.MicNoiseGateThreshold).',
   silenceDetectionThreshold: 'Silence detection threshold in linear amplitude, 0 to 1: below it no voice packet is sent (voice.SilenceDetectionThreshold).',
   sampleRate: 'VoIP sample rate in Hz, 16000 or 24000 (Audio settings VoiPSampleRate).',
-  // The three descriptions below were previously produced by the removed
-  // `humanizeFieldName` fallback. They are hoisted verbatim so no emitted
-  // description or type changes on the three fields that actually resolved to
-  // them. `action` needs the pin because the generic verb branch would have
-  // matched `/^(b|is|has|should|enable)/` and read "Whether action applies.".
   action: 'Action.',
-  details: 'Details.',
-  description: 'Description.',
 };
 
 /**
@@ -346,7 +265,7 @@ export function property(name: string): JsonObject {
   if (whole !== undefined) return { type: 'integer', ...whole, description };
   if (NUMBER_FIELDS.has(name)) return { type: 'number', description };
   if (VECTOR_FIELDS.has(name)) return { type: 'array', description, items: { type: 'number' }, minItems: 3, maxItems: 3 };
-  if (OBJECT_FIELDS.has(name)) {
+  if (name === 'eqSettings') {
     return {
       type: 'object',
       description,

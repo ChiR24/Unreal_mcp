@@ -7,10 +7,10 @@ import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord, WIDGET_PLUGINS } from '../helpers.js';
 import { P } from '../properties.js';
 import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../shared/play-test-props.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 
 const FAMILY = 'widget-diegetic';
 const DOMAIN = 'widget';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const PAIR = { type: 'array', items: { type: 'number' } } as const;
 const COMMON_INPUT = {
   blueprintPath: P.blueprintPath,
@@ -38,7 +38,6 @@ const AUDIT_FIELDS = {
 
 export const WIDGET_DIEGETIC_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'blueprint.audit_diegetic_hud',
     action: 'audit_diegetic_hud',
     family: FAMILY,
     domain: DOMAIN,
@@ -59,12 +58,10 @@ export const WIDGET_DIEGETIC_RECORDS: readonly CapabilityRecordSource[] = [
     },
     effect: 'read',
     latency: 'interactive',
-    resources: 'low',
     plugins: WIDGET_PLUGINS,
     exampleInput: { action: 'audit_diegetic_hud', blueprintPath: '/Game/Enemies/BP_Grunt', componentName: 'NamePlate' },
   }),
   buildRecord({
-    id: 'blueprint.compile_diegetic_hud',
     action: 'compile_diegetic_hud',
     family: FAMILY,
     domain: DOMAIN,

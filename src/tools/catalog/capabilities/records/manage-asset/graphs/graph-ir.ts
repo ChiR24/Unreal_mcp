@@ -3,7 +3,7 @@
 // make another (against another asset, an IR document, or the asset's own saved file), apply makes the edits through
 // each family's own editing API.
 
-import type { RecordSpec } from '../builder.js';
+import type { CapabilityRecordSource } from '../../../model.js';
 import { ASKING_WRITE_POLICY, arrObj, bool, ex, MEDIUM, num, READ, READ_POLICY, r, str, WRITE } from '../builder.js';
 import { schema } from '../../shared/record-presets.js';
 
@@ -23,7 +23,7 @@ const STATS = {
   removed: num('Nodes the asset has and the target has not.'),
 };
 
-export const GRAPH_IR_RECORDS: readonly RecordSpec[] = [
+export const GRAPH_IR_RECORDS: readonly CapabilityRecordSource[] = [
   r('export_graph_ir', 'asset', 'Read the node graphs of a Blueprint, Material, Control Rig, MetaSound, Niagara asset or PCG graph in one form for all of them: graphs of nodes (id, kind, title, position, pins with their types and defaults, settings) and edges from an output pin to an input pin.',
     schema({ assetPath: ASSET_PATH, graph: str('Only this graph (EventGraph, a function\'s name, an emitter\'s name); omitted, all of them. One the asset lacks is GRAPH_NOT_FOUND, naming those it has.'),
       outline: bool('Only each graph\'s name and size (graphs), no ir: what to name in graph when the whole asset is too large to answer at once.') }, ['assetPath']),

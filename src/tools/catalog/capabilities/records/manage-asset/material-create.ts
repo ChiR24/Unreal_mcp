@@ -1,7 +1,7 @@
 // Material creation records: base material, instances, functions, and
 // specialized material types (landscape, decal, post-process).
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { arrObj, BLEND_MODE, bool, ex, MATERIAL_DOMAIN, MATERIAL_PARAMETER_LIST, MEDIUM, proseStr, r, SHADING_MODEL, str, TRANSLUCENCY_LIGHTING_MODE, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -19,7 +19,7 @@ const PRESET_SETTINGS = {
 const OK_PROPS = { success: bool('Operation succeeded.'), details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' } };
 const OK = schema(OK_PROPS, ['success']);
 
-export const MATERIAL_CREATE_RECORDS: readonly RecordSpec[] = [
+export const MATERIAL_CREATE_RECORDS: readonly CapabilityRecordSource[] = [
   r('create_material', 'material', 'Create a new material asset.',
     schema({ name: str('Asset name.'), path: str('Folder to make it in (default /Game/Materials).'), materialDomain: MATERIAL_DOMAIN, blendMode: BLEND_MODE, shadingModel: SHADING_MODEL, translucencyLightingMode: TRANSLUCENCY_LIGHTING_MODE, twoSided: bool('Two-sided flag.'), save: SAVE }, ['name']),
     OK, WRITE, WRITE_POLICY, MEDIUM,

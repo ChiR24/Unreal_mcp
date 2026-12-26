@@ -6,10 +6,10 @@
 import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
 import { P } from '../properties.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 
 const T = 'manage_character';
 const F = 'camera_envelope';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const VEC = { type: 'object', additionalProperties: false, properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } } as const;
 export const ENVELOPE_AREA_PROPS = {
   area: { type: 'string', description: 'An actor or volume whose bounds, raised 4 m so its own top counts as floor, are the area (or give center and extent).' },
@@ -44,7 +44,7 @@ const AUDIT_OUTPUT = {
 } as const;
 
 export const CAMERA_ENVELOPE_RECORDS: readonly CapabilityRecordSource[] = [
-  buildRecord({ parentTool: T, id: `${T}.compile_camera_envelope`, action: 'compile_camera_envelope', family: F,
+  buildRecord({ parentTool: T, action: 'compile_camera_envelope', family: F,
     topics: ['third person camera', 'camera clips through walls', 'camera too close', 'spring arm length', 'camera boom', 'arena camera', 'camera collision', 'fit the camera to the level'],
     summary: `Fit a Character Blueprint's spring-arm camera to an area and prove it. Where the pawn can stand in the area (downward traces on a grid, where its own capsule fits on walkable floor, and of those only what it reaches from where it starts: from, default the player starts in the area) and in every view (yaws all round, the pitches asked), the camera is placed as USpringArmComponent places it: back from the arm's origin by TargetArmLength, out by SocketOffset, then swept with a ProbeSize sphere and stopped at the first block. For probe sizes 12 and 20 and a few socket heights (or socketHeight), the longest arm between minArm and maxArm that keeps the envelope is found by bisection, and the longest overall is written to the arm's defaults (shoulder sets SocketOffset Y), with collision on; a Blueprint with no arm first gets CameraBoom (following the controller) and FollowCamera. Compiled and saved. The proof is audit_camera_envelope: ${RULES}. Refused: NOT_A_CHARACTER_BLUEPRINT, RIG_INHERITED, NO_STAND_POINTS, ACTOR_NOT_FOUND, INVALID_ARGUMENT, PIE_ACTIVE, BLUEPRINT_NOT_FOUND.`,
     whenToUse: ['A third-person camera should keep the player in view in a level or arena: no clipping into walls, no sudden zooms, as long an arm as the space allows.'],
@@ -69,7 +69,7 @@ export const CAMERA_ENVELOPE_RECORDS: readonly CapabilityRecordSource[] = [
       saved: { type: 'boolean', description: 'The Blueprint was saved.' },
     },
     exampleInput: { action: 'compile_camera_envelope', blueprintPath: '/Game/Characters/BP_Hero', area: 'ArenaVolume' } }),
-  buildRecord({ parentTool: T, id: `${T}.audit_camera_envelope`, action: 'audit_camera_envelope', family: F,
+  buildRecord({ parentTool: T, action: 'audit_camera_envelope', family: F,
     topics: ['check the camera', 'camera goes into walls', 'player hidden behind wall', 'camera pops'],
     summary: `Judge a Character Blueprint's spring-arm camera over an area as it stands; the level is left as it was. Rules: ${RULES}. Only the surfaces the pawn reaches from from (default the player starts in the area) are judged. Refused: NO_SPRING_ARM, NOT_A_CHARACTER_BLUEPRINT, NO_STAND_POINTS, ACTOR_NOT_FOUND, INVALID_ARGUMENT, BLUEPRINT_NOT_FOUND.`,
     whenToUse: ['A third-person camera should be checked in a level or arena: does it clip, hide the player, or pop.'],

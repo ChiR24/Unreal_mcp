@@ -5,11 +5,10 @@
 import type { CapabilityRecordSource, JsonObject } from '../../../../model.js';
 import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../../../shared/play-test-props.js';
 import { buildRecord } from '../../helpers.js';
+import { reflectedRows as ROWS, reflectedObject as OBJ } from '../../../shared/schema-props.js';
 
 const T = 'animation_physics';
 const F = 'weather_surfaces';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
 const XYZ = (description: string): JsonObject => ({ type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description });
 
 const WEATHER_IN: Record<string, JsonObject> = {
@@ -58,7 +57,7 @@ const SUMMARY_MODEL = 'Each surface is cut into launch sites (each triangle to s
 
 export const WEATHER_SURFACE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.compile_weather_surfaces`, action: 'compile_weather_surfaces', family: F,
+    parentTool: T, action: 'compile_weather_surfaces', family: F,
     topics: ['snow on surfaces', 'snow cover', 'wet surfaces', 'rain wetness', 'snow accumulation', 'weather on level', 'covered areas stay dry', 'snow under roofs', 'puddles wet ground'],
     summary: `Lay snow or rain wetness on a level's static meshes by how much of the precipitation reaches each part of them, and make it visible in the level: each mesh's weather baked into a texture over its lightmap UVs (UV 0 when it has no separate lightmap channel) at about a third of the site size (R snow depth over depthScaleCm, G wetness 0..1, the other channel kept from an earlier bake), and shown by an overlay material on the mesh, a translucent pass over its own materials (snow white and matte where the depth reaches FullCoverCm, wetness a dark glossy film), authored once per UV channel through the material tools with an instance per mesh, saved in weatherFolder (5.0 has no overlay pass, so there the maps and instances are written and overlay reads false). ${SUMMARY_MODEL} With keepPlayTest, probe Actor Blueprints of plain engine nodes are placed on covered and exposed upward patches, each lying wholly on its own surface (checked to its corners and edges, so no flake is aimed past the surface's edge); in the running game each drops random flakes from the sky plane along random cone directions onto random points of its patch, each traced by the game's own line traces down to its point and back up to where it started, as the compile traces its particles, and a Play test is kept that no flake ever reaches a covered patch and each exposed patch gets the share the compile predicts for that same flight, within four standard deviations of the flakes flown. Each mesh's map and look are named by its label, its component and a hash of the component's path (T_Weather_<key>, MI_Weather_<key>), so two meshes never share one; a mesh's overlay material that was another is reported as replacedOverlay (undo puts it back). The probes are labelled <probePrefix>_<n> and planned as a compile's director is: a label another actor answers to (or a probe in a level the caller may not see) is refused, a probe of this prefix that runs another Blueprint is replaced in its own level, and a new one goes in the editor's current level. Everything that can refuse is checked before the first write; the maps, materials and probe Blueprint are then saved (each listed in saved), and the level's changes (the overlays, the probes placed and removed) are one undo step (undo). Refused, nothing written: ACTOR_NOT_FOUND (an actor in actorNames or skyIgnore), NO_SURFACES, INVALID_ARGUMENT (maxSites below the surfaces' triangles), WEATHER_TIMEOUT (budgetSeconds ran out), NO_PROBES, NOT_AN_ACTOR_BLUEPRINT (probeBlueprintPath), BLUEPRINT_IN_USE (the probe Blueprint serves actors that are not this prefix's probes), ACTOR_NAME_TAKEN (a probe's label is another actor's), PATH_NOT_PERMITTED (a map's, material's or the probe Blueprint's path, or the level a probe would be placed in, is outside the caller's paths; or, with keepPlayTest, geometry in a level outside them sets the sky plane, whose height every probe would hold), ENGINE_CONTENT, INVALID_PATH, ASSET_ALREADY_EXISTS (another kind of asset holds a map's, material's or the probe Blueprint's name), PIE_ACTIVE, EDITOR_NOT_READY. Refused after a save, the assets saved listed in saved and the level left as it was: WEATHER_WRITE_FAILED, WEATHER_LOOK_FAILED (or the material tools' own code), SAVE_FAILED (a material or the probe Blueprint written but not saved), CREATE_FAILED, PACKAGE_ERROR, SPAWN_FAILED (a probe could not be placed: the overlays and probes are taken back, and each written row's overlay says whether its mesh shows the look now), and the probe Blueprint's authoring codes (NAME_CONFLICT, VARIABLE_TYPE_CONFLICT, NO_EVENT_GRAPH, BEHAVIOUR_IN_USE, DEFAULT_NOT_APPLIED, BEHAVIOUR_BREAKS_COMPILE, STEP_FAILED or the failing step's own code). After a refusal that follows the probe Blueprint's write (SAVE_FAILED, SPAWN_FAILED), its recipe is put back as it was, so probes placed before run what they ran.`,
     whenToUse: ['Snow should lie, or rain should wet, only where the sky reaches: open ground and roofs, not under shelter, eaves, trees or bridges.', 'A level should be shown after snowfall or rain with a set amount, wind and duration.'],
@@ -74,7 +73,6 @@ export const WEATHER_SURFACE_RECORDS: readonly CapabilityRecordSource[] = [
       probePrefix: { type: 'string', description: 'With keepPlayTest: the probes\' labels, exactly <prefix>_<n> (default WeatherProbe). A probe of this prefix already placed is reused, or replaced when it runs another Blueprint; this prefix\'s probes beyond those placed are removed, whatever Blueprint they run; no other actor\'s label is matched (RoofProbe_3 is no probe of Probe), and a label another actor answers to is refused (ACTOR_NAME_TAKEN).' },
       ...PLAY_TEST_IN,
     },
-    required: [],
     outputProps: {
       ...WEATHER_OUT,
       written: ROWS('Per mesh written: actor, component, map, mapSize, uvChannel, material (its overlay instance), maxSnowCm or maxWetness, overlay (whether the mesh shows it: after SPAWN_FAILED took the level step back, as the mesh does now), replacedOverlay (the overlay material it had before, when another; absent once taken back).'),
@@ -88,20 +86,19 @@ export const WEATHER_SURFACE_RECORDS: readonly CapabilityRecordSource[] = [
       ...PLAY_TEST_OUT,
     },
     outputRequired: ['sites'],
-    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'compile_weather_surfaces', precipitation: 'snow', rateMmH: 3, hours: 4, windMs: { x: 2, y: 0 } },
     exampleOutput: { success: true, message: 'Weather written to 12 surfaces over 8400 sites.', sites: 8400 },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.audit_weather_surfaces`, action: 'audit_weather_surfaces', family: F,
+    parentTool: T, action: 'audit_weather_surfaces', family: F,
     topics: ['where snow falls', 'sky exposure', 'sky visibility', 'covered area', 'sheltered from rain', 'snow depth check', 'is this covered'],
     summary: `Work out, changing nothing, where snow or rain reaches a level's static meshes and how much lies there. ${SUMMARY_MODEL} Reports each mesh's exposure and covered share, what covers the surfaces (shelter), the snow volume laid, moved and lost, and the values at the points asked about. Refused: ACTOR_NOT_FOUND (an actor in actorNames or skyIgnore), NO_SURFACES, INVALID_ARGUMENT (maxSites below the surfaces' triangles), WEATHER_TIMEOUT (budgetSeconds ran out), PIE_ACTIVE, EDITOR_NOT_READY.`,
     whenToUse: ['Checking which surfaces are sheltered from snow or rain, or how deep snow would lie, before writing it.'],
     whenNotToUse: ['Writing it to the meshes (compile_weather_surfaces).'],
     inputProps: WEATHER_IN,
-    required: [],
     outputProps: WEATHER_OUT, outputRequired: ['sites'],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'audit_weather_surfaces', precipitation: 'rain', points: [{ x: 0, y: 0, z: 0 }] },
     exampleOutput: { success: true, message: 'Weather laid on 12 surfaces over 8400 sites (nothing written).', sites: 8400 },
   }),

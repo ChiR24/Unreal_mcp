@@ -49,7 +49,6 @@ export function aiRecord(spec: AiRecordSpec): CapabilityRecordSource {
   const effect = spec.effect ?? 'write';
   return buildRecord({
     parentTool: T,
-    id: `${T}.${spec.action}`,
     action: spec.action,
     family: F,
     summary: spec.summary,
@@ -60,12 +59,10 @@ export function aiRecord(spec: AiRecordSpec): CapabilityRecordSource {
     required: spec.required ?? [],
     ...(spec.requiredOneOf === undefined ? {} : { requiredOneOf: spec.requiredOneOf }),
     outputProps: spec.out,
-    outputRequired: [],
     effect,
     latency: 'interactive',
     resources: 'medium',
     plugins: spec.plugins,
-    editorStates: ['edit'],
     exampleInput: { action: spec.action, ...spec.example },
     exampleOutput: { success: true, message: spec.result },
   });

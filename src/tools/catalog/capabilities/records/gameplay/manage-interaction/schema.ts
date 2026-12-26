@@ -24,7 +24,6 @@ import { P } from '../properties.js';
 import type { PropertyMap } from '../properties.js';
 import { str, num, bool } from '../../shared/schema-props.js';
 
-
 /** Interaction parameter vocabulary, keyed by the exact payload field name. */
 export const NP: PropertyMap = {
   name: P.name,
@@ -82,7 +81,6 @@ export interface InteractionActionSpec {
 export function interactionRecord(spec: InteractionActionSpec): CapabilityRecordSource {
   return buildRecord({
     parentTool: 'manage_interaction',
-    id: `manage_interaction.${spec.action}`,
     action: spec.action,
     family: 'interaction',
     summary: spec.summary,
@@ -98,11 +96,9 @@ export function interactionRecord(spec: InteractionActionSpec): CapabilityRecord
       ...(spec.read === true ? {} : { saved: bool('Whether the Blueprint was saved.') }),
       ...(spec.outputProps ?? {}),
     },
-    outputRequired: [],
     effect: spec.read === true ? 'read' : 'write',
     latency: 'interactive',
     resources: 'medium',
-    editorStates: ['edit'],
     exampleInput: spec.exampleInput,
     exampleOutput: { success: true, message: `${spec.action} handled` },
   });

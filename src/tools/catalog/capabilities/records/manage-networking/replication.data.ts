@@ -1,13 +1,11 @@
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
 import { utilityRecord, withAliases, withInputProps, withTopics } from '../utility/utility-record-builders.js';
+import { bool, num, str } from '../shared/schema-props.js';
 
 const T = 'manage_networking' as const;
 const EDIT = ['edit'] as const;
 const RUNTIME = ['pie', 'simulate'] as const;
-const bool = (description: string): JsonObject => ({ type: 'boolean', description });
-const num = (description: string): JsonObject => ({ type: 'number', description });
-const str = (description: string): JsonObject => ({ type: 'string', description });
 // Types and descriptions the shared name-keyed pins get wrong for this family (a boolean published as a
 // string, a content-free "Role."). The native handler refuses a value outside the listed names.
 const NET_PROPS: Readonly<Record<string, JsonObject>> = {
@@ -87,7 +85,6 @@ export const NETWORKING_REPLICATION_RECORDS: readonly CapabilityRecordSource[] =
       rpcCount: { type: 'number', description: 'The RPCs (custom events and functions set to replicate) in its graphs.' },
       blueprintPath: { type: 'string', description: 'The Blueprint read.' },
     },
-    outputRequired: [],
     effect: 'read',
     costLatency: 'interactive',
     exampleInput: { action: 'audit_replication', blueprintPath: '/Game/Blueprints/BP_Door' },

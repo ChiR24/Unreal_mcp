@@ -2,7 +2,7 @@
 // families, create_folder, search_assets. List and search model bounded
 // continuation with max page size 500 and opaque cursor contract.
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { ASKING_WRITE_POLICY, arr, arrObj, bool, boundedLimit, boundedPagination, DESTRUCTIVE, DESTRUCTIVE_POLICY, ex, HIGH, LOW, MEDIUM, NON_IDEMPOTENT, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 import { UPLOAD_MAX_LENGTH } from '../../constants.js';
@@ -82,7 +82,7 @@ const DUPLICATE_OUTPUT = schema({
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
 
-export const ASSET_LIFECYCLE_RECORDS: readonly RecordSpec[] = [
+export const ASSET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
   r('list', 'asset', 'List assets under a /Game path with bounded pagination and opaque cursor continuation.',
     // path and limit state no default: the gateway sends a declared one on as if the caller had, and the handler then took
     // /Game for a folder that disagrees with the cursor's, and 50 for a limit that overrules pagination's.

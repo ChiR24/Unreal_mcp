@@ -77,7 +77,6 @@ export const SWEETENER_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   buildCoreRecord({
     parentTool: 'manage_audio', action: 'audit_sweeteners', dispatchAction: 'manage_audio', domain: 'audio', family: 'authoring', ...GATE,
-    editorStates: ['edit'],
     summary: 'Check a sweetener MetaSound and its emitters (at most 32, more is INVALID_ARGUMENT; one that does not start by itself is a stray): the graph read back node by node (seed wiring, clock, coin, picker, player; a setting fed by another node rather than set is noted, and a tick the replay cannot read is refused, INVALID_ARGUMENT), renders at the first four emitters\' seeds against the engine\'s own coin and picker replayed (each event the one-shot predicted, on its tick, at unit gain, nothing else heard), and statsHours of the replay at every emitter\'s seed read for rate, gaps, picks, the no-repeat order and independence. The spec is the graph\'s own unless the request gives values to hold it to. A MetaSound, or anything its graph reaches, outside the caller\'s paths is refused (PATH_NOT_PERMITTED); a render that fails, or stops before the frames asked, is RENDER_FAILED. ' + OWN_LEVELS + ' Reads only.',
     topics: ['check random one shots', 'audit sweeteners', 'random sound rate check'],
     whenToUse: ['Checking compiled or edited sweeteners against the rate and picks they should play.'],

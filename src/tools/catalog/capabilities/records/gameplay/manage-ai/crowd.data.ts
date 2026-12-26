@@ -5,10 +5,8 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
+import { reflectedRows as ROWS, reflectedObject as OBJ, num as NUM } from '../../shared/schema-props.js';
 
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const OBJ = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
 const POINT = (description: string): JsonObject => ({ 'x-unreal-reflection-boundary': true, description });
 
 const AGENT = {
@@ -56,21 +54,19 @@ const OBJECTS_OUT = {
 
 export const AI_CROWD_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.verify_smart_objects', action: 'verify_smart_objects', family: 'ai',
+    parentTool: 'manage_ai', action: 'verify_smart_objects', family: 'ai',
     topics: ['smart objects', 'smart object slots', 'npc cannot use bench', 'smart object unreachable', 'crowd activities'],
     summary: 'Judge whether an agent can use each smart object slot in the level, changing nothing. Each Smart Object component\'s definition places its slots (as GetSlotWorldTransform does), each with the activity tags a request matches (slot and object tags, merged by the definition\'s policy). Problems: no_definition, no_slots, no_behavior (no behaviour definition on the slot nor a default: the engine refuses the definition), disabled, off_navmesh (no navmesh within three agent radii), blocked (the agent\'s capsule there overlaps the level, the object itself ignored), unreachable (no navmesh path from from, else not joined to the largest group of slots), crowded (two usable slots nearer than two agent radii), untagged. byActivity counts usable slots per tag. Refused with NO_SMART_OBJECTS, ACTOR_NOT_FOUND, SMARTOBJECTS_PLUGIN_NOT_ENABLED.',
     whenToUse: ['NPCs do not use benches, seats or counters, or a crowd schedule needs slots.', 'After moving smart objects or rebuilding navigation.'],
     whenNotToUse: ['Slots should be made (place_smart_objects).', 'A crowd\'s day should be checked (verify_crowd_schedule).'],
     inputProps: { ...AGENT, from: POINT('Where reachability is judged from: an actor or [x, y, z].') },
-    required: [],
     outputProps: OBJECTS_OUT,
-    outputRequired: [],
-    effect: 'read', latency: 'interactive', resources: 'low', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive',
     exampleInput: { action: 'verify_smart_objects' },
     exampleOutput: { success: true, message: '4 smart objects, 11 slots, all usable.', verdict: 'ok' },
   }),
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.place_smart_objects', action: 'place_smart_objects', family: 'ai',
+    parentTool: 'manage_ai', action: 'place_smart_objects', family: 'ai',
     topics: ['add smart object slots', 'make benches usable', 'seats for npcs', 'smart object activity tags'],
     summary: 'Give actors in the level smart object slots for activities, and prove them with verify_smart_objects. Each entry\'s actor gets a Smart Object component with its own definition (definitionFolder/SOD_<label>, saved) whose slots carry the activity tags (registered in the project\'s tag table when new), a default behaviour definition (behaviorClass) and the definition\'s world-condition schema. The slots are the spots given ({offset on the actor, yaw}), or slots of them found round the actor: candidates every 5 degrees just outside its bounds where the navmesh is, the agent\'s capsule fits and an agent can walk there from from (default the level\'s first Player Start; with neither, the largest group of them the navmesh joins), so a pocket boxed in behind the actor is left out, picked spread out (farthest-point sampling) and facing the actor. A rerun rewrites the definition. Refused with ACTOR_NOT_FOUND, NO_ROOM, INVALID_ARGUMENT, PIE_ACTIVE, SMARTOBJECTS_PLUGIN_NOT_ENABLED.',
     whenToUse: ['A level needs places for NPCs to sit, eat, work or queue.'],
@@ -109,26 +105,23 @@ export const AI_CROWD_RECORDS: readonly CapabilityRecordSource[] = [
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'verify_smart_objects\'s verdict on them.' },
       verify: OBJ('verify_smart_objects\'s full reply on them.'),
     },
-    outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive',
     exampleInput: { action: 'place_smart_objects', objects: [{ actor: 'Cafe_Table', activity: 'Crowd.Eat', slots: 4 }] },
   }),
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.verify_crowd_schedule', action: 'verify_crowd_schedule', family: 'ai',
+    parentTool: 'manage_ai', action: 'verify_crowd_schedule', family: 'ai',
     topics: ['crowd schedule', 'npc daily routine', 'npcs late', 'not enough seats', 'mass crowd smart objects', 'day night schedule'],
     summary: 'Judge whether a crowd\'s day works on the level\'s smart objects, changing nothing. The schedule\'s rows split the day into periods; at each period\'s start every agent walks (navmesh path at walkSpeedCmS) to a usable slot of an activity the period needs or to its home, placed by a min-cost flow that keeps the slowest walk least, then total walking least. Given schedule (with home), the best such plan is judged; else the plan actor plan_crowd_schedule placed (plan, default CrowdSchedule_<name>) is judged on the slots as they are now and against the best plan. Problems: over_capacity (a period needs more agents for an activity than usable slots carry it), unreachable, late (a walk over arriveWithinPercent of its period, including the next morning\'s), stale (a stored place no longer a usable slot of its activity), double_booked, unstaffed (an agent index no actor, or more than one, follows), understaffed (an activity the stored plan sends fewer agents to in a period than the schedule asks for, past what today\'s slots allow), slow (the stored plan\'s slowest walk more than tolerancePercent over the best). Refused with ACTOR_NOT_FOUND, NOT_A_CROWD_SCHEDULE, NO_SMART_OBJECTS, HOME_OFF_NAVMESH, INVALID_ARGUMENT, SMARTOBJECTS_PLUGIN_NOT_ENABLED.',
     whenToUse: ['NPCs should follow a daily routine on benches, desks, counters.', 'After smart objects or the level changed under a crowd plan.'],
     whenNotToUse: ['The plan should be made (plan_crowd_schedule).', 'Only the slots should be checked (verify_smart_objects).'],
     inputProps: { ...SCHEDULE, ...AGENT, plan: { type: 'string', description: 'The plan actor to judge when no schedule is given.' }, name: { type: 'string', description: 'The crowd\'s name (default Crowd).' }, tolerancePercent: { type: 'number', minimum: 0, description: 'How much slower than the best the stored plan\'s slowest walk may be (default 10).' } },
-    required: [],
     outputProps: SCHEDULE_OUT,
-    outputRequired: [],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'verify_crowd_schedule', schedule: [{ activity: 'Crowd.Work', from: 9, to: 17, agents: 4 }], home: 'Houses' },
     exampleOutput: { success: true, message: 'The schedule: 4 agents over 3 periods, the slowest walk 6.2 s (best 6.2 s); every agent has a place and gets there in time.', verdict: 'ok' },
   }),
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.plan_crowd_schedule', action: 'plan_crowd_schedule', family: 'ai',
+    parentTool: 'manage_ai', action: 'plan_crowd_schedule', family: 'ai',
     topics: ['npc daily routine', 'crowd ai', 'npcs use smart objects', 'town life simulation', 'schedule npcs', 'plan where a crowd goes during the day'],
     summary: 'Plan a crowd\'s day on the level\'s smart objects (as verify_crowd_schedule: at each period\'s start each agent to a slot of an activity the period needs or home, the slowest walk least, then the total) and put it in the game: an actor labelled CrowdSchedule_<name> of the Blueprint at blueprintPath (default /Game/AI/BP_CrowdSchedule) holds the plan, and its pure ScheduleTargetAt(Index, Seconds) gives agent Index its place, facing and activity for a game time. agentBlueprint (a Character) gets FollowCrowdSchedule: every tick it asks the plan and walks there with SimpleMoveToLocation when the place changes, keeps the activity in CrowdActivity, and once there faces the slot and spawns an obstacle actor where it stands (<agentBlueprint>_Obstacle beside it, saved: a nav modifier the size of its capsule, Null area; each agent Blueprint its own; another asset already there is the project\'s and is never taken over; a plan that cannot be made puts it back as it was), destroyed before its next move, so no one is pinned against a seated agent at a bench or counter; a level navmesh built Static is switched to Dynamic Modifiers Only so those holes are cut in the game. With spawnAgents (default true) its agents are placed at their homes with their CrowdIndex and avoidance on; a rerun replaces the plan and the agents. Plain Blueprint nodes that run in a packaged game. The reply carries verify: verify_crowd_schedule on the placed plan. Refused with ACTOR_NOT_FOUND, NOT_A_CHARACTER, NO_SMART_OBJECTS, HOME_OFF_NAVMESH, INVALID_ARGUMENT (also a blueprintPath at the agent\'s obstacle or at any crowd\'s seat obstacle), ASSET_EXISTS (another asset where the agent\'s obstacle is kept; nothing is changed), PIE_ACTIVE, SMARTOBJECTS_PLUGIN_NOT_ENABLED.',
     whenToUse: ['A level needs NPCs living a daily routine on its smart objects.'],
@@ -150,8 +143,7 @@ export const AI_CROWD_RECORDS: readonly CapabilityRecordSource[] = [
       verdict: { type: 'string', enum: ['ok', 'problems'], description: 'verify_crowd_schedule\'s verdict.' },
       verify: OBJ('verify_crowd_schedule\'s full reply on the placed plan.'),
     },
-    outputRequired: [],
-    effect: 'write', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'write', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'plan_crowd_schedule', schedule: [{ activity: 'Crowd.Work', from: 9, to: 17, agents: 4 }], home: 'Houses', agentBlueprint: '/Game/NPC/BP_Villager' },
   }),
 ];

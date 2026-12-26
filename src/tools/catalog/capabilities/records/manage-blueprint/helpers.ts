@@ -1,13 +1,10 @@
-/**
- * manage_blueprint record builder: buildCoreRecord with an explicit id and the
- * Blueprint plugin set as the default availability.
- */
+// Widgets share the blueprint.* ID namespace, but have their own domain and plugins.
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord, type CoreRecordSpec } from '../core/builder.js';
 
 // UMG requires the UMG plugin; Blueprint core needs only EditorScriptingUtilities.
-export const BP_PLUGINS = ['EditorScriptingUtilities'];
-export const WIDGET_PLUGINS = ['EditorScriptingUtilities', 'UMG'];
+const BP_PLUGINS = ['EditorScriptingUtilities'];
+export const WIDGET_PLUGINS = [...BP_PLUGINS, 'UMG'];
 
 // The materials a Blueprint gives a mesh component at run time, whose usage flags a graph write sets (build_graph and
 // write_graph_from_code answer the same two fields).
@@ -16,11 +13,19 @@ export const RUN_TIME_USAGE_OUT = {
   materialUsageMissing: { type: 'array', items: { type: 'string' }, description: 'Such materials left without the flag, each "<material> (<usage>): why": engine content, Play running, a material whose domain or base material takes no usage, or one whose asset could not be saved (set in memory only). Absent when none.' },
 } as const;
 
-export type RecordSpec = Omit<CoreRecordSpec, 'parentTool' | 'bareInput' | 'costLatency' | 'costResources' | 'id'> & {
-  readonly id: string;
-  readonly latency: NonNullable<CoreRecordSpec['costLatency']>;
-  readonly resources: NonNullable<CoreRecordSpec['costResources']>;
+export type RecordSpec = Omit<CoreRecordSpec, 'parentTool' | 'domain' | 'bareInput' | 'costLatency' | 'costResources' | 'id'> & {
+  readonly domain?: string;
+  readonly latency?: CoreRecordSpec['costLatency'];
+  readonly resources?: CoreRecordSpec['costResources'];
 };
 
 export const buildRecord = ({ latency, resources, ...spec }: RecordSpec): CapabilityRecordSource =>
-  buildCoreRecord({ ...spec, parentTool: 'manage_blueprint', plugins: spec.plugins ?? BP_PLUGINS, costLatency: latency, costResources: resources });
+  buildCoreRecord({
+    ...spec,
+    parentTool: 'manage_blueprint',
+    id: `blueprint.${spec.action}`,
+    domain: spec.domain ?? 'blueprint',
+    plugins: spec.plugins ?? BP_PLUGINS,
+    costLatency: latency,
+    costResources: resources,
+  });

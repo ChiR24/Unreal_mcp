@@ -5,10 +5,10 @@
 import type { CapabilityRecordSource } from '../../model.js';
 import { buildCoreRecord } from '../core/builder.js';
 import { PLAY_TEST_IN, PLAY_TEST_OUT } from '../shared/play-test-props.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../shared/schema-props.js';
 
 const PT = 'system_control';
 const FAMILY = 'save-games';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const SAVE_GAME_PATH = { type: 'string', description: 'The SaveGame Blueprint, such as /Game/Core/SG_Profile (made from SaveGame when missing).' } as const;
 const OWNER_PATH = { type: 'string', description: 'The Blueprint whose variables are saved (a Game Instance, a player character, any Blueprint holding the state): it gets SaveGameState and LoadGameState.' } as const;
 const AUDIT_FIELDS = {

@@ -10,12 +10,11 @@
  * fallback when SCS-owned template properties are not the right target.
  */
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
-import { BP_PLUGINS, buildRecord } from './helpers.js';
+import { buildRecord } from './helpers.js';
 import { P } from './properties.js';
 import { INSTANCED_USAGE_OUT } from '../shared/instanced-usage.js';
 
 const FAMILY = 'scs';
-const DOMAIN = 'blueprint';
 
 // A part sunk 12 cm inside another part of the same actor answered these edits with a plain success: both parts
 // belong to one actor, so no placement check saw them. Every edit that adds, moves, re-meshes or
@@ -33,10 +32,8 @@ const SCS_SAVE = { type: 'boolean', description: 'Save the Blueprint after the e
 
 export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'blueprint.add_component',
     action: 'add_component',
     family: FAMILY,
-    domain: DOMAIN,
     // One native implementation serves add_component and add_scs_component
     // (ScsAddComponent.cpp): both add an SCS-owned template and read the same
     // fields (the class as componentClass or componentType, the parent as
@@ -55,16 +52,12 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['componentName'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'add_component', blueprintPath: '/Game/Blueprints/BP_Test', componentClass: '/Script/Engine.StaticMeshComponent', componentName: 'Mesh' },
     exampleOutput: { success: true, componentName: 'Mesh' },
   }),
   buildRecord({
-    id: 'blueprint.add_scs_component',
     action: 'add_scs_component',
     family: FAMILY,
-    domain: DOMAIN,
     topics: ['add component', 'attach component', 'static mesh component', 'mesh component', 'component template', 'add mesh to blueprint', 'add camera component', 'add component to blueprint', 'blueprint component'],
     aliases: ['blueprint.add_component_to_blueprint'],
     summary: 'Add a component named componentName of componentClass (a component class name such as StaticMeshComponent, or its /Script path) to a Blueprint, under parentComponent (attachTo): its own part, a parent Blueprint\'s, or the native root, by default the root. meshPath and materialPath give a mesh component its mesh and first material and are refused, adding nothing, when they do not load or the class shows none; location, rotation, scale and properties set the template, and a property that does not take fails the call. A taken name is refused. The Blueprint compiles and saves unless save is false (compiled, saved); the reply names the parent the component got, and meshApplied and materialApplied. An instanced static mesh component\'s materials get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing).',
@@ -90,16 +83,12 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['componentName'],
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'add_scs_component', blueprintPath: '/Game/Blueprints/BP_Test', componentClass: '/Script/Engine.StaticMeshComponent', componentName: 'SCS_Mesh', parentComponent: 'DefaultSceneRoot' },
     exampleOutput: { success: true, componentName: 'SCS_Mesh', componentClass: '/Script/Engine.StaticMeshComponent', parent: 'DefaultSceneRoot', compiled: true, saved: true, scsVerification: { exists: true } },
   }),
   buildRecord({
-    id: 'blueprint.modify_scs',
     action: 'modify_scs',
     family: FAMILY,
-    domain: DOMAIN,
     summary: 'Modify an existing SCS component template node (properties or transform).',
     whenToUse: ['An SCS-owned component template needs property or transform updates.'],
     whenNotToUse: ['Only a single property is needed (use set_scs_property).'],
@@ -121,15 +110,11 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: { partWarnings: PART_WARNINGS },
     effect: 'write',
     latency: 'interactive',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'modify_scs', blueprintPath: '/Game/Blueprints/BP_Test', operations: [{ type: 'add_component', componentName: 'SCS_Mesh', componentClass: 'StaticMeshComponent', properties: { bCastShadow: true } }], applyAndSave: true },
   }),
   buildRecord({
-    id: 'blueprint.get_scs',
     action: 'get_scs',
     family: FAMILY,
-    domain: DOMAIN,
     topics: ['component hierarchy', 'component tree', 'inherited from parent class', 'attach parent names', 'which blueprints have a component', 'which blueprints use a component', 'find blueprints by component class', 'search blueprints for a component class'],
     summary: 'List a Blueprint\'s own components (SCS nodes) with class, parent, root flag and relative transform, plus the components it inherits from parent Blueprints and its native parent class; or, given a folder (path) and componentClass, every Blueprint under it that has such a component, owned or inherited.',
     whenToUse: [
@@ -146,24 +131,18 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
       path: { type: 'string', description: 'A folder (e.g. /Game/Blueprints) to scan instead of one Blueprint: each Blueprint under it, subfolders included, that has a component matching componentClass, its own or inherited, is listed under blueprints (at most 300 Blueprints are opened; truncated says when more exist).' },
       componentClass: { type: 'string', description: 'Only components of this class or a subclass, by name part or /Script path: "TextRender" matches TextRenderComponent, "PointLight" PointLightComponent, "PrimitiveComponent" every primitive. Filters one Blueprint\'s listing too.' },
     },
-    required: [],
     requiredOneOf: ['blueprintPath', 'path'],
     // inheritedComponents was invisible before: a Character Blueprint with no SCS
     // nodes reported "Retrieved 0 SCS components" while owning several inherited
     // ones, which are exactly the names add_scs_component wants as parentComponent.
     outputProps: { components: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The Blueprint\'s own components, each as componentName, componentType, parentComponent (empty for one with no parent), isSceneComponent, isRoot, transform (relative), what it shows (staticMesh, skeletalMesh, or a TextRender\'s text), and parentIsInherited when its parent comes from the parent class. get_blueprint_details also gives their materials.', 'x-unreal-reflection-boundary': true }, componentCount: { type: 'number', description: 'Number of SCS-owned components.' }, inheritedComponents: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Components inherited from parent Blueprints (their own components) and from the native parent class (a Character\'s CollisionCylinder): componentName, componentType, isSceneComponent, ownerClass, and overridden when this Blueprint restyled the part. A scene component of either kind is valid as parentComponent or attachTo.', 'x-unreal-reflection-boundary': true }, inheritedComponentCount: { type: 'number', description: 'Number of inherited components.' }, blueprints: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'With path: each matching Blueprint as blueprintPath and components (componentName, componentType; inherited and ownerClass on one it inherits), in path order.', 'x-unreal-reflection-boundary': true }, blueprintCount: { type: 'number', description: 'With path: how many Blueprints matched.' }, scanned: { type: 'number', description: 'With path: how many Blueprints were opened.' }, truncated: { type: 'boolean', description: 'With path: true when the folder holds more than 300 Blueprints and the rest were not opened.' } },
     effect: 'read',
-    latency: 'instant',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'get_scs', blueprintPath: '/Game/Blueprints/BP_Test' },
     exampleOutput: { success: true, components: [{ componentName: 'DefaultSceneRoot', componentType: 'SceneComponent' }], componentCount: 1, inheritedComponents: [{ componentName: 'CollisionCylinder', componentType: 'CapsuleComponent', isSceneComponent: true, ownerClass: 'Character' }], inheritedComponentCount: 1 },
   }),
   buildRecord({
-    id: 'blueprint.remove_scs_component',
     action: 'remove_scs_component',
     family: FAMILY,
-    domain: DOMAIN,
     summary: 'Remove one or several SCS-owned component template nodes from the Blueprint. As the editor deletes, the children move up to the removed node\'s parent, and removing a root makes its first scene child the root (DefaultSceneRoot gives way to the mesh under it).',
     whenToUse: ['An SCS component node and its template must be permanently removed.', 'A mesh under DefaultSceneRoot must become the root, as physics simulation and buoyancy need: remove DefaultSceneRoot.'],
     whenNotToUse: ['The component should be detached but preserved (no detach action exists; remove is destructive).'],
@@ -181,15 +160,11 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'destructive',
     behavior: { safeToRetry: false },
     latency: 'interactive',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'remove_scs_component', blueprintPath: '/Game/Blueprints/BP_Test', componentName: 'SCS_Mesh' },
   }),
   buildRecord({
-    id: 'blueprint.reparent_scs_component',
     action: 'reparent_scs_component',
     family: FAMILY,
-    domain: DOMAIN,
     summary: 'Move a Blueprint component under a new parent (newParent), or make it the actor\'s root with the old root under it (makeRoot).',
     whenToUse: ['An SCS component must move under a different parent node.'],
     whenNotToUse: ['The component hierarchy does not need restructuring.'],
@@ -204,15 +179,11 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write',
     behavior: { idempotency: 'idempotent' },
     latency: 'interactive',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'reparent_scs_component', blueprintPath: '/Game/Blueprints/BP_Test', componentName: 'SCS_Mesh', newParent: 'CameraRoot' },
   }),
   buildRecord({
-    id: 'blueprint.set_scs_transform',
     action: 'set_scs_transform',
     family: FAMILY,
-    domain: DOMAIN,
     summary: 'Set the transform (location, rotation, scale) of an SCS-owned component template. Placed actors that still had the old transform take the new one (instancesUpdated); an actor whose component was changed by hand keeps its own. instancesUpdated counts copies in loaded levels only: a copy in a level that is not loaded keeps the transform saved with it, so move it with control_actor.edit_component once its level is open.',
     whenToUse: ['An SCS component template transform must be updated.'],
     whenNotToUse: ['A non-SCS component transform is needed (use set_node_property or add_component).'],
@@ -221,16 +192,11 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: { partWarnings: PART_WARNINGS },
     effect: 'write',
     behavior: { idempotency: 'idempotent', safeToRetry: true },
-    latency: 'instant',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'set_scs_transform', blueprintPath: '/Game/Blueprints/BP_Test', componentName: 'SCS_Mesh' },
   }),
   buildRecord({
-    id: 'blueprint.set_scs_property',
     action: 'set_scs_property',
     family: FAMILY,
-    domain: DOMAIN,
     summary: 'Set a single property on an SCS-owned component template; placed actors that still had the old value take the new one (instancesUpdated), one changed by hand keeps its own. For RelativeScale3D/RelativeLocation, note that a child inherits its parent\'s scale: Unreal multiplies parent and child scale COMPONENT-WISE in the child\'s own local axes, and rotation does NOT permute which axis each factor lands on. World size = ParentScale * ChildScale * MeshExtent per local axis, and world offset = ParentScale * RelativeLocation. Under a parent scaled non-uniformly, divide the offset you want by the parent scale on that axis.',
     whenToUse: [
       'One property on an SCS component template must be changed.',
@@ -245,9 +211,6 @@ export const SCS_COMPONENTS_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: { verifiedValue: P.propertyValue, partWarnings: PART_WARNINGS, ...INSTANCED_USAGE_OUT },
     effect: 'write',
     behavior: { idempotency: 'idempotent', safeToRetry: true },
-    latency: 'instant',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'set_scs_property', blueprintPath: '/Game/Blueprints/BP_Test', componentName: 'SCS_Mesh', propertyName: 'bCastShadow', propertyValue: true },
     exampleOutput: { success: true, message: 'SCS property set', verifiedValue: true },
   }),

@@ -7,16 +7,15 @@ import { P } from '../properties.js';
 
 const F = 'render';
 const WU = ['Post-process, exposure, or screen effect settings must be configured.'];
-const ID = 'build_environment.';
 // example: what a call of this action sends beside its name, so the example is a call that runs.
 const R = (action: string, summary: string, inputProps: JsonObject, required: string[] = [], example: JsonObject = {}): CapabilityRecordSource => buildRecord({
-  id: ID + action, action, family: F, summary, whenToUse: WU,
+  action, family: F, summary, whenToUse: WU,
   whenNotToUse: ['Default post-process settings are sufficient.'],
   // Every post-process action resolves a PostProcessVolume; actorName lets the
   // caller pick one explicitly when the resolver reports AMBIGUOUS. Each also
   // applies the volume's infiniteUnbound and blendWeight when they are passed.
   inputProps: { actorName: P.actorName, blendWeight: P.blendWeight, infiniteUnbound: P.infiniteUnbound, ...inputProps }, required,
-  effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'instant', resources: 'low',
+  effect: 'write', behavior: { idempotency: 'idempotent' },
   exampleInput: { action, ...example },
 });
 

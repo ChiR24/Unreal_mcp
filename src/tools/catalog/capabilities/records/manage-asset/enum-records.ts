@@ -1,7 +1,7 @@
 // Enum records: UserDefinedEnum CRUD, value management, metadata,
 // reordering, and split (issue #struct-ecosystem).
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { arr, bool, DESTRUCTIVE, DESTRUCTIVE_POLICY, ex, LOW, MEDIUM, NON_IDEMPOTENT, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -13,7 +13,7 @@ const OK = schema({ success: bool('Operation succeeded.'), details: { type: 'obj
 const E = '/Game/Enums/E_WeaponType';
 const DONE = { success: true };
 
-export const ENUM_RECORDS: readonly RecordSpec[] = [
+export const ENUM_RECORDS: readonly CapabilityRecordSource[] = [
   r('create_enum', 'enum', 'Create a new UserDefinedEnum asset.', schema({ name: str('Enum name.'), path: str('Package path (default /Game/Enums).'), enumPath: ENUM_PATH, values: arr('create: the initial value names in order, as strings or { name } objects (a name given twice is refused and nothing is made). split: the values to copy into the new enum, by internal or shown name.'), save: SAVE }, [], ['name', 'enumPath']), OK, WRITE, WRITE_POLICY, MEDIUM,
     { examples: [ex('Create a weapon-type enum', { name: 'E_WeaponType', path: '/Game/Enums', values: ['Melee', 'Ranged', 'Thrown'] }, DONE)],
       whenToUse: ['A new Blueprint enum is needed for a fixed set of named choices; pass values for its entries. It is saved unless save is false.'],

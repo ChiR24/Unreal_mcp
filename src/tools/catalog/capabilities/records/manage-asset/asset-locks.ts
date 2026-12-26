@@ -1,8 +1,7 @@
 // Asset lock records (3 actions): verify_asset_locks, acquire_asset_locks and release_asset_locks, answered by the
 // EngineWireInfra pack (plugins/EngineWire/Source/EngineWireInfra/Private/Locks/) through the editor's source control provider.
 
-import type { JsonObject } from '../../model.js';
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { ASKING_WRITE_POLICY, arr, arrObj, bool, ex, MEDIUM, r, READ, READ_POLICY, str, WRITE } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -28,7 +27,7 @@ const REPORT: JsonObject = {
 };
 const REFUSALS = 'Refused with INVALID_ARGUMENT, ASSET_NOT_FOUND (no such asset or actor), PATH_NOT_PERMITTED (the edit also saves a file outside the paths the caller may change) or SOURCE_CONTROL_DISABLED.';
 
-export const ASSET_LOCK_RECORDS: readonly RecordSpec[] = [
+export const ASSET_LOCK_RECORDS: readonly CapabilityRecordSource[] = [
   r('verify_asset_locks', 'asset', `Check whether an edit can be made without losing anyone's work, changing nothing. Unreal assets are binary and cannot be merged, so an edit is safe only when every file it saves is held here and at the server's head revision. The files are the edit's closure: the assets, for a rename or a delete also every package referencing them (saved again with the references rewritten; through redirectors, theirs too), and for actors the actor's own file in a level saving one file per actor (World Partition), else the whole map; for an actor delete also the file of every actor pointing at it or its components, which the delete saves again with the pointer cleared. Each file's state is read from the editor's source control provider in one batched status update and classed: ${CLASSES}. With Perforce each file's type is read too (p4 fstat, and the typemap for files not on the server), and types without +l are noted, since a checkout of them does not keep others out. ${REFUSALS}`,
     INPUT,
     schema(REPORT, ['verdict', 'files']),

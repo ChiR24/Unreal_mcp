@@ -6,14 +6,11 @@
  */
 import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
+import { reflectedRows as ROWS, num as NUM, str as STR, reflectedObject as BOUNDARY } from '../../shared/schema-props.js';
 
 const T = 'animation_physics';
 const F = 'facial';
-const ROWS = (description: string): JsonObject => ({ type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description });
-const NUM = (description: string): JsonObject => ({ type: 'number', description });
-const STR = (description: string): JsonObject => ({ type: 'string', description });
 const NAMES = (description: string): JsonObject => ({ type: 'array', items: { type: 'string' }, description });
-const BOUNDARY = (description: string): JsonObject => ({ type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description });
 
 const LIMITS: Record<string, JsonObject> = {
   minWeight: { type: 'number', description: 'The lowest a weight should go (default 0).' },
@@ -40,7 +37,7 @@ const SOUND = STR('A sound wave of the line the face performs, to check lip-sync
 
 export const FACIAL_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    parentTool: T, id: `${T}.verify_facial_animation`, action: 'verify_facial_animation', family: F,
+    parentTool: T, action: 'verify_facial_animation', family: F,
     topics: ['check facial mocap', 'facial animation glitches', 'lip sync offset', 'blendshape curves out of range', 'face tracking dropout', 'arkit curves check'],
     summary: 'Check a facial animation\'s weight curves (blend shapes or rig controls) for what a capture leaves behind: one-frame spikes, dropouts (frames where every moving curve falls to zero or freezes, then jumps back: the solver lost the face), weights outside minWeight to maxWeight, and, with meshPath (its morph targets) or targetCurves, curves the rig has no target for (unmapped_curves). Noted: jittery curves (noise-like and over 0.01), curves that never move, mirrored Left/Right curves that disagree. With soundPath, the mouth (mouthCurves) is lined up against the voice\'s loudness by cross-correlation: late or early by more than maxLagMs is lipsync_offset, not following it at all (correlation under 0.3) lipsync_mismatch. One row per curve.',
     whenToUse: ['A facial capture or a lip-sync should be checked before it is used: pops, lost tracking, overdriven shapes, mouth out of sync with the line, curves the face rig ignores.'],
@@ -54,12 +51,12 @@ export const FACIAL_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['animationPath'],
     outputProps: CHECKS, outputRequired: ['verdict'],
-    effect: 'read', latency: 'interactive', resources: 'low', editorStates: ['edit', 'pie'],
+    effect: 'read', latency: 'interactive', editorStates: ['edit', 'pie'],
     exampleInput: { action: 'verify_facial_animation', animationPath: '/Game/Faces/A_Line01', soundPath: '/Game/Audio/VO_Line01', meshPath: '/Game/Faces/SK_Face' },
     exampleOutput: { success: true, message: 'A_Line01: 52 curves over 241 frames; problems.', verdict: 'problems', problems: [{ check: 'lipsync_offset', count: 1, text: 'The mouth runs 133 ms behind the voice.', at: [] }], lipSync: { mouthCurve: 'jawOpen', lagMs: 133, correlation: 0.82 } },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.clean_facial_animation`, action: 'clean_facial_animation', family: F,
+    parentTool: T, action: 'clean_facial_animation', family: F,
     topics: ['clean facial mocap', 'remove face capture jitter', 'fix lip sync offset', 'smooth blendshape curves', 'fill tracking dropouts'],
     summary: 'Clean a facial animation into a new sequence beside it (outputPath, default its path plus _Clean, made unique; the source is never changed): dropouts bridged from the frame before to the frame after (fillDropouts), spikes taken to their neighbours\' mean (despike), weights clamped to minWeight to maxWeight (clamp), and curves smoothed by a One Euro filter (minCutoffHz, default 3; beta, default 0.5: the cutoff opens with speed, so drift is stilled and fast motion kept) run forward and backward so it adds no lag (smooth). With soundPath the take is moved onto its voice by the measured lag (alignToSound, default true, when the mouth follows the voice); shiftMs moves it by hand instead (positive: later). Answers with verify_facial_animation\'s checks on the result, before (the source\'s verdict, problems and lip-sync) and fixed (dropoutFrames, spikes, clamped, smoothed, shiftedMs).',
     whenToUse: ['A facial capture pops, buzzes, loses tracking or runs out of sync with its line.'],
@@ -81,12 +78,12 @@ export const FACIAL_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['animationPath'],
     outputProps: { ...CHECKS, before: BOUNDARY('The source\'s verdict, problems and lipSync.'), fixed: BOUNDARY('dropoutFrames, spikes, clamped, smoothed, shiftedMs (positive: later, as shiftMs).'), saved: { type: 'boolean', description: 'Saved to disk.' } },
     outputRequired: ['verdict', 'animationPath'],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'clean_facial_animation', animationPath: '/Game/Faces/A_Line01', soundPath: '/Game/Audio/VO_Line01' },
     exampleOutput: { success: true, message: 'Cleaned A_Line01 into A_Line01_Clean: 52 curves over 241 frames; ok.', verdict: 'ok', animationPath: '/Game/Faces/A_Line01_Clean.A_Line01_Clean', fixed: { dropoutFrames: 6, spikes: 3, clamped: 0, smoothed: true, shiftedMs: 133 }, saved: true },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.retarget_facial_animation`, action: 'retarget_facial_animation', family: F,
+    parentTool: T, action: 'retarget_facial_animation', family: F,
     topics: ['retarget facial animation', 'arkit to metahuman curves', 'rename blendshape curves', 'map face curves to rig', 'facial curve mapping'],
     summary: 'Move a facial animation\'s curves onto another face rig into a new sequence (outputPath, default its path plus _Retarget, made unique) on the rig\'s skeleton (meshPath\'s, else skeletonPath, else the source\'s). Each source curve goes where mapping names it (from, to, scale), else to the one target its name matches: the rig\'s morph targets and targetCurves, equal or one ending with the other once reduced to letters and digits (jawOpen finds CTRL_expressions_jawOpen); with no target names curves keep theirs. Curves landing on a morph target are flagged as morph curves on the skeleton. Answers with mapped, unmappedSources, undrivenTargets and verify_facial_animation\'s checks against the rig. Refused with INVALID_ARGUMENT when nothing maps.',
     whenToUse: ['A capture made for one face (ARKit blend shapes, another character) should drive a different rig.'],
@@ -103,12 +100,12 @@ export const FACIAL_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['animationPath'],
     outputProps: { ...CHECKS, mapped: ROWS('from, to, scale.'), unmappedSources: NAMES('Source curves left behind.'), undrivenTargets: NAMES('Target names nothing drives.'), saved: { type: 'boolean', description: 'Saved to disk.' } },
     outputRequired: ['verdict', 'animationPath'],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'retarget_facial_animation', animationPath: '/Game/Faces/A_Line01', meshPath: '/Game/MetaHumans/Ada/Face/SK_Face' },
     exampleOutput: { success: true, message: 'Retargeted A_Line01 into A_Line01_Retarget: 49 curves over 241 frames; ok.', verdict: 'ok', animationPath: '/Game/Faces/A_Line01_Retarget.A_Line01_Retarget', mapped: [{ from: 'jawOpen', to: 'CTRL_expressions_jawOpen', scale: 1 }], unmappedSources: ['tongueOut'] },
   }),
   buildRecord({
-    parentTool: T, id: `${T}.make_lipsync`, action: 'make_lipsync', family: F,
+    parentTool: T, action: 'make_lipsync', family: F,
     topics: ['make lip sync from audio', 'audio driven jaw', 'generate mouth animation', 'lipsync from voice line', 'jaw open from sound'],
     summary: 'Make a mouth for a voice line: the sound wave\'s imported samples heard a frame at a time (frameRate, default 30), the jaw (jawCurve, default jawOpen) opening with loudness above gate (default 0.08 of the loudest frame) times gain, rising over attackMs (default 25) and falling over releaseMs (default 80), and the lips rounding (funnelCurve, default mouthFunnel; empty for none) where the voice has few zero crossings (vowels). leadMs moves the mouth ahead of the sound. Written as a new sequence at outputPath (default the sound\'s path plus _LipSync, made unique; give one under /Game for an engine sound) on meshPath\'s or skeletonPath\'s skeleton, and answered with verify_facial_animation\'s checks against the same voice.',
     whenToUse: ['A voice line needs a moving mouth, or a stand-in lip-sync until a capture arrives.'],
@@ -131,7 +128,7 @@ export const FACIAL_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['soundPath'],
     outputProps: { ...CHECKS, soundPath: STR('The sound heard.'), saved: { type: 'boolean', description: 'Saved to disk.' } },
     outputRequired: ['verdict', 'animationPath'],
-    effect: 'write', latency: 'interactive', resources: 'low', editorStates: ['edit'], behavior: { idempotency: 'non-idempotent' },
+    effect: 'write', latency: 'interactive', behavior: { idempotency: 'non-idempotent' },
     exampleInput: { action: 'make_lipsync', soundPath: '/Game/Audio/VO_Line01', meshPath: '/Game/Faces/SK_Face', outputPath: '/Game/Faces/A_Line01_Lips' },
     exampleOutput: { success: true, message: 'Made lip-sync for VO_Line01 in A_Line01_Lips: 2 curves over 121 frames; ok.', verdict: 'ok', animationPath: '/Game/Faces/A_Line01_Lips.A_Line01_Lips', lipSync: { mouthCurve: 'jawOpen', lagMs: 0, correlation: 0.97 }, saved: true },
   }),

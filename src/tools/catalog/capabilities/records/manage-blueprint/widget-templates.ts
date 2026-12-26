@@ -32,7 +32,6 @@ const SCREEN_OUT = {
 function screen(action: string, summary: string, extraProps: Record<string, unknown>, example: JsonObject): CapabilityRecordSource {
   const name = `WBP_${action.replace('create_', '').split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('')}`;
   return buildRecord({
-    id: `blueprint.${action}`,
     action,
     family: FAMILY,
     domain: DOMAIN,

@@ -70,14 +70,13 @@ const MESH_DETAILS_OUTPUT = {
 
 export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'inspect', action: 'inspect_object', dispatchAction: 'inspect_object', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'inspect_object', domain: D, family: 'object',
     topics: ['inspect actor', 'object details', 'actor properties', 'dump object', 'all properties', 'introspect object'],
     aliases: ['inspect.inspect_actor'],
     summary: 'Inspect a world actor or asset object by path, returning detailed properties.',
     whenToUse: ['An object\'s properties and structure must be read.'],
     whenNotToUse: ['A Blueprint CDO without a spawned actor is needed; use inspect_cdo.'],
     inputProps: { objectPath: P.objectPath, actorName: P.actorName, name: P.name, componentName: P.componentName, detailed: P.detailed, propertyNames: P.propertyNames },
-    required: [],
     outputProps: INSPECT_OBJECT_OUTPUT,
     effect: 'read',
     exampleInput: { action: 'inspect_object', objectPath: '/Game/Maps/Demo.Demo_PersistentLevel.PlayerStart_1' },
@@ -89,7 +88,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A world actor\'s details must be read using the get_actor_details verb.'],
     whenNotToUse: ['Prefer the canonical inspect_object verb.'],
     inputProps: { objectPath: P.objectPath, actorName: P.actorName, name: P.name, componentName: P.componentName, detailed: P.detailed, propertyNames: P.propertyNames },
-    required: [],
     outputProps: INSPECT_OBJECT_OUTPUT,
     effect: 'read',
     exampleInput: { action: 'get_actor_details', actorName: 'PlayerStart_1' },
@@ -102,7 +100,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A Blueprint asset\'s structure must be read without spawning an actor.'],
     whenNotToUse: ['A world actor is in scope; use inspect_object.'],
     inputProps: { objectPath: P.objectPath, blueprintPath: P.blueprintPath },
-    required: [],
     effect: 'read',
     outputProps: {
       parentClass: { type: 'string', description: 'Name of the parent class.' },
@@ -129,7 +126,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A mesh asset\'s details must be read.', 'It is not known which material slot holds which part of a mesh (legs, hull, claws): each slot lists the triangles and mesh-space bounds of its LOD0 geometry.'],
     whenNotToUse: ['Prefer the canonical inspect_object verb.'],
     inputProps: { objectPath: P.objectPath, actorName: P.actorName, name: P.name, detailed: P.detailed, propertyNames: P.propertyNames },
-    required: [],
     outputProps: MESH_DETAILS_OUTPUT,
     effect: 'read',
     exampleInput: { action: 'get_mesh_details', objectPath: '/Game/Meshes/SM_Cube' },
@@ -139,7 +135,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'raycast_mesh', dispatchAction: 'raycast_mesh', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'raycast_mesh', domain: D, family: 'object',
     summary: 'Cast rays at a static mesh asset in its own local space and read where each one meets the surface: the point, the surface normal and the material slot. Places a part, a print or a decal on a curved surface without a placed actor or collision.',
     topics: ['raycast mesh', 'surface point', 'where is the surface', 'line trace mesh', 'surface normal'],
     whenToUse: ['A part, decal or print must sit exactly on a mesh surface (a chest, a hull, a rock) and the surface position at a given height or side is unknown; the decalRotation and location of a hit place a DecalComponent there directly.', 'A surface profile must be sampled: one ray per row or column across the area.'],
@@ -188,7 +184,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   // shared by three faces or faces turned inside out passed every other check, and so did a piece wound inside out as a
   // whole (a mirrored export), which a tool drawing both sides of every face shows whole.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'check_mesh', dispatchAction: 'check_mesh', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'check_mesh', domain: D, family: 'object',
     editorStates: ANY_EDITOR_STATE,
     summary: 'Check whether a static or skeletal mesh\'s geometry is sound, from its source triangles: closed (watertight) or open with how many holes, edges shared by three or more faces, faces turned inside out, closed parts wound inside out, faces with no area, seams where faces do not share their corners, and how many separate parts it is made of, with its size, surface area and (when closed) volume.',
     topics: ['check mesh', 'mesh holes', 'mesh has holes', 'watertight', 'non manifold edges', 'flipped normals', 'inside out faces', 'mesh parts', 'broken mesh', 'mesh volume'],
@@ -229,7 +225,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   // A model that cannot see a picture could not tell whether a shot showed the subject, how big, or how dark.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'describe_view', dispatchAction: 'describe_view', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'describe_view', domain: D, family: 'object',
     editorStates: ['edit', 'simulate'],
     summary: 'Describe what the level viewport\'s camera sees, as text: each actor in view with its share of the frame, its box on screen, how bright it is drawn and its distance, the share that is background (sky, void), and the frame\'s brightness; or only the actors named, with what hides each one that is not seen. points names what is under spots of the frame and where they are in the world; labels returns the frame with each listed actor boxed and numbered; saveAs keeps the frame under a name and compareWith says what changed in the picture since, region by region, with the actors drawn there before and after. location, rotation and fov place the camera first, as control_editor screenshot takes them.',
     topics: ['what is visible', 'what the camera sees', 'describe view', 'describe frame', 'is it on screen', 'player on screen', 'screen coverage', 'check the camera shot', 'in shot', 'visible actors', 'frame brightness', 'too dark', 'what is at this point on screen', 'screen point to world', 'deproject', 'labelled screenshot', 'numbered boxes', 'what covers an actor', 'occluded from the camera', 'what changed in the view', 'compare the view before and after', 'visual diff of the frame', 'did the edit change the picture', 'compare two screenshots'],
@@ -248,7 +244,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       saveAs: { type: 'string', maxLength: 64, description: 'Keep this frame under a name for a later compareWith, with the camera it was taken from (until the editor closes; the same name replaces it, and a ninth name forgets the oldest). Read at the exposure the view has adapted to (held for the call), at least four times a few frames apart until it settles, to learn how much the renderer varies an unchanged frame by itself. With saveAs or compareWith the frame is read as the game draws it, so icons, gizmos and selection outlines are left out and other reads 0.' },
       compareWith: { type: 'string', maxLength: 64, description: 'Compare this frame with the one saved under that name, taken again from its camera (its field of view too) and drawn at the exposure it was saved at (the viewport\'s exposure is held for the call and put back after it), once the view has settled: change lists what changed beyond the renderer\'s own noise, measured over several reads on each side. Refused with VIEW_BASELINE_NOT_FOUND for a name not saved, VIEW_SIZE_CHANGED when the viewport changed size, and CAMERA_MOVED when location, rotation or fov differs from the saved camera. With saveAs in the same call, the comparison comes first.' },
     },
-    required: [],
     effect: 'read',
     costLatency: 'interactive',
     exampleInput: { action: 'describe_view', location: { x: 0, y: -600, z: 200 }, rotation: { pitch: -10, yaw: 90, roll: 0 } },
@@ -282,7 +277,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   // A model that cannot see a picture could not judge one: where the eye goes, how its colours sit, how it is lit.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'analyze_view', dispatchAction: 'analyze_view', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'analyze_view', domain: D, family: 'object',
     editorStates: ['edit', 'simulate'],
     summary: 'Judge the level viewport\'s picture as a reviewer would, in numbers: saliency (where the eye goes: how strongly each actor draws it, the focus point, and a named subject\'s rank), palette (five colours with their shares, the hue template of Cohen-Or et al. they fit best and how far the rest stray from it, and the colour cast of surfaces that should be grey), light (a lightness histogram, clipped and crushed shares, contrast, exposure, flat lighting and, on a subject lit by the sun, its key to fill ratio in stops) cost (how much of the frame, and of each actor, the shader complexity view draws at a high cost) and composition (a cinematographer\'s four checks, each scored 0 to 1 with notes on what to change: proportion, where the subject sits against the thirds and the centre, how much of the frame it fills and how the visual weight balances; depth, the share of the frame in front of, at and behind the subject from the scene depth; silhouette, the colour contrast along its outline against what is behind it, so a figure that merges into its ground is caught; and colour harmony; the score is their mean as a percentage). Read only: the camera moves only when location, rotation or fov is given, and cost puts the viewport\'s view mode back after one frame in the shader complexity view.',
     topics: ['analyze view', 'judge the shot', 'where does the eye go', 'saliency', 'composition of the shot', 'colour harmony', 'colour palette of the shot', 'key to fill ratio', 'is the lighting flat', 'which actors are expensive to shade', 'is the level or the scene too dark'],
@@ -305,7 +300,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       fov: { type: 'number', minimum: 5, maximum: 170, description: 'Horizontal field of view in degrees (5-170), set with the camera; omitted, the viewport\x27s current one, which the editor resets to 90 when it restarts. It stays.' },
       camera: CAMERA_VIEW,
     },
-    required: [],
     effect: 'read',
     costLatency: 'interactive',
     exampleInput: { action: 'analyze_view', subject: 'Statue', aspects: ['saliency', 'light'] },
@@ -329,7 +323,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   }),
   // One camera hides a sunk foot, a missing back or a wrong scale.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'contact_sheet', dispatchAction: 'contact_sheet', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'contact_sheet', domain: D, family: 'object',
     editorStates: ['edit', 'simulate'],
     summary: 'One image of an actor from several sides: front, back, left, right and top as true elevations (orthographic, in the actor\'s own turned frame, with a grid every round number of centimetres) and a three-quarter view, each tile labelled, the actor\'s size in the title. Shaded as clay from the geometry, the same whatever lights the level: the actor orange, everything else grey, and the parts of the actor hidden behind something (a foot sunk in the floor, a back against a wall) showing through it. Only the actor and the actors within reach of it are drawn, so a wall farther off never hides it while the floor it stands in stays. Each elevation is taken from outside what it draws, except something reaching more than 250 m past the actor (a water zone, a landscape), which it is taken from inside, so the sides of that one may not show. Returned as an image and written as a PNG under Saved/Captures (keepFile false leaves no file); the level viewport is not moved.',
     topics: ['contact sheet', 'views from every side', 'show a prop or actor from every side', 'front back side and top views', 'orthographic views of an actor', 'check an actor from all sides', 'turntable views of an actor', 'turnaround of a character', 'elevations of an actor', 'look at a cube or a prop from the side'],
@@ -371,7 +365,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
   // Materials look wrong for reasons a picture hides: a base colour no real surface has, a half-metal, a texture
   // stretched over ten times the area of its neighbours.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'audit_materials', dispatchAction: 'audit_materials', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'audit_materials', domain: D, family: 'object',
     editorStates: ['edit', 'simulate'],
     summary: 'Check the materials in the level viewport\'s view the way a technical artist would. pbr: the viewport is drawn in the Buffer Visualization view mode for base colour, metallic and roughness (the values the G-buffer holds, so tints and constants in the material count) and each lit, opaque actor in view is judged: too_dark (base colour under sRGB 30, darker than charcoal, on a quarter of it), too_bright (a non-metal over sRGB 240, whiter than snow; a metal\'s base colour is its reflectance, silver near 250), dark_metal (a metal\'s base colour under sRGB 155: metals reflect at least about a third of light), partial_metallic (metallic between 0.1 and 0.9 on a quarter: a surface is metal or not), mirror_roughness (roughness under 0.05 on half), renders_black (the lit view draws half of it black, under 2% on every channel, where its base colour is not dark, while under a quarter of the rest of the view is that dark: light never reaches it, its normals are broken or its shading has a NaN); an actor with an unlit or translucent material is listed under skipped with why. texel_density: each material slot of the static meshes in view at its sharpest 2D texture, as the texture streamer reckons it (texture size times the material\'s UV tiling for it over the mesh\'s UV density times the actor\'s scale), against the project\'s texelsPerMetre budget (system_control get_budgets: its budget manifest for platform) or, without one, the view\'s median: too_sharp (texelTolerance times or more, 4 by default: memory spent on detail nobody sees) or too_blurry (that many times under); a manifest that does not read refuses BUDGET_MANIFEST_INVALID. Only a slot whose material holds texture streaming data for the texture is judged, and the median is theirs when there are any; one without (a world-aligned material such as the engine\'s grid, or data never built) is listed with approximate and its ratio. instancing: static mesh actors of the level drawing one mesh with the same materials, groups of 8 or more, worth turning into one instanced mesh. asset_ranges: each lit, opaque surface material under path judged by the same pbr ranges from the asset itself, without drawing it: base colour, metallic and roughness read where the graph gives them plainly (a constant, a parameter with the instance\'s override, or a texture sample\'s source pixels in the channel the graph takes); an input other nodes build is not static and not judged. looks (only when asked, since it draws every kept look): visual regressions, each look kept for the open level (inspect capture_look) drawn again as diff_look draws it and judged with FLIP against lookThreshold (default 0.05), so a material change that alters what a player sees is caught around the actor where it shows (looks: judged, changed, unknown, looks[{name, verdict, mean, actual}]). Read only: the camera moves only when location, rotation or fov is given, and the viewport\'s view mode and buffer are put back.',
     topics: ['audit materials', 'material qa', 'check pbr values', 'albedo too dark', 'base color too bright', 'metallic values', 'roughness values', 'texel density', 'texture resolution consistency', 'stretched texture', 'meshes to instance', 'material review', 'object renders black', 'black mesh', 'material asset values'],
@@ -397,7 +391,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       camera: CAMERA_VIEW,
       platform: { type: 'string', maxLength: 64, description: 'Which platform\'s budgets in the project\'s budget manifest judge texel_density: its own overrides over the base budgets. Left out, the manifest\'s defaultPlatform, else the base budgets; one it does not list refuses PLATFORM_NOT_IN_MANIFEST.' },
     },
-    required: [],
     effect: 'read',
     costLatency: 'interactive',
     exampleInput: { action: 'audit_materials', checks: ['pbr', 'texel_density'] },
@@ -415,12 +408,11 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       cameraLocation: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Where the camera was (pbr and texel_density).' },
       cameraRotation: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Where it looked.' },
     },
-    outputRequired: [],
   }),
   // A picture could only be judged by eye: no pass said which actor a region belongs to, how far it is or which way
   // it faces.
   buildCoreRecord({
-    parentTool: 'inspect', action: 'capture_passes', dispatchAction: 'capture_passes', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'capture_passes', domain: D, family: 'object',
     editorStates: ['edit', 'simulate'],
     summary: 'Capture the level viewport\'s view as machine-readable passes, aligned pixel for pixel: id (a PNG with one colour per actor, and the legend naming each colour\'s actor), depth (an EXR of the distance in cm) and normal (a PNG of the world normal, RGB = normal x 0.5 + 0.5), with a summary of each. location, rotation and fov place the camera first, as describe_view and control_editor screenshot take them.',
     topics: ['capture passes', 'id pass', 'object id', 'depth pass', 'depth map', 'normal pass', 'normal map of the view', 'segmentation mask', 'render passes'],
@@ -435,7 +427,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       outputPath: { type: 'string', description: 'Folder inside the project, project-relative or absolute (default Saved/Captures).' },
       name: { type: 'string', description: 'File name prefix (default Passes_<date>_<time>): files are <name>_id.png, <name>_depth.exr and <name>_normal.png.' },
     },
-    required: [],
     effect: 'read',
     costLatency: 'interactive',
     exampleInput: { action: 'capture_passes', location: { x: 0, y: -600, z: 200 }, rotation: { pitch: -10, yaw: 90, roll: 0 }, name: 'Crate' },
@@ -460,7 +451,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     outputRequired: ['files'],
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'raycast_world', dispatchAction: 'raycast_world', domain: D, family: 'object',
+    parentTool: 'inspect', action: 'raycast_world', domain: D, family: 'object',
     editorStates: ANY_EDITOR_STATE,
     summary: 'Trace lines through the level against collision and read what each one hits first: the point, the surface normal, the distance, the actor and the component. Finds the ground under a point, checks a line of sight, and proves a wall, floor or volume really blocks. Traces the running game while Play In Editor runs.',
     topics: ['line trace', 'what does a line trace hit', 'batch of line traces', 'raycast world', 'what is below', 'ground height', 'line of sight', 'does it block', 'collision test', 'trace channel', 'what is under or in front of the player or an actor', 'invisible wall', 'what blocks the player', 'player stuck'],
@@ -518,7 +509,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A texture asset\'s details must be read.'],
     whenNotToUse: ['Prefer the canonical inspect_object verb.'],
     inputProps: { objectPath: P.objectPath, actorName: P.actorName, name: P.name, detailed: P.detailed, propertyNames: P.propertyNames },
-    required: [],
     outputProps: INSPECT_OBJECT_OUTPUT,
     effect: 'read',
     exampleInput: { action: 'get_texture_details', objectPath: '/Game/Textures/T_Base' },
@@ -529,7 +519,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A material asset\'s details must be read.'],
     whenNotToUse: ['Prefer the canonical inspect_object verb.'],
     inputProps: { objectPath: P.objectPath, actorName: P.actorName, name: P.name, detailed: P.detailed, propertyNames: P.propertyNames },
-    required: [],
     outputProps: INSPECT_OBJECT_OUTPUT,
     effect: 'read',
     exampleInput: { action: 'get_material_details', objectPath: '/Game/Materials/M_Base' },
@@ -544,7 +533,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       limit: { type: 'number', description: 'For a level that is not open: at most this many actors listed (default 100, at most 500).' },
       offset: { type: 'number', description: 'For a level that is not open: actors to skip before the first one listed (default 0); nextOffset gives the next page.' },
     },
-    required: [],
     effect: 'read',
     exampleInput: { action: 'get_level_details', objectPath: '/Game/Maps/City' },
     exampleOutput: { success: true, message: 'Level /Game/Maps/City read without opening it: 2 actor(s)', levelPath: '/Game/Maps/City.City', packageName: '/Game/Maps/City', open: false, readFrom: 'file', actorCount: 2, actorClasses: [{ class: '/Script/Engine.StaticMeshActor', count: 1 }, { class: '/Script/Engine.WorldSettings', count: 1 }], actors: [{ name: 'StaticMeshActor_0', label: 'Crate', class: '/Script/Engine.StaticMeshActor', external: false, location: { x: 0, y: 0, z: 50 }, rotation: { pitch: 0, yaw: 0, roll: 0 }, scale: { x: 1, y: 1, z: 1 } }], hasMore: true, nextOffset: 1 },
@@ -598,7 +586,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'get_property', dispatchAction: 'get_property', domain: D, family: 'property',
+    parentTool: 'inspect', action: 'get_property', domain: D, family: 'property',
     editorStates: ANY_EDITOR_STATE,
     topics: ['read property', 'class defaults', 'property value', 'get value', 'read field', 'actor property', 'object property', 'game instance variable', 'read live widget property', 'widget value during play'],
     summary: 'Read a property value from a world actor, asset, or Blueprint class defaults (blueprintPath, or the Blueprint asset\'s own path), several at once (propertyNames), or the same ones from several objects (objectPaths).',
@@ -612,7 +600,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       propertyNames: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 64, description: 'Several properties of the same target in one call, in place of propertyName: each read as a single call would (dotted paths too, such as CharacterMovement.MaxWalkSpeed). Answered under properties; a name that does not resolve is listed under missingProperties with the reason, and the others still answer. The target is checked once first: one that is missing is refused as a single read is (OBJECT_NOT_FOUND), not once per name; a call where no name resolves fails with the code they share (PROPERTY_NOT_FOUND), or PROPERTY_BATCH_INCOMPLETE when they failed for different reasons.' },
       objectPaths: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 64, description: 'The same read on several objects in one call, in place of objectPath: each entry is a target as objectPath takes it (an actor by name or label, an asset, a class default, PlayerPawn), read as a single call would be, propertyNames included. Answered under targets; a target that cannot be read carries its error and errorCode, and the others still answer (a reason several targets share is written out for the first of them: the others read "The same as for <that objectPath>."). A call that reads none fails with the code the targets share (OBJECT_NOT_FOUND when none of them exists), or PROPERTY_BATCH_INCOMPLETE when they failed for different reasons.' },
     },
-    required: [],
     requiredOneOf: ['propertyName', 'propertyPath', 'propertyNames'],
     effect: 'read',
     exampleInput: { action: 'get_property', objectPath: '/Game/Maps/Demo.Demo_PersistentLevel.PlayerStart_1', propertyName: 'ActorLabel' },
@@ -625,7 +612,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'set_property', dispatchAction: 'set_property', domain: D, family: 'property',
+    parentTool: 'inspect', action: 'set_property', domain: D, family: 'property',
     editorStates: ANY_EDITOR_STATE,
     topics: ['write property', 'set value', 'change property', 'modify property', 'edit property', 'set field', 'set property on actor', 'set game instance variable', 'set blueprint default values', 'class defaults', 'data asset fields'],
     summary: 'Write a property value on a world actor, asset (a data asset\'s fields too), or a Blueprint\'s class defaults (its CDO); several at once (properties), or the same on several objects (objectPaths).',
@@ -663,7 +650,6 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
         additionalProperties: false,
       },
     },
-    required: [],
     requiredOneOf: ['propertyName', 'propertyPath', 'properties'],
     effect: 'write', costLatency: 'interactive',
     // The single write's reply carries the value read back after it: the gateway compares it with the value sent.
@@ -693,7 +679,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'inspect_class', dispatchAction: 'inspect_class', domain: D, family: 'class',
+    parentTool: 'inspect', action: 'inspect_class', domain: D, family: 'class',
     topics: ['class info', 'class metadata', 'reflection', 'class properties', 'uclass', 'function signature', 'what parameters does a function take', 'find a function by name', 'subclasses of a class'],
     summary: 'Inspect a UClass: metadata, parent, and the properties it declares, each with its default on the class default object (defaultValue). What it inherits is counted per ancestor (inheritedProperties): inherited lists those too, and propertyNames lists the ones named, or every one whose name holds a word (speed, movement). For a C++ class also where it lives in source (header, sourceFile, the includePath a .cpp writes, the buildDependency module a Build.cs lists). function returns one function\'s signature (params with C++ types, out and by-ref, the default Blueprint gives an omitted one; returnType; static, const, pure, Blueprint-callable, RPC), and derived lists the classes derived from it; with function or derived the reply leaves out the property list (propertyCount stays).',
     whenToUse: ['A class\'s hierarchy and defaults must be read.', 'A property\'s exact name must be found from a word in it.', 'How to call an engine function (its parameters and their types) must be known, without reading engine source.', 'C++ code must include a class, call one of its functions, or depend on its module.'],
@@ -707,7 +693,7 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       inherited: { type: 'boolean', description: 'List the properties the class inherits beside its own (at most 200 in all); default false, where they are only counted per ancestor in inheritedProperties.' },
     },
     // Read as className, else classPath.
-    required: [], requiredOneOf: ['className', 'classPath'],
+    requiredOneOf: ['className', 'classPath'],
     effect: 'read',
     exampleInput: { action: 'inspect_class', className: 'PointLight' },
     exampleOutput: { success: true, message: 'Class inspected', className: 'PointLight', classPath: '/Script/Engine.PointLight', parentClass: 'Light' },
@@ -737,10 +723,9 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       derivedClasses: { type: 'array', items: { type: 'string' }, description: 'With derived: the classes derived from it, up to 100, by path.' },
       derivedCount: { type: 'number', description: 'With derived: every class derived from it.' },
     },
-    outputRequired: [],
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'inspect_cdo', dispatchAction: 'inspect_cdo', domain: D, family: 'class',
+    parentTool: 'inspect', action: 'inspect_cdo', domain: D, family: 'class',
     summary: 'Inspect a Blueprint Class Default Object (CDO) and its default components without spawning an actor.',
     whenToUse: ['A Blueprint\'s default properties and components must be read.'],
     whenNotToUse: ['A spawned world actor is in scope; use inspect_object.'],
@@ -765,12 +750,11 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
       components: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'Default component descriptors (name, class, attachParent).' },
       missingComponents: { type: 'array', items: { type: 'string' }, description: 'componentNames that matched no component.' },
     },
-    outputRequired: [],
     exampleInput: { action: 'inspect_cdo', blueprintPath: '/Game/Blueprints/BP_Test' },
     exampleOutput: { success: true, message: 'CDO inspected', className: 'BP_Test_C', componentCount: 3 },
   }),
   buildCoreRecord({
-    parentTool: 'inspect', action: 'inspect_struct', dispatchAction: 'inspect_struct', domain: D, family: 'class',
+    parentTool: 'inspect', action: 'inspect_struct', domain: D, family: 'class',
     topics: ['struct fields', 'enum values', 'what fields does a struct have', 'what values does an enum have', 'engine struct layout'],
     summary: 'Read a struct\'s fields (name, type, default, tooltip) or an enum\'s values (name, display name, number), read-only: an engine or plugin struct or enum by its name (GameplayModifierInfo, FHitResult, EGameplayModOp, EMovementMode) or /Script path, or a Blueprint struct or enum asset; no engine source needed.',
     whenToUse: ['The fields of a struct a property or pin takes must be known before writing it.', 'An enum\'s value names must be known (a property, pin or modifier that takes one).', 'A Blueprint Struct\'s member layout must be read.'],
@@ -787,6 +771,5 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     outputProps: {
       result: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'A struct: structName, structPath, parentStruct(Path), isRowStruct, isUserDefined, members[] (name/type/default/tooltip/guid/metadata/innerStruct), memberCount. An enum: enumName, enumPath, values[] (name, displayName, value), valueCount.' },
     },
-    outputRequired: [],
   }),
 ];

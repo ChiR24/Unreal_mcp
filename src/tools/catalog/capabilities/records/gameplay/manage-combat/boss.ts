@@ -7,10 +7,10 @@
 import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
 import { P } from '../properties.js';
+import { REFLECTION_BOUNDARY as BOUNDARY } from '../../shared/schema-props.js';
 
 const T = 'manage_combat';
 const F = 'boss_encounter';
-const BOUNDARY = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 const RULES = {
   minTelegraphSeconds: { type: 'number', minimum: 0, maximum: 10, description: 'Shortest telegraph a player gets to react, seconds (default 0.5).' },
   minGapSeconds: { type: 'number', minimum: 0, maximum: 10, description: 'Least time from the end of one strike to the start of the next (recovery, idle and telegraph), seconds (default 1).' },
@@ -28,7 +28,7 @@ const PROOF = {
 const RULE_TEXT = 'data (the attack, phase and loop arrays fit together; each phase begins below the one before), wiring (BossStep, BossHurt, the six dispatchers, the strike\'s Apply Radial Damage, the BossTick timer), fairness (each loop against telegraph, gap, punish, variety, cover, length and idle), reach (every phase is reached), termination (from every reachable state the boss can still be beaten), showcase (no phase is left before its loop is seen once, else the shortest trace), pacing (the fastest win within minFightSeconds and maxFightSeconds), conformance (a probe of the class has its compiled BossStep and BossHurt held to the model after every step: hitting every step, waiting then bursting, and 10 seeded plays with heals, zero damage and its own strikes) and restored';
 
 export const BOSS_ENCOUNTER_RECORDS: readonly CapabilityRecordSource[] = [
-  buildRecord({ parentTool: T, id: `${T}.compile_boss_encounter`, action: 'compile_boss_encounter', family: F,
+  buildRecord({ parentTool: T, action: 'compile_boss_encounter', family: F,
     topics: ['boss fight', 'boss phases', 'attack pattern', 'telegraph', 'punish window', 'boss choreography', 'encounter design', 'enrage phase', 'boss health bar', 'raid boss', 'souls-like boss'],
     summary: 'Schedule a boss fight and write it onto a Pawn Blueprint. Attacks have a telegraph, an active part that strikes everything within their radius once (Apply Radial Damage, full damage), a recovery, and may be punishable. Phases begin at a share of the most health (the first at full health) with a transition the boss cannot be hurt in (the first phase\'s is its intro), then loop slots of attacks with an idle after each. Each phase\'s loop is chosen by clingo under the rules: gap (minGapSeconds from one strike\'s end to the next one\'s start), punish (a punishable attack whose recovery and idle last minPunishSeconds), variety (no attack twice in a row), cover (every attack the phase has is used), length (minLoopSeconds to maxLoopSeconds), idle (at most maxIdleSeconds), with the least idle in all, proved least by a second solve. A phase may give its own loop (and idles), which is then checked. An impossible encounter writes nothing and answers outcome impossible with the conflicting rules, shrunk until each is needed (a telegraph under minTelegraphSeconds is the conflict telegraph). BossStep runs 10 times a second on a looping timer once a player comes within engageRadius (until then the boss waits in its intro and cannot be hurt); BossHurt takes AnyDamage, not the boss\'s own; OnBossEngaged, OnBossPhase, OnBossTelegraph, OnBossAttack, OnBossHurt and OnBossDefeated are broadcast for animation, effects and the health bar. Every value is a Blueprint default a designer can edit. The proof is audit_boss_encounter. Refused: NOT_A_PAWN_BLUEPRINT, INVALID_ARGUMENT, TIMEOUT, NOT_FOUND.',
     whenToUse: ['A boss should fight in phases with attack patterns a player can read and punish, and the fight should be proved fair and beatable.'],
@@ -67,7 +67,7 @@ export const BOSS_ENCOUNTER_RECORDS: readonly CapabilityRecordSource[] = [
       functions: { type: 'array', items: { type: 'string' }, description: 'Functions it added.' },
     },
     exampleInput: { action: 'compile_boss_encounter', blueprintPath: '/Game/Enemies/BP_Warden', maxHealth: 3000, minPunishSeconds: 2 } }),
-  buildRecord({ parentTool: T, id: `${T}.audit_boss_encounter`, action: 'audit_boss_encounter', family: F,
+  buildRecord({ parentTool: T, action: 'audit_boss_encounter', family: F,
     topics: ['check boss fight', 'boss too hard', 'boss phase skipped', 'unfair boss', 'boss cannot be beaten', 'fight length'],
     summary: `Prove a boss encounter as the class and each placed boss hold it now (edited defaults included); the level is left as it was. Rules: ${RULE_TEXT}. Fairness is judged by the rules each boss was compiled with (kept on it as BossRules); a rule sent here overrides them, and one out of its range is refused INVALID_ARGUMENT. Refused: NOT_COMPILED, NOT_FOUND, INVALID_ARGUMENT.`,
     whenToUse: ['A boss should be checked after its defaults were edited: does every phase show, can it be beaten, are its telegraphs and punish windows fair, how fast can it be won.'],

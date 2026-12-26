@@ -1,16 +1,15 @@
 /**
  * manage_ai records, shard 3 of 5: the create_* actions and the read actions.
  */
-import type { CapabilityRecordSource, JsonObject } from '../../../model.js';
+import type { CapabilityRecordSource } from '../../../model.js';
 import { buildRecord } from '../helpers.js';
 import { BT, EQS, MASS_AI, SMART_OBJECTS, STATE_TREE, aiRecord } from './builder.js';
 import { NAV } from './properties-navigation.js';
 import { AI, xyz } from './properties.js';
+import { REFLECTION_BOUNDARY as reflObj } from '../../shared/schema-props.js';
 
 const A = AI;
 const N = NAV;
-
-const reflObj: JsonObject = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true };
 
 /** Every create_* asset action shares the same name/path pair. */
 const createProps = { name: A.name, path: A.path };
@@ -176,7 +175,7 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
     example: { controllerPath: '/Game/AI/AIC_Enemy' }, result: 'AI info read',
   }),
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.get_live_ai_state', action: 'get_live_ai_state', family: 'ai',
+    parentTool: 'manage_ai', action: 'get_live_ai_state', family: 'ai',
     topics: ['what is the ai doing', 'behavior tree running node', 'blackboard values in play', 'why is my enemy idle', 'live ai state'],
     summary: 'Read what an AI does in Play right now: the Behavior Tree it runs (behaviorTree, treeRunning), the node it is on (activeNode, activeNodeClass), the tasks active (activeTasks), and every blackboard key\'s current value (keys); and for any AI, tree or not (one moved by MoveTo calls from timers or events), where its path following takes it (movement: status idle, waiting, paused or moving, destination, pathLeft, pathPoints) and how it moves (speed, movementMode). actorName is the pawn or its AI controller; a pawn no AI controller possesses is NOT_AI_CONTROLLED.',
     whenToUse: ['An AI in Play does not do what its tree says, and where it is stuck and what its blackboard holds must be read.', 'An AI with no tree (a companion, a patrol on timers) stands still or wanders off, and where it is being sent must be read.'],
@@ -195,13 +194,12 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
       keys: { type: 'object', additionalProperties: { type: 'string' }, description: 'Each blackboard key\'s current value, as text.' },
       movement: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Its path following and motion, tree or not: status (idle, waiting, paused, moving), destination [x, y, z] and pathLeft (cm) while it has a move, pathPoints, speed (cm/s), movementMode (a Character\'s).' },
     },
-    outputRequired: [],
-    effect: 'read', latency: 'instant', resources: 'low', editorStates: ['pie', 'simulate'],
+    effect: 'read', editorStates: ['pie', 'simulate'],
     exampleInput: { action: 'get_live_ai_state', actorName: 'BP_Enemy_C_0' },
     exampleOutput: { success: true, message: 'AIC_Enemy_C_0 runs MoveTo', controller: 'AIC_Enemy_C_0', treeRunning: true, activeNode: 'MoveTo', keys: { TargetActor: 'BP_Hero_C_0', CanSeePlayer: 'true' } },
   }),
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.prove_reachable', action: 'prove_reachable', family: 'ai',
+    parentTool: 'manage_ai', action: 'prove_reachable', family: 'ai',
     topics: ['can the player reach', 'is the level finishable', 'is this jump possible', 'reachability', 'gap too wide to jump'],
     summary: 'Prove whether the player can get from a start (from: an actor label, [x, y, z] or {x, y, z}, default the player start) to each goal by walking, stepping, falling and jumping with its own movement (the pawnClass Character, default the pawn of the level\'s game mode override, else of the project\'s default game mode: jump speed, gravity, walk speed, step height, walkable slope, capsule) over the level\'s collision. Each goal reads reachable with the jumps on the way (takeOff, landing, rise), or not, with nearestReached and missing: the extra height or the narrower gap the last jump needs. pawnMoves gives the jump height and reach it worked with. Surfaces are sampled on a grid (cellSize) from above, every floor in a column (up to four, so a floor under a ceiling, bridge or balcony counts); two neighbouring points are one walk only when the pawn\'s body sweeps between them, so a wall thinner than a cell parts them; budgetExhausted says the time ran out before every jump was tried. The search runs off the editor\'s game thread; when the level changes in the area read meanwhile it is searched again, and refused with CONFLICT the third time. Edit world, reads only.',
     whenToUse: ['A level\'s goal, pickup or exit must be reachable, and a gap or ledge may be out of the player\'s jump.', 'After moving platforms or ledges: check every goal is still reachable.'],
@@ -223,13 +221,12 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
       budgetExhausted: { type: 'boolean', description: 'Present when the time ran out before every jump was tried: an unreachable goal may then be a missed jump.' },
       areaClipped: { type: 'boolean', description: 'Present when a goal is unreachable while the floor reached runs on past the widest area searched (the area round the start and goals is widened up to three times first): the way round to it may lie there.' },
     },
-    outputRequired: [],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'prove_reachable', goals: ['Goal_Flag'], pawnClass: '/Game/Blueprints/BP_Hero.BP_Hero_C' },
     exampleOutput: { success: true, message: '0 of 1 goal(s) reachable from PlayerStart', goals: [{ goal: 'Goal_Flag', reachable: false, nearestReached: [1200, 0, 100], missing: 'a jump rises 90 cm; this needs 40 cm more height (a higher jump, or a step within reach)' }], pawnMoves: { jumpHeight: 90, jumpReach: 514, stepHeight: 45 } },
   }),
   buildRecord({
-    parentTool: 'manage_ai', id: 'manage_ai.verify_lock_and_key', action: 'verify_lock_and_key', family: 'ai',
+    parentTool: 'manage_ai', action: 'verify_lock_and_key', family: 'ai',
     topics: ['lock and key', 'soft lock', 'softlock', 'locked doors and keys', 'can the player get stuck', 'key placement', 'is the level finishable', 'door needs a key'],
     summary: 'Prove whether a level of locked doors and keys can be finished in every order the player might play it, and hand back the play to check in the running game. The level is read with the player\'s own movement over its collision (the pawnClass Character, default the pawn of the level\'s game mode override, else of the project\'s default game mode; prove_reachable\'s graph of walks, steps, drops and jumps): a closed door\'s collision splits the floor into rooms, a drop is one-way, and each lock joins the rooms the player stands in on either side of it. An exhaustive search over (room, locks opened, keys taken, goals reached) then answers verdict: playable (witness: the shortest play reaching every goal, step by step), goal_unreachable (no order reaches a goal), soft_lock (softLock: the shortest play after which a goal can no longer be reached, such as spending the one key on the wrong door or dropping into a pit, and the goals it strands) or inconclusive (the search hit maxStates, or the time ran out before every jump was tried). Locks, keys and goals come from locks[], keys[] and goals[] and from actor tags mcp.lock:<key>, mcp.lock:<key>:consumes, mcp.key:<key> and mcp.goal. A lock the floor runs past, or a drop and jump get around both ways, is bypassed; one with no floor beside it stands nowhere. Edit world, reads only. Refused with NOT_A_CHARACTER, ACTOR_NOT_FOUND, NO_START_SURFACE, NO_WORLD, CONFLICT (the level kept changing in the area read while it was checked), or INVALID_ARGUMENT (no goals, a key type missing, over 64 locks or keys or 16 goals).',
     whenToUse: ['A level gates its way with locked doors and keys, and every goal must stay reachable whatever order the player opens them in.', 'After moving a key, a door or a ledge: check the level cannot soft-lock.'],
@@ -251,7 +248,6 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
       budgetMs: { type: 'number', minimum: 500, maximum: 20000, description: 'Milliseconds for trying jumps (default 8000).' },
       maxCells: { type: 'number', minimum: 100, maximum: 100000, description: 'Most grid cells sampled (default 20000); a larger area samples coarser cells.' },
     },
-    required: [],
     outputProps: {
       verdict: { type: 'string', enum: ['playable', 'goal_unreachable', 'soft_lock', 'inconclusive'], description: 'What the search proved. goal_unreachable also when each goal can be reached but no one play reaches them all.' },
       witness: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The shortest play reaching every goal: each step do (take, open, through, jump, drop), actor, room, text, takeOff and landing for a jump or drop, and playtest: the control_editor playtest leg (goal, the floor the step is played from, and acceptRadius: close enough to touch the key or the door) that plays the step in the running game. Run the legs in order during Play: a leg that fails shows where the game disagrees with the locks, keys and goals given (a door that does not open for its key).' },
@@ -269,8 +265,7 @@ export const AI_CREATE_READ_RECORDS: readonly CapabilityRecordSource[] = [
       areaClipped: { type: 'boolean', description: 'Present when the floor the player reaches runs on past the widest area searched (widened up to three times round the start, locks, keys and goals when a goal is unreached or a soft-lock found). A goal_unreachable or soft_lock is then reported inconclusive, since a way round may lie past it; a playable verdict stands, without ruling out a soft-lock out there.' },
       ms: { type: 'number', description: 'Milliseconds the call took.' },
     },
-    outputRequired: [],
-    effect: 'read', latency: 'interactive', resources: 'medium', editorStates: ['edit'],
+    effect: 'read', latency: 'interactive', resources: 'medium',
     exampleInput: { action: 'verify_lock_and_key', locks: [{ actor: 'Door_Red', key: 'red', consumesKey: true }], keys: [{ actor: 'Key_Red', key: 'red' }], goals: ['Exit'] },
     exampleOutput: { success: true, message: 'Playable from PlayerStart: every goal is reached and no order of play strands the player (6 states). Shortest play: take Key_Red (red), open Door_Red with a red key, spending it, go through Door_Red into room 1.', verdict: 'playable', states: 6, exhausted: true },
   }),

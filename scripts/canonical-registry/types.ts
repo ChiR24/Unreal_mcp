@@ -1,11 +1,4 @@
-// scripts/canonical-registry/types.ts
-//
-// Shared types and low-level helpers for the Task-23 canonical registry
-// generator. No side effects; pure functions only.
-
 import { createHash } from 'node:crypto';
-
-export type JsonSchemaNode = Record<string, unknown>;
 
 export const sha256Hex = (text: string): string =>
   createHash('sha256').update(text, 'utf8').digest('hex');

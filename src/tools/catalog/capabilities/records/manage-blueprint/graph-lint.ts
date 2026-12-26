@@ -5,10 +5,10 @@
  * project's Blueprints (Domains/BlueprintGraph/Slice).
  */
 import type { CapabilityRecordSource } from '../../model.js';
-import { BP_PLUGINS, buildRecord } from './helpers.js';
+import { buildRecord } from './helpers.js';
 import { P } from './properties.js';
+import { REFLECTION_BOUNDARY as ROW } from '../shared/schema-props.js';
 
-const ROW = { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true } as const;
 /** The plugin's rule list, in its order (McpBPLint.cpp; a contract test holds the two equal). */
 export const LINT_RULES = [
   'tick_heavy', 'unreachable', 'random_fanout', 'infinite_while', 'never_assigned', 'unguarded_read',
@@ -17,10 +17,8 @@ export const LINT_RULES = [
 
 export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
-    id: 'blueprint.lint_blueprint',
     action: 'lint_blueprint',
     family: 'lint',
-    domain: 'blueprint',
     topics: ['lint blueprint', 'blueprint mistakes', 'check a blueprint for bugs', 'slow event tick', 'nodes that never run', 'accessed none before play', 'divide by zero', 'array index out of bounds'],
     summary: 'Read every graph of a Blueprint for the mistakes that show in Play, each with the node to fix: tick_heavy (a level search such as Get All Actors Of Class, or a spawn, that runs on every frame: Event Tick (an actor\'s, a component\'s or a widget\'s) or Blueprint Update Animation runs it each time it runs, with no Branch, Switch, cast, gate or wait (Delay, a timeline, an async node\'s Completed; its then runs at once) between, or past one whose ways all meet again (a Switch with no Default exit, unless on an enum, also has a way that runs nothing); one only some frames let through is not named), unreachable (no event or function leads to a node, so it never runs), random_fanout (one pure Random node read by several nodes rolls once per read), infinite_while (a While Loop whose Condition is always true), never_assigned (an object variable read but never set, neither Instance Editable nor Expose on Spawn, with no default: every read is None), unguarded_read (an object variable set from a cast, a call or nothing, used as the target of a call or property where not every path to it checks it first with Is Valid, a validated get or a cast: a None there is an Accessed None). Then, from the values each variable can hold where each node runs (followed through Sets, Branches, Sequences and loops): divide_by_zero (a Divide or % whose divisor can be 0 there, nothing checking it first), index_out_of_range (an array Get, Set or Remove whose index can be negative or reach the array\'s length, as a ForLoop to Length instead of Last Index does), out_of_range (a Set that can store a value outside the variable\'s Value Range, which clamps only the Details panel), float_equality (== or != on a float worked out by arithmetic), constant_condition (a Branch already decided where it runs, so one exit never runs), endless_loop (a While Loop nothing in its body can end). A value only something outside the graph decides (a public variable, an unknown function\'s result) is not judged; checks that compare two variables (Health >= Damage) are followed. Nothing compiles or changes, and a function library is read too. The same rules run in the editor\'s Data Validation (Validate Assets, saves, validate_assets dataValidation): infinite_while, a divisor that is always 0 and an index always outside its array fail the asset, the rest warn; a write\'s reply passes on only those errors, so a graph built one node at a time is not told its newest node never runs.',
     whenToUse: [
@@ -47,11 +45,8 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
       graphsChecked: { type: 'number', description: 'Graphs read: event graphs, functions and the graphs they collapse; macros and delegate signatures are not.' },
       valuesSkipped: { type: 'number', description: 'Present when some events or functions have more paths than the value rules follow (20,000 node visits each): how many. Their values are not judged, so the value rules say nothing of them; the other rules still read them.' },
     },
-    outputRequired: [],
     effect: 'read',
     latency: 'interactive',
-    resources: 'low',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'lint_blueprint', blueprintPath: '/Game/Blueprints/BP_Door', rules: ['tick_heavy', 'never_assigned'] },
     exampleOutput: {
       success: true,
@@ -64,10 +59,8 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildRecord({
-    id: 'blueprint.slice_variable',
     action: 'slice_variable',
     family: 'slice',
-    domain: 'blueprint',
     topics: ['why is this variable never set', 'who sets this variable', 'where is a variable read', 'variable never read', 'dead variable', 'why did this not happen', 'find every set of a variable', 'every place that sets a variable'],
     summary: 'Find every node in the project\'s Blueprints that sets or reads one member variable: its own Blueprint\'s graphs, a child Blueprint\'s, and other Blueprints\' gets and sets on an object of its class. Each writer lists the events and functions that reach it (entries), each Branch every path to it passes with the value its condition must have (conditions: condition, mustBe), and, for a function or custom event, the calls to it (calledFrom). A variable set but read in no graph is a dead write (deadWrite). Answers "why is X never true": its writers and what must hold for each to run. Nothing compiles or changes.',
     whenToUse: [
@@ -96,11 +89,9 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
       blueprintsRead: { type: 'number', description: 'Blueprints read, its own included: those under scope that refer to it or to a child of it, as no other can name its members, and the ones already open.' },
       truncated: { type: 'boolean', description: 'Present and true when more Blueprints refer to it than maxBlueprints: the rest were not read.' },
     },
-    outputRequired: [],
     effect: 'read',
     latency: 'interactive',
     resources: 'medium',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'slice_variable', blueprintPath: '/Game/Blueprints/BP_Door', variable: 'bIsOpen' },
     exampleOutput: {
       success: true,
@@ -115,10 +106,8 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildRecord({
-    id: 'blueprint.slice_function',
     action: 'slice_function',
     family: 'slice',
-    domain: 'blueprint',
     topics: ['who calls this function', 'why does this function never run', 'where is a custom event called', 'find every call of a function', 'unused function', 'who broadcasts this dispatcher', 'who binds to this dispatcher'],
     summary: 'Find every call of one Blueprint function or custom event across the project\'s Blueprints (its own graphs, a child Blueprint\'s, and other Blueprints\' calls on an object of its class). Each call lists the events and functions that reach it (entries, with their own callers) and each Branch every path to it passes with the value its condition must have (conditions: condition, mustBe), as slice_variable lists a writer. uncalled when nothing in scope calls it; an event the engine, a timer or a bound dispatcher fires is not a call here. Given the name of a dispatcher, its Calls (broadcasts) are the callers and its Binds and Assigns the binders (kind dispatcher). Nothing compiles or changes.',
     whenToUse: ['A function or custom event never runs, and where it is called and what must hold for each call to run are wanted.', 'A function may be called from nowhere.'],
@@ -142,11 +131,9 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
       blueprintsRead: { type: 'number', description: 'Blueprints read, its own included: those under scope that refer to it or to a child of it, as no other can name its members, and the ones already open.' },
       truncated: { type: 'boolean', description: 'Present and true when more Blueprints refer to it than maxBlueprints: the rest were not read.' },
     },
-    outputRequired: [],
     effect: 'read',
     latency: 'interactive',
     resources: 'medium',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'slice_function', blueprintPath: '/Game/Blueprints/BP_Door', function: 'OpenDoor' },
     exampleOutput: {
       success: true,
@@ -159,10 +146,8 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildRecord({
-    id: 'blueprint.explain_variable',
     action: 'explain_variable',
     family: 'slice',
-    domain: 'blueprint',
     topics: ['why was this never set', 'why did the door not open', 'why is this variable still false', 'explain why', 'which branch blocked it'],
     summary: 'Find out in Play why a member variable was never set: op arm marks each node that sets it (slice_variable\'s writers) and every Branch on the way to one, as logpoints that record the next Play; play and do what should set it; op read then answers each writer: it ran (how often, when, on which object), or the first Branch before it that never ran, or that read the wrong value (the value it read and the one it needed), or that the Branches let it through but a node between did not continue. Marks last until clear_logpoints (inspect), at most 32.',
     whenToUse: ['A variable should have changed in Play and did not: arm, play, read.'],
@@ -182,11 +167,9 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
       writerCount: { type: 'number', description: 'With arm: the sets found.' },
       writers: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'With read: each writer and its verdict.' },
     },
-    outputRequired: [],
     effect: 'read',
     latency: 'interactive',
     resources: 'medium',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'explain_variable', blueprintPath: '/Game/Blueprints/BP_Door', variable: 'bIsOpen', op: 'read' },
     exampleOutput: {
       success: true,
@@ -196,10 +179,8 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
     },
   }),
   buildRecord({
-    id: 'blueprint.explain_function',
     action: 'explain_function',
     family: 'slice',
-    domain: 'blueprint',
     topics: ['why was this function never called', 'why did this custom event not run', 'why was the dispatcher never broadcast', 'which branch stopped the call'],
     summary: 'Find out in Play why a function, custom event or event dispatcher was never called: op arm marks each call of it (slice_function\'s callers; a dispatcher\'s broadcasts) and every Branch on the way to one, as logpoints that record the next Play; play and do what should call it; op read then answers each call: it ran (how often, when, on which object), or the first Branch before it that never ran, or that read the wrong value (the value it read and the one it needed), or that the Branches let it through but a node between did not continue. Marks last until clear_logpoints (inspect), at most 32.',
     whenToUse: ['A function or custom event should have run in Play and did not: arm, play, read.'],
@@ -219,11 +200,9 @@ export const GRAPH_LINT_RECORDS: readonly CapabilityRecordSource[] = [
       callerCount: { type: 'number', description: 'With arm: the calls found.' },
       callers: { type: 'array', items: ROW, 'x-unreal-reflection-boundary': true, description: 'With read: each call and its verdict.' },
     },
-    outputRequired: [],
     effect: 'read',
     latency: 'interactive',
     resources: 'medium',
-    plugins: BP_PLUGINS,
     exampleInput: { action: 'explain_function', blueprintPath: '/Game/Blueprints/BP_Door', function: 'OpenDoor', op: 'read' },
     exampleOutput: {
       success: true,

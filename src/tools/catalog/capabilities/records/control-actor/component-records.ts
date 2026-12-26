@@ -5,7 +5,7 @@
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
-import { DOMAIN, P } from './properties.js';
+import { ACTOR, P } from './properties.js';
 import { INSTANCED_USAGE_OUT } from '../shared/instanced-usage.js';
 
 const FAMILY_COMPONENT = 'component';
@@ -36,9 +36,8 @@ const COMPONENT_PROPERTY_INPUT = {
 
 export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'add_component',
-    domain: DOMAIN,
     family: FAMILY_COMPONENT,
     topics: ['add component to actor', 'actor component', 'attach component to actor'],
     summary: 'Add a new component of a given type to an actor. If any requested property (or meshPath) does not apply, the call fails naming what did not, although the component was added.',
@@ -55,9 +54,8 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'add_component', actorName: 'Cube1', componentType: 'PointLightComponent', componentName: 'Light1' },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'remove_component',
-    domain: DOMAIN,
     family: FAMILY_COMPONENT,
     summary: 'Remove a component that was added to this actor (add_component, or by hand in the editor), by its exact name (its object name, the actor\'s property that holds it, or its class when the actor has one of that class), in one undo step, leaving the level unsaved. A near miss is refused with COMPONENT_NOT_FOUND naming the closest component; a component of the actor class or its Blueprint, or the root, is refused with COMPONENT_NOT_REMOVABLE (a Blueprint one comes out with edit_scs).',
     whenToUse: ['A component must be permanently detached and removed from an actor.'],
@@ -70,9 +68,8 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'remove_component', actorName: 'Cube1', componentName: 'Light1' },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_component_property',
-    domain: DOMAIN,
     family: FAMILY_COMPONENT,
     summary: 'Set one or more properties on a named actor component. For RelativeScale3D/RelativeLocation, note that a child inherits its parent\'s scale: Unreal multiplies parent and child scale COMPONENT-WISE in the child\'s own local axes, and rotation does NOT permute which axis each factor lands on. World size = ParentScale * ChildScale * MeshExtent per local axis, and world offset = ParentScale * RelativeLocation. Under a parent scaled non-uniformly, divide the offset you want by the parent scale on that axis.',
     whenToUse: ['Component properties must be changed via a properties object or propertyName/value pair.', 'Several placed actors need the same component values (a row of lights\' colour or light function): actorNames does them in one call.'],
@@ -84,9 +81,8 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'set_component_property', actorName: 'Cube1', componentName: 'Light1', properties: { Intensity: 5.0 } },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_component_properties',
-    domain: DOMAIN,
     family: FAMILY_COMPONENT,
     summary: 'Alias of set_component_property. The bridge dispatches both names to the same handler.',
     whenToUse: ['Preferred when callers use the plural set_component_properties verb.'],
@@ -98,9 +94,8 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'set_component_properties', actorName: 'Cube1', componentName: 'Light1', properties: { Intensity: 5.0 } },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'get_component_property',
-    domain: DOMAIN,
     family: FAMILY_COMPONENT,
     topics: ['value of a setting', 'nested struct member', 'no instance needed', 'blueprint component property'],
     summary: 'Read one property\'s value and type from a named component on a live actor, or from a Blueprint\'s own component (blueprintPath, no instance needed); dotted paths reach into structs.',
@@ -113,15 +108,13 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { actorName: P.actorName, blueprintPath: P.templateBlueprintPath, componentName: P.componentName, propertyName: P.propertyName, propertyPath: P.propertyPath },
     required: ['componentName'],
     outputProps: { value: P.value },
-    outputRequired: [],
     effect: 'read',
     exampleInput: { action: 'get_component_property', actorName: 'Cube1', componentName: 'Light1', propertyName: 'Intensity' },
     exampleOutput: { success: true, message: 'Intensity = 5.0', value: 5.0 },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_material',
-    domain: DOMAIN,
     family: FAMILY_MATERIAL,
     // The colour topics hold the colour names and paint/tint: an alias set_color took "change material color" from
     // set_material_parameter, and "make a cube" in a topic took "make a cube" from create_primitive.
@@ -138,9 +131,8 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'set_material', actorName: 'Cube1', materialPath: '/Game/Materials/M_Glow', materialSlot: 0 },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_component_instances',
-    domain: DOMAIN,
     family: FAMILY_COMPONENT,
     topics: ['add instances to an instanced static mesh', 'instanced mesh instances', 'place many copies of a mesh in one component', 'spawn instanced static mesh', 'clear the instances of an instanced mesh'],
     summary: 'Add instances to a placed instanced static mesh component (InstancedStaticMeshComponent or HierarchicalInstancedStaticMeshComponent, as edit add makes one), as its Details panel\'s Instances array does: each of transforms is {location, rotation, scale}, each [x, y, z] (rotation pitch, yaw, roll; scale defaults to 1), in the component\'s space or, with worldSpace, the world\'s; clear first removes every instance it has (clear alone empties it). The reply gives added, removed and instanceCount. The materials the instances draw get the instanced static mesh usage and are saved (materialUsageSet; materialUsageMissing names any left without it). One undo step; the level is left unsaved. Refusals: ACTOR_NOT_FOUND, COMPONENT_NOT_FOUND (no instanced component, or none named componentName), AMBIGUOUS_COMPONENT (several: name one).',
@@ -164,9 +156,8 @@ export const COMPONENT_RECORDS: readonly CapabilityRecordSource[] = [
     exampleInput: { action: 'set_component_instances', actorName: 'Fence', componentName: 'Posts', transforms: [{ location: [0, 0, 0] }, { location: [200, 0, 0] }] },
   }),
   buildCoreRecord({
-    parentTool: 'control_actor',
+    ...ACTOR,
     action: 'set_light_flicker',
-    domain: DOMAIN,
     family: FAMILY_COMPONENT,
     topics: ['make a light flicker', 'a flickering torch, candle or lamp', 'a broken light flickering or stop it flickering'],
     summary: 'Make a placed light flicker, or stop it (enabled false): every light component of actorName (or componentName) gets a light function material that dips its brightness at uneven moments, speed times a second (default 8) down to 1 - depth of its brightness (default 0.6; 1 goes dark). It works on a native PointLight, SpotLight or RectLight as on a Blueprint\'s light. The material is /Game/Materials/Lights/MLF_Flicker, made once, and each speed and depth pair an instance of it (MI_LightFlicker_S<speed x 10>_D<depth x 100>), made once and reused; stopping takes off only a flicker this made. One undo step. At Low shadow quality the engine draws no light functions (r.LightFunctionQuality 0): the light shines steady there and the reply warns. Refusals: ACTOR_NOT_FOUND, COMPONENT_NOT_FOUND (no light component), LIGHT_IS_STATIC (a baked light cannot flicker: make it Movable first).',

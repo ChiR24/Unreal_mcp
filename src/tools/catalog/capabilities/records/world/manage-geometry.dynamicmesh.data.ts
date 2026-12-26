@@ -13,12 +13,10 @@
 import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { buildWorldRecord } from './builder.js';
 import { P } from './properties.js';
-import { num, str } from '../shared/schema-props.js';
+import { num, str, int } from '../shared/schema-props.js';
 
 const F = 'dynamicmesh';
 const PLUGIN = ['GeometryScripting'] as const;
-
-const int = (d: string): JsonObject => ({ type: 'integer', description: d });
 
 const OUT_VERTEX_COUNT = int('Vertex count of the mesh after the call.');
 const OUT_TRIANGLE_COUNT = int('Triangle count of the mesh after the call.');
@@ -169,7 +167,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: { name: { ...P.name, description: 'Label for the new actor; actorName is taken when it is not given (default ProceduralMesh). A name an actor in the level already answers to (its label or object name, ignoring case) is refused (ACTOR_NAME_TAKEN), so later calls by it find one actor.' },
       actorName: P.actorName, enableCollision: P.enableCollision,
       meshPath: str('Static mesh asset to start from: its geometry is copied in, each section as the material id of its slot, in the mesh\'s own local space. Omitted, the mesh starts empty.') },
-    required: [], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    effect: 'write', costLatency: 'interactive',
     outputProps: { name: P.name, class: str('Class of the spawned actor.'), enableCollision: P.enableCollision,
       triangleCount: int('With meshPath: triangles copied from the asset.'),
       undo: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'What editor undo takes back: {undoable, transactionScope}.' } },
@@ -183,7 +181,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A mesh is being authored point by point.'],
     whenNotToUse: ['A whole triangle is being added; use append_triangle.'],
     inputProps: { actorName: P.actorName, position: P.position },
-    required: ['actorName'], effect: 'write', costLatency: 'instant', costResources: 'low',
+    required: ['actorName'], effect: 'write',
     outputProps: { actorName: P.actorName, vertexIndex: P.vertexIndex, vertexCount: OUT_VERTEX_COUNT },
     outputRequired: ['actorName', 'vertexIndex', 'vertexCount'],
     exampleInput: { action: 'append_vertex', actorName: 'DM_Authored', position: { x: 100, y: 0, z: 0 } },
@@ -195,7 +193,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A face must be added to an authored mesh in one call.'],
     whenNotToUse: ['Only a point is needed; use append_vertex.'],
     inputProps: { actorName: P.actorName, v0: P.v0, v1: P.v1, v2: P.v2, groupID: P.groupID },
-    required: ['actorName'], effect: 'write', costLatency: 'instant', costResources: 'low',
+    required: ['actorName'], effect: 'write',
     outputProps: {
       actorName: P.actorName, triangleIndex: P.triangleIndex,
       vertexIndex0: int('Index of the first appended corner.'),
@@ -214,7 +212,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Whole-mesh counts are wanted; use get_mesh_info.'],
     inputProps: { actorName: P.actorName, vertexIndex: P.vertexIndex },
     required: ['actorName', 'vertexIndex'], effect: 'read',
-    costLatency: 'instant', costResources: 'low',
+
     outputProps: { actorName: P.actorName, vertexIndex: P.vertexIndex, position: P.position },
     outputRequired: ['actorName', 'vertexIndex', 'position'],
     exampleInput: { action: 'get_vertex_position', actorName: 'DM_Authored', vertexIndex: 1 },
@@ -227,7 +225,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The whole mesh must move; use translate_mesh.'],
     inputProps: { actorName: P.actorName, vertexIndex: P.vertexIndex, position: P.position },
     required: ['actorName', 'vertexIndex'], effect: 'write',
-    behavior: { idempotency: 'idempotent' }, costLatency: 'instant', costResources: 'low',
+    behavior: { idempotency: 'idempotent' },
     outputProps: { actorName: P.actorName, vertexIndex: P.vertexIndex, position: P.position },
     outputRequired: ['actorName', 'vertexIndex', 'position'],
     exampleInput: { action: 'set_vertex_position', actorName: 'DM_Authored', vertexIndex: 1, position: { x: 120, y: 0, z: 0 } },
@@ -243,7 +241,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
       r: num('Red channel, 0-1 (default 1).'), g: num('Green channel, 0-1 (default 1).'), b: num('Blue channel, 0-1 (default 1).'), a: num('Alpha channel, 0-1 (default 1).'),
     },
     required: ['actorName'], effect: 'write',
-    behavior: { idempotency: 'idempotent' }, costLatency: 'instant', costResources: 'low',
+    behavior: { idempotency: 'idempotent' },
     outputProps: {
       actorName: P.actorName,
       verticesModified: int('Number of vertices whose colour changed.'),
@@ -260,7 +258,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['The whole mesh needs unwrapping; use auto_uv or unwrap_uv.'],
     inputProps: { actorName: P.actorName, vertexIndex: P.vertexIndex, u: P.u, v: P.v, uvChannel: P.uvChannel },
     required: ['actorName'], effect: 'write',
-    behavior: { idempotency: 'idempotent' }, costLatency: 'instant', costResources: 'low',
+    behavior: { idempotency: 'idempotent' },
     outputProps: {
       actorName: P.actorName, vertexIndex: P.vertexIndex, u: P.u, v: P.v, uvChannel: P.uvChannel,
       elementsModified: int('Number of UV elements written.'),
@@ -276,7 +274,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Normals only need recomputing; use recalculate_normals.'],
     inputProps: { actorName: P.actorName, splitAngle: P.splitAngle },
     required: ['actorName'], effect: 'write',
-    behavior: { idempotency: 'idempotent' }, costLatency: 'interactive', costResources: 'low',
+    behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     outputProps: { actorName: P.actorName, splitAngle: P.splitAngle },
     outputRequired: ['actorName', 'splitAngle'],
     exampleInput: { action: 'split_normals', actorName: 'DM_Authored', splitAngle: 45 },
@@ -288,7 +286,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['Authored geometry must shift inside its own local space.'],
     whenNotToUse: ['The actor itself should move; set its transform instead.'],
     inputProps: { actorName: P.actorName, translation: P.translation },
-    required: ['actorName'], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    required: ['actorName'], effect: 'write', costLatency: 'interactive',
     outputProps: { actorName: P.actorName, translation: P.translation },
     outputRequired: ['actorName', 'translation'],
     exampleInput: { action: 'translate_mesh', actorName: 'DM_Authored', translation: { x: 0, y: 0, z: 50 } },
@@ -423,7 +421,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A part of an authored mesh must go: faces nobody sees, a piece built in the wrong place, every triangle of one material id before it is rebuilt.'],
     whenNotToUse: ['A solid must be cut by another shape: use boolean_subtract.', 'Only the material must change: use set_material_id.'],
     inputProps: { actorName: P.actorName, triangleIndices: P.triangleIndices, region: P.region },
-    required: ['actorName'], effect: 'write', costLatency: 'interactive', costResources: 'low',
+    required: ['actorName'], effect: 'write', costLatency: 'interactive',
     outputProps: {
       actorName: P.actorName,
       trianglesRemoved: int('Triangles deleted.'),
@@ -444,7 +442,7 @@ export const GEOMETRY_DYNAMICMESH_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A smooth mask for a material to read is needed rather than a slot; use bake_vertex_colors.'],
     inputProps: { actorName: P.actorName, materialId: { type: 'integer', minimum: 0, maximum: 255, description: 'Material id to set, 0 to 255. The baked asset gets the highest id used + 1 slots.' }, triangleIndices: P.triangleIndices, region: P.region },
     required: ['actorName', 'materialId'], effect: 'write',
-    behavior: { idempotency: 'idempotent' }, costLatency: 'interactive', costResources: 'low',
+    behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     outputProps: {
       actorName: P.actorName,
       materialId: int('Material id that was set.'),

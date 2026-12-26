@@ -3,7 +3,7 @@
 // graph capabilities (analyze_graph reads the nodes inside one asset,
 // get_asset_graph walks package references).
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { ASKING_WRITE_POLICY, arr, arrObj, bool, ex, LOW, MEDIUM, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -56,7 +56,7 @@ const ANALYZE_GRAPH_OK = schema({
   nextCall: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'A MetaSound, Niagara or Behavior Tree asset: the execute call of the action that reads its graph.' },
 }, ['success']);
 
-export const ASSET_QUERY_RECORDS: readonly RecordSpec[] = [
+export const ASSET_QUERY_RECORDS: readonly CapabilityRecordSource[] = [
   r('get_dependencies', 'asset', 'List the packages an asset uses (dependencies), or with referencers the packages that use it (referencers). Direct packages only; lookup "graph" walks dependencies recursively.',
     schema({
       assetPath: ASSET_PATH,

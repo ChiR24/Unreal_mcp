@@ -29,7 +29,6 @@ export const EDITOR_UI_RECORDS: readonly CapabilityRecordSource[] = [
       depth: { type: 'number', minimum: 1, maximum: 40, description: 'Nesting levels of listed widgets (default 12).' },
       maxWidgets: { type: 'number', minimum: 1, maximum: 1000, description: 'Most lines in the outline (default 300).' },
     },
-    required: [],
     outputProps: {
       windows: { type: 'array', description: 'Every editor window.', items: { type: 'object', additionalProperties: false, properties: {
         index: { type: 'number', description: 'What window takes.' },

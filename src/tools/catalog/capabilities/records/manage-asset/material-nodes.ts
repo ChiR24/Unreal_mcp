@@ -1,8 +1,7 @@
 // Material node creation records: texture samples, parameters, math nodes,
 // scene data nodes, and conditional/custom expression nodes.
 
-import type { JsonObject } from '../../model.js';
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource, JsonObject } from '../../model.js';
 import { arrObj, namedList, bool, codeStr, ex, LOW, num, r, str, WRITE, WRITE_POLICY } from './builder.js';
 import { schema } from '../shared/record-presets.js';
 
@@ -34,7 +33,7 @@ const M = '/Game/Materials/M_Base';
 // nodeId is MCP_NODE_ID(Expr) == UObject::GetName(), e.g. "MaterialExpressionCustom_0".
 const node = (expression: string): JsonObject => ({ success: true, nodeId: `MaterialExpression${expression}_0` });
 
-export const MATERIAL_NODES_RECORDS: readonly RecordSpec[] = [
+export const MATERIAL_NODES_RECORDS: readonly CapabilityRecordSource[] = [
   r('add_texture_sample', 'material', 'Add a texture sample node to a material graph.', schema({ materialPath: MAT, texturePath: TEX, parameterName: str('Makes the node a TextureSampleParameter2D with this parameter name, overridable per instance.'), posX: num('Node X position.'), posY: num('Node Y position.'), x: X, y: Y }, ['materialPath']), OK, WRITE, WRITE_POLICY, LOW,
     { whenToUse: ['A texture must be sampled in the graph; pass parameterName to make it a texture parameter that instances can override.'],
       whenNotToUse: ['An instance only needs a different texture (use material.set_material_parameter with parameterKind=texture).', 'The texture asset itself must be made, adjusted or configured (use texture.create_texture, texture.adjust_texture or texture.configure_texture).'],

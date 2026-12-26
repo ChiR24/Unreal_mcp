@@ -25,7 +25,6 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
       clients: { type: 'number', minimum: 1, maximum: 4, description: 'Players of a networked Play, 1 to 4 (default 2 for listen_server, else 1); a standalone Play has one.' },
       separateProcesses: { type: 'boolean', description: 'With listen_server: every player but the editor\'s runs as a game process of its own and joins over the network (it starts the engine first, so the answer waits up to 180 s). A headless editor (-nullrhi) starts them headless too.' },
     },
-    required: [],
     effect: 'write',
     costLatency: 'interactive', costResources: 'medium',
     exampleInput: { action: 'play' },
@@ -38,7 +37,6 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The PIE session must be terminated.'],
     whenNotToUse: ['PIE should only be paused.'],
     inputProps: {},
-    required: [],
     effect: 'write', behavior: { idempotency: 'idempotent' },
     costLatency: 'interactive',
     exampleInput: { action: 'stop' },
@@ -51,7 +49,6 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The PIE session must be terminated using the stop_pie alias.'],
     whenNotToUse: ['PIE should only be paused.'],
     inputProps: {},
-    required: [],
     effect: 'write', behavior: { idempotency: 'idempotent' },
     costLatency: 'interactive',
     exampleInput: { action: 'stop_pie' },
@@ -63,7 +60,6 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['PIE must be paused without stopping.'],
     whenNotToUse: ['PIE is not running or already paused.'],
     inputProps: {},
-    required: [],
     effect: 'write', behavior: { idempotency: 'idempotent' },
    
     exampleInput: { action: 'pause' },
@@ -77,7 +73,6 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       unpauseGame: { type: 'boolean', description: 'Also lift a pause the game holds itself (SetGamePaused from its pause menu or a title screen), as its own unpause does. Without it, a game that paused itself fails the call with GAME_PAUSED and pausedBy: the editor pause is off, but nothing ticks.' },
     },
-    required: [],
     effect: 'write', behavior: { idempotency: 'idempotent' },
    
     exampleInput: { action: 'resume' },
@@ -89,7 +84,6 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The player must detach from the possessed pawn.', 'The view of a running game must be placed for a screenshot: eject, then set_camera.'],
     whenNotToUse: ['PIE is not running (NO_ACTIVE_SESSION).', 'The game must keep playing from the pawn: an ejected player no longer drives it.'],
     inputProps: {},
-    required: [],
     effect: 'write',
     outputProps: {
       ejected: { type: 'boolean', description: 'True once the player has left its pawn and the view is a free camera; false (with EJECT_FAILED) when the session did not switch within 5 seconds, which happens when Play In Editor runs in a window of its own instead of a level viewport.' },
@@ -108,7 +102,6 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The player must take control of a specific pawn.', 'An ejected player must return to the game (no actorName).'],
     whenNotToUse: ['PIE is not running (PIE_NOT_RUNNING).', 'The actor is not a pawn (INVALID_TARGET).'],
     inputProps: { actorName: { type: 'string', description: 'Pawn to possess, in the running game. Omit it to bring an ejected player back to its own pawn.' } },
-    required: [],
     effect: 'write',
     outputProps: {
       possessed: { type: 'string', description: 'The pawn the player controller holds after the call, by object name.' },

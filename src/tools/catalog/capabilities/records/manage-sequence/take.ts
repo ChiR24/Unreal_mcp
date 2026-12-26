@@ -33,7 +33,7 @@ export const TAKE_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['The Take Recorder state (mode, sequence, frame rate, sources) must be read before setting up a take.'],
     whenNotToUse: ['Sources or tracks are being set (configure_take_sources and configure_recorded_tracks open the panel themselves).'],
     inputProps: {},
-    effect: 'write', latency: 'instant', resources: 'low', plugins: TAKE_PLUGINS,
+    effect: 'write', plugins: TAKE_PLUGINS,
     editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'create_take_recorder_panel' },
   }),
@@ -45,7 +45,7 @@ export const TAKE_RECORDS: readonly CapabilityRecordSource[] = [
     // ConfigurePanel (TakeRecorderRuntime.cpp) applies the sequence or take
     // preset, frameRate and recordInto before the sources are configured.
     inputProps: { sourceActors: P.actorNames, actorNames: P.actorNames, actorName: P.actorName, sourceClasses: P.sourceClasses, clearSources: P.clearSources, takePresetPath: P.takePresetPath, recordType: P.recordType, actors: A.actors, recordParentHierarchy: A.recordParentHierarchy, reduceKeys: REDUCE_KEYS, recordingSequencePath: P.recordingSequencePath, takeSequencePath: P.takeSequencePath, sequencePath: P.sequencePath, frameRate: P.frameRate, recordInto: P.recordInto },
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low', plugins: TAKE_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', plugins: TAKE_PLUGINS,
     editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'configure_take_sources', sourceActors: ['Actor1', 'Actor2'] },
   }),
@@ -82,7 +82,7 @@ export const TAKE_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A take should record only some properties of an actor, such as its transform but not its lights.'],
     whenNotToUse: ['Which actors record changes (configure_take_sources).'],
     inputProps: { sourceActors: P.actorNames, actorNames: P.actorNames, actorName: P.actorName, tracks: P.recordedTracks, reduceKeys: REDUCE_KEYS, sequencePath: P.sequencePath, frameRate: P.frameRate, recordInto: P.recordInto, properties: A.properties, trackNames: A.trackNames, actors: A.actors, enabled: A.enabled, disableOthers: A.disableOthers, recordParentHierarchy: A.recordParentHierarchy, recordType: P.recordType },
-    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', resources: 'low', plugins: TAKE_PLUGINS,
+    effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', plugins: TAKE_PLUGINS,
     editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'configure_recorded_tracks', sourceActors: ['Actor1'], tracks: ['transform', 'animation'] },
   }),

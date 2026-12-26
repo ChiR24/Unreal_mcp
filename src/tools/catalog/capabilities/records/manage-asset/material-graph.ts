@@ -2,7 +2,7 @@
 // and the connect_material_pins/break_material_connections/rebuild_material
 // transport aliases (C++ rewrites them to connect_nodes/disconnect_nodes/compile_material).
 
-import type { RecordSpec } from './builder.js';
+import type { CapabilityRecordSource } from '../../model.js';
 import { ASKING_WRITE_POLICY, arr, arrObj, namedList, bool, codeStr, ex, LOW, MATERIAL_PARAMETER_ASSETS, MATERIAL_PARAMETER_LIST, num, READ, READ_POLICY, r, str, WRITE, WRITE_POLICY } from './builder.js';
 import { OUTPUT_HEADER, schema } from '../shared/record-presets.js';
 
@@ -132,7 +132,7 @@ const SAMPLE = 'MaterialExpressionTextureSample_0';
 const MULTIPLY = 'MaterialExpressionMultiply_0';
 const DONE = { success: true };
 
-export const MATERIAL_GRAPH_RECORDS: readonly RecordSpec[] = [
+export const MATERIAL_GRAPH_RECORDS: readonly CapabilityRecordSource[] = [
   r('connect_nodes', 'material', 'Connect two nodes in a material graph.', schema({ materialPath: MAT, assetPath: str('Material asset path (accepted in place of materialPath).'), sourceNodeId: str('Source node ID.'), sourcePin: SOURCE_PIN, targetNodeId: str('Target node ID.'), targetPin: TARGET_PIN, inputName: str('Input pin name.') }, ['sourceNodeId', 'targetNodeId'], ['materialPath', 'assetPath']), OK, WRITE, WRITE_POLICY, LOW,
     { whenToUse: ['The output of one material node must feed an input of another node in the same material or function.', 'A node result must drive a material output such as BaseColor or Roughness (targetNodeId Main).'],
       whenNotToUse: ['A whole graph of nodes and wires is being built (use material.add_material_node with nodeKind=batch).', 'A wire must be removed (use material.disconnect_nodes).'],

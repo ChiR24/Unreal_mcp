@@ -39,7 +39,6 @@ export const INPUT_RECORDS: readonly CapabilityRecordSource[] = [
       widget: P.widget,
       typedText: P.typedText,
     },
-    required: [],
     // The handler already computes all three of these
     // (Private/Domains/ControlEditor/McpEditorInput.cpp),
     // but the record declared no outputs at all, so the gateway stripped them and

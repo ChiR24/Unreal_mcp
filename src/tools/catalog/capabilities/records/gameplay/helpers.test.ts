@@ -13,17 +13,13 @@ import { buildRecord, type RecordSpec } from './helpers.js';
 
 const SPEC: RecordSpec = {
   parentTool: 'manage_character',
-  id: 'manage_character.spawn_character',
   action: 'spawn_character',
   family: 'character',
   summary: 'Spawn a gameplay character into the current level.',
   whenToUse: ['A new character must be created.'],
   whenNotToUse: ['When the character already exists.'],
   inputProps: { name: { type: 'string', description: 'Character name.' } },
-  required: [],
   effect: 'write',
-  latency: 'interactive',
-  resources: 'low',
   exampleInput: { action: 'spawn_character', name: 'Hero' },
   exampleOutput: { success: true, message: 'Spawned Hero.' },
 };
@@ -34,6 +30,14 @@ describe('gameplay record builder', () => {
   it('routes to the declared parent tool and dispatch action', () => {
     expect(record.routing.parentTool).toBe('manage_character');
     expect(record.routing.dispatchAction).toBe('spawn_character');
+  });
+
+  it('inherits core cost and edit-state defaults but accepts overrides', () => {
+    expect(record.cost).toEqual({ latency: 'instant', resources: 'low' });
+    expect(record.availability.editorStates).toEqual(['edit']);
+    const custom = buildRecord({ ...SPEC, latency: 'interactive', resources: 'medium', editorStates: ['pie'] });
+    expect(custom.cost).toEqual({ latency: 'interactive', resources: 'medium' });
+    expect(custom.availability.editorStates).toEqual(['pie']);
   });
 
   it('closes the input schema with the declared keys only', () => {
