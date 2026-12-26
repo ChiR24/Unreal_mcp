@@ -12,7 +12,7 @@ namespace McpPerception::Sheet
 struct FTile
 {
     FString Label;
-    TArray<FColor> Pixels; // square
+    TArray<FColor> Pixels; // of the size Compose is told
     TArray<float> Columns; // grid lines, in pixels from the tile's left edge (none for a perspective view)
     TArray<float> Rows;    // and from its top edge
 };
@@ -24,8 +24,8 @@ struct FTile
 TArray<FColor> Shade(const TArray<FLinearColor>& Normals, const TArray<FLinearColor>& Depth, const TArray<FLinearColor>& Alone,
                      const FVector& Forward, const FVector& Right, const FVector& Up);
 
-/** The tiles laid out three across under a title, each with its label above it and its grid over it. */
-TArray<FColor> Compose(const FString& Title, const TArray<FTile>& Tiles, int32 TileSize, int32& OutWidth, int32& OutHeight);
+/** The tiles laid out under a title, Across of them side by side, each with its label above it and its grid over it. */
+TArray<FColor> Compose(const FString& Title, const TArray<FTile>& Tiles, FIntPoint TileSize, int32& OutWidth, int32& OutHeight, int32 Across = 3);
 
 /** A composed sheet handed back on Result: width, height, the PNG as imageBase64 when it fits a reply (3 MB), and file,
  *  the PNG written as Saved/Captures/<Stem>_<time>.png, unless bKeepFile is false and the reply carries it. A write

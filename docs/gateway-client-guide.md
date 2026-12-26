@@ -604,14 +604,16 @@ it answers the moment the task ends), `cancel_task` takes the call back while it
 
   ```lisp
   (control_editor.play :control "play")
+  (wait 1)
+  (let before (control_editor.screenshot :mode "game_viewport" :filename "before" :returnBase64 false))
   (let run (control_actor.sample_motion :actorName "PlayerPawn" :durationSeconds 3
     :inputs (list (obj :key "D" :atSeconds 0 :holdSeconds 3))))
-  (control_editor.screenshot :mode "game_viewport" :includeUI true :filename "after_the_run")
+  (let after (control_editor.screenshot :mode "game_viewport" :includeUI true :filename "after" :returnBase64 false))
   (control_editor.play :control "stop")
-  (return run.end)
+  (return (list run.end (system_control.read_output_file :paths (list before.screenshotPath after.screenshotPath))))
   ```
 
-  Use `options.afterPlay: true` to wait for an existing Play session to finish. `deadlineMs` defaults to 20000 and accepts 100 to 600000 milliseconds. A script that holds the game thread for 25 seconds at a stretch lets the editor go for a second before its next call, then goes on until the deadline; 25 seconds of plain lines with no call among them stop it. A call still open at 27 seconds returns a task. Use `manage_tools get_task_result` to follow it or `cancel_task` to stop it while it waits. A script that stops early ends the Play it started before rolling back.
+  The pictures come back with the script's answer, on one numbered sheet. Use `options.afterPlay: true` to wait for an existing Play session to finish. `deadlineMs` defaults to 20000 and accepts 100 to 600000 milliseconds. A script that holds the game thread for 25 seconds at a stretch lets the editor go for a second before its next call, then goes on until the deadline; 25 seconds of plain lines with no call among them stop it. A call still open at 27 seconds returns a task. Use `manage_tools get_task_result` to follow it or `cancel_task` to stop it while it waits. A script that stops early ends the Play it started before rolling back.
 
 **A script that worked can be kept as a recipe.** `save_recipe { name, summary, script, paramNames, tests }` checks it as `run_script` would, runs its `tests` (1 to 8 runs of `{args, expect}`; none is refused `RECIPE_UNTESTED`) and, once they pass, stores it under `Saved/EngineWire/Recipes/`. `run_recipe { name, args }` runs it as `run_script` runs one.
 

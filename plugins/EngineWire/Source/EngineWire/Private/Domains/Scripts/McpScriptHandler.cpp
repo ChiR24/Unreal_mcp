@@ -235,10 +235,7 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     if (bRan)
     {
         RestorePoint(Subsystem, RequestId, TEXT("end"));
-        if (Runner.Returned.IsValid())
-        {
-            Result->SetField(TEXT("returned"), Runner.Returned);
-        }
+        PutReturned(Runner.Returned, *Result);
         // A capability that stopped asking stays in the lists written before: the user is asked for nothing.
         if (!Run.OnDone && Runner.ListedForNothing(Run.Forms))
         {

@@ -13,6 +13,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Materials of the project on an import** (`McpImportIntoFolder.cpp`): with `materialPrefix` the file's are not made, nor a texture only they read.
 - **Unload and reload** (`McpAssetUnload.cpp`): assets with a class, a level, unsaved changes or an open editor stay without being tried; `WhoHolds` names what holds the others.
 - **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value, also from `Saved/Imports`.
+- **Sheets of pictures** (`Domains/SystemControl/Pictures`): `Sheet::Compose` takes tiles of any shape and any number side by side; `PutReturned` puts a script's picture where the reply limit makes room for one.
 - **Own tasks** (`FMcpNativeTransport::DescribeTask`): without an id it lists the principal's, as `tasks/list` does.
 
 ### Changed

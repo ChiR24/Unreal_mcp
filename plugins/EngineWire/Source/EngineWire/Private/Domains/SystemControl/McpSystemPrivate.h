@@ -6,6 +6,7 @@
 class FJsonObject;
 class FJsonValue;
 class FMcpBridgeWebSocket;
+class IImageWrapper;
 class IMcpGameFeaturesProvider;
 class IPlugin;
 class UEngineWireSubsystem;
@@ -125,6 +126,11 @@ bool HandleDeleteOutputFile(UEngineWireSubsystem* Self,
 // read_output_file: one of those files handed back, a picture as an image, a text file as text and a JSON file as its value.
 bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                           FSystemControlSocket RequestingSocket);
+// The same with paths, for a caller that may read them: several pictures on one numbered sheet (Pictures/McpPictureSheet.cpp).
+bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
+                            FSystemControlSocket RequestingSocket);
+// A picture's pixels as 8-bit BGRA. An EXR (bFloat) holds scene light: it is clamped to 0..1 and sRGB-encoded for display.
+bool DecodePicture(IImageWrapper& Wrapper, bool bFloat, FIntPoint Size, TArray<FColor>& Out);
 // Path (trimmed, forward slashes) as a file under one of the output roots: its absolute path and root, or false with
 // INVALID_ARGUMENT, PATH_OUTSIDE_OUTPUT_ROOTS or FILE_NOT_FOUND and the reason. bToRead: Saved/Imports too, where a caller
 // puts files of its own.

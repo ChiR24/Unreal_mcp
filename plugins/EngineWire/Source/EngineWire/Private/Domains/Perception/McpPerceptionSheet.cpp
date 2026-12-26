@@ -183,7 +183,7 @@ bool HandleContactSheet(UEngineWireSubsystem& Bridge, const FString& RequestId, 
     }
     const FString Title = FString::Printf(TEXT("%s   %.0f x %.0f x %.0f cm"), *Subject->GetActorLabel(), 2.0 * Extent.X, 2.0 * Extent.Y, 2.0 * Extent.Z);
     int32 Width = 0, Height = 0;
-    const TArray<FColor> Pixels = Sheet::Compose(Title, Tiles, TileSize, Width, Height);
+    const TArray<FColor> Pixels = Sheet::Compose(Title, Tiles, FIntPoint(TileSize, TileSize), Width, Height);
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     bool bKeepFile = true;
     Payload->TryGetBoolField(TEXT("keepFile"), bKeepFile);

@@ -23,7 +23,6 @@ namespace McpPerception::Sheet
 {
 namespace
 {
-constexpr int32 SheetColumns = 3;
 constexpr int32 StripHeight = 26; // the title's band and each label's
 constexpr float Ambient = 0.3f;
 constexpr float XRay = 0.45f; // how much of the subject shows through what hides it
@@ -113,32 +112,32 @@ TArray<FColor> Shade(const TArray<FLinearColor>& Normals, const TArray<FLinearCo
     return Out;
 }
 
-TArray<FColor> Compose(const FString& Title, const TArray<FTile>& Tiles, int32 TileSize, int32& OutWidth, int32& OutHeight)
+TArray<FColor> Compose(const FString& Title, const TArray<FTile>& Tiles, FIntPoint TileSize, int32& OutWidth, int32& OutHeight, int32 Across)
 {
     // One or two small tiles are narrower than the title: the sheet widens to fit it, the tiles centred under it.
-    const int32 TilesWidth = FMath::Min(Tiles.Num(), SheetColumns) * TileSize;
+    const int32 TilesWidth = FMath::Min(Tiles.Num(), Across) * TileSize.X;
     OutWidth = FMath::Max(TilesWidth, TitleWidth(Title));
     const int32 Inset = (OutWidth - TilesWidth) / 2;
-    OutHeight = StripHeight + FMath::DivideAndRoundUp(Tiles.Num(), SheetColumns) * (StripHeight + TileSize);
+    OutHeight = StripHeight + FMath::DivideAndRoundUp(Tiles.Num(), Across) * (StripHeight + TileSize.Y);
     TArray<FColor> Sheet;
     Sheet.Init(SheetBackground, OutWidth * OutHeight);
     for (int32 Index = 0; Index < Tiles.Num(); ++Index)
     {
         const FTile& Tile = Tiles[Index];
-        const int32 Left = Inset + (Index % SheetColumns) * TileSize;
-        const int32 LabelTop = StripHeight + (Index / SheetColumns) * (StripHeight + TileSize);
+        const int32 Left = Inset + (Index % Across) * TileSize.X;
+        const int32 LabelTop = StripHeight + (Index / Across) * (StripHeight + TileSize.Y);
         const int32 Top = LabelTop + StripHeight;
-        for (int32 Y = 0; Y < TileSize; ++Y)
+        for (int32 Y = 0; Y < TileSize.Y; ++Y)
         {
-            for (int32 X = 0; X < TileSize; ++X)
+            for (int32 X = 0; X < TileSize.X; ++X)
             {
-                Sheet[(Top + Y) * OutWidth + Left + X] = Tile.Pixels[Y * TileSize + X];
+                Sheet[(Top + Y) * OutWidth + Left + X] = Tile.Pixels[Y * TileSize.X + X];
             }
         }
         for (const float Column : Tile.Columns)
         {
             const int32 X = FMath::RoundToInt(Column);
-            for (int32 Y = 0; Y < TileSize && X >= 0 && X < TileSize; ++Y)
+            for (int32 Y = 0; Y < TileSize.Y && X >= 0 && X < TileSize.X; ++Y)
             {
                 FColor& Pixel = Sheet[(Top + Y) * OutWidth + Left + X];
                 Pixel = Over(Pixel, FColor::White, GridAlpha);
@@ -147,13 +146,13 @@ TArray<FColor> Compose(const FString& Title, const TArray<FTile>& Tiles, int32 T
         for (const float Row : Tile.Rows)
         {
             const int32 Y = FMath::RoundToInt(Row);
-            for (int32 X = 0; X < TileSize && Y >= 0 && Y < TileSize; ++X)
+            for (int32 X = 0; X < TileSize.X && Y >= 0 && Y < TileSize.Y; ++X)
             {
                 FColor& Pixel = Sheet[(Top + Y) * OutWidth + Left + X];
                 Pixel = Over(Pixel, FColor::White, GridAlpha);
             }
         }
-        DrawLabel(Sheet, OutWidth, FIntRect(Left, LabelTop, Left + TileSize, Top), Tile.Label);
+        DrawLabel(Sheet, OutWidth, FIntRect(Left, LabelTop, Left + TileSize.X, Top), Tile.Label);
     }
     DrawLabel(Sheet, OutWidth, FIntRect(0, 0, OutWidth, StripHeight), Title);
     return Sheet;

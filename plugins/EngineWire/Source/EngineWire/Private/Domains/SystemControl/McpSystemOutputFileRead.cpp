@@ -24,26 +24,6 @@
 // comes back as text, credentials masked, a page at a time; a JSON file as its value where asJson asks for it: an agent with
 // hundreds of rows to apply retyped them into scripts, for a script had no way to a file's numbers.
 namespace McpSystemControlHandlers {
-namespace {
-
-constexpr int64 MaxReadBytes = 64LL * 1024 * 1024;
-constexpr int32 MaxPictureSide = 4096;
-constexpr int64 MaxInlinePngBytes = 3LL * 1024 * 1024;  // the screenshot's own inline cap
-constexpr int32 DefaultTextChars = 20000;
-constexpr int32 MaxTextChars = 60000;
-constexpr int64 MaxJsonBytes = 8LL * 1024 * 1024;
-
-struct FReadReply {
-  UEngineWireSubsystem* Self;
-  const FString& RequestId;
-  FSystemControlSocket Socket;
-  bool Fail(const FString& Error, const TCHAR* Code) const {
-    Self->SendAutomationError(Socket, RequestId, Error, Code);
-    return true;
-  }
-};
-
-// The picture's pixels as 8-bit BGRA. An EXR holds scene light: it is clamped to 0..1 and sRGB-encoded for display.
 bool DecodePicture(IImageWrapper& Wrapper, bool bFloat, FIntPoint Size, TArray<FColor>& Out) {
   TArray64<uint8> Raw;
   const int64 Pixels = int64(Size.X) * Size.Y;
@@ -65,6 +45,25 @@ bool DecodePicture(IImageWrapper& Wrapper, bool bFloat, FIntPoint Size, TArray<F
   FMemory::Memcpy(Out.GetData(), Raw.GetData(), Raw.Num());
   return true;
 }
+
+namespace {
+
+constexpr int64 MaxReadBytes = 64LL * 1024 * 1024;
+constexpr int32 MaxPictureSide = 4096;
+constexpr int64 MaxInlinePngBytes = 3LL * 1024 * 1024;  // the screenshot's own inline cap
+constexpr int32 DefaultTextChars = 20000;
+constexpr int32 MaxTextChars = 60000;
+constexpr int64 MaxJsonBytes = 8LL * 1024 * 1024;
+
+struct FReadReply {
+  UEngineWireSubsystem* Self;
+  const FString& RequestId;
+  FSystemControlSocket Socket;
+  bool Fail(const FString& Error, const TCHAR* Code) const {
+    Self->SendAutomationError(Socket, RequestId, Error, Code);
+    return true;
+  }
+};
 
 bool SendPicture(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload, const TArray<uint8>& Bytes,
                  EImageFormat Format, const FString& Path, const TSharedPtr<FJsonObject>& Resp) {
@@ -229,6 +228,9 @@ bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, 
   if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted()) {
     return Reply.Fail(TEXT("The MCP's output files lie in the project's Saved, tmp or temp folder, under none of the caller's allowed paths. Nothing was read."),
                       TEXT("PATH_NOT_PERMITTED"));
+  }
+  if (Payload->HasField(TEXT("paths"))) {
+    return HandleReadPictureSheet(Self, RequestId, Payload, RequestingSocket);
   }
   FString Path;
   Payload->TryGetStringField(TEXT("path"), Path);

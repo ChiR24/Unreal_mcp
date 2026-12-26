@@ -160,7 +160,7 @@ bool HandleThumbnailSheet(UEngineWireSubsystem* Bridge, const FString& RequestId
     }
     const FString Title = FString::Printf(TEXT("%s   %d-%d of %d %s"), Named.Num() > 0 ? TEXT("Named") : *Folder, Offset + 1, Offset + Tiles.Num(), Assets.Num(), *Which);
     int32 Width = 0, Height = 0;
-    const TArray<FColor> Pixels = McpPerception::Sheet::Compose(Title, Tiles, SheetTile, Width, Height);
+    const TArray<FColor> Pixels = McpPerception::Sheet::Compose(Title, Tiles, FIntPoint(SheetTile, SheetTile), Width, Height);
     bool bKeepFile = true;
     Payload->TryGetBoolField(TEXT("keepFile"), bKeepFile);
     McpPerception::Sheet::Deliver(Pixels, Width, Height, TEXT("ThumbnailSheet"), bKeepFile, Result);
