@@ -10,6 +10,7 @@
 class UEngineWireSubsystem;
 class FMcpBridgeWebSocket;
 class FTransaction;
+class UBlueprint;
 
 namespace McpEditorCheckpoint
 {
@@ -33,6 +34,10 @@ enum class EStepAccess : uint8
     Outside,
 };
 EStepAccess StepAccess(const FTransaction* Step);
+
+// The Blueprints Steps change, read before they are applied: applying one can clear the history it lives in, and what it
+// changed may be collected. The engine compiles none of them on undo.
+TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints(const TArray<const FTransaction*>& Steps);
 
 // Closes an open restore point and unbinds its engine delegates: a module unload (Live Coding) must leave none behind.
 void Shutdown();

@@ -40,6 +40,10 @@ void ApplyModifyScsOperation(UBlueprint *LocalBP, USimpleConstructionScript *Loc
     OpSummary->SetBoolField(TEXT("success"), false);
     OpSummary->SetStringField(TEXT("warning"), TEXT("remove_component is not a modify_scs operation: remove a component "
                                                     "with manage_blueprint remove_scs_component (destructive, with consent)"));
+  } else if (NormalizedType == TEXT("rename_component")) {
+    OpSummary->SetBoolField(TEXT("success"), false);
+    OpSummary->SetStringField(TEXT("warning"), TEXT("rename_component is not a modify_scs operation: manage_blueprint rename_variable "
+                                                    "(oldName, newName) renames a component as well, and its graph nodes follow"));
   } else if (NormalizedType == TEXT("attach_component") || NormalizedType == TEXT("reparent")) {
     ApplyModifyScsAttachComponent(LocalBP, LocalSCS, Op, OpSummary);
   } else {

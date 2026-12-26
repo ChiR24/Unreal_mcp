@@ -51,13 +51,21 @@ void FinalizeModifyScsResponse(const FBlueprintActionContext &Context,
           *GetJsonStringField(*Op, TEXT("componentName")), *Entry->AsString()));
     }
   }
-  // An operation's hint (a new mesh on a hidden component) rides at the top as well.
+  // An operation's hint (a new mesh on a hidden component) rides at the top as well, and a name that was taken: what comes
+  // after goes by the name asked for (an attachTo of the same batch failed), and a script sees no operation's row.
   for (const TSharedPtr<FJsonValue> &Summary : State.FinalSummaries) {
     const TSharedPtr<FJsonObject> *Op = nullptr;
-    FString Hint;
-    if (Summary.IsValid() && Summary->TryGetObject(Op) && Op && (*Op)->TryGetStringField(TEXT("hint"), Hint)) {
-      State.LocalWarnings.Add(FString::Printf(TEXT("operation %d: %s"),
-          static_cast<int32>((*Op)->GetNumberField(TEXT("index"))), *Hint));
+    if (!Summary.IsValid() || !Summary->TryGetObject(Op) || !Op) {
+      continue;
+    }
+    const int32 Index = static_cast<int32>((*Op)->GetNumberField(TEXT("index")));
+    FString Hint, Wanted;
+    if ((*Op)->TryGetStringField(TEXT("originalName"), Wanted)) {
+      State.LocalWarnings.Add(FString::Printf(TEXT("operation %d: this Blueprint has a member named %s already, so the new component is %s"),
+          Index, *Wanted, *GetJsonStringField(*Op, TEXT("renamedTo"))));
+    }
+    if ((*Op)->TryGetStringField(TEXT("hint"), Hint)) {
+      State.LocalWarnings.Add(FString::Printf(TEXT("operation %d: %s"), Index, *Hint));
     }
   }
   State.bOk = State.FinalSummaries.Num() > Failed;

@@ -119,6 +119,22 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and the node stays"), Events->Nodes.Num(), NodesBefore + 1);
     Payload->RemoveField(TEXT("keep"));
 
+    // A component a failed script had added, compiled and saved leaves its name free: the class kept it, so the next "A" became
+    // "A_1" and what was to go under "A" failed. One plain undo compiles nothing, and says so: it puts back "up to date" too.
+    const TCHAR* const Adds = TEXT(R"((blueprint.edit_scs :edit "modify" :blueprintPath "%s" :applyAndSave true :operations (list (obj :type "add_component" :componentName "A" :componentClass "SceneComponent") (obj :type "add_component" :componentName "B" :componentClass "SceneComponent" :attachTo "A"))))");
+    const auto InClass = [Blueprint](const TCHAR* Name) { return Blueprint->GeneratedClass && Blueprint->GeneratedClass->FindPropertyByName(Name) != nullptr; };
+    Payload->SetStringField(TEXT("script"), FString::Printf(Adds, *Path) + TEXT("\n(control_actor.get_transform :actorName \"NoSuchActorToTry\")"));
+    const FMcpCapturedResponse Took = Answer();
+    TestTrue(FString::Printf(TEXT("the class goes back with the components (%s)"), *Took.Message), Took.ErrorCode == TEXT("ACTOR_NOT_FOUND") && !InClass(TEXT("A")) && !InClass(TEXT("B")));
+    Payload->SetStringField(TEXT("script"), FString::Printf(Adds, *Path));
+    const FMcpCapturedResponse Again = Answer();
+    TestTrue(FString::Printf(TEXT("the same two go in under their names (%s)"), *Again.Message), Again.bSuccess && InClass(TEXT("A")) && InClass(TEXT("B")) && !InClass(TEXT("A_1")));
+    const TSharedPtr<FJsonObject> Undo = MakeShared<FJsonObject>();
+    Undo->SetStringField(TEXT("subAction"), TEXT("undo"));
+    const FMcpCapturedResponse Back = McpCaptureResponse(Id, [&] { Subsystem->RunHandlerInProcess(Id, TEXT("control_editor"), Undo, nullptr); }, false);
+    TestTrue(FString::Printf(TEXT("undone by hand, the class waits for a compile, as it says (%s)"), *Back.Message), Back.bSuccess && InClass(TEXT("A")) && Blueprint->Status == BS_Dirty &&
+             FString::Join(McpHandlerUtils::GetStringArrayField(Back.Result, TEXT("warnings")), TEXT(" ")).Contains(TEXT("Not compiled since")));
+
     // A step that fails inside a (try ...) does not stop the script: its other value is taken, and the reply still tells the failure.
     Payload->SetStringField(TEXT("script"), TEXT(R"((let got (map n (range 3) (try (control_actor.get_transform :actorName "NoSuchActorToTry") (+ n 7))))
 (let none (try (control_actor.get_transform :actorName "NoSuchActorToTry")))

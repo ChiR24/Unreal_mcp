@@ -98,21 +98,12 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
       return;
     }
   }
-  // The Blueprints the steps touch, read before they are applied: applying a step can clear the history it lives in
-  // (the step is then gone), and what it touched may be collected.
-  TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints;
-  for (const FTransaction *Step : Steps) {
-    TArray<UObject *> Touched;
-    if (Step) {
-      Step->GetTransactionObjects(Touched);
-    }
-    for (UObject *Object : Touched) {
-      UBlueprint *Own = Cast<UBlueprint>(Object);
-      if (UBlueprint *Blueprint = Own ? Own : Object ? Object->GetTypedOuter<UBlueprint>() : nullptr) {
-        StepBlueprints.AddUnique(Blueprint);
-      }
-    }
-  }
+  const TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints = McpEditorCheckpoint::StepBlueprints(Steps);
+  // Applying a step puts back the status its Blueprint had then: one compiled since said it was up to date with a class
+  // that is not.
+  const TArray<TWeakObjectPtr<UBlueprint>> Compiled = StepBlueprints.FilterByPredicate([](const TWeakObjectPtr<UBlueprint> &Each) {
+    return Each.IsValid() && Each->Status != BS_Dirty && Each->Status != BS_Unknown;
+  });
   int32 Done = 0;
   while (Done < Steps.Num() && (bUndo ? GEditor->UndoTransaction() : GEditor->RedoTransaction())) {
     ++Done;
@@ -136,7 +127,10 @@ void RunUndoRedo(UEngineWireSubsystem *Bridge, const FString &RequestId,
   // compiling here could clear the history redo needs, so the reply says which ones to compile.
   TArray<FString> Stale;
   for (const TWeakObjectPtr<UBlueprint> &Touched : StepBlueprints) {
-    const UBlueprint *Blueprint = Touched.Get();
+    UBlueprint *Blueprint = Touched.Get();
+    if (Blueprint && Compiled.Contains(Touched)) {
+      Blueprint->Status = BS_Dirty;
+    }
     if (Blueprint && Blueprint->Status == BS_Dirty) {
       Stale.AddUnique(Blueprint->GetPathName());
     }

@@ -2,6 +2,7 @@
 
 #include "Core/Requests/McpUndoLedger.h"
 #include "Editor/Transactor.h"
+#include "Engine/Blueprint.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "UObject/Package.h"
 
@@ -27,5 +28,27 @@ EStepAccess StepAccess(const FTransaction* Step)
         return Object && Object->GetOutermost() != GetTransientPackage() && !McpCapabilityPrincipal::ActiveRequestPermitsObject(Object);
     });
     return bOutside ? EStepAccess::Outside : EStepAccess::Allowed;
+}
+
+TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints(const TArray<const FTransaction*>& Steps)
+{
+    TArray<TWeakObjectPtr<UBlueprint>> Found;
+    for (const FTransaction* Step : Steps)
+    {
+        TArray<UObject*> Touched;
+        if (Step)
+        {
+            Step->GetTransactionObjects(Touched);
+        }
+        for (UObject* Object : Touched)
+        {
+            UBlueprint* Own = Cast<UBlueprint>(Object);
+            if (UBlueprint* Blueprint = Own ? Own : Object ? Object->GetTypedOuter<UBlueprint>() : nullptr)
+            {
+                Found.AddUnique(Blueprint);
+            }
+        }
+    }
+    return Found;
 }
 } // namespace McpEditorCheckpoint

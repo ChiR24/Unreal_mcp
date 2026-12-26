@@ -62,6 +62,7 @@ export const VARIABLES_METADATA_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
     action: 'rename_variable',
     family: FAMILY,
+    topics: ['rename component', 'rename blueprint component'],
     summary: 'Rename a member variable or a component in a Blueprint; its graph nodes follow.',
     whenToUse: ['A member variable needs a new name.', 'A component (Simple Construction Script node) needs a new name.'],
     whenNotToUse: ['The variable should be removed rather than renamed.'],

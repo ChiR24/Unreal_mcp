@@ -5,6 +5,7 @@
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Editor/TransBuffer.h"
 #include "Editor/Transactor.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPCompileHelpers.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
 namespace McpEditorCheckpoint
@@ -121,6 +122,7 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
                                *(*Stale)->GetContext().Title.ToString()), Result);
         return;
     }
+    const TArray<TWeakObjectPtr<UBlueprint>> Blueprints = StepBlueprints(Steps);
     TArray<TSharedPtr<FJsonValue>> Undone;
     for (const FTransaction* Step : Steps)
     {
@@ -130,6 +132,12 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
             break;
         }
         Undone.Add(MakeShared<FJsonValueString>(Title));
+    }
+    // Undo puts back that a Blueprint was up to date and leaves its class: it still had the components and variables the steps
+    // had added, whose names were taken for the next that wanted them (its "A" became "A_1"), and so had the copies placed.
+    for (const TWeakObjectPtr<UBlueprint>& Each : Blueprints)
+    {
+        McpSafeCompileBlueprint(Each.Get());
     }
     Result->SetArrayField(TEXT("undone"), Undone);
     const bool bAll = Undone.Num() == Steps.Num();
