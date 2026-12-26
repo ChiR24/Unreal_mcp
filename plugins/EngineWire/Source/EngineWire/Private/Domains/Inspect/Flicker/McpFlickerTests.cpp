@@ -10,6 +10,7 @@
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "GameFramework/PlayerController.h"
 #include "MaterialEditingLibrary.h"
 #include "Misc/App.h"
@@ -49,6 +50,7 @@ void Glow(AStaticMeshActor& Actor, const TCHAR* Code)
     Says->Inputs.Reset();
     UMaterialEditingLibrary::ConnectMaterialProperty(Says, FString(), MP_EmissiveColor);
     McpMaterialAuthoringHandlers::McpRecompileEdited(Material);
+    Material->EnsureIsComplete(); // its shaders are looked for in the cache first, which waiting for the compiler does not wait for
     Actor.GetStaticMeshComponent()->SetMaterial(0, Material);
 }
 
@@ -167,7 +169,10 @@ bool FMcpFlickerPictureTest::RunTest(const FString&)
     AStaticMeshActor* Lamp = FlickerTests::Cube(*GEditor->GetEditorWorldContext().World(), Far, FVector(1.0));
     FlickerTests::Glow(*Lamp, FlickerTests::Blinks);
     const FMcpCapturedResponse Said = FlickerTests::Find(Ask);
-    AddInfo(Said.Message);
+    FViewport* const Viewport = GetActiveEditorViewportClientForMcp()->Viewport;
+    const FIntPoint Size = Viewport->GetSizeXY();
+    TArray<FColor> Pixels;
+    AddInfo(Said.Message + TEXT(" The lamp last looked like ") + (Viewport->ReadPixels(Pixels) && Pixels.Num() == Size.X * Size.Y ? Pixels[(Size.Y / 2) * Size.X + Size.X / 2].ToString() : TEXT("nothing")));
     TestTrue(TEXT("the lamp flickers, and is named: ") + Said.Message, FlickerTests::Named(Said).Contains(McpActorRef(Lamp)));
     TestTrue(TEXT("with the picture"), Said.Result.IsValid() && Said.Result->HasField(TEXT("imageBase64")));
     Lamp->GetStaticMeshComponent()->SetMaterial(0, nullptr);
@@ -234,7 +239,10 @@ bool FMcpFlickerGameTest::RunTest(const FString&)
             Ask->SetObjectField(TEXT("location"), McpHandlerUtils::VectorToJson(FVector::ZeroVector));
             TestEqual(TEXT("the player's view is not moved"), FlickerTests::Find(Ask).ErrorCode, FString(TEXT("INVALID_ARGUMENT")));
         }
-        GEditor->CancelRequestPlaySession();
+        if (!McpHandlerUtils::IsPlaySessionRunning())
+        {
+            GEditor->CancelRequestPlaySession(); // it never began; called off while it runs, the editor logs errors
+        }
         GEditor->RequestEndPlayMap();
         return true;
     }));
