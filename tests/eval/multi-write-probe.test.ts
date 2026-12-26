@@ -6,27 +6,13 @@
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { finalRegistryRecords, GATEWAY_DEFAULT_SEARCH_LIMIT, readSource } from './fixtures.js';
+import { finalRegistryRecords, readSource } from './fixtures.js';
 import { MULTI_WRITE_PROBE } from './multi-write-probe.data.js';
-import { nativeScored } from './native-rerank.js';
+import { firstPage, nativeScored } from './native-rerank.js';
 
 const FLOORS = { first: 6, page: 10 } as const;
 
 const PRIVATE = join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private');
-const nativeHeader = readSource(join(PRIVATE, 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'));
-const KEEP_RATIO_PERCENT = Number(nativeHeader.match(/constexpr int32 McpSearchKeepRatioPercent = (\d+);/u)?.[1]);
-
-/** The ids of the first page McpGatewaySearchCapabilities sends for the query at the default limit. */
-function firstPage(query: string): string[] {
-  const scored = nativeScored(query);
-  const page: string[] = [];
-  for (const row of scored) {
-    if (page.length >= GATEWAY_DEFAULT_SEARCH_LIMIT) break;
-    if (page.length >= 3 && row.score * 100 < (scored[0]?.score ?? 0) * KEEP_RATIO_PERCENT) break;
-    page.push(row.id);
-  }
-  return page;
-}
 
 const record = (id: string) => finalRegistryRecords().find((entry) => String(entry.id) === id);
 const source = (...path: string[]) => readSource(join(PRIVATE, ...path));

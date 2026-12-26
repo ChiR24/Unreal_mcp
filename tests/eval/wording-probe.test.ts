@@ -4,29 +4,13 @@
 // McpSearchKeepRatioPercent of the first, so a small model reads few rows). The floors are measured counts; raise them
 // when a change gains cases, never lower them to make a change pass.
 
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { finalRegistryRecords, GATEWAY_DEFAULT_SEARCH_LIMIT, readSource } from './fixtures.js';
-import { nativeScored } from './native-rerank.js';
+import { finalRegistryRecords } from './fixtures.js';
+import { firstPage, KEEP_RATIO_PERCENT, nativeScored } from './native-rerank.js';
 import { PLAIN_PROBE, type PlainProbeCase } from './plain-probe.data.js';
 import { WORDING_PROBE } from './wording-probe.data.js';
 
 const FLOORS = { first: 227, page: 274, plainPage: 1205 } as const;
-
-const nativeHeader = readSource(join('plugins', 'EngineWire', 'Source', 'EngineWire', 'Private', 'MCP', 'Gateway', 'McpNativeGatewaySearch.h'));
-const KEEP_RATIO_PERCENT = Number(nativeHeader.match(/constexpr int32 McpSearchKeepRatioPercent = (\d+);/u)?.[1]);
-
-/** The ids of the first page McpGatewaySearchCapabilities sends for the query at the default limit. */
-function firstPage(query: string): string[] {
-  const scored = nativeScored(query);
-  const page: string[] = [];
-  for (const row of scored) {
-    if (page.length >= GATEWAY_DEFAULT_SEARCH_LIMIT) break;
-    if (page.length >= 3 && row.score * 100 < (scored[0]?.score ?? 0) * KEEP_RATIO_PERCENT) break;
-    page.push(row.id);
-  }
-  return page;
-}
 
 const count = (cases: readonly PlainProbeCase[], hit: (entry: PlainProbeCase) => boolean): number => cases.filter(hit).length;
 

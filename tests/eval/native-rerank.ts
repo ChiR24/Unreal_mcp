@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareAscii } from '../../src/utils/serialization/ordering.js';
-import { readSource } from './fixtures.js';
+import { GATEWAY_DEFAULT_SEARCH_LIMIT, readSource } from './fixtures.js';
 import type { GatewayRanker } from './measure-retrieval.js';
 import {
   type NativeRecord, RETRIEVAL_FUNCTION_WORDS, lastSegment, nativeReadQuery, nativeRecords, nativeRuleScored, nativeSplitCamelCase, searchWords,
@@ -234,6 +234,21 @@ export function nativeHeld(intent: string, id: string): number {
   const rarest = Math.max(...idf.values());
   const weight = (words: readonly string[]): number => words.reduce((sum, word) => sum + (idf.get(word) ?? rarest), 0);
   return entry === undefined || content.length === 0 ? 0 : weight(content.filter((word) => entry.words.has(word))) / weight(content);
+}
+
+const nativeHeader = readSource(join(SEARCH, '..', 'McpNativeGatewaySearch.h'));
+export const KEEP_RATIO_PERCENT = Number(nativeHeader.match(/constexpr int32 McpSearchKeepRatioPercent = (\d+);/u)?.[1]);
+
+/** The first page uses the native score cutoff after at least three rows, unlike the fixed-size ranker below. */
+export function firstPage(query: string): string[] {
+  const scored = nativeScored(query);
+  const page: string[] = [];
+  for (const row of scored) {
+    if (page.length >= GATEWAY_DEFAULT_SEARCH_LIMIT) break;
+    if (page.length >= 3 && row.score * 100 < (scored[0]?.score ?? 0) * KEEP_RATIO_PERCENT) break;
+    page.push(row.id);
+  }
+  return page;
 }
 
 export const nativeSearchRanker: GatewayRanker = (intent, limit) =>
