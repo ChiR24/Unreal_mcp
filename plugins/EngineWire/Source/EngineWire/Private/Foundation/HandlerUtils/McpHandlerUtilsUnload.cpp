@@ -1,9 +1,13 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsUnload.h"
 
+#include "AssetCompilingManager.h"
+#include "Components/ActorComponent.h"
 #include "Core/Compatibility/McpPackageCompat.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Engine/Blueprint.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "HAL/PlatformTime.h"
 #include "Interfaces/Interface_AsyncCompilation.h"
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
@@ -25,6 +29,22 @@ bool HasFile(const UPackage& Package)
 {
 	return CanHaveFile(Package) && FPackageName::DoesPackageExist(Package.GetName());
 }
+
+// An asset whose build is not done cannot go. A component says so of itself while the mesh it draws is built: that holds no level.
+TArray<UObject*> BuildingIn(const UPackage& Package)
+{
+	TArray<UObject*> Building;
+	ForEachObjectWithPackage(&Package, [&Building](UObject* Object)
+	{
+		const IInterface_AsyncCompilation* const Built = Object->IsA<UActorComponent>() ? nullptr : Cast<IInterface_AsyncCompilation>(Object);
+		if (Built && Built->IsCompiling())
+		{
+			Building.Add(Object);
+		}
+		return true;
+	});
+	return Building;
+}
 } // namespace
 
 bool UnloadUnused(TArrayView<UPackage* const> Packages)
@@ -33,20 +53,12 @@ bool UnloadUnused(TArrayView<UPackage* const> Packages)
 	TArray<TPair<TWeakObjectPtr<UObject>, bool>> Standing;
 	for (UPackage* const Package : Packages)
 	{
-		if (!Package || Package == GetTransientPackage() || Package->IsDirty() || !HasFile(*Package))
+		if (!Package || Package == GetTransientPackage() || Package->IsDirty() || !HasFile(*Package) || BuildingIn(*Package).Num() > 0)
 		{
 			continue;
 		}
 		TArray<UObject*> Objects; // a list of its own: what listens to an unloaded Blueprint may touch the engine's
 		GetObjectsWithPackage(Package, Objects);
-		if (Objects.ContainsByPredicate([](UObject* Object)
-			{
-				const IInterface_AsyncCompilation* const Built = Cast<IInterface_AsyncCompilation>(Object);
-				return Built && Built->IsCompiling();
-			}))
-		{
-			continue;
-		}
 		for (UObject* const Object : Objects)
 		{
 			if (UBlueprint* const Blueprint = Cast<UBlueprint>(Object))
@@ -118,6 +130,15 @@ FMcpLoadedToRead::~FMcpLoadedToRead()
 				It->SetDirtyFlag(false); // brought up to date as it loaded, by no edit of anybody's
 			}
 			Loaded.Add(*It);
+		}
+	}
+	// What came with a level may still be built: a second is spent on having that done, and what is not done by then stays.
+	const double Until = FPlatformTime::Seconds() + 1.0;
+	for (int32 Index = 0; Index < Loaded.Num() && FPlatformTime::Seconds() < Until; ++Index)
+	{
+		if (const TArray<UObject*> Building = BuildingIn(*Loaded[Index]); Building.Num() > 0)
+		{
+			MCP_FINISH_COMPILATION_FOR_OBJECTS(FAssetCompilingManager::Get(), Building);
 		}
 	}
 	UnloadUnused(Loaded);
