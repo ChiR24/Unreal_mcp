@@ -122,21 +122,24 @@ If the action belongs to a domain other than its parent tool's default one, add 
 
 ## An action that needs an optional engine plugin
 
-The core module links no plugin it does not list in `EngineWire.uplugin`. An action whose engine plugin may be off goes elsewhere, and the parent tool's route asks those first (`Public/McpDomainPack.h`):
+Keep optional engine imports out of always-loaded modules. The parent tool asks its packs first (`Public/McpDomainPack.h`). A registered handler wins over a fallback in either load order. While only a fallback is registered, search and describe say `runnable: false` and name `availability.missingAdapter`. Execute still returns the specific plugin or build error. This reports registration, not a guarantee that every API exists on this engine.
 
-| | A domain pack | A bridge plugin |
+| If the handler needs… | Put it in… | Loading rule |
 | --- | --- | --- |
-| When | the handler can reach the engine plugin **by reflection** | the code must **link** it |
-| Where | `Source/EngineWire<Pack>/`: World, GameplayAI, Physics, Cinematics, Character, Rendering, Online, Infra | `plugins/EngineWire<Name>/`, depending on EngineWire and the engine plugin |
-| Loaded | in every project | off by default (`EnabledByDefault` false) |
-| Refuses with | `<PLUGIN>_PLUGIN_NOT_ENABLED` while a plugin it names is off | the same, else `<NAME>_NOT_BUILT` while the bridge is off |
+| Reflected types, properties or functions | An existing domain pack | The pack loads everywhere. Check the engine plugin before each action. |
+| Native calls into an engine plugin that an existing dependency already requires | An internal `Editor` module in `EngineWire/Source/` | `LoadingPhase: None`. Check the actual dependency chain and API at build time and the plugin and module at run time. |
+| Native calls that would require enabling a new engine plugin | An opt-in sibling bridge | `EnabledByDefault: false`. Keep its dependencies out of the main plugin. |
 
 **In a domain pack**, add an entry to the pack's `FMcpActionPack` for that parent tool, naming the plugins it needs (`Public/McpActionPack.h`). The pack refuses the action while one is off, before the handler runs, so the handler may assume its classes are loaded. Name a class or member that differs between engines as an engine role (`plugins/EngineWire/Resources/EngineRoles/<Domain>.json`, `Foundation/Reflect/McpEngineRoles.h`) and list it in the record's `availability.roles`.
 
-**In a bridge plugin**, list that engine plugin first after `EngineWire` in the bridge's `.uplugin`: `enable_plugin` switches a bridge with its first other dependency. The pack keeps the action's entry with `Bridge` set and no handler, which gives the two refusals above, and the bridge's own pack answers once `enable_plugin` turns the engine plugin, and with it the bridge, on and the editor has restarted. Never list such a plugin in `EngineWire.uplugin`, even disabled; `npm run tiers:check -- --engine <root>` checks the module rules.
+**In an internal module**, keep the engine import private. `EngineWirePluginState.Brings` follows the available plugin descriptors from the installed or staged EngineWire, checking target filters on each edge and the provider module's configuration. The API must also exist. On UE 5.8, Interchange is one route to HairStrands and MeshModelingToolset is one route to PlanarCut. Neither parent is hardcoded. `EngineWireGroom` loads only after Unreal starts HairStrandsCore; starting a shader module late is unsafe. Character keeps the three fallback entries. `EngineWirePlanarCut` registers its cutter on first use after PlanarCut loads. Without it `make_destructible` accepts `cells` 0 or 1, and refuses 2 or more (including the default 8) before changing anything.
+
+**Opting in on a custom engine:** if the target has no dependency chain, enabling a plugin in the project alone does not declare a dependency for EngineWire. Where supported, add the engine plugin name (`HairStrands` or `PlanarCut`) to both `EnablePlugins` and `InternalPluginDependencies` in your project's editor target and rebuild from source. On engines without that target option, a project-local source copy can explicitly require that engine plugin in its `EngineWire.uplugin` instead. Do this only in a project that wants the dependency, never in the distribution. Neither option changes an already-built binary. Do not reinstall the retired bridge.
+
+**In a bridge plugin**, list the engine plugin first after `EngineWire` in the bridge's `.uplugin`: `enable_plugin` switches a bridge with its first other dependency. Keep the pack's fallback entry with `Bridge` set and no handler. Leave the bridge and its lead plugin out of `EngineWire.uplugin`. Run `npm run tiers:check -- --engine <root>` to check module dependencies.
 
 <details>
-<summary><b>The sixteen bridges there are</b></summary>
+<summary><b>Remaining bridge plugins</b></summary>
 
 | Bridge | Engine plugin | What it brings |
 | --- | --- | --- |
@@ -146,18 +149,31 @@ The core module links no plugin it does not list in `EngineWire.uplugin`. An act
 | `EngineWireEpicMcp` | ModelContextProtocol | no action of its own: it registers EngineWire's toolset with Epic's server, and tells `epic_mcp_status` that server's state |
 | `EngineWireFlesh` | ChaosFlesh | `verify_flesh_asset`, `make_flesh_asset` |
 | `EngineWireGameFeatures` | GameFeatures | `list_game_features`, `set_game_feature_active`, and `create_plugin`'s game feature template. While it is off they answer `GAME_FEATURES_DISABLED` |
-| `EngineWireGroom` | HairStrands | `verify_groom`, `make_groom`, `bind_groom` |
 | `EngineWireLiveLink` | LiveLink | `verify_live_link`, `bind_live_link_subject` |
 | `EngineWireMutable` | Mutable | `verify_customizable_object`, `make_customizable_object` |
 | `EngineWireNDisplay` | nDisplay | `verify_ndisplay_config`, `make_ndisplay_config` |
-| `EngineWirePlanarCut` | PlanarCut | the Voronoi cuts of `make_destructible`. Without it a call asking for cells, the default, is refused `PLANARCUT_NOT_BUILT`; `cells` 0 keeps each piece whole |
-| `EngineWireRigLogic` | RigLogic | `compile_rig_profile`, `verify_rig_performance`: MetaHuman DNA rig profiles |
+| `EngineWireRigLogic` | RigLogic, DNACalib, MetaHumanSDK, MetaHumanCoreTech | `compile_rig_profile`, `verify_rig_performance`, `process_face_performance` |
 | `EngineWireTextureGraph` | TextureGraph | `compile_texture_graph` |
 | `EngineWireUSD` | USDCore | `verify_usd`, and the stage work of the next one |
 | `EngineWireUSDStage` | USDImporter | `open_usd_stage`, `sync_usd_stage` |
 | `EngineWireZoneGraph` | ZoneGraph | `build_lane_graph`, `verify_lane_graph`, `simulate_traffic`, `populate_lanes`, `verify_lane_agents` |
 
 </details>
+
+### Consolidation plan
+
+Move an integration only when the same actions work without making another engine plugin load in unrelated projects. A smaller folder count alone is not a reason to retire a bridge.
+
+| Order | Integrations | Decision before removing a sibling |
+| --- | --- | --- |
+| Validate first | Groom, PlanarCut | Check the actual parent descriptors and available APIs on each supported target. Compare with the old enabled bridge, including older engines. A build that silently loses a working action is a regression. |
+| Next candidates | Cloth, ChaosCache | In UE 5.8 MovieRenderPipeline requires ChaosClothAsset, and ChaosCloth requires ChaosCaching. Check cloth separately from its Dataflow nodes. Verify cache recording, cancellation and replay; ChaosCaching is Experimental on 5.8. |
+| Check the package first | USD, USDStage, LiveLink | USDStage imports the USD bridge. InterchangeOpenUSD brings in USDCore and LiveLink on 5.8 but the Fab descriptor omits InterchangeOpenUSD. Keep file checks independent of stage actors and test SDK and platform availability. |
+| Keep opt-in for now | DMX, NDisplay, Mutable, TextureGraph | Check which actions can use reflected APIs without losing native behavior. Preserve DMXProtocol, platform restrictions (nDisplay does not support Mac on 5.8), graph compilation and export. |
+| Require a native solution | Flesh, RigLogic, ZoneGraph | Preserve TetMeshing, DNA/MetaHuman support and optional Mass traffic separately. Do not enable Mass processors in unrelated projects. |
+| Preserve explicit opt-in | GameFeatures, EpicMcp | GameFeatures needs native subsystem callbacks. Epic's Toolset Registry integration must stay behind the user's switch and scoped profile. |
+
+For each move, check engine-plugin absent, disabled and enabled, both a C++ project and a Blueprint-only install, and a previous install with explicit bridge references. Run the native action and undo tests, including `EngineWire.Gateway.AdapterDiscovery`, `EngineWire.Character.GroomUndo` and `EngineWire.Physics.Destruction`. `npm run native:check -- -Gate smokecore -EngineRoots <root>` accepts `-ExpectGroom on -ExpectPlanarCut on` to require both providers and their tests in the report. Use `off` on a host deliberately configured without that provider. These options check the configuration; they never enable a plugin. Without an override, the native test uses engine API availability and loaded engine modules, not the adapters’ own registration. Verify the packaged editor loads without the retired folders on each supported target. Keep `EngineWireRuntime` separate. Before a Fab update, reconcile the separate packaging exclusions and listing with the actual descriptor, disclose Beta or Experimental dependencies, and check every translation unit without unity builds.
 
 ## Capabilities from another plugin
 
@@ -242,6 +258,7 @@ Beside it in `plugins/EngineWire/Source/`:
 | Module | Holds |
 |--------|-------|
 | `EngineWire<Pack>/` | The domain packs |
+| `EngineWireGroom/`, `EngineWirePlanarCut/` | Groom creation, binding and verification; the optional cutter for destruction |
 | `EngineWireFab/` | The optional Fab adapter |
 | `EngineWireValidation/` | lint_blueprint's rules, registered as a Data Validation validator, so Validate Assets, saves and validation commandlets report them too |
 | `EngineWireModularRig/`, `EngineWireFullBodyIK/` | The Character pack's rig solvers |

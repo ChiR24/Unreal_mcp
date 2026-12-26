@@ -1,7 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// EngineWire's bridge to PlanarCut (EngineWirePlanarCut.Build.cs says why it is a plugin of its own): the Voronoi cutter
-// make_destructible uses, offered as IMcpPlanarCut (EngineWire's Public/McpPlanarCutBridge.h).
+// The Voronoi cutter for make_destructible. The core loads this module only after Unreal loads PlanarCut.
 
 #include "McpPlanarCutBridge.h"
 #include "Modules/ModuleManager.h"

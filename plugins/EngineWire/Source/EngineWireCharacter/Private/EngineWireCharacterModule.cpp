@@ -5,9 +5,7 @@
 // (verify_facial_animation, clean_facial_animation, retarget_facial_animation, make_lipsync, bake_facial_layers), auto-rigging (solve_skin_weights,
 // fit_skeleton, audit_skin_weights, assemble_modular_rig) ragdolls (compile_ragdoll, prove_ragdoll) and locomotion (audit_locomotion, compile_foot_lock, compile_physics_animation) and stylized rigging (compile_stylized_rig, compile_squash_stretch, verify_stylized_rom) it adds to animation_physics,
 // and hard-surface modeling (compile_hard_surface, audit_hard_surface) and sculpting and baking (compile_sculpt, bake_mesh_maps) it adds to manage_geometry. EngineWire's StartupModule loads this module.
-// The groom, Mutable, texture graph and RigLogic actions link their plugins, so they run in the EngineWireGroom,
-// EngineWireMutable, EngineWireTextureGraph and EngineWireRigLogic bridge plugins; this pack refuses them while that
-// bridge is off.
+// Groom runs in an internal module loaded with HairStrandsCore. Mutable, TextureGraph and RigLogic still use bridges.
 
 #include "Bake/McpBake.h"
 #include "Facial/McpFacial.h"

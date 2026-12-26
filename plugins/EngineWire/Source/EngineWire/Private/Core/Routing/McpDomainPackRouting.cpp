@@ -4,10 +4,62 @@
 // tool is known and refuses clearly when its pack is not loaded.
 
 #include "EngineWireSubsystem.h"
+#include "McpActionPack.h"
 #include "McpDomainPack.h"
 
+#include "Core/Module/McpOwnPlugin.h"
 #include "Foundation/HandlerUtils/McpOptionalModule.h"
 #include "Interfaces/IPluginManager.h"
+#include "Misc/ScopeRWLock.h"
+#include "ModuleDescriptor.h"
+#include "PluginDescriptor.h"
+
+namespace
+{
+// Discovery runs off the game thread. Publish only names, never pointers into an unloadable module.
+struct FPackRegistration
+{
+    FString Adapter;
+    bool bHandler = false;
+};
+FRWLock McpPackLock;
+TMap<FString, FPackRegistration> McpPackRegistrations;
+}
+
+void FMcpActionPack::SetRegistered(bool bRegister)
+{
+    // Each action has one implementation and at most one fallback. They can load and unload in either order.
+    const FString Prefix = Tool.ToString().ToLower() + TEXT(".");
+    {
+        FWriteScopeLock Lock(McpPackLock);
+        for (const FAction& Entry : Actions)
+        {
+            const FString Id = Prefix + Entry.Name;
+            FPackRegistration& Row = McpPackRegistrations.FindOrAdd(Id);
+            if (Entry.Bridge) Row.Adapter = bRegister ? Entry.Bridge : TEXT("");
+            else Row.bHandler = bRegister;
+            if (!Row.bHandler && Row.Adapter.IsEmpty()) McpPackRegistrations.Remove(Id);
+        }
+    }
+    // Registration broadcasts synchronously. Never call another module while holding the snapshot lock.
+    IModularFeatures& Features = IModularFeatures::Get();
+    if (bRegister) Features.RegisterModularFeature(FeatureName(), this);
+    else Features.UnregisterModularFeature(FeatureName(), this);
+}
+
+FString FMcpActionPack::MissingAdapter(const FString& Id)
+{
+    FReadScopeLock Lock(McpPackLock);
+    const FPackRegistration* Row = McpPackRegistrations.Find(Id);
+    return Row && !Row->bHandler ? Row->Adapter : FString();
+}
+
+bool FMcpActionPack::IsInternal(const TCHAR* ModuleName)
+{
+    const TSharedPtr<IPlugin> Plugin = McpOwnPlugin();
+    const FName Name(ModuleName);
+    return Plugin && Plugin->GetDescriptor().Modules.ContainsByPredicate([Name](const FModuleDescriptor& Module) { return Module.Name == Name; });
+}
 
 bool UEngineWireSubsystem::HandleManagePCGAction(
     const FString& RequestId, const FString& Action,

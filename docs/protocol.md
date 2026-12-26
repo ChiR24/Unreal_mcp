@@ -103,7 +103,7 @@ Discovery is **never a full schema dump**. `describe` drills down one level per 
 | --- | --- |
 | `capability`, `summary`, `effect` and `nextCall` | every row. `summary` is usually the first sentence; a confident first hit can include the full text |
 | `policy` | the record's base consent is not `none`. Parameters can still raise the requirements when this field is absent |
-| `runnable: false` and `availability` | the parent is disabled or a build, engine-role or integration check fails. Discovery does not check live editor state |
+| `runnable: false` and `availability` | the parent is disabled or a build, engine-role or integration check fails. `missingAdapter` names the module for a pack action with only a fallback registered. Discovery does not check live editor state |
 | `signature` and `executeCall` | a confident first hit with no base consent, if it fits the row budget and is not flagged as unclear |
 
 **`noClearMatch`** flags a weak first hit on an unfiltered first page for a query of one to eight words. It removes the ready call and signature. Empty pages, pages with matching recipes and pages where no row fits the budget have separate handling.
@@ -118,8 +118,9 @@ Discovery is **never a full schema dump**. `describe` drills down one level per 
 | `switched_off` | `switched_off` | an opt-in integration is off (`switchedOff`, `howToTurnOn`) | `SWITCHED_OFF` |
 | `unavailable` | `not_compiled` | a feature its `availability.compiled` lists was left out of this build (`missingFeature`) | `FEATURE_UNAVAILABLE` |
 | `unavailable` | `engine_role` | nothing on the running engine plays a role it needs (`missingRole`, `missingRoleWhy`). A handler that reaches the engine only by reflection lists its roles in `availability.roles`: ids from `Resources/EngineRoles/*.json`, or a table's domain | `FEATURE_UNAVAILABLE` |
+| `unavailable` | `missing_adapter` | Only the refusal handler is registered for this action. `missingAdapter` names the provider module. | The specific plugin or build refusal, such as `HAIRSTRANDS_PLUGIN_NOT_ENABLED` or `GROOM_NOT_BUILT` |
 
-`inspect` `describe_engine_roles` lists every role and what plays it here.
+A full `describe` gives an execute `nextCall` only when the capability is runnable. A disabled parent gets an enable call instead. `inspect` `describe_engine_roles` lists every role and what plays it here.
 
 **An invalid `search` or `describe` call** returns a structured, **guided error** with an executable `nextCall` payload, and closest-match `suggestions` where a name was not recognised (a missing action, a bad cursor or an unknown grammar carries the `nextCall` alone; a catalog that failed to load carries neither).
 

@@ -82,10 +82,10 @@ struct FGroup
 {
 	FString Name;
 	FStrands Strands;
-	int32 Guides = 0;
+	int32 Guides = 0; // built simulation curves, after Unreal's decimation
+	const TCHAR* GuideSource = TEXT("generated");
 	bool bSimulate = false;
-	bool bImportedGuides = false;  // the simulation follows guides in the asset rather than generated ones
-	double GuideDensity = 0.0;
+	bool bMissingImportedGuides = false;
 };
 
 struct FLimits

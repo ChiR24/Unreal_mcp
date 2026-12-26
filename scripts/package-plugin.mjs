@@ -133,12 +133,14 @@ function* walk(dir) {
 }
 
 // Like UBT, stop descending once a directory contains a plugin. Only read descriptors the bridges reference.
-function* enginePluginFiles(dir) {
+export function* enginePluginFiles(dir) {
   const entries = readdirSync(dir, { withFileTypes: true });
-  const descriptors = entries.filter((entry) => entry.name.endsWith('.uplugin'));
+  const descriptors = entries.filter((entry) => !entry.isDirectory() && entry.name.endsWith('.uplugin'));
   for (const { name } of descriptors) yield [basename(name, '.uplugin'), join(dir, name)];
   if (!descriptors.length) {
-    for (const entry of entries) if (entry.isDirectory()) yield* enginePluginFiles(join(dir, entry.name));
+    for (const entry of entries) {
+      if (entry.isDirectory() && entry.name.toLowerCase() !== 'content') yield* enginePluginFiles(join(dir, entry.name));
+    }
   }
 }
 

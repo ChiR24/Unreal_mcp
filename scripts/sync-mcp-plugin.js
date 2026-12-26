@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { enginePluginFiles } from './package-plugin.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -131,8 +132,20 @@ function main() {
 
   ensureSourceExists();
 
-  if (args.engine) {
-    const engineDest = resolveDestination(args.engine, 'engine');
+  // Check both destinations before a clean sync removes anything. A former bridge declares the same module
+  // as the new internal one. Never delete it automatically: a .uproject may still require the old plugin.
+  const engineDest = resolveDestination(args.engine, 'engine');
+  const projectDest = resolveDestination(args.project, 'project');
+  const retired = new Set(['enginewiregroom', 'enginewireplanarcut']);
+  for (const dest of [engineDest, projectDest].filter(Boolean)) {
+    for (const [name, descriptor] of enginePluginFiles(path.dirname(dest))) {
+      if (retired.has(name.toLowerCase())) {
+        throw new Error(`${descriptor} conflicts with the internal ${name} module. Remove the old bridge reference from affected .uproject files and move the old plugin outside Plugins before syncing. Nothing was copied or removed.`);
+      }
+    }
+  }
+
+  if (engineDest) {
     if (args.cleanEngine) {
       removeDir(engineDest, args.dryRun);
     }
@@ -140,8 +153,7 @@ function main() {
     removeLegacyCopy(engineDest, args.dryRun);
   }
 
-  if (args.project) {
-    const projectDest = resolveDestination(args.project, 'project');
+  if (projectDest) {
     if (args.cleanProject) {
       removeDir(projectDest, args.dryRun);
     }

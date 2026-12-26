@@ -14,7 +14,7 @@
 #if MCP_HAS_GROOM
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetToolsModule.h"
-#include "EditorAssetLibrary.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "GroomAsset.h"
@@ -49,14 +49,20 @@ TArray<FGroup> ReadGroups(const UGroomAsset& Groom)
 		{
 			Group.Strands.Counts.Add(Count);
 		}
-		Group.Guides = Source.Guides.GetNumCurves();
-		if (Groom.GetHairGroupsPhysics().IsValidIndex(Index) && Groom.GetHairGroupsInterpolation().IsValidIndex(Index))
+		// Unreal builds guides from the rendered curves after decimation, not a rounded share of the source.
+		const auto& Built = Groom.GetHairGroupsInfo();
+		Group.Guides = Built.IsValidIndex(Index) ? Built[Index].NumGuides : INDEX_NONE;
+		Group.bSimulate = Groom.GetHairGroupsPhysics().IsValidIndex(Index) && Groom.GetHairGroupsPhysics()[Index].SolverSettings.EnableSimulation;
+		if (Groom.GetHairGroupsInterpolation().IsValidIndex(Index))
 		{
-			const FHairInterpolationSettings& Interpolation = Groom.GetHairGroupsInterpolation()[Index].InterpolationSettings;
-			Group.bSimulate = Groom.GetHairGroupsPhysics()[Index].SolverSettings.EnableSimulation;
-			Group.bImportedGuides = Interpolation.GuideType == EGroomGuideType::Imported;
-			Group.GuideDensity = Interpolation.HairToGuideDensity;
+			const EGroomGuideType Mode = Groom.GetHairGroupsInterpolation()[Index].InterpolationSettings.GuideType;
+			const bool bImported = Mode == EGroomGuideType::Imported;
+			Group.bMissingImportedGuides = bImported && Source.Guides.GetNumCurves() == 0;
+			// When imported guides are missing the builder generates them instead. Keep the diagnostic too.
+			if (bImported && !Group.bMissingImportedGuides) Group.GuideSource = TEXT("imported");
+			else if (!bImported && Mode != EGroomGuideType::Generated) Group.GuideSource = TEXT("rigged");
 		}
+		else Group.GuideSource = TEXT("unknown");
 	}
 	return Out;
 }
@@ -64,7 +70,7 @@ TArray<FGroup> ReadGroups(const UGroomAsset& Groom)
 // The surface of a static or skeletal mesh (its LOD 0 source), or of one material slot of it. Empty Error on success.
 FString LoadSurface(const FString& Path, const FString& Slot, FSurface& Out)
 {
-	UObject* Mesh = UEditorAssetLibrary::LoadAsset(Path);
+	UObject* Mesh = McpLoadAsset(Path);
 	const FMeshDescription* Description = nullptr;
 #if MCP_HAS_SKELETAL_MESH_DESCRIPTION_OUT
 	FMeshDescription SkeletalDescription;
@@ -126,7 +132,7 @@ FHairDescription Describe(const FStrands& Strands, FName GroupName)
 bool HandleVerifyGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	const FString Path = GetJsonStringField(Payload, TEXT("groomPath"));
-	const UGroomAsset* Groom = Cast<UGroomAsset>(UEditorAssetLibrary::LoadAsset(Path));
+	const UGroomAsset* Groom = Cast<UGroomAsset>(McpLoadAsset(Path));
 	if (!Groom)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No groom asset at '%s'."), *Path), TEXT("ASSET_NOT_FOUND"));
@@ -217,17 +223,5 @@ bool HandleMakeGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 		*Result->GetStringField(TEXT("verdict"))), Result);
 	return true;
 }
-} // namespace McpGroom
-#else
-namespace McpGroom
-{
-static bool GroomNotBuilt(UEngineWireSubsystem& Bridge, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket)
-{
-	Bridge.SendAutomationError(Socket, RequestId, TEXT("EngineWire was built without the Groom (HairStrands) plugin: enable it and rebuild."), TEXT("GROOM_NOT_BUILT"));
-	return true;
-}
-bool HandleVerifyGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket> Socket) { return GroomNotBuilt(Bridge, RequestId, Socket); }
-bool HandleMakeGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket> Socket) { return GroomNotBuilt(Bridge, RequestId, Socket); }
-bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>&, TSharedPtr<FMcpBridgeWebSocket> Socket) { return GroomNotBuilt(Bridge, RequestId, Socket); }
 } // namespace McpGroom
 #endif

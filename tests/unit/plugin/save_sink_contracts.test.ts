@@ -15,7 +15,7 @@ import { pluginSources, productSources } from './plugin-contract-fixtures.js';
 /** Block and line comments removed, so prose naming a call neither trips nor satisfies a check. */
 const strip = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//gu, ' ').replace(/\/\/[^\n]*/gu, ' ');
 
-// EngineWire and every satellite plugin (EngineWireCloth, EngineWireGroom, ...): they all reach the sinks.
+// EngineWire and every satellite plugin (EngineWireCloth, EngineWireDMX, ...): they all reach the sinks.
 const sources = productSources().map((file) => ({ file, body: strip(readFileSync(join('plugins', file), 'utf8')) }));
 
 const SINKS = [

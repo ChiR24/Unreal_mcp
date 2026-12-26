@@ -5,7 +5,8 @@
 #include "Domains/Debug/WriteContracts/Mining/McpWriteMine.h"
 #include "Domains/SystemControl/Reload/McpReloadOracle.h"
 #include "MCP/Gateway/Search/Dense/McpDenseSearch.h"
-#include "Domains/AssetWorkflow/GraphIr/McpGraphIrCore.h"
+#include "Interfaces/IPluginManager.h"
+#include "McpPlanarCutBridge.h"
 #include "Foundation/HandlerUtils/McpOptionalModule.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 
@@ -24,6 +25,22 @@
 #define LOCTEXT_NAMESPACE "FEngineWireModule"
 
 DEFINE_LOG_CATEGORY_STATIC(LogEngineWire, Log, All);
+
+// PlanarCut starts at PostEngineInit, after this module. Resolve the adapter on first use, never start the engine
+// plugin ourselves, and retain the existing refusal before make_destructible touches any assets.
+IMcpPlanarCut* IMcpPlanarCut::Get()
+{
+    const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("PlanarCut"));
+    FModuleManager& Modules = FModuleManager::Get();
+    if (Plugin && Plugin->IsEnabled() && Modules.IsModuleLoaded(TEXT("PlanarCut")) && Modules.ModuleExists(TEXT("EngineWirePlanarCut")))
+    {
+        // LoadModule returns the existing instance on subsequent calls.
+        Modules.LoadModule(TEXT("EngineWirePlanarCut"));
+        IModularFeatures& Features = IModularFeatures::Get();
+        if (Features.IsModularFeatureAvailable(FeatureName())) return &Features.GetModularFeature<IMcpPlanarCut>(FeatureName());
+    }
+    return nullptr;
+}
 
 class FEngineWireModule final : public IModuleInterface
 {
@@ -92,6 +109,13 @@ public:
         if (FModuleManager::Get().ModuleExists(TEXT("EngineWireFullBodyIK")) && McpLoadOptionalModule(TEXT("IKRig")))
         {
             FModuleManager::Get().LoadModule(TEXT("EngineWireFullBodyIK"));
+        }
+        // HairStrandsCore registers shaders before Default. Never start it late in a project that left it off.
+        const TSharedPtr<IPlugin> Hair = IPluginManager::Get().FindPlugin(TEXT("HairStrands"));
+        if (Hair && Hair->IsEnabled() && FModuleManager::Get().IsModuleLoaded(TEXT("HairStrandsCore"))
+            && FModuleManager::Get().ModuleExists(TEXT("EngineWireGroom")))
+        {
+            FModuleManager::Get().LoadModule(TEXT("EngineWireGroom"));
         }
         // The L3 domain packs reach their engine plugins by reflection, so each loads in every project and refuses an
         // action whose plugin is off (Public/McpActionPack.h); actions whose code links a plugin (ZoneGraph, OpenUSD, DMX...)

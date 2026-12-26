@@ -143,7 +143,9 @@ TSharedPtr<FJsonObject> CapabilityContract(
 {
 	auto Out = MakeShared<FJsonObject>();
 	Out->SetStringField(TEXT("action"), McpCapabilityPublicAction(Record));
-	Out->SetObjectField(TEXT("availability"), McpCapabilityAvailabilityView(Record, bAvailable));
+	const TSharedPtr<FJsonObject> Availability = McpCapabilityAvailabilityView(Record, bAvailable);
+	const bool bRunnable = Availability->GetStringField(TEXT("status")) == TEXT("available");
+	Out->SetObjectField(TEXT("availability"), Availability);
 	SetObjectOrEmpty(Out, TEXT("behavior"), Record.Behavior);
 	Out->SetStringField(TEXT("capability"), Record.Id);
 	Out->SetStringField(TEXT("catalogRevision"), Revision);
@@ -165,20 +167,15 @@ TSharedPtr<FJsonObject> CapabilityContract(
 
 	Out->SetStringField(TEXT("message"),
 		TEXT("Exact capability contract. inputSchema declares every parameter this action accepts."));
-	// The execute call to send with params filled in, as the tool description promises;
-	// a disabled tool is turned back on first.
-	TSharedPtr<FJsonObject> Next;
-	if (bAvailable)
+	// Use the same snapshot for guidance and runnable. A missing adapter cannot be fixed by retrying execute.
+	if (!bAvailable) Out->SetObjectField(TEXT("nextCall"), GatewayEnableToolNextCall(Record.Parent));
+	else if (bRunnable)
 	{
-		Next = GatewayBuildNextCall(TEXT("execute"), Tool, McpCapabilityPublicAction(Record), FString());
+		const TSharedPtr<FJsonObject> Next = GatewayBuildNextCall(TEXT("execute"), Tool, McpCapabilityPublicAction(Record), FString());
 		Next->SetStringField(TEXT("capability"), Record.Id);
 		Next->SetObjectField(TEXT("params"), MakeShared<FJsonObject>());
+		Out->SetObjectField(TEXT("nextCall"), Next);
 	}
-	else
-	{
-		Next = GatewayEnableToolNextCall(Record.Parent);
-	}
-	Out->SetObjectField(TEXT("nextCall"), Next);
 	Out->SetStringField(TEXT("operation"), TEXT("describe"));
 	SetObjectOrEmpty(Out, TEXT("outputSchema"), Record.OutputSchema);
 	TArray<TSharedPtr<FJsonValue>> Parameters;
@@ -191,7 +188,7 @@ TSharedPtr<FJsonObject> CapabilityContract(
 	Out->SetArrayField(TEXT("parameters"), Parameters);
 	Out->SetStringField(TEXT("parentTool"), Record.Parent);
 	SetObjectOrEmpty(Out, TEXT("policy"), Record.Policy);
-	Out->SetBoolField(TEXT("runnable"), bAvailable && McpRunsOnThisEngine(Record));
+	Out->SetBoolField(TEXT("runnable"), bRunnable);
 	Out->SetStringField(TEXT("scope"), TEXT("capability"));
 	Out->SetBoolField(TEXT("success"), true);
 	Out->SetStringField(TEXT("summary"), Record.Summary);

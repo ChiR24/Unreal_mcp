@@ -9,6 +9,12 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "McpDomainPack.h"
+#include "McpPlanarCutBridge.h"
+#include "MCP/Gateway/McpNativeGatewayDescribe.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Modules/ModuleManager.h"
 
 namespace
 {
@@ -113,6 +119,65 @@ bool FMcpNativeCompiledGateTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("execute refuses it"), McpCheckAvailabilityGate(Left, Code, Message));
 	TestEqual(TEXT("with FEATURE_UNAVAILABLE"), Code, FString(TEXT("FEATURE_UNAVAILABLE")));
 	TestTrue(TEXT("naming the feature"), Message.Contains(TEXT("MCP_NEVER_REGISTERED")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpAdapterDiscoveryTest, "EngineWire.Gateway.AdapterDiscovery",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpAdapterDiscoveryTest::RunTest(const FString& Parameters)
+{
+	// These expectations belong to the host, never to the adapter's build guard or the registration snapshot.
+	const auto Expect = [this](const TCHAR* Key, bool bDefault) {
+		FString Mode;
+		if (!FParse::Value(FCommandLine::Get(), Key, Mode) || Mode == TEXT("auto")) return bDefault;
+		TestTrue(Key, Mode == TEXT("on") || Mode == TEXT("off"));
+		return Mode == TEXT("on");
+	};
+	FModuleManager& Modules = FModuleManager::Get();
+	const bool bGroom = Expect(TEXT("EngineWireExpectGroom="), MCP_HAS_GROOM_EDIT_API && Modules.IsModuleLoaded(TEXT("HairStrandsCore")));
+	const bool bCut = Expect(TEXT("EngineWireExpectPlanarCut="), MCP_HAS_PLANARCUT_API && MCP_HAS_GC_STRUCTURE && Modules.IsModuleLoaded(TEXT("PlanarCut")));
+	const auto Check = [this, &Modules](const TCHAR* Tool, const TCHAR* Action, const TCHAR* Provider, bool bExpected) {
+		const FMcpCapabilityStore& Store = FMcpCapabilityStore::Get();
+		const FMcpCapabilityRecord* Record = Store.FindByParentAction(Tool, Action);
+		const IMcpDomainPack* Pack = IMcpDomainPack::Find(FName(Tool), Action);
+		if (!TestTrue(Action, Record && Pack)) return;
+		TestTrue(TEXT("the action is routed even when its provider is off"), Pack->Claims(Action));
+		TestEqual(Action, McpRunsOnThisEngine(*Record), bExpected);
+		FMcpDiscoveryQuery Input;
+		Input.Tool = Tool;
+		Input.Action = Action;
+		Input.bHasAction = true;
+		const auto Contract = McpGatewayDescribeCapability(Input, Store, [](const FString&) { return true; });
+		const auto Availability = Contract->GetObjectField(TEXT("availability"));
+		TestEqual(TEXT("describe status"), Availability->GetStringField(TEXT("status")), FString(bExpected ? TEXT("available") : TEXT("unavailable")));
+		TestEqual(TEXT("describe runnable"), Contract->GetBoolField(TEXT("runnable")), bExpected);
+		TestEqual(TEXT("an execute step only for a real handler"), Contract->HasField(TEXT("nextCall")), bExpected);
+		const auto Search = McpSearchRow(*Record, true);
+		if (bExpected)
+		{
+			TestTrue(TEXT("the implementation's module is loaded"), Modules.IsModuleLoaded(FName(Provider)));
+			TestFalse(TEXT("search does not mark the handler unavailable"), Search->HasField(TEXT("runnable")));
+		}
+		else
+		{
+			FString Missing;
+			TestTrue(TEXT("names the missing adapter"), Availability->TryGetStringField(TEXT("missingAdapter"), Missing) && Missing == Provider);
+			bool bRuns = true;
+			TestTrue(TEXT("search flags the fallback"), Search->TryGetBoolField(TEXT("runnable"), bRuns) && !bRuns);
+		}
+	};
+	for (const TCHAR* Action : {TEXT("verify_groom"), TEXT("make_groom"), TEXT("bind_groom")})
+	{
+		Check(TEXT("animation_physics"), Action, TEXT("EngineWireGroom"), bGroom);
+	}
+	Check(TEXT("manage_sequence"), TEXT("verify_dmx_library"), TEXT("EngineWireDMX"), Modules.IsModuleLoaded(TEXT("EngineWireDMX")));
+	if (bGroom) TestTrue(TEXT("the routed groom test is registered"), FAutomationTestFramework::Get().ContainsTest(TEXT("FMcpGroomUndoTest")));
+	TestEqual(TEXT("cutter matches the host expectation"), IMcpPlanarCut::Get() != nullptr, bCut);
+	if (bCut && MCP_HAS_GC_DAMAGE_MODEL && MCP_HAS_GC_CONTACT_AREA_METHOD)
+	{
+		TestTrue(TEXT("the fracture test is registered"), FAutomationTestFramework::Get().ContainsTest(TEXT("FMcpDestructionReadTest")));
+	}
 	return true;
 }
 

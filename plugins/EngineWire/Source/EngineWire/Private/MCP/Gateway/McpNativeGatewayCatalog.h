@@ -21,13 +21,14 @@ FString McpMissingCompiledFeature(const FMcpCapabilityRecord& Record);
 FString McpMissingEngineRole(const FMcpCapabilityRecord& Record, FString* OutWhy = nullptr);
 
 /** Whether this editor has the capability: every switch it names is on (McpCapabilitySwitches.h), this build compiled
- *  every feature it lists, and every role it lists resolves. */
+ *  every feature it lists, every role it lists resolves and no optional pack route is a fallback only. */
 bool McpRunsOnThisEngine(const FMcpCapabilityRecord& Record);
 
 /**
  * availability as search and describe report it: status (available, disabled when the parent tool is off,
  * switched_off when an opt-in integration it belongs to is off, unavailable when this build left out a feature the
- * record needs or nothing here plays one of its engine roles) and the reasons (switched_off with switchedOff and
+ * record needs, a pack has only a fallback (missing_adapter with missingAdapter), or nothing here plays one of
+ * its engine roles) and the reasons (switched_off with switchedOff and
  * howToTurnOn; not_compiled with missingFeature; engine_role with missingRole and missingRoleWhy), then the record's
  * declared plugins, editor states, compiled features, roles and switches.
  */

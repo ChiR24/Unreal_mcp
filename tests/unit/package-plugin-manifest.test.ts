@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -149,6 +150,44 @@ describe('Mac plugin packaging', () => {
       expect(supported.has('EngineWireCloth')).toBe(false);
       expect(supported.has('EngineWireUSD')).toBe(false);
       expect(supported.has('EngineWireUSDStage')).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('plugin upgrades', () => {
+  it.each([
+    ['project', 'EngineWireGroom', 'EngineWireGroom'],
+    ['engine', 'Marketplace/Optional/OldCut', 'EngineWirePlanarCut'],
+    ['project', 'Optional/OldHair', 'EngineWireGroom'],
+  ])('refuses the retired bridge in %s/%s before cleaning either destination', (location, folder, name) => {
+    const root = mkdtempSync(join(tmpdir(), 'enginewire-sync-'));
+    try {
+      const engine = join(root, 'engine');
+      const project = join(root, 'project');
+      mkdirSync(join(engine, 'EngineWire'), { recursive: true });
+      mkdirSync(project);
+      const copy = join(engine, 'EngineWire/EngineWire.uplugin');
+      writeFileSync(copy, readFileSync('plugins/EngineWire/EngineWire.uplugin'));
+      const before = join(engine, 'EngineWire/do-not-remove');
+      writeFileSync(before, 'existing install');
+      const args = ['scripts/sync-mcp-plugin.js', '--engine', engine, '--clean-engine', '--project', project, '--clean-project'];
+      // A descriptor inside another plugin is not discoverable by Unreal.
+      const hidden = join(engine, 'EngineWire/Resources/Example');
+      mkdirSync(hidden, { recursive: true });
+      writeFileSync(join(hidden, 'EngineWireGroom.uplugin'), '');
+      expect(spawnSync(process.execPath, [...args, '--dry-run']).status).toBe(0);
+      const old = join(location === 'engine' ? engine : project, folder);
+      mkdirSync(old, { recursive: true });
+      const descriptor = join(old, `${name}.uplugin`);
+      writeFileSync(descriptor, ''); // Only presence matters; do not try to load or remove an old plugin.
+      const blocked = spawnSync(process.execPath, args, { encoding: 'utf8' });
+      expect(blocked.status).toBe(1);
+      expect(blocked.stderr).toContain(name);
+      expect(readFileSync(before, 'utf8')).toBe('existing install');
+      expect(existsSync(descriptor)).toBe(true);
+      expect(existsSync(join(project, 'EngineWire'))).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

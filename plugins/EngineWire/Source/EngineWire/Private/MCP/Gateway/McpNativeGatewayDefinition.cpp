@@ -142,7 +142,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 			" (1) search with query = 2-4 plain words naming the verb and object, e.g. 'spawn actor', 'save level'. Rows include a summary, effect and nextCall. "
 			"(2) describe: send the chosen row's nextCall for its parameters, inputSchema, examples and any consentGrant. For a long family, follow the member's nextCall. "
 			"A first row with signature and executeCall can save a describe, but parameters may still require consent. "
-			"(3) execute: send describe's nextCall with params filled in, using ONLY the parameter names describe listed. "
+			"(3) execute: skip if runnable is false. Send describe's nextCall with params filled in, using ONLY the parameter names describe listed. "
 			"(4) check warnings[] even on success, for example for a floating actor, overlapping surfaces, or a default material. Verify the result before the next step. "
 			"Rules: never guess capability ids, tool names, action names or parameter names; never put action or subAction inside params; a failed call names its errorCode and message, and carries an executable nextCall wherever the gateway can name the next step: send that nextCall instead of retrying blindly. "
 			"For a multi-storey building with stairs, see build_environment compile_floor_plan. "

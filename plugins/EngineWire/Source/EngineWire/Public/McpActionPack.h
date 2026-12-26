@@ -8,17 +8,9 @@
 #include "McpDomainPack.h"
 
 /**
- * The actions an L3 domain pack (EngineWireWorld, EngineWirePhysics...) adds to one parent tool, each with the engine
- * plugins it needs. An L3 pack reaches those plugins by reflection, so it links none of them and always loads; an action
- * whose plugin is off is refused here with <PLUGIN>_PLUGIN_NOT_ENABLED, and one whose plugin this engine version lacks
- * with <PLUGIN>_PLUGIN_NOT_IN_ENGINE, before its handler runs, so a handler
- * may assume its plugins' classes are loaded. A pack module owns one of these per parent tool and registers each.
- *
- * An action whose code must link its plugin (DMX, Live Link, Mutable...) lives in a bridge: a small plugin of its own
- * beside EngineWire (EngineWireDMX), off by default, that lists that plugin as its dependency, so a project that never
- * turns it on never gets the plugin, and EngineWire itself links nothing it does not list. The pack keeps the action's
- * entry with Bridge set and no handler: while the bridge is off it refuses with <BRIDGE>_NOT_BUILT (DMX_NOT_BUILT for
- * EngineWireDMX), and once the bridge is on it stops claiming the action, which the bridge's own pack answers.
+ * A pack adds actions to one parent tool. Each handler runs only where its engine plugins are enabled.
+ * For actions implemented by an optional module, the always-loaded pack keeps a fallback with no handler.
+ * The registered implementation wins; a missing implementation still gives a specific refusal.
  */
 class FMcpActionPack final : public IMcpDomainPack
 {
@@ -32,7 +24,7 @@ public:
 		FHandler Handler;
 		/** Engine plugins the action needs enabled (their names as Edit > Plugins lists them in the .uplugin). */
 		TArray<const TCHAR*> Plugins;
-		/** The bridge plugin whose pack answers the action (Handler is then null), or null. */
+		/** A fallback names the module providing the handler, in a sibling plugin or inside EngineWire. */
 		const TCHAR* Bridge = nullptr;
 	};
 
@@ -43,7 +35,7 @@ public:
 	virtual bool Claims(const FString& Action) const override
 	{
 		const FAction* Entry = FindAction(Action);
-		return Entry && !(Entry->Bridge && IsPluginOn(Entry->Bridge));
+		return Entry && (Entry->Handler || (Entry->Bridge && !MissingAdapter(Tool.ToString().ToLower() + TEXT(".") + Entry->Name).IsEmpty()));
 	}
 
 	virtual bool HandleAction(UEngineWireSubsystem& Subsystem, const FString& RequestId, const FString& Action,
@@ -73,32 +65,41 @@ public:
 		}
 		if (Entry->Bridge)
 		{
-			// Claims answers no while the bridge is on, so the bridge is off (or missing) here.
 			FString Stem(Entry->Bridge);
 			Stem.RemoveFromStart(TEXT("EngineWire"));
-			const bool bInstalled = IPluginManager::Get().FindPlugin(Entry->Bridge).IsValid();
-			Subsystem.SendAutomationError(Socket, RequestId, bInstalled
+			const FString Code = Stem.ToUpper() + TEXT("_NOT_BUILT");
+			if (IsInternal(Entry->Bridge))
+			{
+				Subsystem.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s needs the internal %s module. Check that %s loaded at startup and that this build supports it."),
+					Entry->Name, Entry->Bridge, *FString::Join(Entry->Plugins, TEXT(", "))), Code);
+				return true;
+			}
+			const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(Entry->Bridge);
+			if (Plugin && Plugin->IsEnabled())
+			{
+				Subsystem.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s is enabled but did not register %s. Check this build's plugin support."), Entry->Bridge, Entry->Name), Code);
+				return true;
+			}
+			Subsystem.SendAutomationError(Socket, RequestId, Plugin.IsValid()
 				? FString::Printf(TEXT("%s runs in EngineWire's %s plugin, which links %s and is off in this project. enable_plugin %s turns it on "
 					"together with %s; restart the editor after."), Entry->Name, Entry->Bridge, *FString::Join(Entry->Plugins, TEXT(", ")),
 					Entry->Plugins.Num() > 0 ? Entry->Plugins[0] : Entry->Bridge, Entry->Bridge)
 				: FString::Printf(TEXT("%s runs in EngineWire's %s plugin, which is not installed: copy its folder (plugins/%s) next to EngineWire's "
-					"and enable it."), Entry->Name, Entry->Bridge, Entry->Bridge),
-				Stem.ToUpper() + TEXT("_NOT_BUILT"));
+					"and enable it."), Entry->Name, Entry->Bridge, Entry->Bridge), Code);
 			return true;
 		}
 		return Entry->Handler(Subsystem, RequestId, Payload, Socket);
 	}
 
-	/** Registers this pack (StartupModule) or takes it back (ShutdownModule). */
-	void Register() { IModularFeatures::Get().RegisterModularFeature(IMcpDomainPack::FeatureName(), this); }
-	void Unregister() { IModularFeatures::Get().UnregisterModularFeature(IMcpDomainPack::FeatureName(), this); }
+	void Register() { SetRegistered(true); }
+	void Unregister() { SetRegistered(false); }
+
+	/** Name of a provider for which only the fallback is registered. Safe on discovery threads. */
+	static ENGINEWIRE_API FString MissingAdapter(const FString& Id);
 
 private:
-	static bool IsPluginOn(const TCHAR* Name)
-	{
-		const TSharedPtr<IPlugin> Found = IPluginManager::Get().FindPlugin(Name);
-		return Found.IsValid() && Found->IsEnabled();
-	}
+	static ENGINEWIRE_API bool IsInternal(const TCHAR* ModuleName);
+	ENGINEWIRE_API void SetRegistered(bool bRegister);
 
 	const FAction* FindAction(const FString& Action) const
 	{

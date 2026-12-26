@@ -1,7 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// make_destructible's cutting and gluing: Voronoi cells for each source piece (through the EngineWirePlanarCut bridge,
-// where it is on: McpPlanarCutBridge.h), every cell
+// make_destructible's cutting and gluing: Voronoi cells for each source piece (through IMcpPlanarCut), every cell
 // hung straight from the root, then the engine's proximity with convex-hull contact areas stored as the connection
 // graph.
 
@@ -19,8 +18,8 @@ namespace McpDestruction
 {
 int32 Cut(FGeometryCollection& Collection, int32 Cells, double MinCm, int32 Seed)
 {
-	IMcpPlanarCut* const Cutter = IMcpPlanarCut::Get();
-	if (Cells < 2 || !Cutter)
+	IMcpPlanarCut* const Cutter = Cells >= 2 ? IMcpPlanarCut::Get() : nullptr;
+	if (!Cutter)
 	{
 		return 0;
 	}

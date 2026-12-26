@@ -77,6 +77,8 @@ MyGame/Plugins/EngineWire/
 MyGame/Plugins/EngineWireDMX/      and the other EngineWire* folders
 ```
 
+**Upgrading from separate Groom or PlanarCut bridges?** If the new `EngineWire/Source/` contains `EngineWireGroom` or `EngineWirePlanarCut`, close the editor, back up your `.uproject` and remove those old bridge entries from its `Plugins` list. Move the corresponding old sibling plugin folders outside Unreal's plugin directories. Keep Unreal's own `HairStrands` and `PlanarCut` plugins.
+
 Open the project and say yes to the rebuild. `EngineWire` alone is enough to start. The folders beside it are [bridges](https://github.com/ChiR24/Unreal_mcp/wiki/Installation#bridge-plugins) to one engine plugin each, and they stay off until you need them.
 
 A clone of this repository, prebuilt binaries for a team, and builds that fail: [Installation](https://github.com/ChiR24/Unreal_mcp/wiki/Installation).

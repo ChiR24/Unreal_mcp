@@ -5,6 +5,9 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_DESTRUCTION
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/Material.h"
+#include "Tests/PathGate/McpPathGateFixture.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
@@ -19,7 +22,11 @@
 #include "GeometryCollection/GeometryCollectionClusteringUtility.h"
 #include "GeometryCollection/GeometryCollectionEngineConversion.h"
 #include "GeometryCollection/GeometryCollectionObject.h"
+#include "McpPlanarCutBridge.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Modules/ModuleManager.h"
 #include "Misc/Guid.h"
 #include "Safety/McpSafeOperations.h"
 #include "UObject/Package.h"
@@ -34,6 +41,30 @@ bool FMcpDestructionReadTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("the engine cube loads"), Cube))
 	{
 		return false;
+	}
+	FString Reason, Code;
+	UInstancedStaticMeshComponent* Instances = NewObject<UInstancedStaticMeshComponent>();
+	Instances->SetStaticMesh(Cube);
+	TestFalse(TEXT("instances cannot be silently collapsed to one mesh"), McpDestruction::CheckSource(*Instances, Reason, Code));
+	TestEqual(TEXT("unsupported component"), Code, FString(TEXT("INVALID_ARGUMENT")));
+	UStaticMeshComponent* Input = NewObject<UStaticMeshComponent>();
+	Input->SetStaticMesh(NewObject<UStaticMesh>());
+	TestFalse(TEXT("no editable source geometry"), McpDestruction::CheckSource(*Input, Reason, Code));
+	TestEqual(TEXT("render data alone is not a source"), Code, FString(TEXT("NOT_A_STATIC_MESH")));
+	{
+		FMcpPathGateFixture Paths;
+		UStaticMesh* Foreign = Paths.Make<UStaticMesh>(Paths.TeamB, TEXT("SM_Outside"));
+		UMaterial* Override = Paths.Make<UMaterial>(Paths.TeamB, TEXT("M_Outside"));
+		Input->SetStaticMesh(Foreign);
+		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Paths.A);
+		TestFalse(TEXT("outside mesh refused before reading geometry"), McpDestruction::CheckSource(*Input, Reason, Code));
+		TestEqual(TEXT("mesh path refusal"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
+		Input->SetStaticMesh(Cube);
+		Input->SetMaterial(0, Override);
+		TestFalse(TEXT("outside material refused on allowed geometry"), McpDestruction::CheckSource(*Input, Reason, Code));
+		TestEqual(TEXT("material path refusal"), Code, FString(TEXT("PATH_NOT_PERMITTED")));
+		Input->SetMaterial(0, nullptr);
+		TestTrue(TEXT("engine mesh and material are allowed"), McpDestruction::CheckSource(*Input, Reason, Code));
 	}
 	UGeometryCollection* Asset = NewObject<UGeometryCollection>(GetTransientPackage());
 	const TSharedPtr<FGeometryCollection, ESPMode::ThreadSafe> Collection = Asset->GetGeometryCollection();
@@ -84,6 +115,26 @@ bool FMcpDestructionReadTest::RunTest(const FString& Parameters)
 		bUnsupported |= Problem->AsObject()->GetStringField(TEXT("check")) == TEXT("unsupported");
 	}
 	TestTrue(TEXT("and it is the unsupported beam"), bUnsupported);
+
+	// Whole pieces work with or without the optional cutter. Keep this test on a transient collection.
+	TestEqual(TEXT("cells 0 keeps the meshes whole"), McpDestruction::Cut(*Collection, 0, 40.0, 1), 0);
+	IMcpPlanarCut* const Cutter = IMcpPlanarCut::Get();
+	TestTrue(TEXT("the cutter remains available after its first lookup"), IMcpPlanarCut::Get() == Cutter);
+	FString Expected;
+	FParse::Value(FCommandLine::Get(), TEXT("EngineWireExpectPlanarCut="), Expected);
+	const bool bShouldCut = Expected == TEXT("on") || (Expected != TEXT("off") && MCP_HAS_PLANARCUT_API && FModuleManager::Get().IsModuleLoaded(TEXT("PlanarCut")));
+	TestEqual(TEXT("the host has the expected cutter"), Cutter != nullptr, bShouldCut);
+	const int32 Before = Collection->Transform.Num();
+	const int32 Made = McpDestruction::Cut(*Collection, 2, 40.0, 1);
+	if (bShouldCut)
+	{
+		TestTrue(TEXT("the internal cutter fractures the cubes"), Made > 0);
+	}
+	else
+	{
+		TestEqual(TEXT("without PlanarCut no cells are reported"), Made, 0);
+		TestEqual(TEXT("the collection is unchanged"), Collection->Transform.Num(), Before);
+	}
 	return true;
 }
 
@@ -109,6 +160,15 @@ bool FMcpDestructionUndoTest::RunTest(const FString& Parameters)
 	for (int32 Index = 0; Index < 2; ++Index)
 	{
 		AStaticMeshActor* Piece = World->SpawnActor<AStaticMeshActor>(FVector(0.0, 0.0, 50.0 + 100.0 * Index), FRotator::ZeroRotator);
+		if (!TestNotNull(TEXT("a source actor was placed"), Piece))
+		{
+			if (Index > 0)
+			{
+				if (AActor* First = FindActorByNameInWorldForMcp(World, Labels[0], true)) World->EditorDestroyActor(First, false);
+			}
+			World->GetOutermost()->SetDirtyFlag(bWasDirty);
+			return false;
+		}
 		Piece->GetStaticMeshComponent()->SetStaticMesh(Cube);
 		Piece->SetActorLabel(Labels[Index]);
 		Asked.Add(MakeShared<FJsonValueString>(Labels[Index]));

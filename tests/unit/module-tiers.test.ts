@@ -174,6 +174,18 @@ void More() { if (McpLoadOptionalModule(TEXT("Niagara"))) { FModuleManager::Get(
     expect(checkTiers({ pluginDir }).violations).toEqual([]);
   });
 
+  it('an unreachable dependency needs a mandatory reach check for that import and a matching load gate', () => {
+    const reach = 'EngineWirePluginState.Brings(this, Target, "Dmx", "Dmx")';
+    const gated = { ...core, source: 'if (Modules.IsModuleLoaded(TEXT("Dmx"))) { Modules.LoadModule(TEXT("PackA")); }' };
+    for (const guard of [reach, `!${reach}`, `${reach} || bOther`, reach.replace('"Dmx"', '"Water"'), reach.replace('"Dmx")', '"Water")')]) {
+      for (const owner of [gated, gatingCore]) {
+        const build = rules(`bool bLinked = Detect(EngineDir, "API") && ${guard}; if (bLinked) { PrivateDependencyModuleNames.Add("Dmx"); }`);
+        const { pluginDir, engineRoot } = fixture([owner, { name: 'PackA', phase: 'None', build }]);
+        expect(checkTiers({ pluginDir, engineRoot }).violations.length, guard).toBe(guard === reach && owner === gated ? 0 : 1);
+      }
+    }
+  });
+
   it('finds a plugin EngineWire.uplugin lists turned off, which the plugin manager turns on anyway', () => {
     const { pluginDir, engineRoot } = fixture([core]);
     const path = join(pluginDir, 'EngineWire.uplugin');

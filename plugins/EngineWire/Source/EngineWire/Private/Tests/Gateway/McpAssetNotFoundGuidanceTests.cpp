@@ -7,6 +7,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/AutomationTest.h"
 #include "Testing/McpIsolatedTest.h"
@@ -111,6 +113,14 @@ bool FMcpActorNotFoundGuidanceTest::RunTest(const FString& Parameters)
 	const FString Lamp = Said(Guided(TEXT("mcpguidance lamp7")));
 	TestTrue(TEXT("one written another way is answered with its label: ") + Lamp, Lamp.Contains(TEXT("nearest labels: BP_McpGuidance_Lamp_07")));
 	TestEqual(TEXT("so is one asked for as an object"), Said(Guided(TEXT("mcpguidance lamp7"), TEXT("OBJECT_NOT_FOUND"), TEXT("objectPath"))), Lamp);
+	const auto Miss = Guided(TEXT("mcpguidance lamp7"), TEXT("NOT_FOUND"));
+	TestTrue(TEXT("a generic miss alone is not an actor lookup"), Said(Miss).IsEmpty());
+	Miss->SetStringField(TEXT("capabilityId"), TEXT("animation_physics.bind_groom"));
+	const auto Args = MakeShared<FJsonObject>();
+	Args->SetStringField(TEXT("actorName"), TEXT("mcpguidance lamp7"));
+	McpActorNotFoundGuidance::Add(Miss, Args);
+	TestEqual(TEXT("a groom miss suggests the actor without selecting it"), Said(Miss), Lamp);
+	TestEqual(TEXT("the refusal code is unchanged"), Miss->GetStringField(TEXT("errorCode")), FString(TEXT("NOT_FOUND")));
 	TestTrue(TEXT("nothing is said of one that is there"), Said(Guided(TEXT("McpGuidanceTwin"), TEXT("OBJECT_NOT_FOUND"))).IsEmpty());
 	for (AActor* Twin : Twins) World->DestroyActor(Twin);
 	return true;

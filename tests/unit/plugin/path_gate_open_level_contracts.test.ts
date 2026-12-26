@@ -336,7 +336,7 @@ describe('a path-restricted caller sees the open level only when it lies inside 
       'EngineWireCloth/Source/EngineWireCloth/Private/Cloth/McpClothMake.cpp': false,
       'EngineWireCloth/Source/EngineWireCloth/Private/Cloth/McpClothDataflow.cpp': false,
       'EngineWireFlesh/Source/EngineWireFlesh/Private/Flesh/McpFleshMake.cpp': false,
-      'EngineWireGroom/Source/EngineWireGroom/Private/Groom/McpGroomBind.cpp': true,
+      'EngineWire/Source/EngineWireGroom/Private/Groom/McpGroomBind.cpp': true,
       'EngineWire/Source/EngineWirePhysics/Private/Destruction/McpDestructionMake.cpp': true,
       'EngineWire/Source/EngineWireWorld/Private/Usd/McpUsdActions.cpp': true,
       'EngineWire/Source/EngineWireCinematics/Private/Replay/McpReplayFix.cpp': true,

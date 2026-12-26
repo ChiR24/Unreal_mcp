@@ -37,19 +37,25 @@ bool FSurface::Build(const FMeshDescription& Mesh, FName Slot)
 bool FSurface::Build(TArray<FVector3f> InPoints, TArray<int32> InIndices)
 {
 	Points = MoveTemp(InPoints);
-	Indices = MoveTemp(InIndices);
+	Indices.Reset(InIndices.Num());
+	Grid.Reset();
 	Normals.Reset();
 	CumulativeArea.Reset();
 	TotalArea = 0.0;
 	Bounds = FBox3f(ForceInit);
-	for (int32 Triangle = 0; Triangle < NumTriangles(); ++Triangle)
+	for (int32 I = 0; I + 2 < InIndices.Num(); I += 3)
 	{
-		const FVector3f& A = Points[Indices[3 * Triangle]];
-		const FVector3f& B = Points[Indices[3 * Triangle + 1]];
-		const FVector3f& C = Points[Indices[3 * Triangle + 2]];
-		const FVector3f Cross = FVector3f::CrossProduct(B - A, C - A);
-		Normals.Add(Cross.GetSafeNormal());
-		TotalArea += 0.5 * Cross.Size();
+		const FVector3f& A = Points[InIndices[I]];
+		const FVector3f& B = Points[InIndices[I + 1]];
+		const FVector3f& C = Points[InIndices[I + 2]];
+		// Match FStaticMeshOperations: Unreal's front normal uses the second edge first.
+		const FVector3f Cross = FVector3f::CrossProduct(C - A, B - A);
+		const float Squared = Cross.SizeSquared();
+		if (!FMath::IsFinite(Squared) || Squared < 1.e-8f) continue; // same squared tolerance as GetSafeNormal
+		const float TwiceArea = FMath::Sqrt(Squared);
+		Indices.Append(InIndices.GetData() + I, 3);
+		Normals.Add(Cross / TwiceArea);
+		TotalArea += 0.5 * TwiceArea;
 		CumulativeArea.Add(TotalArea);
 		Bounds += A;
 		Bounds += B;
@@ -64,7 +70,6 @@ bool FSurface::Build(TArray<FVector3f> InPoints, TArray<int32> InIndices)
 	const double Side = FMath::Pow(Size.X * Size.Y * Size.Z * 2.0 / FMath::Max(NumTriangles(), 1), 1.0 / 3.0);
 	Cells = FIntVector(FMath::Clamp(FMath::CeilToInt(Size.X / Side), 1, 64), FMath::Clamp(FMath::CeilToInt(Size.Y / Side), 1, 64), FMath::Clamp(FMath::CeilToInt(Size.Z / Side), 1, 64));
 	CellSize = FVector3f(Size.X / Cells.X, Size.Y / Cells.Y, Size.Z / Cells.Z);
-	Grid.Reset();
 	Grid.SetNum(Cells.X * Cells.Y * Cells.Z);
 	for (int32 Triangle = 0; Triangle < NumTriangles(); ++Triangle)
 	{
@@ -133,12 +138,9 @@ double FSurface::Nearest(const FVector3f& Point, FVector3f* OutClosest, FVector3
 					}
 					for (const int32 Triangle : Grid[CellIndex(FIntVector(X, Y, Z))])
 					{
-						if (Normals[Triangle].IsZero())
-						{
-							continue;
-						}
 						FVector3f Closest;
 						const double Distance = TriangleDistance(Triangle, Point, Closest);
+						if (!FMath::IsFinite(Distance)) continue;
 						const double Tie = 1e-4 * FMath::Max(1.0, Best);
 						if (Distance > Best + Tie)
 						{

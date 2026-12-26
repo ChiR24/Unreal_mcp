@@ -109,7 +109,7 @@ bool FMcpDescribeFamilyTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("%s: a describe of %s is that member"), *Record.Id, *Action),
 				Store.FindByParentAction(Record.Parent, Action) == &Record && !McpDescribedMember(Record, Action).IsEmpty());
 		}
-		TestEqual(FString::Printf(TEXT("%s: a call of its own only where the reply is one member's contract"), *Record.Id), Reply->HasField(TEXT("nextCall")), bPrimary);
+		TestEqual(FString::Printf(TEXT("%s: a call of its own only for a runnable member"), *Record.Id), Reply->HasField(TEXT("nextCall")), bPrimary && McpRunsOnThisEngine(Record));
 	}
 	TestTrue(TEXT("the catalog has long families"), Indexed > 20 && KeptWhole < 4);
 	AddInfo(FString::Printf(TEXT("%d long families: %d characters whole, %d as an index; %d more no shorter as one"), Indexed, Before, After, KeptWhole));

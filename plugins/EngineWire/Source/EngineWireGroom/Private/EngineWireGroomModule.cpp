@@ -1,8 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// EngineWire's bridge to HairStrands (EngineWireGroom.Build.cs says why it is a plugin of its own): grooms (animation_physics
-// verify_groom, make_groom, bind_groom). EngineWireCharacter keeps these actions' entries and refuses them while this
-// plugin is off; once it is on, they come here.
+// The core loads this module only where Unreal has started HairStrandsCore. Otherwise Character answers the actions.
 
 #include "Groom/McpGroom.h"
 #include "McpActionPack.h"
@@ -11,6 +9,7 @@
 class FEngineWireGroomModule final : public IModuleInterface
 {
 public:
+#if MCP_HAS_GROOM
 	virtual void StartupModule() override { Pack.Register(); }
 	virtual void ShutdownModule() override { Pack.Unregister(); }
 
@@ -20,6 +19,7 @@ private:
 		{TEXT("make_groom"), &McpGroom::HandleMakeGroom, {TEXT("HairStrands")}},
 		{TEXT("bind_groom"), &McpGroom::HandleBindGroom, {TEXT("HairStrands")}},
 	}};
+#endif
 };
 
 IMPLEMENT_MODULE(FEngineWireGroomModule, EngineWireGroom)

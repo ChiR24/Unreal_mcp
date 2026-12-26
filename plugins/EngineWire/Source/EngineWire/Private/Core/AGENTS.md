@@ -36,7 +36,7 @@ The wire contract is the 23 parent tools plus `console_command`. `InitializeHand
 `RegisterHandler()` is defined in the same file and refuses an invalid identifier or a duplicate. Bare action names are not registered.
 
 ## ADD A HANDLER
-1. Implement it in the matching `../Domains/<Domain>/` file and declare it on the subsystem; an action that needs an optional engine plugin goes in a domain pack's `FMcpActionPack` entry instead, or, when its code must link that plugin, in a bridge plugin beside EngineWire (`../../Public/McpActionPack.h`).
+1. Implement it in the matching `../Domains/<Domain>/` file and declare it on the subsystem. For an optional engine plugin, prefer a domain pack using reflection. A native dependency already reached through the descriptor can use a gated internal module (Groom, PlanarCut); otherwise use a separate bridge. `FMcpActionPack` registers real handlers ahead of fallbacks for dispatch and publishes missing adapter names for discovery.
 2. Reach it from its parent's handler, or add an `FSubRoute` when it is a sibling domain.
 3. Add the capability record on the TS side (`src/tools/catalog/capabilities/records/`) and regenerate.
 4. Defer editor work during package save, GC, async load or unsafe map transitions: always go through the queue.

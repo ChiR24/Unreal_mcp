@@ -11,6 +11,7 @@
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "Modules/ModuleManager.h"
+#include "McpActionPack.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 
 namespace
@@ -78,6 +79,7 @@ FString McpMissingCompiledFeature(const FMcpCapabilityRecord& Record)
 bool McpRunsOnThisEngine(const FMcpCapabilityRecord& Record)
 {
 	if (!McpSwitchedOff(Record).IsEmpty()) return false;
+	if (!FMcpActionPack::MissingAdapter(Record.Id).IsEmpty()) return false;
 	return McpMissingCompiledFeature(Record).IsEmpty() && McpMissingEngineRole(Record).IsEmpty();
 }
 
@@ -183,7 +185,8 @@ TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord
 	FString RoleWhy;
 	const FString Role = McpMissingEngineRole(Record, &RoleWhy);
 	const FString Off = McpSwitchedOff(Record);
-	const bool bRunsHere = Missing.IsEmpty() && Role.IsEmpty();
+	const FString Adapter = FMcpActionPack::MissingAdapter(Record.Id);
+	const bool bRunsHere = Missing.IsEmpty() && Role.IsEmpty() && Adapter.IsEmpty();
 	View->SetStringField(TEXT("status"), !bEnabled ? TEXT("disabled") : !Off.IsEmpty() ? TEXT("switched_off")
 		: bRunsHere ? TEXT("available") : TEXT("unavailable"));
 	TArray<FString> Reasons;
@@ -196,6 +199,8 @@ TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord
 	}
 	if (!Missing.IsEmpty()) Reasons.Add(TEXT("not_compiled"));
 	else if (!Role.IsEmpty()) Reasons.Add(TEXT("engine_role"));
+	if (!Adapter.IsEmpty()) Reasons.Add(TEXT("missing_adapter"));
+	if (!Adapter.IsEmpty()) View->SetStringField(TEXT("missingAdapter"), Adapter);
 	View->SetArrayField(TEXT("reasons"), McpHandlerUtils::ToJsonStringArray(Reasons));
 	if (!Missing.IsEmpty()) View->SetStringField(TEXT("missingFeature"), Missing);
 	if (Missing.IsEmpty() && !Role.IsEmpty())

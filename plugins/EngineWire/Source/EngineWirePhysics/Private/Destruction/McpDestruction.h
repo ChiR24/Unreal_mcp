@@ -10,6 +10,7 @@ class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 class UGeometryCollection;
 class UGeometryCollectionComponent;
+class UStaticMeshComponent;
 
 // Destruction and structural collapse (animation_physics verify_destruction, make_destructible, test_collapse). A
 // geometry collection is read as a structure: its leaf pieces, the contacts that glue them (the proximity the engine's
@@ -63,13 +64,17 @@ TArray<FTransform> GlobalTransforms(const FGeometryCollection& Collection);
 /** The support graph of Model; Removed (a piece index) is taken out with its contacts. */
 McpSupportGraph::FGraph Graph(const FModel& Model, int32 Removed = INDEX_NONE);
 
-/** Cuts each piece wider than MinCm into Cells Voronoi cells named after their source piece (none while the EngineWirePlanarCut bridge is off),
+/** Cuts each piece wider than MinCm into Cells Voronoi cells named after their source piece (none without a registered cutter),
  *  then hangs every leaf straight from the root. Answers the cells made. */
 int32 Cut(FGeometryCollection& Collection, int32 Cells, double MinCm, int32 Seed);
 
 /** The engine's proximity, with contact areas, kept as the connection graph Chaos simulates: corner and edge touches
  *  (under 2 cm2 of contact area) do not glue. */
 void Glue(FGeometryCollection& Collection);
+
+// Validate every input before creating a package. An instance batch cannot be converted as a single piece.
+bool CheckSource(const UStaticMeshComponent& Component, FString& Error, FString& Code);
+bool AppendSource(const UStaticMeshComponent& Component, const FTransform& Reference, UGeometryCollection& Asset, FGeometryCollection& Collection);
 
 // Every root bone of Collection put under one new root named RootName, the bones' own names kept.
 void ClusterUnderNewRoot(FGeometryCollection& Collection, FName RootName);

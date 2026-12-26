@@ -32,7 +32,11 @@ param(
     # must not boot a developer's real project: a saved layout holding the Fab
     # tab crashes the headless editor inside Epic's FFabBrowser::OpenTab, which
     # says nothing about this plugin.
-    [string]$Project = ''
+    [string]$Project = '',
+
+    # Assertions about an existing test configuration, never switches that enable plugins.
+    [ValidateSet('auto', 'on', 'off')][string]$ExpectGroom = 'auto',
+    [ValidateSet('auto', 'on', 'off')][string]$ExpectPlanarCut = 'auto'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -175,6 +179,7 @@ function Invoke-SmokeGate {
         # the queue drains instead of sitting in an idle editor loop forever.
         & $cmd "$target" `
             -ExecCmds="Automation RunTests EngineWire" `
+            -EngineWireExpectGroom=$ExpectGroom -EngineWireExpectPlanarCut=$ExpectPlanarCut `
             -TestExit="Automation Test Queue Empty" `
             -ReportExportPath="$report" `
             -ini:Engine:["$settings"]:ListenPorts=18090,18091 `
@@ -211,8 +216,18 @@ function Invoke-SmokeGate {
             $json = Get-Content $index -Raw | ConvertFrom-Json
             $passed = [int]$json.succeeded + [int]$json.succeededWithWarnings
             $failed = [int]$json.failed + [int]$json.notRun
+            $required = @('EngineWire.Gateway.AdapterDiscovery')
+            if ($ExpectGroom -eq 'on') { $required += 'EngineWire.Character.Groom', 'EngineWire.Character.GroomUndo' }
+            if ($ExpectPlanarCut -eq 'on') { $required += 'EngineWire.Physics.Destruction', 'EngineWire.Physics.DestructionUndo' }
+            $completed = @($json.tests | Where-Object { $_.state -in 'Success', 'Passed', 'SuccessWithWarnings' } | ForEach-Object { $_.fullTestPath })
+            foreach ($test in $required) {
+                if ($test -notin $completed) { $script:failures += "smoke:$Mode $test did not pass against $root" }
+            }
         }
         else {
+            if ($ExpectGroom -ne 'auto' -or $ExpectPlanarCut -ne 'auto') {
+                $script:failures += "smoke:$Mode missing report for requested adapter checks against $root"
+            }
             $results = Select-String -Path $log -Pattern 'Test Completed\. Result=\{(\w+)\}' -AllMatches
             $passed = @($results | Where-Object { $_.Matches[0].Groups[1].Value -match 'Passed|Success' }).Count
             $failed = @($results | Where-Object { $_.Matches[0].Groups[1].Value -notmatch 'Passed|Success' }).Count

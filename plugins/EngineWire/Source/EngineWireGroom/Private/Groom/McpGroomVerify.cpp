@@ -17,7 +17,7 @@ constexpr int32 SurfaceSamples = 5000;  // strands checked against the surface, 
 
 struct FTally
 {
-	int32 Points = 0, Degenerate = 0, Kinked = 0, Floating = 0, Buried = 0, Checked = 0;
+	int32 Points = 0, Degenerate = 0, Kinked = 0, Floating = 0, Buried = 0, Checked = 0, Failed = 0;
 	double Length = 0.0, MaxLength = 0.0, RootWidth = 0.0, TipWidth = 0.0, MaxRadius = 0.0, MaxGap = 0.0;
 };
 
@@ -25,7 +25,8 @@ FTally Tally(const FStrands& Strands, const FSurface* Surface, const FLimits& Li
 {
 	FTally Out;
 	const double CosKink = FMath::Cos(FMath::DegreesToRadians(Limits.KinkDeg));
-	const int32 Stride = FMath::Max(1, Strands.Num() / SurfaceSamples);
+	const int32 Samples = Surface ? FMath::Min(Strands.Num(), SurfaceSamples) : 0;
+	int32 Sample = 0;
 	int32 Offset = 0;
 	for (int32 Strand = 0; Strand < Strands.Num(); Offset += Strands.Counts[Strand++])
 	{
@@ -56,13 +57,22 @@ FTally Tally(const FStrands& Strands, const FSurface* Surface, const FLimits& Li
 			Out.RootWidth += 2.0 * Strands.Radius[Offset];
 			Out.TipWidth += 2.0 * Strands.Radius[Offset + Count - 1];
 		}
-		if (Surface && Count > 0 && Strand % Stride == 0)
+		// Spread the fixed budget over the group, including both ends. A short group is checked in full.
+		if (Sample < Samples && Strand == static_cast<int64>(Sample) * (Strands.Num() - 1) / FMath::Max(1, Samples - 1))
 		{
-			++Out.Checked;
+			++Sample;
+			if (Count == 0) continue;
 			const double Gap = FMath::Abs(Surface->Nearest(Strands.Points[Offset]));
+			const double Tip = Count > 1 ? Surface->Nearest(Strands.Points[Offset + Count - 1]) : 0.0;
+			if (!FMath::IsFinite(Gap) || !FMath::IsFinite(Tip) || Gap == TNumericLimits<double>::Max() || Tip == TNumericLimits<double>::Max())
+			{
+				++Out.Failed;
+				continue;
+			}
+			++Out.Checked;
 			Out.MaxGap = FMath::Max(Out.MaxGap, Gap);
 			Out.Floating += Gap > Limits.RootGapCm ? 1 : 0;
-			Out.Buried += Count > 1 && Surface->Nearest(Strands.Points[Offset + Count - 1]) < -Limits.RootGapCm ? 1 : 0;
+			Out.Buried += Tip < -Limits.RootGapCm ? 1 : 0;
 		}
 	}
 	return Out;
@@ -102,7 +112,8 @@ TSharedPtr<FJsonObject> Verify(const TArray<FGroup>& Groups, const FSurface* Sur
 		{
 			Add(TEXT("buried_strands"), FString::Printf(TEXT("%s: %d of %d strands checked end inside the mesh"), *Group.Name, T.Buried, T.Checked));
 		}
-		if (Group.bSimulate && Group.bImportedGuides && Group.Guides == 0)
+		if (T.Failed > 0) Add(TEXT("surface_query_failed"), Group.Name);
+		if (Group.bSimulate && Group.bMissingImportedGuides)
 		{
 			Add(TEXT("missing_guides"), FString::Printf(TEXT("%s: simulated on imported guides, but the groom holds none"), *Group.Name));
 		}
@@ -117,9 +128,8 @@ TSharedPtr<FJsonObject> Verify(const TArray<FGroup>& Groups, const FSurface* Sur
 		const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
 		Row->SetStringField(TEXT("group"), Group.Name);
 		Row->SetNumberField(TEXT("strands"), N);
-		// Imported guides are counted in the asset; generated ones are built from a share of the strands.
-		Row->SetNumberField(TEXT("guides"), Group.bImportedGuides ? Group.Guides : (N > 0 && Group.GuideDensity > 0.0 ? FMath::Max(1, FMath::RoundToInt(N * Group.GuideDensity)) : 0));
-		Row->SetStringField(TEXT("guideSource"), Group.bImportedGuides ? TEXT("imported") : TEXT("generated"));
+		if (Group.Guides != INDEX_NONE) Row->SetNumberField(TEXT("guides"), Group.Guides);
+		Row->SetStringField(TEXT("guideSource"), Group.GuideSource);
 		Row->SetNumberField(TEXT("points"), T.Points);
 		Row->SetNumberField(TEXT("avgLengthCm"), N ? Round(T.Length / N) : 0.0);
 		Row->SetNumberField(TEXT("maxLengthCm"), Round(T.MaxLength));
@@ -129,7 +139,7 @@ TSharedPtr<FJsonObject> Verify(const TArray<FGroup>& Groups, const FSurface* Sur
 		if (Surface)
 		{
 			Row->SetNumberField(TEXT("checkedOnSurface"), T.Checked);
-			Row->SetNumberField(TEXT("maxRootGapCm"), Round(T.MaxGap, 0.01));
+			if (T.Checked > 0) Row->SetNumberField(TEXT("maxRootGapCm"), Round(T.MaxGap, 0.01));
 			Row->SetNumberField(TEXT("buried"), T.Buried);
 		}
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
@@ -148,7 +158,8 @@ TSharedPtr<FJsonObject> Verify(const TArray<FGroup>& Groups, const FSurface* Sur
 	Report(Problems, TEXT("zero_width"), TEXT("Groups whose strands have no width."));
 	Report(Problems, TEXT("floating_roots"), TEXT("Roots off the mesh surface: the hair floats when bound to it."));
 	Report(Problems, TEXT("buried_strands"), TEXT("Strands ending inside the mesh: they show through and the simulation pushes them out."));
-	Report(Problems, TEXT("missing_guides"), TEXT("Simulated groups with no guides to simulate."));
+	Report(Problems, TEXT("missing_guides"), TEXT("Simulated groups set to use imported guides but holding none."));
+	Report(Problems, TEXT("surface_query_failed"), TEXT("Not all sampled points could be measured against the mesh."));
 	Report(Notes, TEXT("kinked_strands"), TEXT("Strands with sharp turns: they pop in the simulation."));
 	Report(Notes, TEXT("coarse_strands"), TEXT("Groups with under four points a strand: curls and the simulation need more."));
 	McpFindings::Finding(Notes, TEXT("no_surface"), Surface ? 0 : 1, TEXT("No mesh given: roots and buried strands were not checked."));

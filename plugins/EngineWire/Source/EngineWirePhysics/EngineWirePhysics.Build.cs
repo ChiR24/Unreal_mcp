@@ -19,10 +19,8 @@ using UnrealBuildTool;
  *
  * Geometry collections are engine modules (GeometryCollectionEngine, Chaos), linked always; the facades that keep a
  * structure's anchors and connection graph are detected from the engine's files (GC_STRUCTURE), and where they are
- * missing the destruction actions are refused with DESTRUCTION_NOT_BUILT. Voronoi cutting runs in the EngineWirePlanarCut
- * bridge plugin, which lists PlanarCut (enable_plugin PlanarCut turns both on); while it is off make_destructible keeps
- * each source piece whole. The handlers share EngineWire's private helpers (Foundation/, Core/): the inline ones
- * by header, the rest through ENGINEWIRE_API.
+ * missing the destruction actions are refused with DESTRUCTION_NOT_BUILT. Voronoi cutting lives in the separate
+ * EngineWirePlanarCut module; without it make_destructible accepts only whole pieces (cells 0 or 1).
  */
 public class EngineWirePhysics : ModuleRules
 {
@@ -33,7 +31,7 @@ public class EngineWirePhysics : ModuleRules
         PrivateIncludePaths.Add(Path.Combine(ModuleDirectory, "Private"));
         PrivateDependencyModuleNames.AddRange(new string[] {
             "Core", "CoreUObject", "Engine", "Json", "Projects", "UnrealEd", "AssetRegistry", "AssetTools", "EditorScriptingUtilities", "EngineWire", "RenderCore",
-            "PhysicsCore", "Chaos", "ChaosCore", "ChaosVehiclesCore", "GeometryCore", "GeometryCollectionEngine", "EngineWireASP"
+            "PhysicsCore", "Chaos", "ChaosCore", "ChaosVehiclesCore", "GeometryCore", "GeometryCollectionEngine", "MeshDescription", "EngineWireASP"
         });
 
         string EngineDir = Path.GetFullPath(Target.RelativeEnginePath);

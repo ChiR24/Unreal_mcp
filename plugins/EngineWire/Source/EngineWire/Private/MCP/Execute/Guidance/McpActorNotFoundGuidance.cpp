@@ -64,8 +64,14 @@ TArray<FString> Near(const FString& Name, int32 Max)
 
 void Add(const TSharedPtr<FJsonObject>& Receipt, const TSharedPtr<FJsonObject>& Arguments)
 {
-	FString Code;
-	const FString Name = Receipt.IsValid() && Arguments.IsValid() && Receipt->TryGetStringField(TEXT("errorCode"), Code) ? Named(Code, *Arguments) : FString();
+	FString Code, Id;
+	if (!Receipt.IsValid() || !Arguments.IsValid() || !Receipt->TryGetStringField(TEXT("errorCode"), Code)) return;
+	// Keep bind_groom's existing wire code. Only a missing actor (never a missing groom) has this code there.
+	if (Code == TEXT("NOT_FOUND") && Receipt->TryGetStringField(TEXT("capabilityId"), Id) && Id == TEXT("animation_physics.bind_groom"))
+	{
+		Code = TEXT("ACTOR_NOT_FOUND");
+	}
+	const FString Name = Named(Code, *Arguments);
 	if (Name.IsEmpty()) return;
 	// No label to search for: the player of a running game had no pawn just then, and the search this pointed at found nothing.
 	if (IsRole(Name))

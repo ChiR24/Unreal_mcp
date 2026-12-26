@@ -15,8 +15,8 @@ class UEngineWireSubsystem;
  * imports that plugin. Either a whole parent tool (EngineWirePCG links PCG and answers manage_pcg), or a set of actions
  * inside parent tools (the L3 packs such as EngineWireWorld add water and lane-graph actions to build_environment): a
  * pack registers once per tool it answers. The pack registers this feature from its StartupModule; EngineWire's
- * StartupModule loads it. A pack that links its engine plugin loads only where that plugin's module exists, as
- * EngineWireGameFeatures does; an L3 pack reaches its plugins by reflection, always loads, and refuses an action whose
+ * StartupModule loads it. A linked pack can load only with its engine module, as EngineWireGroom does;
+ * a pack that reaches its plugins by reflection always loads and refuses an action whose
  * plugin is off. Core keeps every parent tool's route: it asks the packs registered for the tool first (Claims), then the
  * tool's own handlers. Game thread only.
  */

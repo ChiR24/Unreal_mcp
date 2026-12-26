@@ -13,14 +13,15 @@ Area-specific guidance lives in nested `AGENTS.md` files (see **AREA GUIDES** be
 |   |-- services/            (1) # telemetry schema (a generator input)
 |   |-- tools/                   # catalog/ (records = contracts, generated/)
 |   `-- utils/                   # commands (console policy rules), config, logging, serialization, validation
-|-- plugins/EngineWire/          # the editor plugin, editor-only UE: 19 modules in EngineWire.uplugin
+|-- plugins/EngineWire/          # the editor plugin, editor-only UE: 21 modules in EngineWire.uplugin
 |   |-- Source/EngineWire/{Public,Private}/ # core: native MCP, WebSocket bridge, security, queue, handler table, most domains
 |   |-- Source/EngineWire<Pack>/  # domain packs: World, GameplayAI, Physics, Cinematics, Character, Rendering, Online, Infra (loaded in every project), PCG and OnlineSessions (only where their engine plugin is on)
 |   |-- Source/EngineWireFab/     # Fab asset-store adapter module (optional)
 |   |-- Source/EngineWireValidation/ # lint_blueprint's rules as a Data Validation validator
 |   |-- Source/EngineWireModularRig/, EngineWireFullBodyIK/ # the Character pack's Control Rig and Full Body IK solvers
+|   |-- Source/EngineWireGroom/, EngineWirePlanarCut/ # optional adapters for HairStrands and PlanarCut
 |   `-- Source/EngineWireASP/, EngineWireSpatial/, EngineWireClingo/, EngineWireManifold/ # answer set solver and spatial core, over vendored clingo and Manifold
-|-- plugins/EngineWire<Name>/     # 16 bridge plugins, off by default: the actions that link one optional engine plugin (DMX, Groom, USD, ZoneGraph, Epic's MCP...)
+|-- plugins/EngineWire<Name>/     # 14 bridge plugins, off by default: integrations that need separate plugin references (DMX, USD, ZoneGraph, Epic's MCP...)
 |-- plugins/EngineWireRuntime/ # opt-in DeveloperTool plugin (never in Shipping): loopback reads of, and key presses in, a running Development/Test game, started with -EngineWireRuntime
 |-- tests/                       # Vitest unit tests + the search eval
 |-- scripts/                     # generators, packaging, sync

@@ -2,7 +2,7 @@
 //
 // animation_physics make_destructible: static mesh actors that form a structure (walls, columns, a deck) become one
 // geometry collection that stands and collapses as a structure. Each source mesh is a piece, cut into Voronoi cells
-// where the EngineWirePlanarCut bridge is on; every piece hangs straight from the root, so the contacts between pieces are the glue.
+// where the PlanarCut module is available; every piece hangs straight from the root, so the contacts between pieces are the glue.
 // The engine's proximity, with contact areas from the convex hulls, is stored as the connection graph Chaos simulates,
 // so the strain a piece takes is shared by the area it touches its neighbours with (the material strength damage
 // model); the pieces that rest on the ground are anchored, and broken pieces are removed after a while. One undo step;
@@ -29,7 +29,6 @@
 #include "GeometryCollection/GeometryCollectionActor.h"
 #include "GeometryCollection/GeometryCollectionClusteringUtility.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
-#include "GeometryCollection/GeometryCollectionEngineConversion.h"
 #include "GeometryCollection/GeometryCollectionObject.h"
 #include "GeometryCollection/GeometryCollectionUtility.h"
 #include "Misc/PackageName.h"
@@ -103,8 +102,8 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 	const double MinPieceCm = FMath::Max(GetJsonNumberField(Payload, TEXT("minPieceCm"), 40.0), 1.0);
 	if (Cells >= 2 && !IMcpPlanarCut::Get())
 	{
-		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Nothing was made: cutting into %d cells needs EngineWire's PlanarCut bridge plugin "
-			"(EngineWirePlanarCut), which is off; enable_plugin PlanarCut turns it on. Pass cells 0 to keep each mesh one whole piece."), Cells),
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Nothing was made: cutting into %d cells needs PlanarCut support. "
+			"Enable Unreal's PlanarCut plugin and restart. If this build lacks the cutter, pass cells 0 or 1 to keep each mesh whole."), Cells),
 			TEXT("PLANARCUT_NOT_BUILT"));
 		return true;
 	}
@@ -119,11 +118,16 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s cannot hold the new asset: %s"), *PackageName, *Why), TEXT("INVALID_ARGUMENT"));
 		return true;
 	}
-	for (const AActor* Source : Sources)
+	if (Sources.ContainsByPredicate([](const AActor* Source) { return !McpCapabilityPrincipal::ActiveRequestPermitsObject(Source); }))
 	{
-		if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Source))
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("A source is outside the caller's paths. Nothing was changed."), TEXT("PATH_NOT_PERMITTED"));
+		return true;
+	}
+	for (const UStaticMeshComponent* Mesh : Meshes)
+	{
+		if (!CheckSource(*Mesh, Why, Code))
 		{
-			Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is in a level outside this caller's paths. Nothing was changed."), *Source->GetActorLabel()), TEXT("PATH_NOT_PERMITTED"));
+			Bridge.SendAutomationError(Socket, RequestId, Why, *Code);
 			return true;
 		}
 	}
@@ -160,17 +164,11 @@ bool HandleMakeDestructible(UEngineWireSubsystem& Bridge, const FString& Request
 		return true;
 	};
 	const TSharedPtr<FGeometryCollection, ESPMode::ThreadSafe> Collection = Asset->GetGeometryCollection();
-	TArray<FString> Labels;
 	for (const UStaticMeshComponent* Mesh : Meshes)
 	{
-		const FTransform Local = Mesh->GetComponentTransform().GetRelativeTransform(Reference);
-		const TArray<UMaterialInterface*> Materials = Mesh->GetMaterials();
-		Asset->GeometrySource.Emplace(FSoftObjectPath(Mesh->GetStaticMesh()), Local, TArray<TObjectPtr<UMaterialInterface>>(Materials), false, false);
-		const int32 First = Collection->Transform.Num();
-		FGeometryCollectionEngineConversion::AppendStaticMesh(Mesh->GetStaticMesh(), Materials, Local, Asset, false, false, false, false);
-		for (int32 Bone = First; Bone < Collection->Transform.Num(); ++Bone)
+		if (!AppendSource(*Mesh, Reference, *Asset, *Collection))
 		{
-			Collection->BoneName[Bone] = Mesh->GetOwner()->GetActorLabel();
+			return Abandon(TEXT("A source mesh could not be converted to a geometry collection piece."), TEXT("NOT_A_STATIC_MESH"));
 		}
 	}
 	Asset->InitializeMaterials(false);

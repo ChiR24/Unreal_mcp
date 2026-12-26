@@ -155,6 +155,14 @@ function guardPlugins(guard) {
   return [...guard.matchAll(/\bEnabled\s*\(\s*Project\s*,[^,()]*,\s*"([^"]+)"/g)].map((m) => m[1]);
 }
 
+// A positive, mandatory Brings guard excludes this import on engines without the dependency chain. It must
+// name both the plugin and the imported module; an unrelated or conditional check does not count.
+function guardedByReach(guard, plugin, module) {
+  if (/[!|?:]/.test(guard)) return false;
+  const reach = /(?:^|&&)\s*\(*\s*EngineWirePluginState\.Brings\(\s*this\s*,\s*Target\s*,\s*"(\w+)"\s*,\s*"(\w+)"\s*\)\s*\)*(?=\s*(?:&&|$))/g;
+  return [...guard.matchAll(reach)].some((match) => match[1] === plugin && match[2] === module);
+}
+
 /**
  * How the core's *Module.cpp files load each module: module -> { gates, ungated }. gates holds the modules and plugins
  * named in the if around a LoadModule(TEXT("Module")) (McpLoadOptionalModule, ModuleExists, IsModuleLoaded,
@@ -191,9 +199,9 @@ function engineModules(engineRoot) {
   const references = new Map();
   walk(join(engine, 'Plugins'), (path, name) => {
     if (!name.endsWith('.uplugin')) return;
-    let refs = [];
+    let refs;
     try {
-      refs = JSON.parse(readFileSync(path, 'utf8')).Plugins ?? [];
+      refs = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')).Plugins ?? [];
     } catch {
       refs = [];
     }
@@ -310,7 +318,7 @@ export function checkTiers({ pluginDir = PLUGIN_DIR, engineRoot } = {}) {
         } else if (!named.length && !gates) unclassified.push(`${name} -> ${dep.name} (guarded)`);
       } else if (!found) {
         if (!dep.guarded) violations.push(`${name} -> ${dep.name}: no such module in the engine`);
-      } else if (found.kind === 'plugin' && !reached.has(found.plugin)) {
+      } else if (found.kind === 'plugin' && !reached.has(found.plugin) && !guardedByReach(guard, found.plugin, dep.name)) {
         violations.push(`${name} -> ${dep.name}: links the engine plugin ${found.plugin}, which EngineWire.uplugin does not list (UBT warns; move the actions into a bridge plugin that lists it)`);
       } else if (found.kind === 'plugin' && !required.has(found.plugin)) {
         // A module loaded only where the plugin's module loads may link it outright (EngineWireValidation, whose

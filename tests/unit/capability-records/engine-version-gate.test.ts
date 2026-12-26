@@ -103,7 +103,9 @@ describe('availability.roles', () => {
     expect(read('Execute', 'McpNativeGatewayValidation.cpp')).toContain('McpCheckEditorStateGate(*Request.Record, GateCode, GateMessage, Context.Caller, Context.Client)');
     expect(read('Gateway', 'McpNativeGatewayCatalog.cpp').replace(/\r\n/gu, '\n')).toContain('if (!bEnabled || !McpRunsOnThisEngine(Record))\n\t{\n\t\tRow->SetBoolField(TEXT("runnable"), false);');
     expect(read('Gateway', 'McpNativeGatewaySearch.cpp')).toContain('McpRunsOnThisEngine(*Scored[0].Record);');
-    expect(read('Gateway', 'McpNativeGatewayDescribe.cpp')).toContain('bAvailable && McpRunsOnThisEngine(Record)');
+    const describe = read('Gateway', 'McpNativeGatewayDescribe.cpp');
+    expect(describe).toContain('McpCapabilityAvailabilityView(Record, bAvailable)');
+    expect(describe).toMatch(/bRunnable = Availability->GetStringField\(TEXT\("status"\)\) == TEXT\("available"\)[\s\S]*else if \(bRunnable\)[\s\S]*GatewayBuildNextCall\(TEXT\("execute"\)[\s\S]*SetBoolField\(TEXT\("runnable"\), bRunnable\)/u);
     expect(read('Gateway', 'McpNativeGatewayDescribeOverview.cpp')).toContain('McpRunsOnThisEngine(*Record)');
   });
 });

@@ -7,10 +7,8 @@ using UnrealBuildTool;
  * The Character domain pack (v2 L3): facial animation (verify, clean, retarget and lip-sync: engine only), auto-rigging
  * and hard-surface modeling. The modular rig assembly and the foot lock's Full Body IK link Control Rig and the IK Rig,
  * so their engine half is in the EngineWireModularRig and EngineWireFullBodyIK modules (Public/McpRigSolvers.h). Grooms
- * (animation_physics verify_groom, make_groom, bind_groom) and Mutable customizable objects (verify_customizable_object,
- * make_customizable_object) link their plugins, so they run in the EngineWireGroom and EngineWireMutable bridge
- * plugins, which list HairStrands and Mutable; this pack refuses them with GROOM_NOT_BUILT and MUTABLE_NOT_BUILT while
- * that bridge is off.
+ * use EngineWireGroom, an internal module loaded only after HairStrandsCore. Mutable customizable objects still
+ * use the separate EngineWireMutable plugin. Neither dependency is linked here.
  *
  * The handlers share EngineWire's private helpers (Foundation/, Core/): the inline ones by header, the rest through
  * ENGINEWIRE_API.

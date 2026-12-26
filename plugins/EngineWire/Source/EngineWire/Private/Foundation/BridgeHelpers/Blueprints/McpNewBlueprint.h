@@ -4,6 +4,7 @@
 #include "Engine/Blueprint.h"
 #include "Factories/BlueprintFactory.h"
 #include "Runtime/Launch/Resources/Version.h"
+#include "UObject/Package.h"
 
 // A new Blueprint of ParentClass named Name in Package, made by the editor's Blueprint factory as the Content Browser
 // makes one, or null when the factory refuses. Type Interface makes a Blueprint Interface where the factory takes a type

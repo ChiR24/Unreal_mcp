@@ -75,13 +75,27 @@ describe('module rules', () => {
     expect(rules).not.toMatch(/MCP_STRICT_(WARNINGS|DEPRECATIONS)/);
   });
 
+  it('ships gated editor adapters without adding plugin references or automatic loading phases', () => {
+    const descriptor = JSON.parse(readFileSync(join(pluginsRoot, 'EngineWire/EngineWire.uplugin'), 'utf8')) as {
+      Modules: { Name: string; LoadingPhase: string; Type: string }[]; Plugins: { Name: string }[];
+    };
+    for (const [name, dependency] of [['EngineWireGroom', 'HairStrands'], ['EngineWirePlanarCut', 'PlanarCut']] as const) {
+      expect(descriptor.Modules.filter((entry) => entry.Name === name)).toEqual([
+        expect.objectContaining({ Type: 'Editor', LoadingPhase: 'None' }),
+      ]);
+      expect(existsSync(join(pluginsRoot, 'EngineWire/Source', name, `${name}.Build.cs`))).toBe(true);
+      expect(existsSync(join(pluginsRoot, name, `${name}.uplugin`))).toBe(false);
+      expect(descriptor.Plugins.map((entry) => entry.Name)).not.toContain(dependency);
+    }
+  });
+
   it('keeps required bridge dependencies visible to the loader and McpBridgeMissingPlugins', () => {
     for (const [bridge, required] of Object.entries({
       GameFeatures: ['GameFeatures'], RigLogic: ['RigLogic', 'DNACalib', 'MetaHumanSDK', 'MetaHumanCoreTech'],
       Cloth: ['ChaosClothAsset', 'ChaosCloth'], DMX: ['DMXEngine', 'DMXProtocol'], Flesh: ['ChaosFlesh', 'TetMeshing'],
       EpicMcp: ['ModelContextProtocol', 'ToolsetRegistry'], USDStage: ['USDImporter', 'EngineWireUSD'],
-      ChaosCache: ['ChaosCaching'], Groom: ['HairStrands'], LiveLink: ['LiveLink'], Mutable: ['Mutable'],
-      NDisplay: ['nDisplay'], PlanarCut: ['PlanarCut'], TextureGraph: ['TextureGraph'], ZoneGraph: ['ZoneGraph'],
+      ChaosCache: ['ChaosCaching'], LiveLink: ['LiveLink'], Mutable: ['Mutable'],
+      NDisplay: ['nDisplay'], TextureGraph: ['TextureGraph'], ZoneGraph: ['ZoneGraph'],
     })) {
       const name = `EngineWire${bridge}`;
       const { Plugins } = JSON.parse(readFileSync(join(pluginsRoot, name, `${name}.uplugin`), 'utf8')) as {

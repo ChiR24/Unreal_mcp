@@ -268,30 +268,6 @@ public class EngineWire : ModuleRules {
 
 }
 
-// Whether the project turns a plugin on, shared by the EngineWire modules that link an optional plugin's modules. UBT's
-// own rule: the project's reference to the plugin decides; without one, an engine plugin marked EnabledByDefault is on
-// (unless the project sets DisableEnginePluginsByDefault). Reading only the references missed every plugin an engine
-// turns on by default (PCG in 5.8.3), so the pack built without it while the editor loaded the plugin.
-internal static class EngineWirePluginState {
-    private static readonly System.Collections.Generic.Dictionary<string, bool> DefaultOn = new System.Collections.Generic.Dictionary<string, bool>();
-
-    public static bool Enabled(ProjectDescriptor Project, string EngineDir, string Name) {
-        PluginReferenceDescriptor Reference = Project?.Plugins?.FirstOrDefault(Each => string.Equals(Each.Name, Name, StringComparison.OrdinalIgnoreCase));
-        if (Reference != null) return Reference.bEnabled;
-        object bDisabled = Project?.GetType().GetField("DisableEnginePluginsByDefault")?.GetValue(Project);
-        if (bDisabled is bool && (bool)bDisabled) return false;
-        // The engine plugin's own descriptor: Engine/Plugins/**/<Name>.uplugin with "EnabledByDefault": true.
-        string Key = EngineDir + "|" + Name.ToLowerInvariant();
-        if (!DefaultOn.ContainsKey(Key)) {
-            string PluginsDir = Path.Combine(EngineDir, "Plugins");
-            string Descriptor = Directory.Exists(PluginsDir) ? Directory.EnumerateFiles(PluginsDir, Name + ".uplugin", SearchOption.AllDirectories).FirstOrDefault() : null;
-            bool bValue;
-            DefaultOn[Key] = Descriptor != null && JsonObject.Read(new FileReference(Descriptor)).TryGetBoolField("EnabledByDefault", out bValue) && bValue;
-        }
-        return DefaultOn[Key];
-    }
-}
-
 // Bridge plugins may compile in a separate rules assembly. Only they use this public entry point.
 public static class EngineWireFeatures {
     public static bool Detect(ModuleRules Rules, string EngineDir, string Name) {

@@ -12,7 +12,10 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "UObject/UObjectGlobals.h"
+#include "Engine/SkeletalMesh.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
@@ -41,22 +44,51 @@ bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 	}
 	UWorld* World = Edit.World;
 	const FString GroomPath = GetJsonStringField(Payload, TEXT("groomPath"));
-	UGroomAsset* Groom = Cast<UGroomAsset>(UEditorAssetLibrary::LoadAsset(GroomPath));
+	UGroomAsset* Groom = Cast<UGroomAsset>(McpLoadAsset(GroomPath));
 	if (!Groom)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No groom asset at '%s'."), *GroomPath), TEXT("ASSET_NOT_FOUND"));
 		return true;
 	}
 	const FString ActorName = GetJsonStringField(Payload, TEXT("actorName"));
-	AActor* Actor = FindActorByNameInWorldForMcp(World, ActorName, false);
-	USkeletalMeshComponent* Body = Actor ? Actor->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
-	USkeletalMesh* Mesh = Body ? Body->GetSkeletalMeshAsset() : nullptr;
-	if (!Mesh)
+	AActor* Actor = FindActorByNameInWorldForMcp(World, ActorName, true);
+	if (!Actor)
 	{
-		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is no actor with a skeletal mesh to bind the groom to."), *ActorName), Actor ? TEXT("INVALID_ARGUMENT") : TEXT("NOT_FOUND"));
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("Name one character by its exact label, object name or actor path."), TEXT("NOT_FOUND"));
+		return true;
+	}
+	const FString Wanted = GetJsonStringField(Payload, TEXT("componentName"), TEXT("Groom"));
+	if (Wanted.IsEmpty() || Wanted.Len() >= NAME_SIZE || Wanted.Equals(TEXT("None"), ESearchCase::IgnoreCase) || !FName::IsValidXName(Wanted, INVALID_OBJECTNAME_CHARACTERS))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("componentName must be a valid object name."), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
+	// NewObject shares the actor's namespace with every subobject, including ones awaiting collection.
+	const FName ComponentName(*Wanted);
+	UObject* Existing = StaticFindObjectFast(nullptr, Actor, ComponentName);
+	UGroomComponent* Component = Cast<UGroomComponent>(Existing);
+	if (Existing && (!IsValid(Component) || Component->GetOwner() != Actor || !Component->IsRegistered()))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("componentName is taken by an object that cannot be reused. Choose another name."), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
+	USkeletalMeshComponent* Body = Actor->FindComponentByClass<USkeletalMeshComponent>();
+	USkeletalMesh* Mesh = Body ? Body->GetSkeletalMeshAsset() : nullptr;
+	if (!IsValid(Mesh) || (Component && Component->GetAttachParent() != Body))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("The actor needs a skeletal mesh and an existing groom must already be attached to it."), TEXT("INVALID_ARGUMENT"));
+		return true;
+	}
+	if (!McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Mesh) || !McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Groom))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, TEXT("The binding would reference content outside the caller's paths."), TEXT("PATH_NOT_PERMITTED"));
 		return true;
 	}
 
+	// Building and saving the binding can pump editor callbacks. A captured component may have been replaced.
+	const TWeakObjectPtr<AActor> Target(Actor);
+	const TWeakObjectPtr<USkeletalMeshComponent> TargetBody(Body);
+	const TWeakObjectPtr<UGroomComponent> Previous(Component);
 	FString PackageName = GetJsonStringField(Payload, TEXT("bindingPath"), Groom->GetPackage()->GetName() + TEXT("_Binding"));
 	if (!FPackageName::IsValidLongPackageName(PackageName))
 	{
@@ -101,16 +133,16 @@ bool HandleBindGroom(UEngineWireSubsystem& Bridge, const FString& RequestId, con
 	Binding->MarkPackageDirty();
 	const bool bSaved = McpSafeAssetSave(Binding);
 
+	if (!Target.IsValid() || !TargetBody.IsValid() || Body->GetSkeletalMeshAsset() != Mesh ||
+		StaticFindObjectFast(nullptr, Actor, ComponentName) != Existing ||
+		(Component && (!Previous.IsValid() || !Component->IsRegistered() || Component->GetAttachParent() != Body)))
+	{
+		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("The target changed while building %s. The binding was created but no component was changed."), *Binding->GetPathName()), TEXT("STALE_STATE"));
+		return true;
+	}
 	// The step holds the groom component. The new asset, saved, is no part of it: undo would leave it dead over its file.
 	const FScopedTransaction Transaction(NSLOCTEXT("EngineWire", "BindGroom", "Bind Groom"));
-	// The groom component: the one of that name on the actor, or a new one on the mesh.
-	const FName ComponentName(*GetJsonStringField(Payload, TEXT("componentName"), TEXT("Groom")));
 	Actor->Modify();
-	UGroomComponent* Component = nullptr;
-	for (UGroomComponent* Each : TInlineComponentArray<UGroomComponent*>(Actor))
-	{
-		Component = Each->GetFName() == ComponentName ? Each : Component;
-	}
 	const bool bCreated = Component == nullptr;
 	if (bCreated)
 	{
