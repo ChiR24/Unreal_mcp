@@ -39,6 +39,8 @@ struct FMcpUnknownActionGuide
 	TSharedPtr<FJsonObject> NextCall;
 	/** " 'x' is a <tool> action." when another tool owns the name, else empty. */
 	FString Hint;
+	/** The space an unknown capability was named in (inspect, blueprint): what a search finds there is suggested first. */
+	FString Space;
 };
 
 /**

@@ -142,7 +142,7 @@ FMcpUnknownActionGuide GatewayGuideUnknownCapability(const FString& Capability, 
 	Guide.Suggestions = Guide.Suggestions.Num() > 0 ? GatewayClosestMatches(Id, Guide.Suggestions, 3) : GatewayClosestMatches(Id, Ids, 3);
 	// A verb alone acts on what its own space holds: asset.save was answered with manage_level.save, and the next call saved the
 	// level. With what it was to act on it is searched for: save asset.
-	const FString Space = Id.LeftChop(Action.Len() + 1);
+	const FString Space = Guide.Space = Id.LeftChop(Action.Len() + 1);
 	FString Noun = Space;
 	const bool bOfThings = Noun.RemoveFromStart(TEXT("manage_")) || (Space != TEXT("control_editor") && Space != TEXT("system_control") && Space != TEXT("inspect"));
 	const bool bOther = bOfThings && !Action.Contains(TEXT("_")) && Ids.ContainsByPredicate([&Space](const FString& Each) { return Each.StartsWith(Space + TEXT(".")); }) &&

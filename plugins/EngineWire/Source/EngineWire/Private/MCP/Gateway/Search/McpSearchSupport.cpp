@@ -1,6 +1,7 @@
 #include "MCP/Gateway/Search/McpSearchSupport.h"
 
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Gateway/McpNativeGatewayCanonicalJson.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
@@ -38,12 +39,28 @@ void SuggestBySearch(FMcpUnknownActionGuide& Guide)
 {
 	FMcpDiscoveryQuery Input;
 	if (!Guide.NextCall.IsValid() || !Guide.NextCall->TryGetStringField(TEXT("query"), Input.Query)) return;
-	Input.Limit = 3;
-	const TSharedPtr<FJsonObject> Page = McpGatewaySearchCapabilities(Input, FMcpCapabilityStore::Get(), [](const FString&) { return true; });
-	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
-	if (!Page.IsValid() || !Page->TryGetArrayField(TEXT("results"), Rows) || Rows->Num() == 0) return;
-	Guide.Suggestions.Reset();
-	for (const TSharedPtr<FJsonValue>& Row : *Rows) Guide.Suggestions.Add(Row->AsObject()->GetStringField(TEXT("capability")));
+	const auto Find = [&Input](int32 Limit)
+	{
+		TArray<FString> Ids;
+		Input.Limit = Limit;
+		const TSharedPtr<FJsonObject> Page = McpGatewaySearchCapabilities(Input, FMcpCapabilityStore::Get(), [](const FString&) { return true; });
+		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+		if (!Page.IsValid() || !Page->TryGetArrayField(TEXT("results"), Rows)) return Ids;
+		for (const TSharedPtr<FJsonValue>& Row : *Rows) Ids.Add(Row->AsObject()->GetStringField(TEXT("capability")));
+		return Ids;
+	};
+	TArray<FString> Found = Find(3);
+	// inspect.trace is a line trace, whatever the profiler calls a trace: the best the name's own space has goes first.
+	Input.Tool = FMcpCanonicalRecordIndex::Get().ResolveToolNamespace(Guide.Space);
+	Input.bHasTool = !Input.Tool.IsEmpty();
+	const TArray<FString> Own = Input.bHasTool ? Find(1) : TArray<FString>();
+	if (Own.Num() > 0)
+	{
+		Found.Remove(Own[0]);
+		Found.Insert(Own[0], 0);
+		Found.SetNum(FMath::Min(3, Found.Num()));
+	}
+	Guide.Suggestions = Found.Num() > 0 ? Found : Guide.Suggestions;
 }
 
 // The offset a nextCursor names, "c:<offset>". At most 9 digits, so the
