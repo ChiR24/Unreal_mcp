@@ -121,12 +121,12 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
 
     // A component a failed script had added, compiled and saved leaves its name free: the class kept it, so the next "A" became
     // "A_1" and what was to go under "A" failed. One plain undo compiles nothing, and says so: it puts back "up to date" too.
-    const TCHAR* const Adds = TEXT(R"((blueprint.edit_scs :edit "modify" :blueprintPath "%s" :applyAndSave true :operations (list (obj :type "add_component" :componentName "A" :componentClass "SceneComponent") (obj :type "add_component" :componentName "B" :componentClass "SceneComponent" :attachTo "A"))))");
+    const FString Adds = FString(TEXT(R"((blueprint.edit_scs :edit "modify" :blueprintPath "%s" :applyAndSave true :operations (list (obj :type "add_component" :componentName "A" :componentClass "SceneComponent") (obj :type "add_component" :componentName "B" :componentClass "SceneComponent" :attachTo "A"))))")).Replace(TEXT("%s"), *Path);
     const auto InClass = [Blueprint](const TCHAR* Name) { return Blueprint->GeneratedClass && Blueprint->GeneratedClass->FindPropertyByName(Name) != nullptr; };
-    Payload->SetStringField(TEXT("script"), FString::Printf(Adds, *Path) + TEXT("\n(control_actor.get_transform :actorName \"NoSuchActorToTry\")"));
+    Payload->SetStringField(TEXT("script"), Adds + TEXT("\n(control_actor.get_transform :actorName \"NoSuchActorToTry\")"));
     const FMcpCapturedResponse Took = Answer();
     TestTrue(FString::Printf(TEXT("the class goes back with the components (%s)"), *Took.Message), Took.ErrorCode == TEXT("ACTOR_NOT_FOUND") && !InClass(TEXT("A")) && !InClass(TEXT("B")));
-    Payload->SetStringField(TEXT("script"), FString::Printf(Adds, *Path));
+    Payload->SetStringField(TEXT("script"), Adds);
     const FMcpCapturedResponse Again = Answer();
     TestTrue(FString::Printf(TEXT("the same two go in under their names (%s)"), *Again.Message), Again.bSuccess && InClass(TEXT("A")) && InClass(TEXT("B")) && !InClass(TEXT("A_1")));
     const TSharedPtr<FJsonObject> Undo = MakeShared<FJsonObject>();
