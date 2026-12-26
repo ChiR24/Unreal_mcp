@@ -77,6 +77,7 @@ FString TakeKeys(const TSharedPtr<FJsonObject>& Payload, TArray<FKeyInUse>& Out)
         Key.Hold = FMath::Clamp(GetJsonNumberField(Said, TEXT("holdSeconds"), 0.3), 0.02, Key.Every * 0.9);
         Key.NextAt = Key.Every * 0.5;
     }
+    // mcp-cap: input (none, or more keys than a player has fingers for, is refused)
     if (Out.Num() == 0 || Out.Num() > MaxKeys)
     {
         return FString::Printf(TEXT("hold and tap name the keys to play with, 1 to %d of them: hold [\"D\"], tap [{\"key\":\"SpaceBar\",\"everySeconds\":1.2}]."), MaxKeys);

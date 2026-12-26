@@ -175,6 +175,7 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
       Bytes = Jpeg->GetCompressed(SheetJpegQuality);
     }
   }
+  // mcp-cap: input (a sheet too large to hand back is refused, with the way to a smaller one)
   if (Bytes.Num() == 0 || Bytes.Num() > MaxSheetBytes) {
     return Fail(FString::Printf(TEXT("The sheet of %d pictures at %d x %d is past the 3 MB an image is handed back at: pass a smaller resolution."),
                                 Pictures.Num(), Width, Height), TEXT("IMAGE_TOO_LARGE"));
