@@ -174,9 +174,17 @@ bool HandleConnectNodes(UEngineWireSubsystem* Bridge, const FString& RequestId, 
       if (Material) {
         if (FExpressionInput* MainInput = GetMainMaterialInput(Material, InputName)) {
           Wire(*MainInput);
+          // Displacement moves the surface only of a material whose tessellation is on, a box of its own in the editor (from UE 5.4).
+          const FBoolProperty* Tessellates = InputName == TEXT("Displacement") ? FindFProperty<FBoolProperty>(UMaterial::StaticClass(), TEXT("bEnableTessellation")) : nullptr;
+          const bool bTurnedOn = Tessellates && !Tessellates->GetPropertyValue_InContainer(Material);
+          if (bTurnedOn) {
+            Tessellates->SetPropertyValue_InContainer(Material, true);
+          }
           FINALIZE_HOST();
           Bridge->SendAutomationResponse(Socket, RequestId, true,
-                                 TEXT("Connected to main material node."), McpMaterialHostResult(HostOuter));
+                                 bTurnedOn ? TEXT("Connected to main material node. The material's tessellation (bEnableTessellation) is on now, without which Displacement moves nothing. "
+                                                  "It shows on Nanite meshes, as far as DisplacementScaling says (Magnitude in cm, Center from 0 to 1: inspect set_property).")
+                                           : TEXT("Connected to main material node."), McpMaterialHostResult(HostOuter));
         } else {
           Bridge->SendAutomationError(
               Socket, RequestId,

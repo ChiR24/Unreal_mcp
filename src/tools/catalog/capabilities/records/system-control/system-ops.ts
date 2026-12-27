@@ -882,7 +882,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'configure_rendering',
     domain: 'project',
     family: 'project',
-    topics: ['render settings', 'rendering settings', 'lumen', 'virtual shadow maps', 'anti aliasing', 'tsr', 'hardware ray tracing', 'mesh distance fields', 'megalights', 'default bloom', 'auto exposure', 'motion blur'],
+    topics: ['render settings', 'rendering settings', 'lumen', 'virtual shadow maps', 'anti aliasing', 'tsr', 'hardware ray tracing', 'mesh distance fields', 'megalights', 'enable megalights', 'default bloom', 'auto exposure', 'motion blur'],
     summary: 'Set or read the project\'s rendering methods by plain name: global illumination and reflections (lumen, screen_space, none), shadows (virtual, maps), anti-aliasing (tsr, taa, fxaa, msaa, none), hardware ray tracing, mesh distance fields, MegaLights, and the default bloom, auto exposure and motion blur. Each change is saved to DefaultEngine.ini and applied live where its console variable allows; the reply reads every setting back and lists the ones that wait for an editor restart.',
     whenToUse: ['A project must switch to or away from Lumen, virtual shadow maps or TSR, or turn hardware ray tracing or distance fields on.', 'A stylized game must drop the default auto exposure, bloom or motion blur.', 'The current rendering methods must be read (send no setting).'],
     whenNotToUse: ['One post-process volume or camera must look different (use build_environment configure_post_process).', 'Any other project setting (use set_project_setting).'],

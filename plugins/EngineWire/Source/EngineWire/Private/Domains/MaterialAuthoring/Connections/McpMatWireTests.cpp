@@ -78,6 +78,13 @@ bool FMcpMatWireTest::RunTest(const FString& Parameters)
             Said += GetJsonStringField(Row->AsObject(), TEXT("targetInput")) + TEXT("=") + GetJsonStringField(Row->AsObject(), TEXT("sourceChannels"), TEXT("all")) + TEXT(" ");
         }
         TestEqual(TEXT("which node_connections tells"), Said, FString(TEXT("Tint=all T=G VA=A ")));
+
+        if (const FBoolProperty* Tessellates = FindFProperty<FBoolProperty>(UMaterial::StaticClass(), TEXT("bEnableTessellation")))
+        {
+            const FMcpCapturedResponse Moved = Call(TEXT("connect_nodes"), FString::Printf(TEXT(R"("sourceNodeId": "%s", "sourcePin": "A", "targetNodeId": "Main", "targetPin": "Displacement")"), *Color));
+            TestTrue(FString::Printf(TEXT("a wire to Displacement switches on what makes it move the surface (%s)"), *Moved.Message),
+                     Moved.bSuccess && Tessellates->GetPropertyValue_InContainer(Material) && Moved.Message.Contains(TEXT("DisplacementScaling")));
+        }
     }
     Material->ClearFlags(RF_Public | RF_Standalone);
     Material->GetPackage()->SetDirtyFlag(false);

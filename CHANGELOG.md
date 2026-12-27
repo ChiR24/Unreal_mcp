@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Screenshots** taken right after a camera jump wait for the meshes and textures of the new view; they came out coarse and blurred.
 - **Widget trees** (`add_panel_widget`): the `padding` in the slot of a Border's child reaches the Border, which draws by its own.
 - **Static parts**: a component added as `Static` to an empty actor stood at the level's origin, attached to nothing. The actor's root is made static with it; on a part that moves it is refused with the reason.
+- **Displacement**: a wire to a material's `Displacement` input also turns the material's tessellation on. Without it the surface did not move, and nothing said so.
 - **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).
 - **Memory**: a long set of imports lets go of the finished models nothing uses, and the warning of little memory names `reload` before a restart.
 - **Nanite meshes**: `inspect_object` gives their own triangle count (`naniteTriangleCount`) beside the fallback's, and a translucent material given to one is warned of.
