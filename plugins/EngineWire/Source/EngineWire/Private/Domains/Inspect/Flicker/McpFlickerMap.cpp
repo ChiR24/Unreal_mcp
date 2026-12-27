@@ -88,6 +88,7 @@ TArray<FSpot> FMap::Spots(int32 Most) const
         FSpot& Spot = Out.AddDefaulted_GetRef();
         Spot.Box = FIntRect(Full, FIntPoint::ZeroValue);
         int32 Total = 0;
+        FVector2D Middle = FVector2D::ZeroVector;
         TArray<int32> Open = {First};
         Count[First] = 0;
         while (Open.Num() > 0)
@@ -107,6 +108,7 @@ TArray<FSpot> FMap::Spots(int32 Most) const
                     }
                     ++Total;
                     const FIntPoint Pixel(X * Cell, Y * Cell);
+                    Middle += FVector2D(Pixel);
                     Spot.Box.Min = Spot.Box.Min.ComponentMin(Pixel);
                     Spot.Box.Max = Spot.Box.Max.ComponentMax(Pixel + FIntPoint(Cell, Cell));
                     if (Turns[At] > WorstTurns)
@@ -131,13 +133,21 @@ TArray<FSpot> FMap::Spots(int32 Most) const
             }
         }
         Spot.Percent = 100.0 * Total / Turns.Num();
-        // A few of its points, evenly over the order its blocks were met in.
+        // The point nearest the middle first: what a lamp shines on flickers with it, several times as wide as the lamp, and five points
+        // taken evenly all missed it. Then a few of the others, evenly over the order their blocks were met in.
+        Middle /= Total;
+        FIntPoint Nearest = Spot.Points[0];
+        for (const FIntPoint& Each : Spot.Points)
+        {
+            Nearest = FVector2D::DistSquared(FVector2D(Each), Middle) < FVector2D::DistSquared(FVector2D(Nearest), Middle) ? Each : Nearest;
+        }
         const int32 Kept = FMath::Min(Spot.Points.Num(), 5);
         for (int32 At = 0; At < Kept; ++At)
         {
             Spot.Points[At] = Spot.Points[At * Spot.Points.Num() / Kept];
         }
         Spot.Points.SetNum(Kept);
+        Spot.Points[0] = Nearest;
     }
     Out.Sort([](const FSpot& A, const FSpot& B) { return A.Percent > B.Percent; });
     Out.SetNum(FMath::Min(Out.Num(), Most));

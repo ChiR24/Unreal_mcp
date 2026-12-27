@@ -122,7 +122,7 @@ bool FMcpFlickerMapTest::RunTest(const FString&)
     }
     TestTrue(TEXT("the larger first, with its box: ") + Spots[0].Box.ToString(), Spots[0].Box == FIntRect(32, 32, 96, 64));
     TestTrue(TEXT("then the slow wave: ") + Spots[1].Box.ToString(), Spots[1].Box == FIntRect(200, 32, 232, 64));
-    TestTrue(TEXT("looked at within them"), Spots[0].Points.Num() == 5 && Spots[0].Points[4].X >= 32 && Spots[0].Points[4].X < 96);
+    TestTrue(TEXT("looked at in the middle first, and within them"), Spots[0].Points.Num() == 5 && Spots[0].Points[0] == FIntPoint(64, 48) && Spots[0].Points[4].X >= 32 && Spots[0].Points[4].X < 96);
     TestTrue(FString::Printf(TEXT("%.3f %% of the picture"), Map.Percent()), FMath::IsNearlyEqual(Map.Percent(), 100.0 * (64 * 32 + 32 * 32) / (320 * 180), 0.001));
     TestEqual(TEXT("the largest alone when one is asked for"), Map.Spots(1).Num(), 1);
     return true;

@@ -20,7 +20,7 @@ namespace McpFlicker
 struct FSpot
 {
     FIntRect Box;             // in pixels of the picture
-    TArray<FIntPoint> Points; // of it, in the same, spread over it: each the one that changes most around there
+    TArray<FIntPoint> Points; // of it, in the same, the middle one first, then spread over it: each the one that changes most around there
     double Percent = 0.0;     // of the picture, its flickering pixels alone
 };
 
