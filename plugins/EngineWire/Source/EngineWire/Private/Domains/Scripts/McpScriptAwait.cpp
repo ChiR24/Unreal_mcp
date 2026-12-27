@@ -25,7 +25,8 @@
 // A step that draws a look, or an expectation that judges one, waits the same way for the next engine frame, which
 // captures the sky the look is lit by (McpLook::LookFrameReady); a (wait seconds) for as many frames as those take. And so does a run that held the editor for a stretch: it
 // was stopped at its 25th second, and what it had done to 37 models undone. It rests for a second before its next call, in
-// which the screen, a cancel and other callers have their turn, and goes on in shorter stretches until its deadline.
+// which the screen, a cancel and other callers have their turn, and goes on in shorter stretches until its deadline. In a game
+// somebody else plays it rests for a frame, each time it held that game for FrameShare.
 // The interpreter stays synchronous and on the game thread; the restore point opened before the first pass is rolled
 // back or ended once, at the end.
 // A run that stops early waits here once more, for the Play it had started to end (EndsItsPlay): left running, it held up
@@ -65,10 +66,10 @@ bool FRunner::AwaitFrame(int32 Line)
     return false;
 }
 
-bool FRunner::AwaitRest(int32 Line)
+bool FRunner::AwaitRest(int32 Line, double Seconds)
 {
-    Stretch = Limits.HoldSeconds / 5.0;
-    RestUntil = FPlatformTime::Seconds() + 1.0;
+    Stretch = Seconds > 0.0 ? Limits.HoldSeconds / 5.0 : Stretch;
+    RestUntil = FPlatformTime::Seconds() + Seconds;
     return AwaitFrame(Line);
 }
 

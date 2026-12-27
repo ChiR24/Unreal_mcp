@@ -20,6 +20,10 @@ static AActor* McpUniqueActor(UWorld* World, const FString& Target, bool bExactM
         return nullptr;
     }
 
+    // Every actor's path and name were written out as text to be compared, at each lookup, and a script makes one a step. A
+    // name is compared as the engine keeps it, and a path, which holds a : (Map.Map:PersistentLevel.Door), written out for a path.
+    const bool bPath = Target.Contains(TEXT(":"));
+    const FName Name = Target.Len() < NAME_SIZE ? FName(*Target, FNAME_Find) : FName();
     AActor* Exact = nullptr;
     TArray<AActor*> FuzzyMatches;
     // In the editor a hidden sublevel is still loaded and its actors still exist (manage_level unload hides it, and
@@ -36,9 +40,9 @@ static AActor* McpUniqueActor(UWorld* World, const FString& Target, bool bExactM
             continue;
         }
 
-        if (Actor->GetPathName().Equals(Target, ESearchCase::IgnoreCase)) return Actor;
+        if (bPath && Actor->GetPathName().Equals(Target, ESearchCase::IgnoreCase)) return Actor;
         if (Target.StartsWith(TEXT("/"))) continue;
-        if (Actor->GetActorLabel().Equals(Target, ESearchCase::IgnoreCase) || Actor->GetName().Equals(Target, ESearchCase::IgnoreCase))
+        if (Actor->GetFName() == Name || Actor->GetActorLabel().Equals(Target, ESearchCase::IgnoreCase))
         {
             if (Exact) { bAmbiguous = true; return nullptr; }
             Exact = Actor;

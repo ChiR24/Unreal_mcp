@@ -51,6 +51,8 @@ struct FStep
 
 // How long a run may hold the game thread at a stretch: the editor stands still meanwhile. A test shortens it.
 inline double StretchSeconds = 25.0;
+// And how much of a frame of a game somebody else plays: eight reads made in one held theirs for a third of a second.
+inline double FrameShare = 0.01;
 
 // McpScriptPolicy.cpp: what the running Play is told by, its game instance (a level change keeps it); null with none.
 UObject* RunningGame();
@@ -200,7 +202,7 @@ private:
     bool Fail(int32 Line, const FString& Code, const FString& Message);
     int32 FrameLine = 0;
     bool AwaitFrame(int32 Line); // false: the run waits for the next engine frame (McpLook::LookFrameReady)
-    bool AwaitRest(int32 Line);  // false: the editor has its turn for a second, then the run goes on
+    bool AwaitRest(int32 Line, double Seconds); // false: the editor has its turn that long (0: a frame), then the run goes on
     bool Idle(const McpGraphCode::FSExpr& Form, const FNames& Names); // (wait seconds), as AwaitFrame
     // The statements from From up to To, what they bind theirs alone; with Value, the last of them is a value, given there.
     bool Stmts(const TArray<McpGraphCode::FSExpr>& Body, int32 From, int32 To, FNames Names, TSharedPtr<FJsonValue>* Value = nullptr);

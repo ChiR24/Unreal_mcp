@@ -42,6 +42,9 @@ bool FMcpActorLabelsTest::RunTest(const FString&)
 	TestNull(TEXT("a name shared with a label is ambiguous"), FindActorByNameInWorldForMcp(World, A->GetName(), true));
 	TestTrue(TEXT("the returned identity is unique"), FindActorByNameInWorldForMcp(World, McpActorRef(B), true) == B);
 	TestTrue(TEXT("the path is exact"), FindActorByNameInWorldForMcp(World, A->GetPathName(), true) == A);
+	TestTrue(TEXT("in any case"), FindActorByNameInWorldForMcp(World, A->GetPathName().ToUpper(), true) == A);
+	TestTrue(TEXT("and so is a name"), FindActorByNameInWorldForMcp(World, B->GetName().ToUpper(), true) == B);
+	TestNull(TEXT("a name longer than any the engine keeps is nobody's"), FindActorByNameInWorldForMcp(World, FString::ChrN(NAME_SIZE + 1, TEXT('x')), true));
 	World->EditorDestroyActor(A, false);
 	World->EditorDestroyActor(B, false);
 	return true;

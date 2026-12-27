@@ -32,7 +32,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Names**: Server Instructions is called Notes for your AI (`NativeMCPInstructions`), and the setting categories are new.
 
 ### Fixed
-- **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay` refuses `play` in a Play that is not the caller's; `PlayHolds` (`McpPlayAfter`) keeps `options.afterPlay` waiting for 15 s after one no call started; `FRunner::IntoTheirs` keeps a script to the game it began in or started.
+- **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay` refuses `play` in a Play that is not the caller's; `PlayHolds` (`McpPlayAfter`) keeps `options.afterPlay` waiting for 15 s after one no call started; `FRunner::IntoTheirs` keeps a script to the game it began in or started, and one that reads in another gives that its frames (`FrameShare`).
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
 - **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.
 - **Script check**: a plain value is held to its parameter's choices by the validator of a direct call (`WrongChoice`), and a write's code to what its text and the loaded Blueprint show (`RefusedAsWritten`).
@@ -49,6 +49,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Ground under an actor** (`McpGroundUnder`): a finding is traced again on the triangles, and the nearer surface counts.
 - **Opening a sublevel** (`McpSafeLoadMap`): a blank map takes the open level's place first when that one streams the target in.
 - **Mobility** (`McpApplyComponentProperties`): a part is made `Static` only under a static parent, the engine attaches it to no other; a bare root made on the instance follows it.
+- **An actor by name** (`McpUniqueActor`): compared as the engine keeps names. Each lookup wrote out the path and the name of every actor in the level.
 - **Near names** (`McpAssetNotFoundGuidance::NearNames`): one ranking for missing assets, missing actors and `control_actor find`, a number's leading zeros aside.
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
 - **Missing values** (`McpMaskSecretsDeep`): an empty pointer in a reply, or a number without end, becomes null before the JSON writer gets it.

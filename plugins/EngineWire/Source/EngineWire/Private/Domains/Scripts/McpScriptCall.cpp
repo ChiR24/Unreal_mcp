@@ -5,6 +5,7 @@
 #include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpWriteBarrier.h"
 #include "Domains/Inspect/Look/McpLook.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
@@ -84,9 +85,10 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     {
         return Fail(Form.Line, TEXT("SCRIPT_DEADLINE"), Late() + TEXT("; no further step started."));
     }
-    if (LastStepAt > PassStarted + Stretch)
+    const bool bTheirs = LastStepAt > PassStarted + FrameShare && !McpPlaySession::TheirPlay().IsEmpty();
+    if (bTheirs || LastStepAt > PassStarted + Stretch)
     {
-        return AwaitRest(Form.Line); // each pass makes a call at least, so the run gets on
+        return AwaitRest(Form.Line, bTheirs ? 0.0 : 1.0); // each pass makes a call at least, so the run gets on
     }
     if (!Subsystem.NativeTransport.IsValid()) // a pass after a wait: the gateway may have stopped since the run began
     {

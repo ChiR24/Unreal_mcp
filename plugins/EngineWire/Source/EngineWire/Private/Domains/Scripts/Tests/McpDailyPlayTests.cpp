@@ -165,6 +165,20 @@ bool FMcpDailyTheirPlayTest::RunTest(const FString& Parameters)
             TestEqual(FString::Printf(TEXT("it reads in their Play, and stops at its first change (%s)"), *Said), Daily->ErrorCode, FString(TEXT("PIE_ACTIVE")));
         }
         TestTrue(TEXT("which goes on"), McpHandlerUtils::IsPlaySessionRunning());
+        const TGuardValue<double> Short(McpScript::FrameShare, 0.0);
+        Daily->bStops = false;
+        Daily->Start(TEXT("(return (list (len (map i (range 3) (control_actor.get_transform :actorName \"PlayerPawn\")))))"));
+        TestTrue(TEXT("and has its frame between two reads"), !Daily->IsDone() || Daily->bOff);
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 120.0]() -> bool
+    {
+        if (!Daily->IsDone() && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        const FString Read = Daily->Finish();
+        TestTrue(TEXT("all of which are made: ") + Read, Daily->bOff || Read == TEXT("3"));
         GEditor->RequestEndPlayMap();
         return true;
     }));
