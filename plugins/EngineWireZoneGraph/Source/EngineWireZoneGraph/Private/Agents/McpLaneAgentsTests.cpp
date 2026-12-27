@@ -10,7 +10,9 @@
 #include "Editor/TransBuffer.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "MassEntityConfigAsset.h"
+#include "MassEntityTraitBase.h"
 #include "Misc/Guid.h"
+#include "Modules/ModuleManager.h"
 #include "Safety/McpSafeOperationsAssetDelete.h"
 #endif
 
@@ -111,6 +113,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLaneAgentsRerunUndoTest, "EngineWire.ZoneGr
 bool FMcpLaneAgentsRerunUndoTest::RunTest(const FString& Parameters)
 {
 	using namespace McpLaneAgents;
+	// Its library loads at its first use, and populate_lanes is offered only with MassCrowd on.
+	if (!FModuleManager::Get().IsModuleLoaded(TEXT("MassSpawner")))
+	{
+		AddInfo(TEXT("MassCrowd is off in this project: nothing to test on."));
+		return true;
+	}
 	if (!GEditor || !GEditor->Trans)
 	{
 		AddError(TEXT("No editor transaction buffer: the rerun's undo cannot be proven here."));

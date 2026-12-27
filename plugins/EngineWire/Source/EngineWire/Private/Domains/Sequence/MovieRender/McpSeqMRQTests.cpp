@@ -8,6 +8,58 @@
 #include "Dom/JsonObject.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FrameRate.h"
+#if MCP_HAS_MOVIE_RENDER_GRAPH && MCP_HAS_MOVIE_GRAPH_SET_CVAR_NODE && MCP_HAS_MRQ_ADD_OR_UPDATE_CONSOLE_VARIABLE
+#include "Graph/MovieGraphConfig.h"
+#include "Graph/Nodes/MovieGraphSetCVarValueNode.h"
+#include "MoviePipelineConsoleVariableSetting.h"
+#include "MoviePipelineQueue.h"
+#include "Testing/McpIsolatedTest.h"
+#include MCP_MOVIE_PIPELINE_CONFIG_HEADER
+#include "UObject/Package.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FMcpMovieRenderGraphTest,
+    "EngineWire.Sequence.MovieRender.GraphConsoleVariables",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A job compiled into a render graph keeps its console variables: each in a node of its own up to UE 5.8, all in one from 5.9.
+bool FMcpMovieRenderGraphTest::RunTest(const FString &Parameters) {
+  using namespace McpSequenceMovieRender;
+  if (!McpRequireIsolatedTest(*this))
+    return false;
+  UMoviePipelineQueue *Queue = NewObject<UMoviePipelineQueue>(GetTransientPackage());
+  UMoviePipelineExecutorJob *Job = Queue->AllocateNewJob(UMoviePipelineExecutorJob::StaticClass());
+  Job->UserData = FString(RenderJobIdPrefix) + TEXT("GraphConsoleVariables");
+  EnsureEssentialSettings(Job);
+  FString Message, Code;
+  MCP_MOVIE_PIPELINE_CONFIG_CLASS *Config = ResolveConfig(Job, Message, Code);
+  auto *CVars = CastChecked<UMoviePipelineConsoleVariableSetting>(
+      Config->FindOrAddSettingByClass(UMoviePipelineConsoleVariableSetting::StaticClass(), true));
+  const TMap<FString, float> Asked = {{TEXT("r.MotionBlurQuality"), 3.f}, {TEXT("r.ViewDistanceScale"), 2.5f}};
+  for (const TPair<FString, float> &Each : Asked)
+    CVars->AddOrUpdateConsoleVariable(Each.Key, Each.Value);
+  TestTrue(FString::Printf(TEXT("the job compiles into a graph (%s)"), *Message), CompileRenderGraph(Job, Message, Code));
+  TMap<FString, float> Found;
+  if (const UMovieGraphConfig *Graph = Job->GetGraphPreset()) {
+    for (const TObjectPtr<UMovieGraphNode> &Node : Graph->GetNodes()) {
+      const UMovieGraphSetCVarValueNode *Set = Cast<UMovieGraphSetCVarValueNode>(Node.Get());
+      if (!Set)
+        continue;
+#if MCP_HAS_MOVIE_GRAPH_CVAR_LIST
+      for (const TPair<FString, float> &Each : Set->GetConsoleVariableValues())
+        Found.Add(Each.Key, Each.Value);
+#else
+      Found.Add(Set->Name, Set->Value);
+#endif
+    }
+  }
+  TestTrue(TEXT("with both console variables as asked"), Found.OrderIndependentCompareEqual(Asked));
+  FString Left;
+  Job->SetGraphPreset(nullptr);
+  TestTrue(TEXT("and its graph is deleted again"), DeleteCompiledGraph(Job, Left));
+  return true;
+}
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FMcpMovieRenderFileNameFormatTest,
