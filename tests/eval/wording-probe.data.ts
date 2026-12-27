@@ -262,6 +262,8 @@ export const WORDING_PROBE: readonly PlainProbeCase[] = [
   { query: 'connect the texture sample to base color', accepted: ['material.connect_nodes'] },
   { query: 'new material for glass', accepted: ['material.create_material'] },
   { query: 'shiny car paint', accepted: ['material.create_material'] },
+  { query: 'retarget old animations to the new skeleton', accepted: ['animation_physics.setup_retargeting'] },
+  { query: 'destroyable container', accepted: ['animation_physics.make_destructible'] },
   { query: 'nanite displacement', accepted: ['material.connect_nodes'] },
   { query: 'displace a surface with a height map', accepted: ['material.connect_nodes'] },
   { query: 'enable megalights', accepted: ['system_control.configure_rendering'] },
