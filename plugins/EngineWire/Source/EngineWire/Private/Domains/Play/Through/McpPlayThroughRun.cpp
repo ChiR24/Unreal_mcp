@@ -107,7 +107,8 @@ FString Step(FRun& Run)
     if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Pawn)) return TEXT("level_changed");
     const bool bAnotherWorld = Run.Level.IsEmpty() || Run.World.Get() != World;
     const double Passed = bAnotherWorld ? 0.0 : World->GetTimeSeconds() - Run.LastGame;
-    const bool bPaused = !bAnotherWorld && Passed <= 0.0;
+    // A clock slowed to a hundredth and less stands still as well: a title screen that lives on in slow motion does that.
+    const bool bPaused = !bAnotherWorld && Passed <= 0.01 * Frame;
     // The keys go on while the game stands still: one of them may be what its menu waits for.
     Run.Clock += bPaused ? Frame : Passed;
     Run.LastGame = World->GetTimeSeconds();

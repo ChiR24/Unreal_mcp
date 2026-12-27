@@ -54,8 +54,9 @@ void ScheduleKeyReleaseForMcp(const FString &Key, double HoldSeconds, bool bPres
         // down for the whole 600 s grace and the focused button, which clicks on key up, never clicked. The
         // editor's pause is not that: step_frame runs game time through it, and a jump held across stepped
         // frames let go on the wall clock before the first step. A key pressed with no PIE running has no play world.
+        // A title screen that slows the clock to a thousandth instead is such a pause too: its button waited 100 s for the key up.
         const AWorldSettings *Settings = (bGameTime && !bWorldGone) ? Live->GetWorldSettings() : nullptr;
-        const bool bGameClock = bGameTime && !bWorldGone && !(Settings && Settings->GetPauserPlayerState());
+        const bool bGameClock = bGameTime && !bWorldGone && !(Settings && (Settings->GetPauserPlayerState() || Settings->GetEffectiveTimeDilation() < 0.01f));
         const bool bHolding = !bWorldGone &&
             (GFrameCounter < MinReleaseFrame ||
              (FPlatformTime::Seconds() < EndWallTime &&

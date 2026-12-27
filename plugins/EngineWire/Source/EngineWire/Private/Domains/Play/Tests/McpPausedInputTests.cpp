@@ -1,7 +1,8 @@
 // McpPausedInputTests.cpp — a key pressed while a call holds the game paused waits for the next stepped frame: the frames the
 // editor draws meanwhile do not use it up, the stepped one finds it just pressed, and the one after finds it held. Resuming
 // gives the player back the tick through a pause that a game's own pause menu needs. An input action held by a call reaches
-// each stepped frame once: the value that waited and the hold's own next one added up in an action that accumulates.
+// each stepped frame once: the value that waited and the hold's own next one added up in an action that accumulates. A tapped
+// key comes up on the real clock in a game that slowed its own to a thousandth, as a title screen does that lives on.
 
 #include "Domains/Play/McpPlaySession.h"
 
@@ -16,6 +17,7 @@
 #include "EnhancedPlayerInput.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/WorldSettings.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
 #include "Misc/AutomationTest.h"
@@ -104,6 +106,56 @@ bool FMcpPausedInputTest::RunTest(const FString& Parameters)
             GEditor->RequestEndPlayMap();
             return true;
         }
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Until]() { return !McpHandlerUtils::IsPlaySessionRunning() || FPlatformTime::Seconds() > Until; }));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSlowedTapTest, "EngineWire.Play.SlowedTap",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpSlowedTapTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        AddError(TEXT("a Play session runs already; this test starts and ends its own"));
+        return false;
+    }
+    McpPlaySession::RequestPlay();
+    const double Until = FPlatformTime::Seconds() + 60.0;
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Tapped = 0.0, bSeen = false]() mutable -> bool
+    {
+        APlayerController* Player = PausedInputPlayer();
+        if (Tapped == 0.0)
+        {
+            if (!Player)
+            {
+                return FPlatformTime::Seconds() > Until;
+            }
+            Player->GetWorldSettings()->SetTimeDilation(0.001f);
+            const TSharedPtr<FJsonObject> Tap = MakeShared<FJsonObject>();
+            Tap->SetStringField(TEXT("subAction"), TEXT("simulate_input"));
+            Tap->SetStringField(TEXT("type"), TEXT("key_tap"));
+            Tap->SetStringField(TEXT("key"), TEXT("K"));
+            const FString Id = TEXT("slowed-tap-test");
+            TestTrue(TEXT("a call taps the key"), McpCaptureResponse(Id, [&]
+            {
+                GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, TEXT("control_editor"), Tap, nullptr);
+            }, false).bSuccess);
+            Tapped = FPlatformTime::Seconds();
+            return false;
+        }
+        const bool bDown = Player && Player->IsInputKeyDown(EKeys::K);
+        bSeen |= bDown;
+        if ((bDown || !bSeen) && FPlatformTime::Seconds() < Tapped + 10.0)
+        {
+            return false;
+        }
+        TestTrue(TEXT("the game saw it go down"), bSeen);
+        TestFalse(TEXT("and come up, at a tenth of a real second, not of the slowed clock's"), bDown);
+        GEditor->RequestEndPlayMap();
+        return true;
     }));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Until]() { return !McpHandlerUtils::IsPlaySessionRunning() || FPlatformTime::Seconds() > Until; }));
     return true;
