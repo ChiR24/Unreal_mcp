@@ -2,19 +2,32 @@
 #include "Domains/Inspect/Flicker/McpFlickerView.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/SkinnedMeshComponent.h"
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Domains/Inspect/View/McpInspectViewIds.h"
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "GameFramework/PlayerController.h"
+#include "RenderingThread.h"
+#include "SceneInterface.h"
+#include "UObject/UObjectIterator.h"
 
 namespace McpFlicker
 {
 static FText Why() { return NSLOCTEXT("EngineWire", "McpFlicker", "EngineWire looks for flicker"); }
 
-FAsPlayed::FAsPlayed(const FPicture& In) : Of(In), bMoveable(In.World->bIsCameraMoveableWhenPaused), bEditorView(In.Editor && !In.Editor->IsInGameView())
+FAsPlayed::FAsPlayed(const FPicture& In)
+    : Of(In), bMoveable(In.World->bIsCameraMoveableWhenPaused), bEditorView(In.Editor && !In.Editor->IsInGameView()), LastStep(In.World->DeltaTimeSeconds)
 {
     Of.World->bIsCameraMoveableWhenPaused = true;
+    Of.World->DeltaTimeSeconds = 0.0f; // materials that move what they draw take its speed from it
+    for (TObjectIterator<USkinnedMeshComponent> It; It; ++It)
+    {
+        if (It->GetWorld() == Of.World)
+        {
+            It->ClearMotionVector();
+        }
+    }
     if (bEditorView)
     {
         Of.Editor->SetGameView(true);
@@ -36,6 +49,7 @@ FAsPlayed::~FAsPlayed()
 {
     Put(FVector::ZeroVector);
     Of.World->bIsCameraMoveableWhenPaused = bMoveable;
+    Of.World->DeltaTimeSeconds = LastStep;
     if (Of.Editor)
     {
         Of.Editor->RemoveRealtimeOverride(Why(), false);
@@ -54,6 +68,8 @@ void FAsPlayed::Sway()
 {
     const double Angle = 2.4 * ++Step;
     Put(FVector(FMath::Cos(Angle), FMath::Sin(Angle), FMath::Sin(2.0 * Angle)) * 0.01);
+    // As the engine does at the start of each frame of its own: where a part was in the last one is where it is now.
+    ENQUEUE_RENDER_COMMAND(McpNothingMoved)([Scene = Of.World->Scene](FRHICommandListImmediate&) { Scene->StartFrame(); });
 }
 
 void FAsPlayed::Put(const FVector& Aside)

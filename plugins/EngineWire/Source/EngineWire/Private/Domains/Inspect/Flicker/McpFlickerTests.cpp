@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Domains/Inspect/Flicker/McpFlicker.h"
+#include "Domains/Inspect/Flicker/McpFlickerView.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Camera/CameraActor.h"
@@ -13,6 +13,7 @@
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "GameFramework/PlayerController.h"
 #include "MaterialEditingLibrary.h"
+#include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "PreviewScene.h"
@@ -47,7 +48,9 @@ void Glow(AStaticMeshActor& Actor, const TCHAR* Code)
     UMaterialExpressionCustom* Says = Cast<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionCustom::StaticClass(), -300, 0));
     Says->Code = Code;
     Says->OutputType = CMOT_Float1;
-    Says->Inputs.Reset();
+    Says->Inputs.SetNum(1);
+    Says->Inputs[0].InputName = TEXT("UV");
+    Says->Inputs[0].Input.Expression = UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionTextureCoordinate::StaticClass(), -600, 0);
     UMaterialEditingLibrary::ConnectMaterialProperty(Says, FString(), MP_EmissiveColor);
     McpMaterialAuthoringHandlers::McpRecompileEdited(Material);
     Material->EnsureIsComplete(); // its shaders are looked for in the cache first, which waiting for the compiler does not wait for
@@ -182,7 +185,8 @@ bool FMcpFlickerPictureTest::RunTest(const FString&)
     return true;
 }
 
-// The running game as its player sees it: such a lamp, and two boards whose fronts lie in one plane. Needs a renderer.
+// The running game as its player sees it: such a lamp, two boards whose fronts lie in one plane, and a striped crate that slides
+// past, which does not flicker. Needs a renderer.
 bool FMcpFlickerGameTest::RunTest(const FString&)
 {
     if (McpHandlerUtils::IsPlaySessionRunning())
@@ -194,10 +198,15 @@ bool FMcpFlickerGameTest::RunTest(const FString&)
     const double Until = FPlatformTime::Seconds() + 120.0;
     const TSharedRef<int32> Ticks = MakeShared<int32>(0);
     const TSharedRef<TWeakObjectPtr<AStaticMeshActor>> Lamp = MakeShared<TWeakObjectPtr<AStaticMeshActor>>();
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Ticks, Lamp]() -> bool
+    const TSharedRef<TWeakObjectPtr<AStaticMeshActor>> Crate = MakeShared<TWeakObjectPtr<AStaticMeshActor>>();
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Ticks, Lamp, Crate]() -> bool
     {
         UWorld* const World = McpHandlerUtils::GetPlayWorld();
         APlayerController* const Player = World && World->HasBegunPlay() ? World->GetFirstPlayerController() : nullptr;
+        if (Crate->IsValid())
+        {
+            (*Crate)->AddActorWorldOffset(FVector(0.0, 3.0, 0.0));
+        }
         if ((!Player || (*Ticks)++ < 8) && FPlatformTime::Seconds() < Until)
         {
             if (Player && *Ticks == 1)
@@ -210,6 +219,8 @@ bool FMcpFlickerGameTest::RunTest(const FString&)
                 AStaticMeshActor* const Sign = FlickerTests::Cube(*World, Wall->GetActorLocation() - Turned.RotateVector(FVector(5.0, 0.0, 0.0)), FVector(0.1, 1.0, 1.0));
                 Wall->SetActorRotation(Turned);
                 Sign->SetActorRotation(Turned);
+                *Crate = FlickerTests::Cube(*World, Far - FVector(0.0, 50.0, 200.0), FVector(1.0));
+                FlickerTests::Glow(**Crate, TEXT("return frac(20.0 * UV.x) < 0.5 ? 0.9 : 0.05;"));
                 FlickerTests::Glow(**Lamp, FlickerTests::Blinks);
                 FlickerTests::Glow(*Wall, TEXT("return 0.05;"));
                 FlickerTests::Glow(*Sign, TEXT("return 0.9;"));
@@ -217,8 +228,21 @@ bool FMcpFlickerGameTest::RunTest(const FString&)
             return false;
         }
         const TSharedPtr<FJsonObject> Ask = MakeShared<FJsonObject>();
-        if (TestTrue(TEXT("Play has begun"), Player && Lamp->IsValid()))
+        if (TestTrue(TEXT("Play has begun"), Player && Lamp->IsValid() && Crate->IsValid()))
         {
+            McpFlicker::FPicture Picture;
+            McpFlicker::FMap Moving;
+            FString Error, Code;
+            TArray<FColor> Pixels;
+            for (int32 At = 0; At < 24 && McpFlicker::Take(Ask, Picture, Error, Code); ++At)
+            {
+                DrawViewportFramesForMcp(Picture.Viewport, World, 1);
+                if (At >= 8 && Picture.Viewport->ReadPixels(Pixels))
+                {
+                    Moving.See(Pixels, Picture.Viewport->GetSizeXY());
+                }
+            }
+            AddInfo(FString::Printf(TEXT("With the crate left its speed %.2f %% would flicker."), Moving.Percent()));
             const FMcpCapturedResponse Said = FlickerTests::Find(Ask);
             FString Reasons;
             for (const FString& Each : McpHandlerUtils::GetStringArrayField(Said.Result, TEXT("reasons")))
@@ -229,6 +253,8 @@ bool FMcpFlickerGameTest::RunTest(const FString&)
             if (FApp::CanEverRender())
             {
                 TestTrue(TEXT("the lamp flickers, and is named: ") + Said.Message, FlickerTests::Named(Said).Contains(McpActorRef(Lamp->Get())));
+                TestFalse(TEXT("the crate that slides past does not"), FlickerTests::Named(Said).Contains(McpActorRef(Crate->Get())));
+                TestTrue(TEXT("the world's time goes on"), World->DeltaTimeSeconds > 0.0f);
                 TestTrue(TEXT("so do the boards, with what parts them, told once:") + Reasons, Reasons.Contains(TEXT("fix_coplanar")) && Reasons.Find(TEXT("lie in one plane")) == Reasons.Find(TEXT("lie in one plane"), ESearchCase::CaseSensitive, ESearchDir::FromEnd));
                 TestFalse(TEXT("a paused game stands still again"), World->bIsCameraMoveableWhenPaused);
             }

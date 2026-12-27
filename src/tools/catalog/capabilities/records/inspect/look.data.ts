@@ -184,7 +184,7 @@ export const LOOK_RECORDS: readonly CapabilityRecordSource[] = [
       drawings: { type: 'number', description: 'How often the moment was drawn, the camera a hundredth of a centimetre aside each time: 40, fewer (16 at least) where one drawing takes long.' },
       smoothing: { type: 'string', description: 'What smooths the edges of this picture: TSR, TSR without its flicker protection, TAA, FXAA, MSAA or SMAA, none.' },
       spots: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The places that flicker, largest first (up to 8): number (as in the image), box [left, top, right, bottom] in percent of the picture, percent (its flickering pixels, of the picture) and standing: what is drawn there, nearest first ({actorName, componentName, material, distance in cm}; empty for sky or an effect of the screen).' },
-      reasons: { type: 'array', items: { type: 'string' }, description: 'What makes it flicker, as far as it was found, each with what helps.' },
+      reasons: { type: 'array', items: { type: 'string' }, description: 'What makes it flicker, as far as it was found, each with what helps. An effect that snaps its pattern to steps from the camera\'s place is not told: it jumps for a player who moves, not for one who stands still.' },
     },
     outputRequired: ['percent', 'spots'],
   }),

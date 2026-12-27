@@ -24,7 +24,8 @@ struct FPicture
 bool Take(const TSharedPtr<FJsonObject>& Payload, FPicture& Out, FString& OutError, FString& OutCode);
 
 /** The view as it is drawn in play, for as long as this lives: a level viewport that is not realtime is smoothed another way, and
- *  in a paused game the smoothing stands still with everything else, so nothing would seem to flicker. */
+ *  in a paused game the smoothing stands still with everything else, so nothing would seem to flicker. What moves in the game has
+ *  no speed meanwhile: with that of its last frame the smoothing would look for it in a wrong place at every drawing. */
 class FAsPlayed
 {
 public:
@@ -41,6 +42,7 @@ private:
     void Put(const FVector& Aside);
     FPicture Of;
     bool bMoveable, bEditorView;
+    float LastStep; // of the world's time
     APlayerCameraManager* Manager = nullptr;
     FMinimalViewInfo Eye;
     int32 Step = 0;
