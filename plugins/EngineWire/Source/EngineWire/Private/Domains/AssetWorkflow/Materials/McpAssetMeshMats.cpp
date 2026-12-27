@@ -54,36 +54,44 @@ void ApplyToSkeletalMesh(USkeletalMesh* Mesh, const TArray<FAssignment>& Assignm
 }
 } // namespace
 
+// The usages the mesh draws them with go to the materials before the edit: the editor gives each instance a missing one by itself as it
+// draws the mesh again, and saves none.
 McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments)
 {
-    if (Slots.Static)
-    {
-        ApplyToStaticMesh(Slots.Static, Assignments);
-        return {};
-    }
     // A slot one of the mesh's morph targets moves needs the morph target usage too: with that morph playing, the engine
-    // draws the default material where it is missing. Read before the edit, while the render data is whole.
+    // draws the default material where it is missing.
     const TSet<int32> Morphed = McpMaterialUsage::MorphSlots(Slots.Skeletal);
-    ApplyToSkeletalMesh(Slots.Skeletal, Assignments);
-    TArray<UMaterialInterface*> Given, GivenMorphed;
+    const FMeshNaniteSettings* const Nanite = McpAssetNanite::SettingsOf(Slots.Static ? static_cast<UObject*>(Slots.Static) : Slots.Skeletal);
+    TArray<UMaterialInterface*> Given, GivenMorphed, ByNanite;
     for (const FAssignment& Assignment : Assignments)
     {
         Given.Add(Assignment.Material);
         if (Morphed.Contains(Assignment.Index)) GivenMorphed.Add(Assignment.Material);
+        const EBlendMode Blend = Assignment.Material->GetBlendMode();
+        if (Nanite && Nanite->bEnabled && (Blend == BLEND_Opaque || Blend == BLEND_Masked)) ByNanite.Add(Assignment.Material);
     }
-    McpMaterialUsage::FEnsured Usage = McpMaterialUsage::Ensure(Given, MATUSAGE_SkeletalMesh);
-    if (GivenMorphed.Num() > 0)
+    McpMaterialUsage::FEnsured Usage;
+    const auto Need = [&Usage](const TArray<UMaterialInterface*>& Materials, EMaterialUsage Flag)
     {
-        const McpMaterialUsage::FEnsured Morph = McpMaterialUsage::Ensure(GivenMorphed, MATUSAGE_MorphTargets);
-        for (UMaterialInterface* Owner : Morph.Set) Usage.Set.AddUnique(Owner);
-        Usage.Missing.Append(Morph.Missing);
-        Usage.Usage += TEXT(", ") + Morph.Usage;
+        const McpMaterialUsage::FEnsured Now = McpMaterialUsage::Ensure(Materials, Flag);
+        for (UMaterialInterface* Owner : Now.Set) Usage.Set.AddUnique(Owner);
+        Usage.Missing.Append(Now.Missing);
+        if (Materials.Num() > 0) Usage.Usage += (Usage.Usage.IsEmpty() ? TEXT("") : TEXT(", ")) + Now.Usage;
+    };
+    if (Slots.Skeletal)
+    {
+        Need(Given, MATUSAGE_SkeletalMesh);
+        Need(GivenMorphed, MATUSAGE_MorphTargets);
     }
+    Need(ByNanite, MATUSAGE_Nanite);
+    if (Slots.Static) ApplyToStaticMesh(Slots.Static, Assignments);
+    else ApplyToSkeletalMesh(Slots.Skeletal, Assignments);
     return Usage;
 }
 
-void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out)
+void ReportUsage(const FMeshSlots& Slots, const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out)
 {
+    const FString Kind = Slots.Static ? TEXT("naniteUsage") : TEXT("skeletalUsage");
     TArray<FString> Set, Missing = Usage.Missing;
     for (UMaterialInterface* Owner : Usage.Set)
     {
@@ -94,8 +102,8 @@ void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObjec
         }
         Set.Add(Owner->GetPathName());
     }
-    if (Set.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageSet"), McpHandlerUtils::ToJsonStringArray(Set));
-    if (Missing.Num() > 0) Out.SetArrayField(TEXT("skeletalUsageMissing"), McpHandlerUtils::ToJsonStringArray(Missing));
+    if (Set.Num() > 0) Out.SetArrayField(Kind + TEXT("Set"), McpHandlerUtils::ToJsonStringArray(Set));
+    if (Missing.Num() > 0) Out.SetArrayField(Kind + TEXT("Missing"), McpHandlerUtils::ToJsonStringArray(Missing));
 }
 
 void WarnUndrawn(const FMeshSlots& Slots, const TSharedPtr<FJsonObject>& Resp)
@@ -236,7 +244,7 @@ bool HandleSetMeshMaterials(UEngineWireSubsystem* Bridge, const FString& Request
     Resp->SetArrayField(TEXT("refused"), Refused);
     Resp->SetBoolField(TEXT("saved"), bSaved);
     if (!SaveSkippedReason.IsEmpty()) Resp->SetStringField(TEXT("saveSkippedReason"), SaveSkippedReason);
-    ReportUsage(Usage, SaveSkippedReason.IsEmpty(), *Resp);
+    ReportUsage(Slots, Usage, SaveSkippedReason.IsEmpty(), *Resp);
     WarnUndrawn(Slots, Resp);
     McpHandlerUtils::AddVerification(Resp, Asset);
 

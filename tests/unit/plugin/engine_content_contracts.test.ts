@@ -25,7 +25,7 @@ const refusals = [
   'Domains/AssetWorkflow/Operations/McpAssetThumbnails.cpp',
   'Domains/AssetWorkflow/Optimization/McpAssetLODs.cpp',
   'Domains/AssetWorkflow/Optimization/McpAssetMeshCollision.cpp',
-  'Domains/AssetWorkflow/Optimization/McpAssetNanite.cpp',
+  'Domains/AssetWorkflow/Optimization/McpAssetNaniteRebuild.cpp',
   'Domains/AssetWorkflow/Reimport/McpAssetReimport.cpp',
   'Domains/AssetWorkflow/Structs/McpAssetStructsAssetOpsRename.cpp',
   'Domains/AudioAuthoring/McpAudioLooping.cpp',
@@ -33,6 +33,8 @@ const refusals = [
   'Domains/AudioAuthoring/McpAudioSubtitles.cpp',
   'Domains/Geometry/Mesh/McpGeometryLodOperations.cpp',
   'Domains/MaterialAuthoring/McpMatPrivate.h',
+  'Domains/MaterialAuthoring/Properties/McpMatSetUsage.cpp',
+  'Domains/MaterialAuthoring/Properties/McpMatUsageGraph.cpp',
   'Domains/Property/McpPropTarget.cpp',
   'Domains/Texture/McpTextureShared.cpp',
 ];

@@ -9,6 +9,7 @@
 #endif
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInstanceConstant.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "UObject/Package.h"
@@ -58,6 +59,57 @@ bool FMcpMaterialUsageCallerPathsTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("with nothing missing"), Ensured.Missing.Num(), 0);
         TestTrue(TEXT("the flag is set"), Material->GetUsageByFlag(MATUSAGE_SkeletalMesh));
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMaterialUsagePaletteTest, "EngineWire.MaterialAuthoring.UsageOfAPalette",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Nineteen colours of one material were each given the Nanite usage, and from UE 5.8 each then compiled shaders of its own. The material
+// takes it for all of them, unless many with shaders of their own would have to compile them again.
+bool FMcpMaterialUsagePaletteTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UPackage* Package = CreatePackage(TEXT("/Game/McpUsageTest_Palette/M_Paint"));
+    Package->SetFlags(RF_Transient);
+    UMaterial* Paint = NewObject<UMaterial>(Package, TEXT("M_Paint"), RF_Public | RF_Transient);
+    TArray<UMaterialInstanceConstant*> Colours;
+    for (const TCHAR* Name : {TEXT("MI_Red"), TEXT("MI_Blue"), TEXT("MI_Cloth")})
+    {
+        Colours.Add(NewObject<UMaterialInstanceConstant>(Package, Name, RF_Public | RF_Transient));
+        Colours.Last()->SetParentEditorOnly(Paint);
+    }
+    ON_SCOPE_EXIT
+    {
+        for (UMaterialInstanceConstant* Colour : Colours) Colour->MarkAsGarbage();
+        Paint->MarkAsGarbage();
+        Package->SetDirtyFlag(false);
+        Package->MarkAsGarbage();
+    };
+    TArray<UMaterialInterface*> Given = {Colours[0], Colours[1]};
+    const McpMaterialUsage::FEnsured Ensured = McpMaterialUsage::Ensure(Given, MATUSAGE_Nanite);
+    TestTrue(TEXT("the material takes the flag for its colours"), Ensured.Set.Num() == 1 && Ensured.Set[0] == Paint && Ensured.Missing.Num() == 0);
+    TestTrue(TEXT("each of them has it"), McpMaterialUsage::UsageNames(Colours[0]).Contains(TEXT("Nanite")) && McpMaterialUsage::UsageNames(Colours[1]).Contains(TEXT("Nanite")));
+    TestFalse(TEXT("and none has shaders of its own for it"), Colours[0]->bHasStaticPermutationResource || Colours[1]->bHasStaticPermutationResource);
+
+    Colours[2]->BasePropertyOverrides.bOverride_TwoSided = true;
+    Colours[2]->BasePropertyOverrides.TwoSided = true;
+    Colours[2]->UpdateStaticPermutation();
+    TestTrue(TEXT("a two-sided one has"), Colours[2]->bHasStaticPermutationResource);
+    UMaterialInterface* const Red = Colours[0];
+    TestTrue(TEXT("beside that one the material takes a colour's next flag too"), McpMaterialUsage::FlagOwner(Red, MATUSAGE_SkeletalMesh) == Paint);
+    for (int32 At = 0; At < 8; ++At)
+    {
+        Colours.Add(NewObject<UMaterialInstanceConstant>(Package, NAME_None, RF_Public | RF_Transient));
+        Colours.Last()->SetParentEditorOnly(Paint);
+        Colours.Last()->bHasStaticPermutationResource = true; // as an override gives it; never drawn, so nothing is compiled for it here
+    }
+#if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS
+    TestTrue(TEXT("beside nine the colour takes it by itself"), McpMaterialUsage::FlagOwner(Red, MATUSAGE_SkeletalMesh) == Red);
+#else
+    TestTrue(TEXT("before UE 5.8 the material holds every flag"), McpMaterialUsage::FlagOwner(Red, MATUSAGE_SkeletalMesh) == Paint);
+#endif
+    TestTrue(TEXT("and the one it has is the material's"), McpMaterialUsage::FlagOwner(Red, MATUSAGE_Nanite) == Paint);
     return true;
 }
 

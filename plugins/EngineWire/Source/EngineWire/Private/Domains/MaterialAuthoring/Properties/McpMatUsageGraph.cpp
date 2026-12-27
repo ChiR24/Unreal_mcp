@@ -1,6 +1,8 @@
 #include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Safety/McpSafeOperationsAssetClassification.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkinnedMeshComponent.h"
@@ -12,6 +14,10 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "K2Node_CallFunction.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstance.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 
 // Which usage a run-time material needs is the kind of component it goes on: the class of what the node's target pin
 // is wired to (Get Mesh on a Character is a skeletal mesh component), and for a Get of one of the Blueprint's own
@@ -128,6 +134,39 @@ TArray<FRunTimeUse> RunTimeUses(const UBlueprint* Blueprint)
         }
     });
     return Out;
+}
+
+UMaterialInterface* FlagOwner(UMaterialInterface* Material, EMaterialUsage Usage)
+{
+#if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS
+    UMaterialInterface* Owner = Material;
+    for (const UMaterialInstance* Link = Cast<UMaterialInstance>(Owner); Link && Link->Parent && !Link->bHasStaticPermutationResource;
+         Link = Cast<UMaterialInstance>(Owner))
+    {
+        Owner = Link->Parent;
+    }
+    if (Owner == Material || Owner->GetUsageByFlag(Usage))
+    {
+        return Owner;
+    }
+    // ponytail: a fixed number; how many more colours will ask is not known here.
+    constexpr int32 MostAgain = 8;
+    int32 Again = 0;
+    for (TObjectIterator<UMaterialInstance> It; It; ++It)
+    {
+        const UMaterialInstance* Link = It->bHasStaticPermutationResource && !It->GetUsageByFlag(Usage) ? *It : nullptr;
+        while (Link && Link->Parent != Owner)
+        {
+            Link = Cast<UMaterialInstance>(Link->Parent);
+        }
+        Again += Link ? 1 : 0;
+    }
+    const bool bMayChange = !McpSafeOperations::IsEngineContentPackage(Owner->GetOutermost()->GetName()) && McpCapabilityPrincipal::ActiveRequestPermitsObject(Owner);
+    return bMayChange && Again <= MostAgain ? Owner : Material;
+#else
+    (void)Usage;
+    return Material->GetMaterial();
+#endif
 }
 
 bool SaveOwner(UMaterialInterface* Owner)

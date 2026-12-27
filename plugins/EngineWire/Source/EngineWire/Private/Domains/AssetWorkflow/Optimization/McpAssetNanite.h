@@ -2,7 +2,8 @@
 
 #include "CoreMinimal.h"
 
-class UMaterialInterface;
+#include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
+
 struct FMeshNaniteSettings;
 
 /** Nanite on a mesh asset: a static mesh, and from UE 5.5 a skeletal one. */
@@ -20,9 +21,9 @@ int32 Triangles(const UObject* Mesh);
 /** Whether the project is built for a shader format Nanite draws with (SM6). Without one no skeletal mesh is built with data for it. */
 bool IsTargeted();
 
-/** The materials Mesh draws with (its slots, and what its placed copies in the open level the caller may see override
- *  them with) whose Nanite usage flag owner lacks the flag: those set_nanite gives the flag after the build. */
-TArray<UMaterialInterface*> UnflaggedMaterials(UObject* Mesh);
+/** Gives the Nanite usage to the materials Mesh draws with (its slots, and what its placed copies in the open level the caller may
+ *  see override them with). Before the build, after which the editor gives each instance a missing one by itself. */
+McpMaterialUsage::FEnsured GiveUsage(UObject* Mesh);
 
 /** The slot of Mesh that Nanite does not draw as it is, in a sentence: one with a translucent material. Empty when there is none. */
 FString Undrawn(UObject* Mesh);
@@ -40,8 +41,8 @@ void Build(UObject* Mesh, bool bOn, const TOptional<float>& Keep);
 /** Warns on Told of a mesh with Nanite on that was built without data for it, and of what stands still on a moving one. */
 void Warn(const UObject* Mesh, const TSharedPtr<FJsonObject>& Told);
 
-/** Gives each of Unflagged the flag, unless the build has, and saves it: the packages saved. */
-TArray<TSharedPtr<FJsonValue>> FlagMaterials(const TArray<UMaterialInterface*>& Unflagged);
+/** Saves the materials GiveUsage gave the flag: the packages saved. */
+TArray<TSharedPtr<FJsonValue>> SaveUsage(const McpMaterialUsage::FEnsured& Usage);
 
 /** asset.import's nanite for each mesh of Imported: 1 on, 0 off, INDEX_NONE as the importer left it, of which a dense mesh
  *  without it is told. One the import's pipeline has not set before the mesh was built (UMcpImportNamesPipeline) is built again. */

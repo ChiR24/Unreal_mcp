@@ -138,8 +138,7 @@ void McpCheckUsage(UMaterialInterface *Interface, const FMcpUsageNeed &Need, con
         return;
     }
 #if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS
-    // 5.8 gave material instances flags of their own: the editor sets a missing one on the instance, which then
-    // compiles its own shaders. Earlier engines set it on the base material.
+    // 5.8 gave material instances flags of their own. Earlier engines keep them on the base material.
     UMaterialInterface *Owner = Interface->IsA<UMaterialInstanceDynamic>() ? Base : Interface;
     const bool bHas = Owner->GetUsageByFlag(Need.Usage);
 #else
@@ -155,10 +154,9 @@ void McpCheckUsage(UMaterialInterface *Interface, const FMcpUsageNeed &Need, con
     {
         return;
     }
-    // A missing flag is named where the engine itself would set it: on the instance from 5.8 (which then compiles its
-    // own shaders, and no other instance of the base pays for them), on the base material before. An unsaved one is
-    // saved where it is.
-    const FString Material = Unsaved ? Unsaved->GetPathName() : Owner->GetPathName();
+    // A missing flag is named where the tools set it, once for all the instances that draw with that material's shaders. An unsaved
+    // one is saved where it is.
+    const FString Material = (Unsaved ? Unsaved : McpMaterialUsage::FlagOwner(Interface, Need.Usage))->GetPathName();
     for (const TSharedPtr<FJsonValue> &Seen : Out)
     {
         const TSharedPtr<FJsonObject> &Row = Seen->AsObject();

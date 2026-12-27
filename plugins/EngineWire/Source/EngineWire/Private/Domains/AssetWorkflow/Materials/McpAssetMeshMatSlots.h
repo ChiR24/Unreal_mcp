@@ -97,11 +97,13 @@ struct FAssignment
 };
 
 // Writes the assignments into the mesh asset in one rebuild of its render data (McpAssetMeshMats.cpp). A skeletal mesh's
-// new materials also get the skeletal mesh usage (McpMatUsage.h); the flag owners that took it come back unsaved.
+// new materials also get the skeletal mesh usage, and those of a mesh with Nanite on the Nanite usage (McpMatUsage.h); the flag
+// owners that took one come back unsaved.
 McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments);
 
-// The usage flags ApplyAssignments set, saved when bSave, named on Out (skeletalUsageSet, skeletalUsageMissing).
-void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out);
+// The usage flags ApplyAssignments set, saved when bSave, named on Out: skeletalUsageSet and skeletalUsageMissing of a skeletal mesh,
+// naniteUsageSet and naniteUsageMissing of a static one.
+void ReportUsage(const FMeshSlots& Slots, const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out);
 
 // Warns on Resp of a slot that Nanite does not draw with its material, where the mesh has Nanite on.
 void WarnUndrawn(const FMeshSlots& Slots, const TSharedPtr<FJsonObject>& Resp);

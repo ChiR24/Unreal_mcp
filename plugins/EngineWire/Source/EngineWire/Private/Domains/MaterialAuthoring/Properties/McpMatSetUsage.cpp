@@ -249,7 +249,7 @@ FEnsured Ensure(TConstArrayView<UMaterialInterface*> Materials, EMaterialUsage U
     TSet<UMaterialInterface*> Seen;
     for (UMaterialInterface* Material : Materials)
     {
-        UMaterialInterface* Owner = Material ? FlagOwner(Material) : nullptr;
+        UMaterialInterface* Owner = Material ? McpMaterialUsage::FlagOwner(Material, Usage) : nullptr;
         if (!Owner || Seen.Contains(Owner))
         {
             continue;

@@ -28,6 +28,12 @@ struct FEnsured
     TArray<FString> Missing;
 };
 
+// The material that takes a usage Material lacks: the one whose shaders it draws with. From UE 5.8 an instance can hold a flag itself,
+// and then compiles shaders of its own: nineteen colours of one material on Nanite meshes, nineteen sets. It holds it all the same
+// where it has a set already, where its parent may not be changed, and where many other instances with sets of their own would
+// compile again for the parent's flag. Before 5.8 it is the base material, which holds its instances' flags.
+UMaterialInterface* FlagOwner(UMaterialInterface* Material, EMaterialUsage Usage);
+
 // Gives every material's flag owner the usage. Engine content, a running Play session and an owner outside the paths
 // of the caller whose request runs are left as they are and named in Missing, as is an owner the engine refuses (a domain that draws on no mesh, or Automatically Set Usage in
 // Editor turned off on its base material).

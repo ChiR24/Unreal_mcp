@@ -50,7 +50,9 @@ const MESH_MATERIALS_OUT = schema({
   refused: arrObj('Entries that were refused, each {list (materials, addSlots or lodSections), index (its position in that list), slot (as given), materialPath, code, reason}: a slot index out of range, an unknown slot name, a material that does not load. A refused entry changes nothing, the call fails (MATERIAL_SLOTS_PARTIAL, or MATERIAL_SLOTS_REFUSED when no entry was valid) and the valid entries stay applied.'),
   saved: bool('Whether the mesh was saved.'),
   saveSkippedReason: str('Why nothing was saved: save was false.'),
-  skeletalUsageSet: arr('On a skeletal mesh, the materials set into its slots that lacked the skeletal mesh usage flag, or in a slot one of its morph targets moves the morph target usage a playing morph needs: it is set and they are saved with the mesh (on UE 5.8 a material instance holds its own flags; before, its base material), since the editor sets a missing one only while it draws the mesh outside Play and never saves it. With assetPaths each mesh row carries its own.'),
+  skeletalUsageSet: arr('On a skeletal mesh, the materials set into its slots that lacked the skeletal mesh usage flag, or in a slot one of its morph targets moves the morph target usage a playing morph needs: it is set and they are saved with the mesh, since the editor sets a missing one only while it draws the mesh outside Play and never saves it. An instance that draws with its parent\'s shaders is named by that parent, so a palette keeps sharing one set (from UE 5.8 an instance with the flag to itself compiles its own). With assetPaths each mesh row carries its own.'),
+  naniteUsageSet: arr('The same on a static mesh with Nanite on: the materials that lacked the Nanite usage flag.'),
+  naniteUsageMissing: arr('And those left without it, as skeletalUsageMissing.'),
   skeletalUsageMissing: arr('Such materials left without the flag, each "<material> (<usage>): why" (engine content, Play running, a material whose domain or base material takes no usage, or one whose asset could not be saved, set in memory only): Play and a cooked game draw the default material in those slots.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);
@@ -63,7 +65,7 @@ const NANITE_OUT = schema({
   trianglePercent: num('Percent of its triangles Nanite keeps, read back from the mesh.'),
   rebuilt: bool('Its render data was rebuilt.'),
   saved: bool('It was saved.'),
-  materialsFlagged: arr('Materials of the mesh, and those its placed copies in the open level override its slots with (from UE 5.8, material instances too), that lacked the Nanite usage flag: it is set and they are saved, since the editor sets a missing one only when it next draws the mesh, never saves it, and a packaged game draws that surface without it. Absent when none lacked it.'),
+  materialsFlagged: arr('Materials of the mesh, and those its placed copies in the open level override its slots with (an instance that draws with its parent\'s shaders by that parent), that lacked the Nanite usage flag: it is set and they are saved, since the editor sets a missing one only when it next draws the mesh, never saves it, and a packaged game draws that surface without it. Absent when none lacked it.'),
   meshes: arrObj('With assetPaths: one row per mesh, {assetPath, naniteEnabled, trianglePercent, materialsFlagged} for one rebuilt and saved, or {assetPath, error} for one that is not a static mesh, holds a translucent material, is outside the allowed paths or could not be saved; any error fails the call (NANITE_PARTIAL) with the other meshes done.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },
 }, ['success']);

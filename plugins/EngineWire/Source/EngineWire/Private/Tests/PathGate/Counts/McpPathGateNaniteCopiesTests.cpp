@@ -74,15 +74,14 @@ bool FMcpPathGateNaniteCopiesTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	TArray<UMaterialInterface*> Held;
+	McpMaterialUsage::FEnsured Held;
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Own);
-		Held = McpAssetNanite::UnflaggedMaterials(Mesh);
+		Held = McpAssetNanite::GiveUsage(Mesh);
 	}
-	const TArray<UMaterialInterface*> Whole = McpAssetNanite::UnflaggedMaterials(Mesh);
-	TestTrue(TEXT("Team A's own copy's material is read"), Held.Contains(OwnOverride));
-	TestFalse(TEXT("not the one Team B's copy draws with"), Held.Contains(TheirOverride));
-	TestTrue(TEXT("the owner reads both"), Whole.Contains(OwnOverride) && Whole.Contains(TheirOverride));
+	TestTrue(TEXT("Team A's own copy's material takes the flag"), Held.Set.Contains(OwnOverride));
+	TestTrue(TEXT("the one Team B's copy draws with does not, and is not named"), !TheirOverride->GetUsageByFlag(MATUSAGE_Nanite) && Held.Missing.Num() == 0);
+	TestTrue(TEXT("the owner's call reads that copy too"), McpAssetNanite::GiveUsage(Mesh).Set.Contains(TheirOverride));
 
 	for (UWorld* Level : {Ours, Theirs})
 	{

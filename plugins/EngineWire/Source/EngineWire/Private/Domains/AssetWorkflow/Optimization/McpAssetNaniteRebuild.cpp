@@ -50,9 +50,8 @@ FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TriangleP
     return Unfit;
   }
 
-  const TArray<UMaterialInterface *> Unflagged = bEnable ? McpAssetNanite::UnflaggedMaterials(Mesh) : TArray<UMaterialInterface *>();
-
   const FMcpMeshHandOver Step(Mesh, TEXT("set Nanite"));
+  const McpMaterialUsage::FEnsured Usage = bEnable ? McpAssetNanite::GiveUsage(Mesh) : McpMaterialUsage::FEnsured();
   McpAssetNanite::Build(Mesh, bEnable, bEnable ? TOptional<float>(static_cast<float>(TrianglePercent / 100.0)) : TOptional<float>());
   if (bEnable) McpAssetNanite::Warn(Mesh, Told);
   if (!McpSafeAssetSave(Mesh)) {
@@ -67,7 +66,7 @@ FString McpNaniteRebuildOne(const FString &Given, bool bEnable, double TriangleP
   Resp->SetNumberField(TEXT("trianglePercent"), FMath::RoundToDouble(After.KeepPercentTriangles * 1000.0) / 10.0);
   Resp->SetBoolField(TEXT("rebuilt"), true);
   Resp->SetBoolField(TEXT("saved"), true);
-  const TArray<TSharedPtr<FJsonValue>> Flagged = McpAssetNanite::FlagMaterials(Unflagged);
+  const TArray<TSharedPtr<FJsonValue>> Flagged = McpAssetNanite::SaveUsage(Usage);
   if (Flagged.Num() > 0) Resp->SetArrayField(TEXT("materialsFlagged"), Flagged);
   return FString();
 }

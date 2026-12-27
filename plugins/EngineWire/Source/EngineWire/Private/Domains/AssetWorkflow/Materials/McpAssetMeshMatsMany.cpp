@@ -61,7 +61,7 @@ void SetOnOneOfMany(const FString& Path, const TArray<TPair<TSharedPtr<FJsonValu
     }
     Row->SetNumberField(TEXT("changed"), Changed);
     TotalChanged += Changed;
-    ReportUsage(Usage, bSave, *Row);
+    ReportUsage(Slots, Usage, bSave, *Row);
     WarnUndrawn(Slots, Resp);
     if (bSave && !SaveLoadedAssetThrottled(Asset))
     {

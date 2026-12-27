@@ -4,7 +4,6 @@
 #include "Domains/AssetWorkflow/Materials/McpAssetMeshMatSlots.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
-#include "Safety/McpSafeOperationsAssetClassification.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -22,22 +21,6 @@
 #include "UObject/UObjectIterator.h"
 
 namespace {
-// A material draws on a Nanite mesh only with the Nanite usage flag. The editor sets a missing one as it registers the
-// mesh's placed copies, or when it next draws them, but never saves it, and a packaged game then draws that surface
-// without it. Where a material instance has flags of its own it holds them; before that the material did.
-#if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS
-UMaterialInterface *McpNaniteFlagOwner(UMaterialInterface *Material) { return Material; }
-bool McpNaniteHasFlag(UMaterialInterface *Owner) { return Owner->GetUsageByFlag(MATUSAGE_Nanite); }
-void McpNaniteSetFlag(UMaterialInterface *Owner) { Owner->SetMaterialUsage(MATUSAGE_Nanite); }
-#else
-UMaterialInterface *McpNaniteFlagOwner(UMaterialInterface *Material) { return Material ? Material->GetMaterial() : nullptr; }
-bool McpNaniteHasFlag(UMaterialInterface *Owner) { return static_cast<UMaterial *>(Owner)->GetUsageByFlag(MATUSAGE_Nanite); }
-void McpNaniteSetFlag(UMaterialInterface *Owner) {
-  bool bNeedsRecompile = false;
-  static_cast<UMaterial *>(Owner)->SetMaterialUsage(bNeedsRecompile, MATUSAGE_Nanite);
-}
-#endif
-
 McpMeshMaterials::FMeshSlots McpNaniteSlots(UObject *Mesh) {
   McpMeshMaterials::FMeshSlots Slots;
   Slots.Static = Cast<UStaticMesh>(Mesh);
@@ -124,10 +107,11 @@ void McpAssetNanite::Warn(const UObject *Mesh, const TSharedPtr<FJsonObject> &To
   if (!Still.IsEmpty()) McpHandlerUtils::AppendWarning(Told, Still);
 }
 
-// Read before the build, which can set the flag itself. A copy in another team's level streamed into the caller's (its
+// A material draws on a Nanite mesh only with the Nanite usage flag. The editor sets a missing one as it draws the mesh, but never saves
+// it, and a packaged game then draws that surface without it. A copy in another team's level streamed into the caller's (its
 // component's world is the caller's) is not the caller's to read: what it overrides a slot with would be flagged, saved
 // and counted for the caller.
-TArray<UMaterialInterface *> McpAssetNanite::UnflaggedMaterials(UObject *Mesh) {
+McpMaterialUsage::FEnsured McpAssetNanite::GiveUsage(UObject *Mesh) {
   TArray<UMaterialInterface *> Used;
   const McpMeshMaterials::FMeshSlots Slots = McpNaniteSlots(Mesh);
   for (int32 Index = 0; Index < Slots.Num(); ++Index) Used.AddUnique(Slots.Material(Index));
@@ -136,12 +120,7 @@ TArray<UMaterialInterface *> McpAssetNanite::UnflaggedMaterials(UObject *Mesh) {
     if (!IsValid(*It) || It->GetWorld() != World || McpNaniteDrawnBy(**It) != Mesh || !McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) continue;
     for (int32 Index = 0; Index < It->GetNumMaterials(); ++Index) Used.AddUnique(It->GetMaterial(Index));
   }
-  TArray<UMaterialInterface *> Unflagged;
-  for (UMaterialInterface *Material : Used) {
-    UMaterialInterface *Owner = McpNaniteFlagOwner(Material);
-    if (Owner && !McpNaniteHasFlag(Owner)) Unflagged.AddUnique(Owner);
-  }
-  return Unflagged;
+  return McpMaterialUsage::Ensure(Used, MATUSAGE_Nanite);
 }
 
 // Nanite draws only opaque and masked materials (translucency is an off-by-default 5.8 experiment): a glass slot would show
@@ -168,17 +147,12 @@ void McpAssetNanite::Switch(UObject *Mesh, bool bOn) {
   if (FMeshNaniteSettings *Settings = SettingsOf(Mesh)) Settings->bEnabled = bOn && WhyNot(Mesh).IsEmpty();
 }
 
-// After the build: gives each of them the flag (unless the build already did) and saves it.
-TArray<TSharedPtr<FJsonValue>> McpAssetNanite::FlagMaterials(const TArray<UMaterialInterface *> &Unflagged) {
-  TArray<TSharedPtr<FJsonValue>> Flagged;
-  for (UMaterialInterface *Owner : Unflagged) {
-    // Found through the mesh, not named: a path-restricted caller flags only materials inside its prefixes.
-    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Owner)) continue;
-    if (!McpNaniteHasFlag(Owner)) McpNaniteSetFlag(Owner);
-    const FString Package = Owner->GetOutermost()->GetName();
-    if (!McpSafeOperations::IsEngineContentPackage(Package) && McpSafeAssetSave(Owner)) Flagged.Add(MakeShared<FJsonValueString>(Package));
+TArray<TSharedPtr<FJsonValue>> McpAssetNanite::SaveUsage(const McpMaterialUsage::FEnsured &Usage) {
+  TArray<TSharedPtr<FJsonValue>> Saved;
+  for (UMaterialInterface *Owner : Usage.Set) {
+    if (McpMaterialUsage::SaveOwner(Owner)) Saved.Add(MakeShared<FJsonValueString>(Owner->GetOutermost()->GetName()));
   }
-  return Flagged;
+  return Saved;
 }
 
 void McpAssetNanite::ForImport(const TArray<UObject *> &Imported, int32 Wanted, const TSharedPtr<FJsonObject> &Result) {
@@ -200,7 +174,7 @@ void McpAssetNanite::ForImport(const TArray<UObject *> &Imported, int32 Wanted, 
     const bool bWant = Wanted != 0 && Unfit.IsEmpty();
     if (bWant != bOn) Build(Object, bWant, TOptional<float>());
     if (bWant) {
-      FlagMaterials(UnflaggedMaterials(Object));
+      SaveUsage(GiveUsage(Object));
       Warn(Object, Result);
     } else if (Wanted != 0) {
       McpHandlerUtils::AppendWarning(Result, Unfit);
