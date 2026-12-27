@@ -232,6 +232,10 @@ struct FGraphPlan;
  *  to it. False with OutError and OutErrorCode (an input with no type, a body that returns a value, add_function's own). */
 bool MakeFunctions(const McpBlueprintGraphHandlers::FActionContext& Context, TArray<FSExpr>& Forms, TOptional<McpBlueprintBehaviour::FSnapshot>& Before,
                    FString& OutError, FString& OutErrorCode);
+/** What a write of Code is refused for by its text alone, or for a function the Blueprint (one that is loaded) lacks and the code
+ *  cannot make, with OutErrorCode; else empty. A script is told so before its first step: told where it got to the write, it
+ *  had all before it undone. Earlier: the words of the steps before it, one of which may make that function. */
+FString RefusedAsWritten(const FString& Code, const FString& BlueprintPath, const FString& Earlier, FString& OutErrorCode);
 /** The graph each form goes to: an (event) to graphName's event graph (the first by default), an (fn) to its function. */
 bool RouteForms(const McpBlueprintGraphHandlers::FActionContext& Context, const TArray<FSExpr>& Forms, TArray<FGraphPlan>& Plans, FString& OutError,
                 FString& OutErrorCode);

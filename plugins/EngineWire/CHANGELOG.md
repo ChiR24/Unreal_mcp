@@ -35,7 +35,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay` refuses `play` in a Play that is not the caller's; `PlayHolds` (`McpPlayAfter`) keeps `options.afterPlay` waiting for 15 s after one no call started; `FRunner::IntoTheirs` keeps a script to the game it began in or started.
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
 - **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.
-- **Script check** (`WrongChoice`): a plain value is held to its parameter's choices by the validator of a direct call.
+- **Script check**: a plain value is held to its parameter's choices by the validator of a direct call (`WrongChoice`), and a write's code to what its text and the loaded Blueprint show (`RefusedAsWritten`).
 - **Restore points** (`McpEditorCheckpointPoints.cpp`): `OnAssetAdded` comes for an import over an asset as well; `WasThere` tells one that had a file before the point opened.
 - **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back whole; a step that answers later joins `NotUndone` when it left no undo step. The Blueprints it took back are compiled (`StepBlueprints`), and after a plain undo they are `BS_Dirty`: undo puts back their status and not their class.
 - **Deleted assets** (`McpMoveDeletedAside`): one the undo history still holds makes room for a new or imported asset of its name.

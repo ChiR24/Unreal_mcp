@@ -1,11 +1,14 @@
 // McpScriptRefusalTests.cpp — a step's refusal as a script's failed reply words it. A schema refusal names its
 // parameter by a JSON pointer, and a failed reply's message is searched for host paths: the pointer left the editor as
 // "[path redacted]", so the reply no longer said which parameter was wrong. McpRefusalMessageForReply names it instead.
+// And what a script's write of Blueprint code is refused for before the script's first step.
 
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
+#include "Domains/Scripts/McpScript.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/Blueprint.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptRefusalWordingTest, "EngineWire.Scripts.RefusalNamesParameter",
@@ -45,6 +48,35 @@ bool FMcpScriptRefusalWordingTest::RunTest(const FString& Parameters)
               McpRefusalMessageForReply(Refusal(TEXT("/"), TEXT("/ must be of type object."))), FString(TEXT("/ must be of type object.")));
     TestEqual(TEXT("a refusal with no pointer is its message"),
               McpRefusalMessageForReply(Refusal(TEXT(""), TEXT("Runs only outside Play."))), FString(TEXT("Runs only outside Play.")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpScriptCodeFirstTest, "EngineWire.Scripts.CodeBeforeItsStep",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A function written with an input of no type was refused when the script got to it, and all it had done before was undone.
+bool FMcpScriptCodeFirstTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const TCHAR* Sky = TEXT("/Engine/EngineSky/BP_Sky_Sphere");
+    if (!TestNotNull(TEXT("the engine's sky is a Blueprint with functions"), LoadObject<UBlueprint>(nullptr, TEXT("/Engine/EngineSky/BP_Sky_Sphere.BP_Sky_Sphere"))))
+    {
+        return false;
+    }
+    const auto CodeOf = [Sky](const FString& Before, const TCHAR* Code)
+    {
+        TArray<McpGraphCode::FSExpr> Forms;
+        FString Error, Why;
+        const FString Script = Before + FString::Printf(TEXT("(blueprint.write_graph_from_code :blueprintPath \"%s\" :code \"%s\")"), Sky, Code);
+        return McpGraphCode::ParseScript(Script, Forms, Error) && McpScript::Check(Forms, TSet<FString>(), Error, Why) ? FString(TEXT("ok")) : Why;
+    };
+    TestEqual(TEXT("code that ends too early"), CodeOf(FString(), TEXT("(event Go (Development|PrintString 1)")), FString(TEXT("CODE_PARSE_ERROR")));
+    TestEqual(TEXT("a statement outside every event"), CodeOf(FString(), TEXT("(Development|PrintString 1)")), FString(TEXT("CODE_INVALID")));
+    TestEqual(TEXT("a function it lacks, whose input has no type"), CodeOf(FString(), TEXT("(fn McpNobodys (P))")), FString(TEXT("FUNCTION_NOT_FOUND")));
+    TestEqual(TEXT("which one with a type makes"), CodeOf(FString(), TEXT("(fn McpNobodys (P:Float))")), FString(TEXT("ok")));
+    TestEqual(TEXT("a function it has needs none"), CodeOf(FString(), TEXT("(fn RefreshMaterial (P))")), FString(TEXT("ok")));
+    TestEqual(TEXT("nor one an earlier step names"),
+              CodeOf(FString::Printf(TEXT("(blueprint.add_function :blueprintPath \"%s\" :functionName \"McpNobodys\")\n"), Sky), TEXT("(fn McpNobodys (P))")), FString(TEXT("ok")));
     return true;
 }
 #endif

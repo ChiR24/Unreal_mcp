@@ -54,7 +54,7 @@ bool FMcpScriptTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a parameter that asks for consent, not listed"), CodeOf(Runs, None), FString(TEXT("CONSENT_NOT_LISTED")));
     TestEqual(TEXT("listed"), CodeOf(Runs, TSet<FString>{ResolveCapability(TEXT("control_actor.sample_motion"))}), FString(TEXT("ok")));
     TestEqual(TEXT("the capability without that parameter"), CodeOf(TEXT("(control_actor.sample_motion :actorName \"X\")"), None), FString(TEXT("ok")));
-    const FString Write = TEXT("(blueprint.write_graph_from_code :blueprintPath \"/Game/B\" :code \"(return)\" :replace ");
+    const FString Write = TEXT("(blueprint.write_graph_from_code :blueprintPath \"/Game/B\" :code \"(event Go)\" :replace ");
     TestEqual(TEXT("replace true asks"), CodeOf(Write + TEXT("true)"), None), FString(TEXT("CONSENT_NOT_LISTED")));
     TestEqual(TEXT("replace false does not"), CodeOf(Write + TEXT("false)"), None), FString(TEXT("ok")));
     TestEqual(TEXT("a value not known before the run is taken to ask"), CodeOf(TEXT("(let all (== 1 1))\n") + Write + TEXT("all)"), None), FString(TEXT("CONSENT_NOT_LISTED")));

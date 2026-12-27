@@ -16,6 +16,8 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetSaveRegistry.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "K2Node_FunctionEntry.h"
 
 namespace McpGraphCode
@@ -86,7 +88,46 @@ bool ReturnsValues(const TArray<FSExpr>& Items)
         return Each.Type == FSExpr::EType::List && ((Each.Items.Num() > 1 && Each.Items[0].Text == TEXT("return")) || ReturnsValues(Each.Items));
     });
 }
+
+// Why an (fn) form cannot make its function, which Blueprint lacks; Untyped is its first input with no type. Empty when it can.
+FString CannotMake(const FSExpr& Form, const UBlueprint* Blueprint, const FString& Untyped)
+{
+    const FString Name = FormName(Form), Lacks = FString::Printf(TEXT("Line %d: %s has no function %s, "), Form.Line, *Blueprint->GetName(), *Name);
+    return ReturnsValues(Form.Items) ? Lacks + TEXT("and code does not say what it returns: add it with its outputs (manage_blueprint add_function), then write its body.")
+        : Untyped.IsEmpty() ? FString()
+        : Lacks + FString::Printf(TEXT("and its input %s names no type. Give each input its type, (fn %s (%s:Float) ...), and it is made here."), *Untyped, *Name, *Untyped);
+}
 } // namespace RouteParts
+
+FString RefusedAsWritten(const FString& Code, const FString& BlueprintPath, const FString& Earlier, FString& OutErrorCode)
+{
+    TArray<FSExpr> Forms;
+    FString Why;
+    OutErrorCode = TEXT("CODE_PARSE_ERROR");
+    if (!ParseSExpr(Code, Forms, Why))
+    {
+        return Why;
+    }
+    UBlueprint* Blueprint = BlueprintPath.StartsWith(TEXT("/")) ? FindObject<UBlueprint>(nullptr, *McpToObjectPath(BlueprintPath)) : nullptr;
+    Blueprint = McpCapabilityPrincipal::ActiveRequestPermitsObject(Blueprint) ? Blueprint : nullptr;
+    for (FSExpr& Form : Forms)
+    {
+        OutErrorCode = TEXT("CODE_INVALID");
+        Why = CheckForm(Form);
+        if (Why.IsEmpty() && Blueprint && Form.Items[0].Text == TEXT("fn") && !Earlier.Contains(FormName(Form)) && !FindFunction(Blueprint, FormName(Form)))
+        {
+            FString Untyped;
+            RouteParts::TakeInputs(Form.Items[2], Untyped);
+            OutErrorCode = TEXT("FUNCTION_NOT_FOUND");
+            Why = RouteParts::CannotMake(Form, Blueprint, Untyped);
+        }
+        if (!Why.IsEmpty())
+        {
+            return Why;
+        }
+    }
+    return FString();
+}
 
 bool MakeFunctions(const McpBlueprintGraphHandlers::FActionContext& Context, TArray<FSExpr>& Forms, TOptional<McpBlueprintBehaviour::FSnapshot>& Before,
                    FString& OutError, FString& OutErrorCode)
@@ -118,14 +159,10 @@ bool MakeFunctions(const McpBlueprintGraphHandlers::FActionContext& Context, TAr
         {
             continue;
         }
-        const bool bReturns = RouteParts::ReturnsValues(Form.Items);
-        if (bReturns || !Untyped.IsEmpty())
+        OutError = RouteParts::CannotMake(Form, Blueprint, Untyped);
+        if (!OutError.IsEmpty())
         {
             OutErrorCode = TEXT("FUNCTION_NOT_FOUND");
-            OutError = FString::Printf(TEXT("Line %d: %s has no function %s, "), Form.Line, *Blueprint->GetName(), *Name);
-            OutError += bReturns ? FString(TEXT("and code does not say what it returns: add it with its outputs (manage_blueprint add_function), then write its body."))
-                                 : FString::Printf(TEXT("and its input %s names no type. Give each input its type, (fn %s (%s:Float) ...), and it is made here."),
-                                                   *Untyped, *Name, *Untyped);
             return false;
         }
         ToMake.Emplace(&Form, Inputs);

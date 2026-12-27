@@ -1,4 +1,5 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeEmit.h"
+#include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 #include "Domains/Scripts/McpScript.h"
 #include "Domains/Scripts/Values/McpScriptForms.h"
 
@@ -26,6 +27,7 @@ struct FChecker
     const TSet<FString>& Allowed;
     FString& Error;
     FString& Code;
+    FString Said; // every text checked so far, a line each: what the steps before a write of code name
 
     bool Fail(int32 Line, const TCHAR* InCode, const FString& Message)
     {
@@ -100,10 +102,8 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
     const FString& Head = Form.Items[0].Text;
     const FString Id = ResolveCapability(Head);
     const FMcpCapabilityRecord* Record = Id.IsEmpty() ? nullptr : FMcpCanonicalRecordIndex::Get().FindById(Id);
-    if (!Record)
-    {
-        return Fail(Form.Line, TEXT("UNKNOWN_CAPABILITY"), UnknownCapability(Head));
-    }
+    if (!Record) return Fail(Form.Line, TEXT("UNKNOWN_CAPABILITY"), UnknownCapability(Head));
+    const int32 Before = Said.Len();
     const TSharedPtr<FJsonObject> Properties = McpHandlerUtils::GetObjectFieldOrNull(Record->InputSchema, TEXT("properties"));
     const int32 Chosen = Form.Items.IndexOfByPredicate([Record](const McpGraphCode::FSExpr& Each) { return IsKey(Each) && Each.Text.Mid(1) == Record->DispatchBySelector; });
     const TSharedPtr<FJsonObject> Pinned = MakeShared<FJsonObject>(); // by an old name: blueprint.find_functions is info "functions"
@@ -124,10 +124,7 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
             return Fail(Key.Line, TEXT("UNDECLARED_PARAMETER"), FString::Printf(TEXT("%s takes no parameter %s; it takes: %s."), *Id, *Param,
                         *FString::Join(ParamNames(&Properties), TEXT(", "))));
         }
-        if (Sent.Contains(Param))
-        {
-            return Fail(Key.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("%s is given twice."), *Key.Text));
-        }
+        if (Sent.Contains(Param)) return Fail(Key.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("%s is given twice."), *Key.Text));
         Sent.Add(Param);
         if (!Expr(Form.Items[At + 1], Bound)) return false;
         // A literal as it stands: replace false asks for nothing. A value worked out as the script runs may ask, so it does: a name the
@@ -139,11 +136,13 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
         Values->SetField(Param, bStands ? Value : MakeShared<FJsonValueBoolean>(true));
     }
     FString StepCode;
-    const FString Why = StepRefusal(Id, Values, Allowed, StepCode);
-    if (!Why.IsEmpty())
+    FString Why = StepRefusal(Id, Values, Allowed, StepCode);
+    if (Why.IsEmpty() && Id == TEXT("blueprint.write_graph_from_code") && Values->HasTypedField<EJson::String>(TEXT("code")))
     {
-        return Fail(Form.Line, *StepCode, Why);
+        Why = McpGraphCode::Write::RefusedAsWritten(Values->GetStringField(TEXT("code")), GetJsonStringField(Values, TEXT("blueprintPath")), Said.Left(Before), StepCode);
+        Why = Why.IsEmpty() ? Why : Id + TEXT(": ") + Why;
     }
+    if (!Why.IsEmpty()) return Fail(Form.Line, *StepCode, Why);
     // A folded family's selector is left to the gateway: an old name pins it (find_by_name: findBy name), and the
     // parameters sent can imply it.
     const TArray<TSharedPtr<FJsonValue>>* Required = nullptr;
@@ -170,7 +169,8 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
     }
     if (Form.Type != FSExpr::EType::List)
     {
-        return true; // a literal
+        Said += Form.Type == FSExpr::EType::String ? Form.Text + TEXT("\n") : FString(); // a literal
+        return true;
     }
     if (IsCall(Form))
     {
