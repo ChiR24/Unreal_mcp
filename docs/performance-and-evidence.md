@@ -148,7 +148,7 @@ Commit `4c337c7cf`, built with MSVC 14.50 on Windows 11 and run in a headless ed
 | 5.9.0 | succeeded, 373 steps in 15 minutes on 8 jobs | 1,005 of 1,006 pass | 26 of 26 pass |
 | 5.8.3 | succeeded | 1,006 of 1,006 pass | 26 of 26 pass |
 
-The one that failed on 5.9 expected the undo history to keep a step on a widget of the running game until Play ends. UE 5.9 drops such a step itself, and the test allows for both since. The 66 tests that look at pictures or materials ran on 5.9 a second time with drawing (Direct3D 12 on the processor, `-warp`): 64 pass. The toon look's shader was refused by UE 5.9, and a texture edited twice in a row logged an engine error; both are mended since, but not yet run. Every engine property, function, class and console variable the plugin looks up by name, and finds in the 5.8 source, still stands in that of 5.9. That is a check of the names, not of what they do.
+The one that failed on 5.9 expected the undo history to keep a step on a widget of the running game until Play ends. UE 5.9 drops such a step itself, and the test allows for both since. The 66 tests that look at pictures or materials ran on 5.9 a second time with drawing (Direct3D 12 on the processor, `-warp`): 64 pass. The toon look's shader was refused by UE 5.9, and a texture edited twice in a row logged an engine error; both are mended and pass in the run below. Every engine property, function, class and console variable the plugin looks up by name, and finds in the 5.8 source, still stands in that of 5.9. That is a check of the names, not of what they do.
 
 ### What these runs do not cover
 

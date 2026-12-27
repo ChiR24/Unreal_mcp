@@ -43,7 +43,7 @@ TArray<FString> TextsAround(const FRun& Run)
     }
     for (TObjectIterator<UTextRenderComponent> It; It; ++It)
     {
-        if (It->GetWorld() == Run.World.Get() && It->IsVisible() && It->GetOwner() && !It->GetOwner()->IsHidden() &&
+        if (It->IsRegistered() && It->GetWorld() == Run.World.Get() && It->IsVisible() && It->GetOwner() && !It->GetOwner()->IsHidden() &&
             McpCapabilityPrincipal::ActiveRequestPermitsObject(It->GetOwner()) && FVector::Dist(It->GetComponentLocation(), Run.Where) < ReadCm)
         {
             Out.Add(It->Text.ToString());

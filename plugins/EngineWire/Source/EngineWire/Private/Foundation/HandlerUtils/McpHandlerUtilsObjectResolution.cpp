@@ -55,18 +55,20 @@ UObject* ResolveRuntimeRole(const FString& Role)
     if (Is(TEXT("HUD"))) return PC ? PC->GetHUD() : nullptr;
     // A live UMG widget by the object or Widget Blueprint name widget_list reports (WBP_HUD_C_0, WBP_HUD):
     // widget_list named it, then get_property could not reach it. Its tree widgets are properties
-    // (CoinBox.RenderTransform).
+    // (CoinBox.RenderTransform). The one on the screen when there are several of the class: a menu made again each time it
+    // opens leaves those before it behind until they are collected.
+    UUserWidget* Found = nullptr;
     for (TObjectIterator<UUserWidget> It; It; ++It)
     {
         FString ClassName = It->GetClass()->GetName();
         ClassName.RemoveFromEnd(TEXT("_C"));
-        if (It->GetWorld() == World && (It->GetName().Equals(Role, ESearchCase::IgnoreCase) ||
-                                        ClassName.Equals(Role, ESearchCase::IgnoreCase)))
+        if (IsValid(*It) && It->GetWorld() == World && (It->GetName().Equals(Role, ESearchCase::IgnoreCase) ||
+                                                        ClassName.Equals(Role, ESearchCase::IgnoreCase)))
         {
-            return *It;
+            Found = !Found || (!Found->IsInViewport() && It->IsInViewport()) ? *It : Found;
         }
     }
-    return nullptr;
+    return Found;
 }
 
 // A package that is on disk or holds an object. A load of an asset that does not exist leaves its package behind in

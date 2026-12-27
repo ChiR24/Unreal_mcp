@@ -174,8 +174,8 @@ FFacts ReadFacts(const FString& Platform, const FString& DeviceProfile, bool& bF
 	TSet<UStaticMesh*> Seen;
 	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
 	{
-		// A restricted caller reads only the level actors within its paths.
-		UStaticMesh* Mesh = It->GetWorld() == World && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) ? It->GetStaticMesh() : nullptr;
+		// A restricted caller reads only the level actors within its paths. A deleted actor's mesh stays for undo, unregistered.
+		UStaticMesh* Mesh = It->IsRegistered() && It->GetWorld() == World && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) ? It->GetStaticMesh() : nullptr;
 		if (!Mesh || Seen.Contains(Mesh) || !MCP_STATIC_MESH_NANITE_ENABLED(Mesh))
 		{
 			continue;

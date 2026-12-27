@@ -117,7 +117,8 @@ TArray<FSaid> FWatch::InGame(UWorld& World) const
     for (TObjectIterator<UTextRenderComponent> It; It; ++It)
     {
         const AActor* const Owner = It->GetOwner();
-        if (It->GetWorld() != &World || !Owner || Owner->IsHidden() || !It->IsVisible() || It->Text.IsEmpty() || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Owner))
+        // One of a destroyed actor is found until it is collected, but no longer registered.
+        if (!It->IsRegistered() || It->GetWorld() != &World || !Owner || Owner->IsHidden() || !It->IsVisible() || It->Text.IsEmpty() || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Owner))
         {
             continue;
         }

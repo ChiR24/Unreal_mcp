@@ -173,8 +173,8 @@ TArray<UMaterialInterface*> PfMaterials(const TSharedPtr<FJsonObject>& Payload, 
 	UWorld* World = McpHandlerUtils::GetEditorWorld();
 	for (TObjectIterator<UPrimitiveComponent> It; It && World && Out.Num() < Max; ++It)
 	{
-		// A restricted caller reads only the level actors within its paths.
-		if (It->GetWorld() != World || !McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
+		// A restricted caller reads only the level actors within its paths. A deleted actor's part stays for undo, unregistered.
+		if (!It->IsRegistered() || It->GetWorld() != World || !McpCapabilityPrincipal::ActiveRequestPermitsObject(*It))
 		{
 			continue;
 		}
