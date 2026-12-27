@@ -46,6 +46,9 @@ bool FMcpAutoRigModularTest::RunTest(const FString& Parameters)
 			Row->TryGetStringField(TEXT("module"), Module);
 			Row->TryGetStringField(TEXT("skipped"), Skipped);
 			TestEqual(Module + TEXT(" is in the rig"), Skipped, FString());
+			bool bLeftSet = true;
+			Row->TryGetBoolField(TEXT("leftAxisSet"), bLeftSet);
+			TestTrue(Module + TEXT(" takes the settings written into it"), bLeftSet);
 		}
 	}
 	const TSharedPtr<FJsonObject>* Proof = nullptr;
