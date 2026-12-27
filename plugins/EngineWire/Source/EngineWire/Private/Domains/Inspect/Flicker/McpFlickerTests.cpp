@@ -185,8 +185,8 @@ bool FMcpFlickerPictureTest::RunTest(const FString&)
     return true;
 }
 
-// The running game as its player sees it: such a lamp, two boards whose fronts lie in one plane, and a striped crate that slides
-// past, which does not flicker. Needs a renderer.
+// The running game as its player sees it: such a lamp, two boards whose fronts lie in one plane, and a crate with three wide bands
+// that slides past, which does not flicker (twenty do where they stand still too: they are finer than what is drawn). Needs a renderer.
 bool FMcpFlickerGameTest::RunTest(const FString&)
 {
     if (McpHandlerUtils::IsPlaySessionRunning())
@@ -220,7 +220,7 @@ bool FMcpFlickerGameTest::RunTest(const FString&)
                 Wall->SetActorRotation(Turned);
                 Sign->SetActorRotation(Turned);
                 *Crate = FlickerTests::Cube(*World, Far - FVector(0.0, 50.0, 200.0), FVector(1.0));
-                FlickerTests::Glow(**Crate, TEXT("return frac(20.0 * UV.x) < 0.5 ? 0.9 : 0.05;"));
+                FlickerTests::Glow(**Crate, TEXT("return frac(3.0 * UV.x) < 0.5 ? 0.9 : 0.05;"));
                 FlickerTests::Glow(**Lamp, FlickerTests::Blinks);
                 FlickerTests::Glow(*Wall, TEXT("return 0.05;"));
                 FlickerTests::Glow(*Sign, TEXT("return 0.9;"));
@@ -242,7 +242,8 @@ bool FMcpFlickerGameTest::RunTest(const FString&)
                     Moving.See(Pixels, Picture.Viewport->GetSizeXY());
                 }
             }
-            AddInfo(FString::Printf(TEXT("With the crate left its speed %.2f %% would flicker."), Moving.Percent()));
+            const TArray<McpFlicker::FSpot> Low = Moving.Spots(8).FilterByPredicate([&Picture](const McpFlicker::FSpot& Each) { return Each.Box.Min.Y > Picture.Viewport->GetSizeXY().Y / 2; });
+            AddInfo(FString::Printf(TEXT("Left its speed, the crate would flicker in %d place(s)."), Low.Num()));
             const FMcpCapturedResponse Said = FlickerTests::Find(Ask);
             FString Reasons;
             for (const FString& Each : McpHandlerUtils::GetStringArrayField(Said.Result, TEXT("reasons")))
