@@ -106,6 +106,10 @@ FString WrongChoice(const FMcpCapabilityRecord& Record, const FString& Param, co
     FMcpSchemaViolationDetail Wrong;
     Wrong.Pointer = TEXT(":") + Param;
     const TSharedPtr<FJsonObject> Schema = McpHandlerUtils::GetObjectFieldOrNull(McpHandlerUtils::GetObjectFieldOrNull(Record.InputSchema, TEXT("properties")), *Param);
+    if (Schema.IsValid() && Schema->HasField(TEXT("enum")) && Value.IsValid() && Value->IsNull())
+    {
+        return FString::Printf(TEXT(":%s takes one of its words, in quotes (\"none\"); a bare none is null, which is no value."), *Param);
+    }
     const bool bFits = !Schema.IsValid() || !Value.IsValid() || Value->IsNull() || McpValidateAgainstCanonicalSchema(Value, Schema, Wrong);
     if (bFits || Wrong.Reason != EMcpSchemaViolation::Enum)
     {

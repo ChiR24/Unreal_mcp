@@ -6,6 +6,8 @@
 namespace McpScript
 {
 bool IsPlainName(const McpGraphCode::FSExpr& Item);
+/** null, or none and nil as other languages call it. A name the script itself gave a value comes first. */
+bool IsNothing(const FString& Word);
 /** A statement gives no value, so before other forms it is a step on the way to one. */
 bool GivesNone(const McpGraphCode::FSExpr& Form);
 /** What (map ...), (filter ...) and (for ...) go over: the item's name, the list, and the forms of Body from From on, run for each item. Read

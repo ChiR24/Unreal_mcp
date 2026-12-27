@@ -224,30 +224,31 @@ bool FRunner::Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJs
 bool FRunner::Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
 {
     using ScriptListParts::MaxRange;
-    double From = 0.0;
-    double To = 0.0;
-    const bool bNumbers = Args.Num() == 1 ? Args[0]->TryGetNumber(To) : Args[0]->TryGetNumber(From) && Args[1]->TryGetNumber(To);
-    if (!bNumbers || To - From > MaxRange)
+    double From = 0.0, To = 0.0, Step = 1.0;
+    const bool bNumbers = Args.Num() == 1 ? Args[0]->TryGetNumber(To) : Args[0]->TryGetNumber(From) && Args[1]->TryGetNumber(To) && (Args.Num() == 2 || Args[2]->TryGetNumber(Step));
+    if (!bNumbers || Step == 0.0 || (To - From) / Step > MaxRange)
     {
-        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(range n) or (range from to) takes whole numbers, at most %d apart."), MaxRange));
+        return Fail(Expr.Line, TEXT("SCRIPT_TYPE"), FString::Printf(TEXT("(range n), (range from to) or (range from to step) takes numbers and gives at most %d."), MaxRange));
     }
-    // Counted, not stepped: past 2^53 adding 1 left a double where it was, and the loop never ended.
-    const double Start = FMath::CeilToDouble(From);
-    const int32 Count = To > Start ? FMath::Min(MaxRange, static_cast<int32>(FMath::CeilToDouble(To - Start))) : 0;
+    // Counted, not stepped: past 2^53 adding 1 left a double where it was, and the loop never ended. A hair less, or 1 to 1.3 by 0.1 is four.
+    const double Start = Args.Num() == 3 ? From : FMath::CeilToDouble(From);
+    const int32 Count = static_cast<int32>(FMath::Clamp(FMath::CeilToDouble((To - Start) / Step - 1.e-9), 0.0, static_cast<double>(MaxRange)));
     TArray<TSharedPtr<FJsonValue>> Items;
     for (int32 Index = 0; Index < Count; ++Index)
     {
-        Items.Add(MakeShared<FJsonValueNumber>(Start + Index));
+        Items.Add(MakeShared<FJsonValueNumber>(Start + Index * Step));
     }
     Out = MakeShared<FJsonValueArray>(Items);
     return true;
 }
 
-// The item at i, counted from 0: a path into a name (spots.0) takes only a written number.
+// The item at i, counted from 0: a path into a name (spots.0) takes only a written number. A written -1 is the last one, as elsewhere;
+// one worked out is a slip, and is told.
 bool FRunner::Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
 {
     double At = 0.0;
     const bool bList = Args[0]->Type == EJson::Array && Args[1]->Type == EJson::Number && Args[1]->TryGetNumber(At);
+    if (bList && At < 0.0 && Expr.Items[2].Type == McpGraphCode::FSExpr::EType::Int && -At <= Args[0]->AsArray().Num()) At += Args[0]->AsArray().Num();
     if (!bList || At != FMath::FloorToDouble(At) || At < 0.0 || At >= Args[0]->AsArray().Num())
     {
         Out = Args.Num() > 2 ? Args[2] : nullptr; // (nth list i instead)

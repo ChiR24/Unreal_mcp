@@ -48,7 +48,7 @@ struct FChecker
     {
         FString Root = Symbol.Text;
         Symbol.Text.Split(TEXT("."), &Root, nullptr);
-        if (Symbol.Text == TEXT("null") || Bound.Contains(Root))
+        if (IsNothing(Symbol.Text) || Bound.Contains(Root))
         {
             return true;
         }
@@ -130,10 +130,11 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
         }
         Sent.Add(Param);
         if (!Expr(Form.Items[At + 1], Bound)) return false;
-        // A literal as it stands: replace false asks for nothing. A value worked out as the script runs may ask, so it does.
+        // A literal as it stands: replace false asks for nothing. A value worked out as the script runs may ask, so it does: a name the
+        // script gave one too, though it be none.
         TSharedPtr<FJsonValue> Value;
         FString Unknown;
-        const bool bStands = EvalAtom(Form.Items[At + 1], FNames(), Value, Unknown);
+        const bool bNamed = Form.Items[At + 1].Type == McpGraphCode::FSExpr::EType::Symbol && Bound.Contains(Form.Items[At + 1].Text), bStands = !bNamed && EvalAtom(Form.Items[At + 1], FNames(), Value, Unknown);
         if (Unknown = bStands ? WrongChoice(*Record, Param, Value) : FString(); !Unknown.IsEmpty()) return Fail(Key.Line, TEXT("INVALID_PARAMETER_VALUE"), Id + TEXT(": ") + Unknown.TrimEnd());
         Values->SetField(Param, bStands ? Value : MakeShared<FJsonValueBoolean>(true));
     }
@@ -203,7 +204,7 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
                       : (HeadIs(Form, TEXT("and")) || HeadIs(Form, TEXT("or")) || IsOperator(Form))
                           ? Args == 2 || (Args > 2 && McpGraphCode::Emit::TakesMany(*Form.Items[0].Text)) || (Args == 1 && (HeadIs(Form, TEXT("+")) || HeadIs(Form, TEXT("-"))))
                       : HeadIs(Form, TEXT("contains")) || HeadIs(Form, TEXT("split")) ? Args == 2
-                      : HeadIs(Form, TEXT("nth")) ? (Args == 2 || Args == 3) : HeadIs(Form, TEXT("range")) ? (Args == 1 || Args == 2) : HeadIs(Form, TEXT("try")) ? Args > 0
+                      : HeadIs(Form, TEXT("nth")) ? (Args == 2 || Args == 3) : HeadIs(Form, TEXT("range")) ? (Args > 0 && Args < 4) : HeadIs(Form, TEXT("try")) ? Args > 0
                       : bObj ? Args % 2 == 0 : Figure.Y > 0 ? Args >= Figure.X && Args <= Figure.Y
                       : HeadIs(Form, TEXT("list")) || IsPathOff(Form);
     if (!bShape)

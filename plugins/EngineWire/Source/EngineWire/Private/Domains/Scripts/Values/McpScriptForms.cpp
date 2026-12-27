@@ -34,6 +34,11 @@ bool IsPlainName(const McpGraphCode::FSExpr& Item)
            !Item.Text.StartsWith(TEXT(":")) && Item.Text != TEXT("null");
 }
 
+bool IsNothing(const FString& Word)
+{
+    return Word.Equals(TEXT("null"), ESearchCase::IgnoreCase) || Word.Equals(TEXT("none"), ESearchCase::IgnoreCase) || Word.Equals(TEXT("nil"), ESearchCase::IgnoreCase);
+}
+
 bool GivesNone(const McpGraphCode::FSExpr& Form)
 {
     return HeadIs(Form, TEXT("let")) || HeadIs(Form, TEXT("for")) || HeadIs(Form, TEXT("expect")) || HeadIs(Form, TEXT("return")) || HeadIs(Form, TEXT("wait"));

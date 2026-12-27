@@ -1,4 +1,5 @@
 #include "Domains/Scripts/McpScript.h"
+#include "Domains/Scripts/Values/McpScriptForms.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 namespace McpScript
@@ -122,7 +123,7 @@ bool EvalAtom(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<
     case FSExpr::EType::Float: Out = MakeShared<FJsonValueNumber>(FCString::Atod(*Expr.Text)); return true;
     case FSExpr::EType::Bool: Out = MakeShared<FJsonValueBoolean>(Expr.bTrue); return true;
     case FSExpr::EType::Symbol:
-        if (Expr.Text == TEXT("null"))
+        if (IsNothing(Expr.Text) && !Names.Contains(Expr.Text))
         {
             Out = MakeShared<FJsonValueNull>();
             return true;
