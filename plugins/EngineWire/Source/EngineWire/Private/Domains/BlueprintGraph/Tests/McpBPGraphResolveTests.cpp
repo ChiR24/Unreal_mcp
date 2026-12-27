@@ -78,6 +78,16 @@ bool FMcpBPGraphResolveTest::RunTest(const FString& Parameters)
         Context.Payload->RemoveField(TEXT("sourceNode"));
         Context.Payload->SetArrayField(TEXT("nodeIds"), {MakeShared<FJsonValueString>(Guid)});
         TestTrue(TEXT("and so does the first of several nodes"), PrepareBlueprintAndGraph(Context, true) && Context.TargetGraph == Construction);
+
+        // A write takes an event's name for a graph's, as the read does.
+        Context.Payload = MakeShared<FJsonObject>();
+        Context.Payload->SetStringField(TEXT("blueprintPath"), Package->GetName());
+        Context.Payload->SetStringField(TEXT("graphName"), TEXT("EventTick"));
+        Context.SubAction = TEXT("write_graph_from_code");
+        TestTrue(TEXT("an event's name is its graph to a write"), PrepareBlueprintAndGraph(Context, true) && Context.TargetGraph == Blueprint->UbergraphPages[0]);
+        TestEqual(TEXT("which looks in that event alone"), GetJsonStringField(Context.Payload, TEXT("entry")), FString(TEXT("EventTick")));
+        Context.Payload->SetStringField(TEXT("graphName"), TEXT("NobodysEvent"));
+        TestEqual(TEXT("a name nobody has stays refused"), McpCaptureResponse(Context.RequestId, [&Context] { PrepareBlueprintAndGraph(Context, true); }).ErrorCode, FString(TEXT("GRAPH_NOT_FOUND")));
     }
     if (Blueprint)
     {

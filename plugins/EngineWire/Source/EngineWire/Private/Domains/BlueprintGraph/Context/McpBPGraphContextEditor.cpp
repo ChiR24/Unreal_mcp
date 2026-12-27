@@ -1,6 +1,7 @@
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "EdGraphSchema_K2.h"
 #include "K2Node_Event.h"
+#include "Domains/BlueprintGraph/Code/McpGraphCode.h"
 #include "Domains/BlueprintGraph/Code/McpGraphCodeParse.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
@@ -253,6 +254,18 @@ bool PrepareBlueprintAndGraph(FActionContext& Context, bool bRequireGraph)
     {
         const TArray<UEdGraphNode*> Held = Context.FindNodesAnywhere(NodeId);
         Context.TargetGraph = Held.Num() == 1 ? Held[0]->GetGraph() : Context.TargetGraph;
+    }
+    // An event's name, which read_graph_as_code takes for a graph's and reads the event alone: its graph, and in that the event.
+    const bool bWrites = Context.SubAction == TEXT("write_graph_from_code");
+    for (int32 At = 0; bWrites && !Context.TargetGraph && At < Context.Blueprint->UbergraphPages.Num(); ++At)
+    {
+        UEdGraph* const Page = Context.Blueprint->UbergraphPages[At];
+        const FString Event = Page ? McpGraphCode::EntryOfEventFunction({Page}, GraphName) : FString();
+        if (!Event.IsEmpty())
+        {
+            Context.TargetGraph = Page;
+            Context.Payload->SetStringField(TEXT("entry"), GetJsonStringField(Context.Payload, TEXT("entry"), Event));
+        }
     }
     if (!Context.TargetGraph && bRequireGraph)
     {
