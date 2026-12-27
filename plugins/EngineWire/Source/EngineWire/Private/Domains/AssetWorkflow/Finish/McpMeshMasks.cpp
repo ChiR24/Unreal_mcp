@@ -16,17 +16,19 @@ constexpr int32 MaxBlur = 16;
 // Vertices times rays one bake may trace; past that the rays are cut (never below the minimum) to keep the call short.
 constexpr int64 MaxRayTests = 16000000;
 
-// Area-weighted vertex normals, indexed by vertex id; a vertex no triangle uses stays zero.
+// Vertex normals, each face weighted by the angle it takes at the vertex, indexed by vertex id; a vertex no triangle uses stays
+// zero. By area, the way a seam's vertices look jumped with the size of the triangles that happen to meet there, and its dirt
+// ran out in streaks.
 void BakeVertexNormals(const UE::Geometry::FDynamicMesh3& Mesh, TArray<FVector3d>& OutNormals)
 {
     OutNormals.Init(FVector3d(0.0, 0.0, 0.0), Mesh.MaxVertexID());
     for (const int32 TriangleId : Mesh.TriangleIndicesItr())
     {
         const UE::Geometry::FIndex3i Triangle = Mesh.GetTriangle(TriangleId);
-        const FVector3d Weighted = Mesh.GetTriNormal(TriangleId) * Mesh.GetTriArea(TriangleId);
+        const FVector3d Normal = Mesh.GetTriNormal(TriangleId), Angles = Mesh.GetTriInternalAnglesR(TriangleId);
         for (int32 Corner = 0; Corner < 3; ++Corner)
         {
-            OutNormals[Triangle[Corner]] += Weighted;
+            OutNormals[Triangle[Corner]] += Normal * Angles[Corner];
         }
     }
     for (const int32 VertexId : Mesh.VertexIndicesItr())
