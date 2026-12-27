@@ -1,4 +1,6 @@
 // McpFlicker.cpp: inspect find_flicker (McpFlicker.h): draws the moment, measures it, and names what stands where it flickers.
+#include "Domains/Inspect/Flicker/McpFlicker.h"
+
 #include "Domains/Inspect/Flicker/McpFlickerView.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
