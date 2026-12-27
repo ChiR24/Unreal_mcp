@@ -182,12 +182,12 @@ void InjectActionForMcp(const TSharedPtr<FJsonObject> &Payload,
       (HoldWorld != nullptr ? HoldWorld->GetRealTimeSeconds() : 0.0) +
       HoldSeconds + McpHoldRealTimeGraceSeconds;
   const FTSTicker::FDelegateHandle Handle = FTSTicker::GetCoreTicker().AddTicker(
-      FTickerDelegate::CreateLambda([WeakAction, Value, EndGameTime, EndRealTime, ActionPath,
+      FTickerDelegate::CreateLambda([WeakAction, Value, EndGameTime, EndRealTime, ActionPath, Began = TWeakObjectPtr<UWorld>(HoldWorld),
                                      At = HoldWorld ? static_cast<double>(HoldWorld->GetTimeSeconds()) : -1.0](float) mutable -> bool {
         UEnhancedInputLocalPlayerSubsystem *Live = ResolveInputSubsystemForMcp();
         UWorld *LiveWorld = GEditor != nullptr ? McpHandlerUtils::GetPlayWorld() : nullptr;
         const bool bExpired =
-            LiveWorld == nullptr ||
+            LiveWorld == nullptr || LiveWorld != Began.Get() || // the next level's clock starts at 0: the hold went on there for as long as this one had run
             LiveWorld->GetTimeSeconds() >= EndGameTime ||
             LiveWorld->GetRealTimeSeconds() >= EndRealTime;
         if (Live == nullptr || !WeakAction.IsValid() || bExpired) {

@@ -1,8 +1,9 @@
 // McpPausedInputTests.cpp — a key pressed while a call holds the game paused waits for the next stepped frame: the frames the
 // editor draws meanwhile do not use it up, the stepped one finds it just pressed, and the one after finds it held. Resuming
 // gives the player back the tick through a pause that a game's own pause menu needs. An input action held by a call reaches
-// each stepped frame once: the value that waited and the hold's own next one added up in an action that accumulates. A tapped
-// key comes up on the real clock in a game that slowed its own to a thousandth, as a title screen does that lives on.
+// each stepped frame once: the value that waited and the hold's own next one added up in an action that accumulates. It ends
+// with its level: the next one's clock starts at 0, and the hold went on there. A tapped key comes up on the real clock in a
+// game that slowed its own to a thousandth, as a title screen does that lives on.
 
 #include "Domains/Play/McpPlaySession.h"
 
@@ -20,6 +21,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "UObject/Package.h"
@@ -182,10 +184,10 @@ bool FMcpPausedHoldTest::RunTest(const FString& Parameters)
     }
     McpPlaySession::RequestPlay();
     const double Until = FPlatformTime::Seconds() + 60.0;
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Throttle, Stage = 0, Frame = uint64(0)]() mutable -> bool
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Throttle, Stage = 0, Frame = uint64(0), First = TWeakObjectPtr<UWorld>()]() mutable -> bool
     {
         APlayerController* Player = PausedInputPlayer();
-        if ((Stage == 0 && !Player && FPlatformTime::Seconds() < Until) || GFrameCounter < Frame)
+        if (((Stage == 0 || Stage == 5) && !Player && FPlatformTime::Seconds() < Until) || GFrameCounter < Frame)
         {
             return false;
         }
@@ -218,8 +220,18 @@ bool FMcpPausedHoldTest::RunTest(const FString& Parameters)
         case 3:
             McpPlaySession::StepByCall(World);
             return false;
-        default:
+        case 4:
             TestEqual(TEXT("each stepped frame reads the value held, once"), Input->GetActionValue(Throttle.Get()).Get<float>(), 1.0f);
+            World.bDebugPauseExecution = false;
+            First = &World;
+            UGameplayStatics::OpenLevel(&World, TEXT("/Engine/Maps/Entry"));
+            return false;
+        case 5:
+            Stage -= First.Get() == &World && FPlatformTime::Seconds() < Until; // not there yet
+            return false;
+        default:
+            TestTrue(TEXT("another level is played"), First.Get() != &World);
+            TestEqual(TEXT("and the action is not held in it"), Input->GetActionValue(Throttle.Get()).Get<float>(), 0.0f);
             GEditor->RequestEndPlayMap();
             return true;
         }

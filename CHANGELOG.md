@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Game features**: `create_plugin` gives the project the Asset Manager entry they need, whose absence the engine logs as an error at every start.
 - **Lost assets**: an asset a script imported over counted as one the script had made. The clean-up offered after a failure would have deleted it, and a recipe's test run did.
 - **Keys on a title screen** that slows the game's clock almost to a stop: a tapped key came up after 100 seconds, so its button was never pressed (`simulate_input`, `play_through`). It comes up on the real clock.
+- **An input action held** as its level changes (`simulate_input`) ends there, as a key does. It went on in the next one, for as long as the first had run.
 - **`resume`** also lifts the game's own pause (a title screen, a pause menu) in a Play a call started, where it failed with `GAME_PAUSED`. In a Play of your own it still asks for `unpauseGame`.
 - **A level the open one streams in** can be opened by itself; `open_level` answered `LOAD_FAILED`. That refusal gives the reason now.
 - **Moves in a running game** (`set_transform`) that the game answers at once (a checkpoint, a push) are a success that says where the actor is, not `TRANSFORM_MISMATCH`.
