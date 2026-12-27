@@ -150,9 +150,11 @@ Commit `4c337c7cf`, built with MSVC 14.50 on Windows 11 and run in a headless ed
 
 The one that failed on 5.9 expected the undo history to keep a step on a widget of the running game until Play ends. UE 5.9 drops such a step itself, and the test allows for both since. The 66 tests that look at pictures or materials ran on 5.9 a second time with drawing (Direct3D 12 on the processor, `-warp`): 64 pass. The toon look's shader was refused by UE 5.9, and a texture edited twice in a row logged an engine error; both are mended and pass in the run below. Every engine property, function, class and console variable the plugin looks up by name, and finds in the 5.8 source, still stands in that of 5.9. That is a check of the names, not of what they do.
 
+The changes after it were built for 5.9.0 the same way (375 steps in 14 minutes) and ran there alone, not on 5.8. On `c5a0e3188`, 1,029 of 1,033 tests passed, the add-ons' 26 of 26, and with drawing 66 of 67. The four others were tests that ran for the first time: three were wrong themselves, and one showed that a text destroyed in a level was never told as gone. With that and the later changes in, the whole suite ran once more, now in a project with the renderer settings UE 5.9 gives a new one (Substrate, Shader Model 6, ray tracing): 1,034 tests, and 27 with the add-ons on, all pass. With drawing 69 ran, by the software renderer without the wave and 16-bit shaders of Temporal Super Resolution, which it cannot build. Two of them expected a picture that such a project, or a frame a second, does not give; they pass since they were changed. The changes after that whole run, up to `291c53c93`, ran with the 143 tests around them. The search check of the suite takes six minutes and ran once on these texts, before it.
+
 ### What these runs do not cover
 
-- The plugin after 2026-11-22 on Linux, and after 2026-12-27 on Windows.
+- The plugin after 2026-11-22 on Linux, and after 2026-12-27 on Windows. On UE 5.8 that ends with `4c337c7cf`.
 - macOS builds, and packaged (cooked) games. Every run above is an editor build.
 - An end-to-end MCP client test on every engine. Only the two spot checks above were recorded alongside the automation runs.
 - UE 5.9 on Linux.
