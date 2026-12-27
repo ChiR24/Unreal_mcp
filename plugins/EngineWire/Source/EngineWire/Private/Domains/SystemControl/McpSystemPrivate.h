@@ -133,13 +133,25 @@ bool HandleDeleteOutputFile(UEngineWireSubsystem* Self,
 // read_output_file: one of those files handed back, a picture as an image, a text file as text and a JSON file as its value.
 bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                           FSystemControlSocket RequestingSocket);
-// The same with paths, for a caller that may read them: several pictures on one numbered sheet (Pictures/McpPictureSheet.cpp).
+// The same with paths, a film or a region, for a caller that may read them: a numbered sheet (Pictures/McpPictureSheet.cpp).
 bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                             FSystemControlSocket RequestingSocket);
 // Its sheet: Paths fitted into Box ("WxH", empty for the default) as pictures, imageBase64, mimeType, width, height and, for
-// what was left out, warnings on Resp. False with why in OutMessage and OutCode when none can be shown.
+// what was left out, warnings on Resp. False with why in OutMessage and OutCode when none can be shown. Labels stand in place of
+// the files' names; Region (x, y, width, height, in pixels, or in parts of the picture where none is over 1) is all that is shown.
 bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TSharedPtr<FJsonObject>& Resp, FString& OutMessage,
-                      FString& OutCode);
+                      FString& OutCode, const TArray<FString>& Labels = {}, const TArray<double>& Region = {});
+// A recorded film: its pictures, the second each came on the screen, and how long it lasts. Pictures/McpFilm.cpp.
+struct FMcpFilm
+{
+	TArray<FString> Files;
+	TArray<double> Starts;
+	double Seconds = 0.0;
+	/** The picture on the screen at Second; past the film's end its last. */
+	int32 At(double Second) const;
+};
+// Path as a film: the folder it was recorded to, or its mp4 beside that. False for anything else, and while it still records.
+bool McpOpenFilm(FString Path, FMcpFilm& Out);
 // Read from one handle after checking its size, for a file already checked by ResolveOutputFile.
 bool ReadOutputBytes(const FString& Full, int64 Limit, TArray<uint8>& Bytes, int64& Size);
 // A picture's pixels as 8-bit BGRA. An EXR (bFloat) holds scene light: it is clamped to 0..1 and sRGB-encoded for display.

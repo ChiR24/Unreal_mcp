@@ -236,16 +236,20 @@ bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, 
     return Reply.Fail(TEXT("The MCP's output files lie in the project's Saved, tmp or temp folder, under none of the caller's allowed paths. Nothing was read."),
                       TEXT("PATH_NOT_PERMITTED"));
   }
-  if (Payload->HasField(TEXT("paths"))) {
-    return HandleReadPictureSheet(Self, RequestId, Payload, RequestingSocket);
-  }
   FString Path;
   Payload->TryGetStringField(TEXT("path"), Path);
+  FMcpFilm Film;
+  if (Payload->HasField(TEXT("paths")) || Payload->HasField(TEXT("region")) || Payload->HasField(TEXT("atSeconds")) || Payload->HasField(TEXT("count")) || McpOpenFilm(Path, Film)) {
+    return HandleReadPictureSheet(Self, RequestId, Payload, RequestingSocket);
+  }
   FString Full;
   FString RootFull;
   FString ErrorCode;
   FString Error;
   if (!ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error, /*bToRead=*/true)) {
+    if (ErrorCode == TEXT("FILE_NOT_FOUND") && IFileManager::Get().DirectoryExists(*Full)) {
+      Error += TEXT(" It is a folder; a film's is shown once the recording has ended (stop_video_capture, or its durationSeconds).");
+    }
     return Reply.Fail(Error, *ErrorCode);
   }
   // mcp-cap: input (over the file limit is refused before any bytes are read)

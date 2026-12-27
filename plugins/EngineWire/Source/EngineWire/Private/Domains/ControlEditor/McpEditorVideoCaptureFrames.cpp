@@ -6,6 +6,7 @@
 
 #include "Async/Async.h"
 #include "Dom/JsonObject.h"
+#include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Editor.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Engine/World.h"
@@ -220,6 +221,12 @@ TSharedPtr<FJsonObject> StatusForMcp(FMcpVideoCapture &C) {
     if (!C.AudioError.IsEmpty()) R->SetStringField(TEXT("audioError"), C.AudioError);
   }
   if (!C.bActive) {
+    // A caller without a player of its own sees the film as a sheet of pictures, once its list is written, where it can be read back.
+    if (McpSystemControlHandlers::FMcpFilm Film; !C.bWriting && McpSystemControlHandlers::McpOpenFilm(C.Dir, Film)) {
+      const TSharedPtr<FJsonObject> Look = MakeShared<FJsonObject>();
+      Look->SetStringField(TEXT("path"), C.Dir);
+      R->SetObjectField(TEXT("nextCall"), McpHandlerUtils::MakeExecuteCall(TEXT("system_control"), TEXT("read_output_file"), Look));
+    }
     R->SetStringField(TEXT("videoPath"), C.bEncoded ? C.VideoPath : FString());
     R->SetBoolField(TEXT("encoded"), C.bEncoded);
     if (!C.EncodeLog.IsEmpty()) R->SetStringField(TEXT("encodeCommand"), C.EncodeLog);

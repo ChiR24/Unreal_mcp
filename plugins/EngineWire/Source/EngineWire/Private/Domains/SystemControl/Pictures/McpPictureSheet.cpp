@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // read_output_file with paths: several pictures on one numbered sheet. A script takes its pictures as files, a dozen in one
-// play of the game, and a caller with no shell of its own could look at them one call at a time only.
+// play of the game, and a caller with no shell of its own could look at them one call at a time only. A film is shown as such a
+// sheet too, and region shows one part of each picture alone.
 
 #include "Domains/SystemControl/McpSystemPrivate.h"
 
@@ -36,10 +37,23 @@ struct FSheetPicture {
   TSharedPtr<IImageWrapper> Image;  // read, its pixels not decoded yet
   EImageFormat Format = EImageFormat::Invalid;
   FIntPoint Size = FIntPoint::ZeroValue;
+  FIntRect Part;  // what is shown of it
 };
 
+// The part of a picture of Size that Region names; the whole of it without one.
+FIntRect PartOf(const TArray<double>& Region, FIntPoint Size) {
+  FIntRect Part(FIntPoint::ZeroValue, Size);
+  if (Region.Num() == 4) {
+    const bool bParts = !Region.ContainsByPredicate([](double Each) { return Each > 1.0; });
+    const FVector2D By = bParts ? FVector2D(Size.X, Size.Y) : FVector2D(1.0, 1.0);
+    const auto Corner = [&](double X, double Y) { return FIntPoint(FMath::RoundToInt32(X * By.X), FMath::RoundToInt32(Y * By.Y)).ComponentMax(Part.Min).ComponentMin(Part.Max); };
+    Part = FIntRect(Corner(Region[0], Region[1]), Corner(Region[0] + Region[2], Region[1] + Region[3]));
+  }
+  return Part;
+}
+
 // The picture in the file at Full; why not, for one that is none.
-FString OpenPicture(IImageWrapperModule& Images, const FString& Full, FSheetPicture& Out, int64& Remaining) {
+FString OpenPicture(IImageWrapperModule& Images, const FString& Full, const TArray<double>& Region, FSheetPicture& Out, int64& Remaining) {
   TArray<uint8> Bytes;
   int64 Size = 0;
   if (!ReadOutputBytes(Full, FMath::Min(Remaining, MaxSheetPictureFile), Bytes, Size)) {
@@ -61,7 +75,8 @@ FString OpenPicture(IImageWrapperModule& Images, const FString& Full, FSheetPict
     return FString::Printf(TEXT("%s is %lldx%lld; a picture of at most 4096x4096 pixels is read."), *Out.Path, Width, Height);
   }
   Out.Size = FIntPoint(static_cast<int32>(Width), static_cast<int32>(Height));
-  return FString();
+  Out.Part = PartOf(Region, Out.Size);
+  return Out.Part.Area() > 0 ? FString() : FString::Printf(TEXT("region lies outside %s, which is %lldx%lld."), *Out.Path, Width, Height);
 }
 
 // How many of Count tiles of this shape stand side by side where they come out largest in the box, the widest such row, and their
@@ -102,10 +117,21 @@ TArray<FColor> FitInTile(const TArray<FColor>& Pixels, FIntPoint Size, FIntPoint
   return Out;
 }
 
+TArray<double> NumbersOf(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field) {
+  TArray<double> Out;
+  const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+  if (Payload->TryGetArrayField(Field, Values)) {
+    for (const TSharedPtr<FJsonValue>& Each : *Values) {
+      Out.Add(Each->AsNumber());
+    }
+  }
+  return Out;
+}
+
 }  // namespace
 
 bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TSharedPtr<FJsonObject>& Resp, FString& OutMessage,
-                      FString& OutCode) {
+                      FString& OutCode, const TArray<FString>& Labels, const TArray<double>& Region) {
   const auto Fail = [&](const FString& Error, const TCHAR* Code) {
     OutMessage = Error;
     OutCode = Code;
@@ -126,7 +152,7 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
     Picture.Path = Paths[At];
     FString Full, RootFull, Code, Why;
     if (ResolveOutputFile(Picture.Path, Full, RootFull, Code, Why, /*bToRead=*/true)) {
-      Why = OpenPicture(Images, Full, Picture, Remaining);
+      Why = OpenPicture(Images, Full, Region, Picture, Remaining);
       if (Remaining < 0) return Fail(Why, TEXT("IMAGE_TOO_LARGE"));
       Code = TEXT("UNSUPPORTED_FILE");
     } else if (Code != TEXT("FILE_NOT_FOUND")) {
@@ -144,7 +170,7 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
   }
   FIntPoint TileSize;
   FString Error;
-  const int32 Across = TilesAcross(Pictures.Num(), Pictures[0].Size, Box.IsEmpty() ? FString(TEXT("1600x1200")) : Box, TileSize, Error);
+  const int32 Across = TilesAcross(Pictures.Num(), Pictures[0].Part.Size(), Box.IsEmpty() ? FString(TEXT("1600x1200")) : Box, TileSize, Error);
   if (Across == 0) {
     return Fail(Error, TEXT("INVALID_ARGUMENT"));
   }
@@ -161,14 +187,22 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
     McpPerception::Sheet::FTile Tile;
     TArray<FColor> Pixels;
     if (DecodePicture(*Picture.Image, Picture.Format == EImageFormat::EXR, Picture.Size, Pixels)) {
-      Tile.Pixels = FitInTile(Pixels, Picture.Size, TileSize);
+      if (Picture.Part.Size() != Picture.Size) {
+        TArray<FColor> Shown;
+        for (int32 Y = Picture.Part.Min.Y; Y < Picture.Part.Max.Y; ++Y) {
+          Shown.Append(&Pixels[Y * Picture.Size.X + Picture.Part.Min.X], Picture.Part.Width());
+        }
+        Pixels = MoveTemp(Shown);
+      }
+      Tile.Pixels = FitInTile(Pixels, Picture.Part.Size(), TileSize);
     } else {
       Tile.Pixels.Init(SheetEmpty, TileSize.X * TileSize.Y);
       Left.Add(FString::Printf(TEXT("%d is empty: the pixels of %s could not be decoded."), Picture.Number, *Picture.Path));
     }
     Picture.Image.Reset();
     // What the label's band shows uncut at the sheet's font.
-    Tile.Label = FString::Printf(TEXT("%d  %s"), Picture.Number, *FPaths::GetBaseFilename(Picture.Path)).Left(FMath::Max(4, TileSize.X / 8));
+    const FString Name = Labels.IsValidIndex(Picture.Number - 1) ? Labels[Picture.Number - 1] : FPaths::GetBaseFilename(Picture.Path);
+    Tile.Label = FString::Printf(TEXT("%d  %s"), Picture.Number, *Name).Left(FMath::Max(4, TileSize.X / 8));
     Tiles.Add(MoveTemp(Tile));
     const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
     Row->SetNumberField(TEXT("number"), Picture.Number);
@@ -201,8 +235,8 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
   Resp->SetNumberField(TEXT("height"), Height);
   Resp->SetStringField(TEXT("mimeType"), Mime);
   Resp->SetStringField(TEXT("imageBase64"), FBase64::Encode(Bytes.GetData(), uint32(Bytes.Num())));
-  if (Left.Num() > 0) {
-    Resp->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray(Left));
+  for (const FString& Each : Left) {
+    McpHandlerUtils::AppendWarning(Resp, Each);
   }
   OutMessage = FString::Printf(TEXT("%d pictures on one sheet, %d across, each %d x %d."), Pictures.Num(), Across, TileSize.X, TileSize.Y);
   return true;
@@ -212,12 +246,46 @@ bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId
                             FSystemControlSocket RequestingSocket) {
   const TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("kind"), TEXT("pictures"));
-  FString Message, Code;
-  if (MakePictureSheet(McpHandlerUtils::GetStringArrayField(Payload, TEXT("paths")), GetJsonStringField(Payload, TEXT("resolution")).TrimStartAndEnd(), Resp, Message, Code)) {
-    Self->SendAutomationResponse(RequestingSocket, RequestId, true, Message, Resp);
-  } else {
-    Self->SendAutomationError(RequestingSocket, RequestId, Message, Code);
+  TArray<FString> Paths = McpHandlerUtils::GetStringArrayField(Payload, TEXT("paths"));
+  const FString Path = GetJsonStringField(Payload, TEXT("path"));
+  TArray<double> Seconds = NumbersOf(Payload, TEXT("atSeconds"));
+  TArray<FString> Labels;
+  FMcpFilm Film;
+  if (Paths.Num() == 0 && McpOpenFilm(Path, Film)) {
+    // Spread evenly from its first picture to its last where no seconds are asked for.
+    const int32 Count = FMath::Min(GetJsonIntField(Payload, TEXT("count"), 16), Film.Files.Num());
+    for (int32 At = 0, Asked = Seconds.Num(); Asked == 0 && At < Count; ++At) {
+      Seconds.Add(Film.Seconds * At / FMath::Max(1, Count - 1));
+    }
+    for (double& Second : Seconds) {
+      const int32 Shown = Film.At(Second);
+      if (Second > Film.Seconds + 0.05) {
+        McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("The film ends at %.1f s: for %.1f s its last picture is shown."), Film.Seconds, Second));
+      }
+      Second = FMath::RoundToDouble(Film.Starts[Shown] * 100.0) / 100.0;
+      Paths.Add(Film.Files[Shown]);
+      Labels.Add(FString::Printf(TEXT("%.2f s"), Second));
+    }
+  } else if (Payload->HasField(TEXT("atSeconds")) || Payload->HasField(TEXT("count"))) {
+    Self->SendAutomationError(RequestingSocket, RequestId, TEXT("atSeconds and count choose the pictures of a film, and path names none: give the folder a video capture wrote "
+        "(frameDirectory in its reply) or its mp4, once the recording has ended."), TEXT("NOT_A_FILM"));
+    return true;
+  } else if (Paths.Num() == 0) {
+    Paths.Add(Path);
   }
+  FString Message, Code;
+  if (!MakePictureSheet(Paths, GetJsonStringField(Payload, TEXT("resolution")).TrimStartAndEnd(), Resp, Message, Code, Labels, NumbersOf(Payload, TEXT("region")))) {
+    Self->SendAutomationError(RequestingSocket, RequestId, Message, Code);
+    return true;
+  }
+  if (Labels.Num() > 0) {
+    for (const TSharedPtr<FJsonValue>& Row : Resp->GetArrayField(TEXT("pictures"))) {
+      Row->AsObject()->SetNumberField(TEXT("atSeconds"), Seconds[static_cast<int32>(Row->AsObject()->GetNumberField(TEXT("number"))) - 1]);
+    }
+    Resp->SetNumberField(TEXT("filmSeconds"), FMath::RoundToDouble(Film.Seconds * 100.0) / 100.0);
+    Message += FString::Printf(TEXT(" The film lasts %.1f s and has %d."), Film.Seconds, Film.Files.Num());
+  }
+  Self->SendAutomationResponse(RequestingSocket, RequestId, true, Message, Resp);
   return true;
 }
 

@@ -79,6 +79,7 @@ export const P = {
   videoSeconds: num('Real seconds recorded.'),
   videoAverageFps: num('Frames captured per real second.'),
   videoEncoded: bool('True once the mp4 is written.'),
+  videoNextCall: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Once its pictures are written: the call that shows the film as one sheet of them (read_output_file).' },
   videoFramesFailed: int('Frames that could not be read or written.'),
   videoWidth: num('Width of the captured frames in pixels.'),
   videoHeight: num('Height of the captured frames in pixels.'),

@@ -59,7 +59,7 @@ export const RECORDING_RECORDS: readonly CapabilityRecordSource[] = [
     editorStates: ANY_EDITOR_STATE,
     costLatency: 'interactive',
     exampleInput: { action: 'stop_video_capture' },
-    outputProps: { state: P.videoState, clock: P.videoClock, framesCaptured: P.videoFrames, framesFailed: P.videoFramesFailed, seconds: P.videoSeconds, averageFps: P.videoAverageFps, targetFps: P.videoTargetFps, width: P.videoWidth, height: P.videoHeight, frameDirectory: P.path, videoPath: P.path, encoded: P.videoEncoded, stopReason: P.videoStopReason, encodeError: P.videoEncodeError, audioClock: P.videoAudioClock, audioPath: P.videoAudioPath, audioSeconds: P.videoAudioSeconds, audioPeakDb: P.videoAudioPeakDb, audioError: P.videoAudioError },
+    outputProps: { state: P.videoState, clock: P.videoClock, framesCaptured: P.videoFrames, framesFailed: P.videoFramesFailed, seconds: P.videoSeconds, averageFps: P.videoAverageFps, targetFps: P.videoTargetFps, width: P.videoWidth, height: P.videoHeight, frameDirectory: P.path, videoPath: P.path, encoded: P.videoEncoded, stopReason: P.videoStopReason, encodeError: P.videoEncodeError, nextCall: P.videoNextCall, audioClock: P.videoAudioClock, audioPath: P.videoAudioPath, audioSeconds: P.videoAudioSeconds, audioPeakDb: P.videoAudioPeakDb, audioError: P.videoAudioError },
   }),
   buildCoreRecord({
     parentTool: 'control_editor', action: 'video_capture_status', domain: D, family: F,
@@ -70,6 +70,6 @@ export const RECORDING_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'read',
     editorStates: ANY_EDITOR_STATE,
     exampleInput: { action: 'video_capture_status' },
-    outputProps: { state: P.videoState, clock: P.videoClock, framesCaptured: P.videoFrames, framesFailed: P.videoFramesFailed, seconds: P.videoSeconds, averageFps: P.videoAverageFps, targetFps: P.videoTargetFps, width: P.videoWidth, height: P.videoHeight, frameDirectory: P.path, videoPath: P.path, encoded: P.videoEncoded, stopReason: P.videoStopReason, encodeError: P.videoEncodeError, audioClock: P.videoAudioClock, audioPath: P.videoAudioPath, audioSeconds: P.videoAudioSeconds, audioPeakDb: P.videoAudioPeakDb, audioError: P.videoAudioError },
+    outputProps: { state: P.videoState, clock: P.videoClock, framesCaptured: P.videoFrames, framesFailed: P.videoFramesFailed, seconds: P.videoSeconds, averageFps: P.videoAverageFps, targetFps: P.videoTargetFps, width: P.videoWidth, height: P.videoHeight, frameDirectory: P.path, videoPath: P.path, encoded: P.videoEncoded, stopReason: P.videoStopReason, encodeError: P.videoEncodeError, nextCall: P.videoNextCall, audioClock: P.videoAudioClock, audioPath: P.videoAudioPath, audioSeconds: P.videoAudioSeconds, audioPeakDb: P.videoAudioPeakDb, audioError: P.videoAudioError },
   }),
 ];
