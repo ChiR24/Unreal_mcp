@@ -117,13 +117,26 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
                 const McpMeshCollision::FBeforeImport Shapes(Mesh);
                 Mesh->GetBodySetup()->AggGeom.SphereElems.AddDefaulted(); // as the importer adds a shape out of the file
             }
+            TestEqual(TEXT("a shape out of the file is counted as given"), McpMeshCollision::GivenShapes(*Mesh), 1);
             TestTrue(TEXT("a shape out of the file takes the place of the old"), Mesh->GetBodySetup()->AggGeom.SphereElems.Num() == 1 && Mesh->GetBodySetup()->AggGeom.BoxElems.Num() == 0);
             Mesh->GetBodySetup()->AggGeom.EmptyElements();
             {
                 const McpMeshCollision::FBeforeImport Shapes(Mesh);
                 Mesh->GetBodySetup()->AggGeom.BoxElems.AddDefaulted_GetRef().bIsGenerated = true; // as the importer fits one itself
+                TestEqual(TEXT("and that one is not"), McpMeshCollision::GivenShapes(*Mesh), 0);
             }
             TestEqual(TEXT("a mesh freed of its collision gets none back"), Mesh->GetBodySetup()->AggGeom.GetElementCount(), 0);
+            // For a call that sets the collision of what came in: an import that made nothing of the mesh left it with none.
+            for (const bool bMade : {true, false})
+            {
+                Mesh->GetBodySetup()->AggGeom.EmptyElements();
+                Mesh->GetBodySetup()->AggGeom.BoxElems.AddDefaulted();
+                {
+                    McpMeshCollision::FBeforeImport Shapes(Mesh);
+                    Shapes.LeaveTo({bMade ? Mesh->GetPathName() : FString(TEXT("/Game/Other.Other"))});
+                }
+                TestEqual(bMade ? TEXT("made anew it keeps none of its own") : TEXT("not made anew it keeps its own"), Mesh->GetBodySetup()->AggGeom.BoxElems.Num(), bMade ? 0 : 1);
+            }
         }
         IFileManager::Get().Delete(*File, false, true, true);
         return true;

@@ -189,7 +189,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
           TArray<FMcpImportClash> Clashes;
           {
             FMcpImportLogCapture Capture;
-            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Nanite, MaterialPrefix, Clashes, NoMaterial);
+            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Nanite, MaterialPrefix, Clashes, NoMaterial, !Collision.IsEmpty());
             ImporterLines = Capture.Take();
           }
 
@@ -228,10 +228,17 @@ bool UEngineWireSubsystem::HandleImportAsset(
               McpHandlerUtils::AddVerification(Resp, ImportedAsset);
             }
             // Before the mesh is described and saved: every one of 107 later mesh_collision steps took off what an import had just made.
+            int32 Replaced = 0;
             for (UObject *Each : Collision.IsEmpty() ? TArray<UObject *>() : ImportedAssets) {
-              if (UStaticMesh *Mesh = Cast<UStaticMesh>(Each)) McpMeshCollision::Set(*Mesh, Collision);
+              if (UStaticMesh *Mesh = Cast<UStaticMesh>(Each)) {
+                Replaced += McpMeshCollision::GivenShapes(*Mesh);
+                McpMeshCollision::Set(*Mesh, Collision);
+              }
             }
             McpDescribeImport(ImportedAssets, Asset, ImportedAsset, Resp);
+            if (Replaced > 0) { // thirteen cars lost the bodies their files carry, and the reply said "imported"
+              McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("The file brings %d collision shape(s) of its own (UCX_, UBX_ and the like), which collisionType %s took the place of: leave collisionType out to have them."), Replaced, *Collision));
+            }
             McpAssetNanite::ForImport(ImportedAssets, Nanite, Resp);
             // The importer's line for each part of each mesh that has a triangle of no area: up to half of a reply. The check
             // below says it once a mesh, where it matters.

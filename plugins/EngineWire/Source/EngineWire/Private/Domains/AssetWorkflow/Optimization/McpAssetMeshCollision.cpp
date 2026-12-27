@@ -88,22 +88,40 @@ int32 Set(UStaticMesh& Mesh, const FString& Type)
     return Refresh(Mesh);
 }
 
+int32 GivenShapes(const UStaticMesh& Mesh)
+{
+    int32 Given = 0;
+    // A hull the importer fitted itself is marked as made by the engine; a shape out of the file is not.
+    const auto Count = [&Given](const auto& Shapes) { for (const FKShapeElem& Shape : Shapes) { Given += Shape.bIsGenerated ? 0 : 1; } };
+    if (const UBodySetup* const Body = Mesh.GetBodySetup())
+    {
+        Count(Body->AggGeom.BoxElems);
+        Count(Body->AggGeom.SphereElems);
+        Count(Body->AggGeom.SphylElems);
+        Count(Body->AggGeom.ConvexElems);
+    }
+    return Given;
+}
+
 FBeforeImport::FBeforeImport(UObject* Asset) : Mesh(Cast<UStaticMesh>(Asset))
 {
     if (UBodySetup* const Body = Mesh.IsValid() ? Mesh->GetBodySetup() : nullptr)
     {
         Old = Body->AggGeom;
-        bHadBody = true;
+        bGivesBack = true;
         Body->AggGeom.EmptyElements();
     }
 }
 
+void FBeforeImport::LeaveTo(const TArray<FString>& Made)
+{
+    bGivesBack &= !Mesh.IsValid() || !Made.Contains(Mesh->GetPathName());
+}
+
 FBeforeImport::~FBeforeImport()
 {
-    UBodySetup* const Body = bHadBody ? Mesh->GetBodySetup() : nullptr;
-    // A hull the importer fitted itself is marked as made by the engine; a shape out of the file is not.
-    const auto Brought = [](const auto& Shapes) { return Shapes.ContainsByPredicate([](const FKShapeElem& Shape) { return !Shape.bIsGenerated; }); };
-    if (Body && Body->AggGeom.GetElementCount() + Old.GetElementCount() > 0 && !Brought(Body->AggGeom.BoxElems) && !Brought(Body->AggGeom.SphereElems) && !Brought(Body->AggGeom.SphylElems) && !Brought(Body->AggGeom.ConvexElems))
+    UBodySetup* const Body = bGivesBack ? Mesh->GetBodySetup() : nullptr;
+    if (Body && Body->AggGeom.GetElementCount() + Old.GetElementCount() > 0 && GivenShapes(*Mesh) == 0)
     {
         Body->AggGeom = Old;
         Refresh(*Mesh);

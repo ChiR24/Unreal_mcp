@@ -14,6 +14,9 @@ int32 Refresh(UStaticMesh& Mesh);
 /** box, sphere, capsule, complex or none, in lower case. */
 bool IsType(const FString& Type);
 
+/** How many of Mesh's shapes came with its file or were given to it: not a hull an importer fitted itself. */
+int32 GivenShapes(const UStaticMesh& Mesh);
+
 /** Gives Mesh that collision in place of what it has, unsaved, and refreshes its placed copies. How many copies; INDEX_NONE where it
  *  has no body setup and none can be made. */
 int32 Set(UStaticMesh& Mesh, const FString& Type);
@@ -29,9 +32,13 @@ struct FBeforeImport
     explicit FBeforeImport(UObject* Asset);
     ~FBeforeImport();
 
+    /** For a caller that sets the collision of what came in: with the mesh among Made, the object paths the import made, it keeps what the
+     *  importer gave it. An import that made nothing of it leaves it its own. */
+    void LeaveTo(const TArray<FString>& Made);
+
 private:
     TStrongObjectPtr<UStaticMesh> Mesh;
     FKAggregateGeom Old;
-    bool bHadBody = false;
+    bool bGivesBack = false;
 };
 } // namespace McpMeshCollision

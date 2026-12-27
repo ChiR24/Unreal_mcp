@@ -40,12 +40,13 @@ struct FMcpNoBrowserSync {
 
 // Imported as DestName itself (the task's destination name), not under the source file's name and renamed after: an
 // asset beside it that merely has the file's name is then no target of the importer's. Nanite is the call's (1, 0, or
-// INDEX_NONE for none given), and so is MaterialPrefix (McpImportIntoFolder.h). OutClashes names each asset of the file whose
+// INDEX_NONE for none given), and so is MaterialPrefix (McpImportIntoFolder.h). A mesh written over gets the collision it had back where
+// the file brings none, but with bSetsCollision, whose caller sets that of what came in. OutClashes names each asset of the file whose
 // place was taken, OutNoMaterial each of its materials the project has none for.
 inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomatedAssetImportData *ImportData,
                                              const FString &DestPath, const FString &DestName, int32 Nanite,
                                              const FString &MaterialPrefix, TArray<FMcpImportClash> &OutClashes,
-                                             TArray<FString> &OutNoMaterial) {
+                                             TArray<FString> &OutNoMaterial, bool bSetsCollision) {
   const FMcpNoMessageLogWindow NoLogWindow;
   const FMcpNoBrowserSync NoBrowserSync;
   const TSet<FString> Before = McpAssetPathsIn(DestPath);
@@ -64,8 +65,9 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
       : nullptr;
   McpMendImportNotes(There);
   {
-    const McpMeshCollision::FBeforeImport Shapes(There);
+    McpMeshCollision::FBeforeImport Shapes(There);
     AssetTools.ImportAssetTasks({Task});
+    if (bSetsCollision) Shapes.LeaveTo(Task->ImportedObjectPaths);
   }
   OutClashes = IntoFolder.Clashes();
   OutNoMaterial = IntoFolder.NoMaterial();
