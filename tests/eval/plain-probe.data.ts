@@ -1290,6 +1290,10 @@ export const PLAIN_PROBE: readonly PlainProbeCase[] = [
   // An actor holds an attribute set only once its Ability System Component is given it.
   { query: 'attribute set on actor', accepted: ['manage_gas.configure_asc'] },
   { query: 'give character attributes', accepted: ['manage_gas.configure_asc'] },
+  // The call that deletes assets takes their folder as well; the one for screenshots came first.
+  { query: 'delete empty folder', accepted: ['asset.delete'] },
+  { query: 'delete an empty content folder', accepted: ['asset.delete'] },
+  { query: 'remove empty folders', accepted: ['asset.delete'] },
   // The user has played and speaks of it.
   { query: 'where did the user die', accepted: ['control_editor.get_last_play'] },
   { query: 'what happened in the last play', accepted: ['control_editor.get_last_play'] },

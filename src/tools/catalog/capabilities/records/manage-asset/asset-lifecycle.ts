@@ -197,10 +197,10 @@ export const ASSET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       ] }
   ),
 
-  r('delete', 'asset', 'Permanently delete one or more assets after explicit confirmation.',
+  r('delete', 'asset', 'Permanently delete one or more assets, or whole folders with what is in them (an empty one too), after explicit confirmation.',
     schema({ paths: arr('Several assets to delete in one call, in place of path.'), path: str('Single asset path (alternative to paths).'), assetPath: str('Alias for path (accepted for compatibility).'), force: bool('Delete an asset or folder even when assets outside this delete still use it (their references break and are listed in brokenReferences). Default false: an asset still used is kept and listed in referencedPaths with who uses it, a folder holding one is kept whole, and so is one of this delete that only a kept asset uses. A caller whose token is held to path prefixes never deletes an asset or folder that content outside them still uses, force or not: it is kept and listed in referencedPaths, those users given only as [outside this caller\'s paths], never named or counted. Deleting the open level (or its folder) closes it: the reply names closedLevel and the openLevel the editor made in its place.') }, []),
     DELETE_OUTPUT, DESTRUCTIVE, DESTRUCTIVE_POLICY, HIGH,
-    { topics: ['delete asset', 'remove asset', 'destroy asset'],
+    { topics: ['delete asset', 'remove asset', 'destroy asset', 'delete content folder', 'delete empty folder', 'remove empty folders'],
       whenToUse: [
         'One or several assets, or a whole folder, must be removed from the project for good.',
         'An asset should go only if nothing else uses it; a still-referenced asset is kept and reported.',
