@@ -10,6 +10,7 @@ import {
   bridgeBuildPlan,
   bridgePlugins,
   buildManifest,
+  finishBridge,
   macArchitecture,
   macBridgeDescriptor,
   macBridgePlan,
@@ -188,6 +189,54 @@ describe('plugin upgrades', () => {
       expect(readFileSync(before, 'utf8')).toBe('existing install');
       expect(existsSync(descriptor)).toBe(true);
       expect(existsSync(join(project, 'EngineWire'))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+// The editor of a project that was built without a bridge skips the bridge's optional plugins, so a finished copy whose
+// DLL was linked to one stopped that editor's start with a message box.
+describe('a finished bridge', () => {
+  /** A minimal 64-bit Windows image: one section with an import table naming these DLLs. */
+  const image = (dlls: string[]): Buffer => {
+    const file = Buffer.alloc(0x600);
+    file.writeUInt32LE(0x80, 0x3c);
+    file.writeUInt16LE(1, 0x80 + 6); // sections
+    file.writeUInt16LE(240, 0x80 + 20); // the optional header's size
+    file.writeUInt32LE(0x1000, 0x80 + 24 + 120); // the import table's address
+    const section = 0x80 + 24 + 240;
+    file.writeUInt32LE(0x1000, section + 12);
+    file.writeUInt32LE(0x400, section + 16);
+    file.writeUInt32LE(0x200, section + 20);
+    dlls.forEach((dll, row) => {
+      file.writeUInt32LE(0x1100 + 0x40 * row, 0x200 + 20 * row + 12);
+      file.write(dll, 0x300 + 0x40 * row, 'latin1');
+    });
+    return file;
+  };
+
+  it('needs the optional plugins its DLL is linked to, and no other', () => {
+    const root = mkdtempSync(join(tmpdir(), 'bridge-finished-'));
+    try {
+      const engine = new Map([['USDCore', 'USDUtilities'], ['MassAI', 'MassZoneGraphNavigation'], ['MassCrowd', 'MassCrowd']].map(([plugin, module]) => {
+        writeFileSync(join(root, `${plugin}.uplugin`), JSON.stringify({ Modules: [{ Name: module }] }));
+        return [plugin, join(root, `${plugin}.uplugin`)];
+      }));
+      const optional = (name: string, dlls: string[]): string[] => {
+        mkdirSync(join(root, name, 'Binaries', 'Win64'), { recursive: true });
+        writeFileSync(join(root, name, `${name}.uplugin`), readFileSync(resolve(process.cwd(), 'plugins', name, `${name}.uplugin`)));
+        writeFileSync(join(root, name, 'Binaries', 'Win64', `UnrealEditor-${name}.dll`), image(dlls));
+        const finished = finishBridge(join(root, name), name, engine) as { Installed: boolean; Plugins: { Name: string; Optional?: boolean }[] };
+        expect(finished.Installed).toBe(true);
+        return finished.Plugins.filter((ref) => ref.Optional).map((ref) => ref.Name);
+      };
+      expect(optional('EngineWireUSD', ['UnrealEditor-Core.dll', 'UnrealEditor-USDUtilities.dll', 'KERNEL32.dll'])).toEqual([]);
+      expect(optional('EngineWireZoneGraph', ['UnrealEditor-MassZoneGraphNavigation.dll'])).toEqual(['StateTree', 'MassGameplay', 'MassCrowd']);
+      expect(optional('EngineWireZoneGraph', ['UnrealEditor-ZoneGraph.dll'])).toEqual(['StateTree', 'MassGameplay', 'MassAI', 'MassCrowd']);
+      // A library readelf cannot read, or a machine without it: what the engine has of them is needed.
+      writeFileSync(join(root, 'EngineWireZoneGraph', 'Binaries', 'Win64', 'libUnrealEditor-EngineWireZoneGraph.so'), 'no library');
+      expect(optional('EngineWireZoneGraph', [])).toEqual(['StateTree', 'MassGameplay']);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

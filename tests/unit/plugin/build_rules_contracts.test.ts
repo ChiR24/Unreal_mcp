@@ -122,6 +122,11 @@ describe('module rules', () => {
       expect((core.Modules ?? []).map((entry) => entry.Name), `${name} is its own plugin`).not.toContain(name);
     }
     for (const plugin of ['ZoneGraph', 'MassGameplay', 'MassAI', 'MassCrowd', 'USDCore']) expect(coreNames.has(plugin), plugin).toBe(false);
+    // The descriptor calls Mass optional, so on Windows the bridge's DLL must load without it.
+    const lanes = code(readFileSync(join(pluginsRoot, 'EngineWireZoneGraph/Source/EngineWireZoneGraph/EngineWireZoneGraph.Build.cs'), 'utf8'));
+    const late = /string\[\] FromMassPlugins = \{([^}]*)\}/u.exec(lanes)?.[1] ?? '';
+    expect(lanes).toContain('PublicDelayLoadDLLs.AddRange(FromMassPlugins');
+    for (const [, module] of lanes.matchAll(/"(Mass(?!Entity"|Core"|Crowd")\w+)"/gu)) expect(late, `${module} loads late`).toContain(`"${module}"`);
     // Linking one Mass module listed MassGameplay, whose processors then ran in the Play of every project.
     expect(code(buildFiles.get('EngineWire') ?? '')).not.toContain('|Mass');
   });

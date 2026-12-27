@@ -154,6 +154,13 @@ function supportsMac({ SupportedTargetPlatforms: platforms = [], HasExplicitPlat
   });
 }
 
+// The descriptor of a plugin the engine ships, when it has one of that name.
+function readEnginePlugin(path) {
+  // UBT accepts trailing commas (e.g. UE 5.0 HairStrands). Leave quoted strings intact.
+  return path && JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
+    .replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, (match) => match === ',' ? '' : match));
+}
+
 // Omit unavailable bridges from both the host and the zip. Never weaken a required reference to make UBT pass:
 // Blueprint-only projects can ignore optional references, and enable_plugin checks the required secondaries too.
 export function macBridgePlan(pluginsDir, enginePluginsDir) {
@@ -167,10 +174,7 @@ export function macBridgePlan(pluginsDir, enginePluginsDir) {
     const optional = new Map();
     for (const ref of descriptor.Plugins) {
       if (!ref.Enabled || ref.Name === PLUGIN || needs.includes(ref.Name)) continue;
-      const path = files.get(ref.Name);
-      // UBT accepts trailing commas (e.g. UE 5.0 HairStrands). Leave quoted strings intact.
-      const plugin = path && JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
-        .replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, (match) => match === ',' ? '' : match));
+      const plugin = readEnginePlugin(files.get(ref.Name));
       if (!plugin || !supportsMac(plugin)) {
         if (ref === lead || !ref.Optional) missing.push(ref.Name);
       } else if (ref.Optional) {
@@ -187,14 +191,57 @@ export function macBridgePlan(pluginsDir, enginePluginsDir) {
 }
 
 // Even an optional feature (USDCore, Mass) becomes a required dependency of a binary that links it.
-export function macBridgeDescriptor(descriptor, optional, loadCommands) {
-  const required = new Set();
-  const strongImport = /^\s*cmd LC_(?:LOAD|REEXPORT)_DYLIB\s+cmdsize \d+\s+name (?:.*\/)?UnrealEditor-([^/\r\n]+)\.dylib \(offset \d+\)/gm;
-  for (const [, module] of loadCommands.matchAll(strongImport)) {
-    if (optional.has(module)) required.add(optional.get(module));
-  }
+function finishedDescriptor(descriptor, optional, linked) {
+  const required = new Set(linked.map((module) => optional.get(module)));
   const Plugins = descriptor.Plugins.map((ref) => required.has(ref.Name) ? { ...ref, Optional: false } : ref);
   return { ...descriptor, Plugins, Installed: true };
+}
+
+export function macBridgeDescriptor(descriptor, optional, loadCommands) {
+  const strongImport = /^\s*cmd LC_(?:LOAD|REEXPORT)_DYLIB\s+cmdsize \d+\s+name (?:.*\/)?UnrealEditor-([^/\r\n]+)\.dylib \(offset \d+\)/gm;
+  return finishedDescriptor(descriptor, optional, [...loadCommands.matchAll(strongImport)].map(([, module]) => module));
+}
+
+/** The DLLs a 64-bit Windows binary needs before it runs a line: its import table, which a late-loaded one is not in. */
+export function dllImports(file) {
+  const data = readFileSync(file);
+  const header = data.readUInt32LE(0x3c);
+  const sections = header + 24 + data.readUInt16LE(header + 20);
+  const offsetOf = (address) => {
+    for (let at = sections, end = sections + 40 * data.readUInt16LE(header + 6); at < end; at += 40) {
+      const start = data.readUInt32LE(at + 12);
+      if (address >= start && address < start + data.readUInt32LE(at + 16)) return address - start + data.readUInt32LE(at + 20);
+    }
+    throw new Error(`${file}: no section holds address ${address}`);
+  };
+  const names = [];
+  const table = data.readUInt32LE(header + 24 + 120); // the second data directory of a PE32+ image
+  // One 20-byte row for each DLL, its name at 12; an empty row ends them.
+  for (let row = table && offsetOf(table); row && data.readUInt32LE(row + 12); row += 20) {
+    const name = offsetOf(data.readUInt32LE(row + 12));
+    names.push(data.toString('latin1', name, data.indexOf(0, name)));
+  }
+  return names;
+}
+
+// A bridge built on Windows or Linux, its descriptor saying what the binary needs. The editor of a project that was built
+// without the bridge skips an optional plugin, and a binary linked to it then stopped that editor's start.
+export function finishBridge(built, name, enginePlugins) {
+  const descriptor = readJson(join(built, `${name}.uplugin`));
+  const optional = new Map();
+  for (const ref of descriptor.Plugins) {
+    if (ref.Optional) for (const module of readEnginePlugin(enginePlugins.get(ref.Name))?.Modules ?? []) optional.set(module.Name, ref.Name);
+  }
+  const linked = [];
+  for (const { path, isDir } of walk(join(built, 'Binaries'))) {
+    if (isDir || !/\.(?:dll|so)$/.test(path)) continue;
+    // Linux loads nothing late, so a build machine without readelf loses little: every optional plugin counts as linked.
+    const elf = path.endsWith('.so') ? spawnSync('readelf', ['-d', path], { encoding: 'utf8' }) : undefined;
+    if (elf && elf.status !== 0) linked.push(...optional.keys());
+    const needed = elf ? [...String(elf.stdout ?? '').matchAll(/\(NEEDED\).*\[(.+)\]/g)].map(([, file]) => file) : dllImports(path);
+    for (const file of needed) linked.push(/^(?:lib)?UnrealEditor-(.+)\.(?:dll|so)$/.exec(file)?.[1]);
+  }
+  return finishedDescriptor(descriptor, optional, linked);
 }
 
 function markPrecompiled(pluginDir) {
@@ -427,6 +474,7 @@ async function main() {
     // Without this every staged (writable) source is ejected from the unity blobs.
     // UBT reads UnrealBuildTool_<Category>__<Field>, scoping it to this build only.
     const uatEnv = { ...process.env, UnrealBuildTool_BuildConfiguration__bUseAdaptiveUnityBuild: 'false' };
+    let enginePlugins; // read once, for the first bridge
     const buildOne = (name, descriptor, dependencies) => {
       const out = join(staging, 'build', name);
       // Mac BuildPlugin compiles the same rules into both HostProject and plugin
@@ -449,7 +497,8 @@ async function main() {
       if (!built) fail(`packaged plugin output not found under ${out}`);
       for (const [path, text] of publicRules) writeFileSync(join(built, path), text);
       const builtPlugin = join(built, `${name}.uplugin`);
-      writeJson(builtPlugin, { ...readJson(builtPlugin), Installed: true });
+      if (name !== PLUGIN) enginePlugins ??= new Map(enginePluginFiles(join(engineDir, 'Engine', 'Plugins')));
+      writeJson(builtPlugin, name === PLUGIN ? { ...readJson(builtPlugin), Installed: true } : finishBridge(built, name, enginePlugins));
       // UHT skips precompiled modules, so retain generated headers only in the bridge host.
       if (platform === 'Mac') cpSync(built, join(staging, 'host', 'Plugins', name), { recursive: true });
       stripSymbols(built);

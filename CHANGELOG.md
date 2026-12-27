@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A wrong choice in a script** (`:report "summary"`) is refused before anything runs. It stopped at its own line, and what came before it was undone or stayed.
 - **Consent**: a call refused before it changed anything says that the grant sent with it still holds.
 - **Long calls** (stdio proxy): a client that starts before the editor kept the older protocol for as long as it ran, and had to fetch each result with `get_task_result`. It gets the newer one now, in which Claude Code follows them by itself.
+- **Add-ons**: a finished copy of `EngineWireZoneGraph` in a project that had been built without it stopped the editor's start with a message box, because it needed Mass. Its lanes work without Mass now. A copy made by `scripts/package-plugin.mjs` names the engine plugins its files need on Windows and Linux too, as on the Mac.
 - **Lost assets**: an asset a script imported over counted as one the script had made. The clean-up offered after a failure would have deleted it, and a recipe's test run did.
 - **`resume`** also lifts the game's own pause (a title screen, a pause menu) in a Play a call started, where it failed with `GAME_PAUSED`. In a Play of your own it still asks for `unpauseGame`.
 - **A level the open one streams in** can be opened by itself; `open_level` answered `LOAD_FAILED`. That refusal gives the reason now.

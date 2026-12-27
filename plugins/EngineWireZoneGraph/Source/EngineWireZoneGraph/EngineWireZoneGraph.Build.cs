@@ -48,9 +48,14 @@ public class EngineWireZoneGraph : ModuleRules
         if (bHasMass)
         {
             PrivateDependencyModuleNames.AddRange(new string[] {
-                "EditorScriptingUtilities", "StateTreeModule", "StateTreeEditorModule", "MassEntity", "MassCommon", "MassMovement",
-                "MassSpawner", "MassRepresentation", "MassZoneGraphNavigation"
+                "EditorScriptingUtilities", "StateTreeModule", "StateTreeEditorModule", "MassEntity"
             });
+            // The plugins these come from are optional here, and the editor of a project it was built without the bridge skips
+            // an optional plugin: a finished copy linked to them at load stopped that editor's start. They load at their first
+            // use instead (functions only, no data), which the actions reach only with MassCrowd on (FMcpActionPack).
+            string[] FromMassPlugins = { "MassCommon", "MassMovement", "MassSpawner", "MassRepresentation", "MassZoneGraphNavigation" };
+            PrivateDependencyModuleNames.AddRange(FromMassPlugins);
+            if (Target.Platform == UnrealTargetPlatform.Win64) PublicDelayLoadDLLs.AddRange(FromMassPlugins.Select(Name => string.Format("UnrealEditor-{0}.dll", Name)));
             // StateTree property bindings moved into their own module; before it they live in the StateTree modules.
             if (Detect(EngineDir, "PROPERTY_BINDING_UTILS")) PrivateDependencyModuleNames.Add("PropertyBindingUtils");
             if (Detect(EngineDir, "MASS_CORE_MODULE")) PrivateDependencyModuleNames.Add("MassCore");
