@@ -18,6 +18,45 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatCompileLaterTest, "EngineWire.MaterialAu
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatShakesTest, "EngineWire.MaterialAuthoring.ShakingEffect",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatLoopLookupTest, "EngineWire.MaterialAuthoring.LoopLookup",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A blur that reads its neighbours in a loop compiles, or is told the way round what UE 5.9 makes of the loop's i; and that way compiles.
+bool FMcpMatLoopLookupTest::RunTest(const FString& Parameters)
+{
+  (void)Parameters;
+  if (!FApp::CanEverRender()) {
+    AddInfo(TEXT("No renderer, so no shader is made."));
+    return true;
+  }
+  const auto Compile = [](const TCHAR* Read) {
+    UMaterial* const Material = NewObject<UMaterial>(GetTransientPackage());
+    Material->MaterialDomain = MD_PostProcess;
+    UMaterialExpression* const Scene = UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionSceneTexture::StaticClass(), -600, 0);
+    CastChecked<UMaterialExpressionSceneTexture>(Scene)->SceneTextureId = PPI_PostProcessInput0;
+    UMaterialExpressionCustom* const Custom = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionCustom::StaticClass(), -300, 0));
+    Custom->Code = FString::Printf(TEXT("float2 UV = GetSceneTextureUV(Parameters); float3 Sum = 0; for (int i = 0; i < 3; ++i) { %s } return Sum / 3 + 0 * Scene.rgb;"), Read);
+    Custom->OutputType = CMOT_Float3;
+    Custom->Inputs.Reset();
+    FCustomInput& Input = Custom->Inputs.AddDefaulted_GetRef();
+    Input.InputName = TEXT("Scene");
+    Input.Input.Connect(0, Scene);
+    UMaterialEditingLibrary::ConnectMaterialProperty(Custom, FString(), MP_EmissiveColor);
+    McpMaterialAuthoringHandlers::McpRecompileEdited(Material);
+    TArray<FString> Told;
+    McpCaptureResponse(TEXT("loop-lookup"), [&] {
+      McpMaterialAuthoringHandlers::McpWhenMaterialCompiled(GEditor->GetEditorSubsystem<UEngineWireSubsystem>(), TEXT("loop-lookup"), nullptr, Material,
+                                                            [&Told](UEngineWireSubsystem&, UObject&, const TArray<FString>& Errors) { Told = Errors; });
+    }, false);
+    Material->MarkAsGarbage();
+    return FString::Join(Told, TEXT(" "));
+  };
+  const FString Loop = Compile(TEXT("Sum += SceneTextureLookup(UV + i * View.BufferSizeAndInvSize.zw, 14, false).rgb;"));
+  TestTrue(TEXT("a loop's own lookup compiles, or the way round is told: ") + Loop, Loop.IsEmpty() || Loop.Contains(TEXT("Work the place out before the call")));
+  TestEqual(TEXT("and that way compiles"), Compile(TEXT("float2 P = UV + i * View.BufferSizeAndInvSize.zw; Sum += SceneTextureLookup(P, 14, false).rgb;")), FString());
+  return true;
+}
+
 // Outlines drawn from the normals after the smoothing shake, and the reply says so. The same before it do not, nor does an
 // effect that reads the picture alone.
 bool FMcpMatShakesTest::RunTest(const FString& Parameters)

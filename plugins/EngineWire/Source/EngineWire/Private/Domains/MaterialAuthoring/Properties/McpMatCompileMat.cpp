@@ -27,6 +27,14 @@ static TArray<FString> FinishedCompileErrors(UMaterial* Material)
     Errors.Add(TEXT("No shader map compiled (LogShaderCompilers in the editor log names the failing shader); the default "
                     "material renders in its place."));
   }
+  // UE 5.9 looks in a Custom node's code for the pictures it reads, and in SceneTextureLookup(UV + At[i] * Px, 14, false) takes
+  // the i, a name set to a whole number, for the picture: 0 is SceneColor, which its author never asked for.
+  for (FString& Error : Errors) {
+    if (Error.Contains(TEXT("(Node Custom) SceneColor lookups"))) {
+      Error += TEXT(" If the code asks for no SceneColor: UE 5.9 takes the first whole-number name in a SceneTextureLookup call, such as the i of a "
+                    "loop in UV + At[i] * Px, for the picture to read. Work the place out before the call (float2 P = UV + At[i] * Px;) and pass P.");
+    }
+  }
   return Errors;
 }
 

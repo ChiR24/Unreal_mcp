@@ -50,12 +50,15 @@ float DepthTerm = 0, NormalTerm = 0;
 float2 Axis[2] = { float2(1, 0), float2(0, 1) };
 for (int K = 0; K < 2; ++K)
 {
-    float InvA = 1.0 / max(SceneTextureLookup(UV + Axis[K] * Wd * Px, PPI_SceneDepth, false).r, 1.0);
-    float InvB = 1.0 / max(SceneTextureLookup(UV - Axis[K] * Wd * Px, PPI_SceneDepth, false).r, 1.0);
+    // Worked out before the calls: UE 5.9 looks among the words of a call for the picture it reads, and took the K, 0, for scene colour.
+    float2 Far = Axis[K] * Wd * Px;
+    float2 Fold = Axis[K] * Hn * Px;
+    float InvA = 1.0 / max(SceneTextureLookup(UV + Far, PPI_SceneDepth, false).r, 1.0);
+    float InvB = 1.0 / max(SceneTextureLookup(UV - Far, PPI_SceneDepth, false).r, 1.0);
     // Negative on the nearer side of a jump (1/z bulges up there), positive on the farther.
     DepthTerm = max(DepthTerm, max(2 * Inv0 - InvA - InvB, 0) / Inv0);
-    float3 NA = normalize(SceneTextureLookup(UV + Axis[K] * Hn * Px, PPI_WorldNormal, false).xyz + 1e-6);
-    float3 NB = normalize(SceneTextureLookup(UV - Axis[K] * Hn * Px, PPI_WorldNormal, false).xyz + 1e-6);
+    float3 NA = normalize(SceneTextureLookup(UV + Fold, PPI_WorldNormal, false).xyz + 1e-6);
+    float3 NB = normalize(SceneTextureLookup(UV - Fold, PPI_WorldNormal, false).xyz + 1e-6);
     NormalTerm = max(NormalTerm, 1 - min(dot(N0, NA), dot(N0, NB)));
 }
 float Edge = Outline * max((DepthEdges > 0.5 && DepthTerm > DepthT) ? 1.0 : 0.0, (NormalEdges > 0.5 && NormalTerm > NormalT) ? 1.0 : 0.0);
