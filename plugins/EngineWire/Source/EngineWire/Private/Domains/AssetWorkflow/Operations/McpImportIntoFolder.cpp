@@ -111,6 +111,65 @@ void Dress(UObject* Mesh, const FString& Prefix)
     }
 }
 } // namespace McpImportMaterials
+
+// The switches of the pipelines a file is imported by.
+namespace McpImportSwitches
+{
+// A part of the generic assets pipeline (its meshes, its animations, what both share), by name as its switches below; null where a
+// pipeline of another class has none.
+static UObject* PartOf(UObject& Pipeline, const TCHAR* Name)
+{
+    const FObjectPropertyBase* Part = FindFProperty<FObjectPropertyBase>(Pipeline.GetClass(), Name);
+    return Part ? Part->GetObjectPropertyValue_InContainer(&Pipeline) : nullptr;
+}
+
+static void Turn(UObject* Part, const TCHAR* Name, bool bOn)
+{
+    if (const FBoolProperty* Switch = Part ? FindFProperty<FBoolProperty>(Part->GetClass(), Name) : nullptr)
+    {
+        Switch->SetPropertyValue_InContainer(Part, bOn);
+    }
+}
+
+static void Give(UObject* Part, const TCHAR* Name, UObject* Asset)
+{
+    if (const FObjectPropertyBase* Slot = Part ? FindFProperty<FObjectPropertyBase>(Part->GetClass(), Name) : nullptr)
+    {
+        Slot->SetObjectPropertyValue_InContainer(Part, Asset);
+    }
+}
+
+static void Ask(UObject& Pipeline, const FMcpImportRig& Rig)
+{
+    UObject* const Meshes = PartOf(Pipeline, TEXT("MeshPipeline"));
+    UObject* const Shared = PartOf(Pipeline, TEXT("CommonSkeletalMeshesAndAnimationsProperties"));
+    if (Rig.Skeleton)
+    {
+        Give(Shared, TEXT("Skeleton"), Rig.Skeleton);
+        Turn(Shared, TEXT("bImportOnlyAnimations"), Rig.TakesAlone());
+    }
+    if (Rig.TakesAlone())
+    {
+        Turn(&Pipeline, TEXT("bUseSourceNameForAsset"), false); // with it the file's name stands before each take's: HeroRun
+    }
+    if (Rig.Animations.IsSet())
+    {
+        Turn(PartOf(Pipeline, TEXT("AnimationPipeline")), TEXT("bImportAnimations"), Rig.Animations.GetValue());
+    }
+    if (Rig.Physics)
+    {
+        Give(Meshes, TEXT("PhysicsAsset"), Rig.Physics);
+    }
+    if (Rig.Physics || Rig.CreatePhysicsAsset.IsSet())
+    {
+        Turn(Meshes, TEXT("bCreatePhysicsAsset"), !Rig.Physics && Rig.CreatePhysicsAsset.Get(true));
+    }
+    if (Rig.ImportMorphTargets.IsSet())
+    {
+        Turn(Meshes, TEXT("bImportMorphTargets"), Rig.ImportMorphTargets.GetValue());
+    }
+}
+} // namespace McpImportSwitches
 #endif
 
 void McpMendImportNotes(UObject* Asset)
@@ -125,10 +184,11 @@ void McpMendImportNotes(UObject* Asset)
 #endif
 }
 
-FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite, const FString& MaterialPrefix)
+FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite, const FString& MaterialPrefix, const FMcpImportRig& Rig)
 {
     (void)Nanite;
     (void)MaterialPrefix;
+    (void)Rig;
 #if MCP_IMPORT_INTO_FOLDER
     if (Task.Factory != nullptr || Task.Options != nullptr || Task.Filename.IsEmpty())
     {
@@ -154,11 +214,9 @@ FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite,
         // which EngineWire does not link, and a project pipeline of another class may declare them too.
         for (const TCHAR* Switch : {TEXT("bSceneNameSubFolder"), TEXT("bAssetTypeSubFolders")})
         {
-            if (FBoolProperty* Flag = FindFProperty<FBoolProperty>(Pipeline->GetClass(), Switch))
-            {
-                Flag->SetPropertyValue_InContainer(Pipeline, false);
-            }
+            McpImportSwitches::Turn(Pipeline, Switch, false);
         }
+        McpImportSwitches::Ask(*Pipeline, Rig);
         Override->OverridePipelines.Add(FSoftObjectPath(Pipeline));
     }
     // No stack for the file (Interchange does not take it): the import chooses as it always did.
@@ -170,6 +228,10 @@ FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite,
     UMcpImportNamesPipeline* Last = NewObject<UMcpImportNamesPipeline>();
     Last->SourceFile = FPaths::ConvertRelativePathToFull(Task.Filename);
     Last->PrimaryName = Task.DestinationName.IsEmpty() ? FPaths::GetBaseFilename(Task.Filename) : Task.DestinationName;
+    if (Rig.TakesAlone())
+    {
+        Task.DestinationName.Reset(); // put before each take's name as well; the caller names a single one after the import
+    }
     Last->bOverwrite = Task.bReplaceExisting;
     Last->Nanite = Nanite;
     Last->MaterialPrefix = MaterialPrefix;

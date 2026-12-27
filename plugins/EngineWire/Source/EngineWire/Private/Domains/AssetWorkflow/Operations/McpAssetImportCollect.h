@@ -45,7 +45,7 @@ struct FMcpNoBrowserSync {
 // place was taken, OutNoMaterial each of its materials the project has none for.
 inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomatedAssetImportData *ImportData,
                                              const FString &DestPath, const FString &DestName, int32 Nanite,
-                                             const FString &MaterialPrefix, TArray<FMcpImportClash> &OutClashes,
+                                             const FString &MaterialPrefix, const FMcpImportRig &Rig, TArray<FMcpImportClash> &OutClashes,
                                              TArray<FString> &OutNoMaterial, bool bSetsCollision) {
   const FMcpNoMessageLogWindow NoLogWindow;
   const FMcpNoBrowserSync NoBrowserSync;
@@ -59,7 +59,7 @@ inline TArray<UObject *> McpImportAndCollect(IAssetTools &AssetTools, UAutomated
   Task->bSave = false;
   Task->Factory = ImportData->Factory;
   // Everything the file makes lands in DestPath itself, not in folders an Interchange pipeline adds below it.
-  const FMcpImportIntoFolder IntoFolder(*Task, Nanite, MaterialPrefix);
+  const FMcpImportIntoFolder IntoFolder(*Task, Nanite, MaterialPrefix, Rig);
   UObject *const There = Task->bReplaceExisting
       ? LoadObject<UObject>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), *DestPath, *DestName, *DestName), nullptr, LOAD_NoWarn | LOAD_Quiet)
       : nullptr;

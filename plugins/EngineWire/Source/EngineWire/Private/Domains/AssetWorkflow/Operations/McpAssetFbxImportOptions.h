@@ -6,6 +6,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Dom/JsonObject.h"
+#include "Domains/AssetWorkflow/Import/McpImportRig.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture.h"
@@ -34,81 +35,29 @@
 #include "UObject/SoftObjectPath.h"
 #include "UObject/UObjectGlobals.h"
 
-// What an import asked of the FBX importer beyond bringing the file in.
-struct FMcpFbxImportOptions {
-  bool bImportAnimations = false;
-  FString SkeletonPath;
-  // With SkeletonPath: the skeletal mesh bound to that skeleton, not the take alone.
-  bool bImportMesh = false;
-  TOptional<bool> CreatePhysicsAsset;
-  FString PhysicsAssetPath;
-  TOptional<bool> ImportMorphTargets;
-  bool Any() const {
-    return bImportAnimations || !SkeletonPath.IsEmpty() || bImportMesh || CreatePhysicsAsset.IsSet() ||
-           !PhysicsAssetPath.IsEmpty() || ImportMorphTargets.IsSet();
-  }
-};
-
-inline FMcpFbxImportOptions McpReadFbxImportOptions(const TSharedPtr<FJsonObject> &Payload) {
-  FMcpFbxImportOptions Options;
-  Options.bImportAnimations = GetJsonBoolField(Payload, TEXT("importAnimations"), false);
-  Options.SkeletonPath = GetJsonStringField(Payload, TEXT("skeletonPath"));
-  Options.bImportMesh = GetJsonBoolField(Payload, TEXT("importMesh"), false);
-  Options.PhysicsAssetPath = GetJsonStringField(Payload, TEXT("physicsAssetPath"));
-  bool bValue = false;
-  if (Payload.IsValid() && Payload->TryGetBoolField(TEXT("createPhysicsAsset"), bValue)) {
-    Options.CreatePhysicsAsset = bValue;
-  }
-  if (Payload.IsValid() && Payload->TryGetBoolField(TEXT("importMorphTargets"), bValue)) {
-    Options.ImportMorphTargets = bValue;
-  }
-  return Options;
-}
-
 // An FBX carrying a mocap take imports as a bare SkeletalMesh and the animation
 // is silently dropped. AssetTools routes an automated import through Interchange
 // whenever no factory is named, so naming UFbxFactory is what lets any of these
 // options reach the importer at all. Returns nullptr when the caller asked for
 // none of this, which leaves the default Interchange path untouched.
-inline UFactory *McpMakeFbxFactory(UAutomatedAssetImportData *Owner,
-                                   const FMcpFbxImportOptions &Options,
-                                   FString &OutError,
-                                   FString &OutErrorCode) {
-  if (!Options.Any()) {
-    return nullptr;
-  }
-  USkeleton *Skel = Options.SkeletonPath.IsEmpty()
-                        ? nullptr
-                        : LoadObject<USkeleton>(nullptr, *Options.SkeletonPath);
-  // Falling back to a mesh import here would answer a request to retarget a
-  // take onto a named rig with an unrelated asset, and call it success.
-  if (Skel == nullptr && !Options.SkeletonPath.IsEmpty()) {
-    OutError = FString::Printf(TEXT("No Skeleton at %s"), *Options.SkeletonPath);
-    OutErrorCode = TEXT("SKELETON_NOT_FOUND");
-    return nullptr;
-  }
-  UPhysicsAsset *Physics = Options.PhysicsAssetPath.IsEmpty()
-                               ? nullptr
-                               : LoadObject<UPhysicsAsset>(nullptr, *Options.PhysicsAssetPath);
-  if (Physics == nullptr && !Options.PhysicsAssetPath.IsEmpty()) {
-    OutError = FString::Printf(TEXT("No Physics Asset at %s"), *Options.PhysicsAssetPath);
-    OutErrorCode = TEXT("PHYSICS_ASSET_NOT_FOUND");
+inline UFactory *McpMakeFbxFactory(UAutomatedAssetImportData *Owner, const FMcpImportRig &Rig) {
+  if (!Rig.Any()) {
     return nullptr;
   }
   // A skeleton alone means "import the take against this rig", which is what
   // retargeting a downloaded clip onto an existing character needs. With
   // importMesh the mesh itself is bound to the skeleton instead.
-  const bool bTakeAlone = Skel != nullptr && !Options.bImportMesh;
+  const bool bTakeAlone = Rig.TakesAlone();
   UFbxFactory *Fbx = NewObject<UFbxFactory>(Owner);
-  Fbx->ImportUI->bImportAnimations = Options.bImportAnimations || bTakeAlone;
+  Fbx->ImportUI->bImportAnimations = Rig.Animations.Get(false) || bTakeAlone;
   Fbx->ImportUI->bAutomatedImportShouldDetectType = false;
   Fbx->ImportUI->bImportMesh = !bTakeAlone;
   Fbx->ImportUI->MeshTypeToImport = bTakeAlone ? FBXIT_Animation : FBXIT_SkeletalMesh;
-  Fbx->ImportUI->Skeleton = Skel;
-  Fbx->ImportUI->PhysicsAsset = Physics;
-  Fbx->ImportUI->bCreatePhysicsAsset = Physics == nullptr && Options.CreatePhysicsAsset.Get(true);
-  if (Options.ImportMorphTargets.IsSet()) {
-    Fbx->ImportUI->SkeletalMeshImportData->bImportMorphTargets = Options.ImportMorphTargets.GetValue();
+  Fbx->ImportUI->Skeleton = Rig.Skeleton;
+  Fbx->ImportUI->PhysicsAsset = Rig.Physics;
+  Fbx->ImportUI->bCreatePhysicsAsset = Rig.Physics == nullptr && Rig.CreatePhysicsAsset.Get(true);
+  if (Rig.ImportMorphTargets.IsSet()) {
+    Fbx->ImportUI->SkeletalMeshImportData->bImportMorphTargets = Rig.ImportMorphTargets.GetValue();
   }
   // Interchange, which takes every import without these options, honours the units the file was written in; this
   // factory leaves them unconverted by default, so a character exported in metres (Blender) came in at a hundredth
@@ -181,13 +130,13 @@ inline bool McpClearImportTarget(const FString &DestPath,
 // Why an import that brought something in did not do what was asked: a take asked alone (skeletonPath without
 // importMesh) that came out as no take, which is not renamed onto the destination, or importAnimations on a file that
 // held no take (the FBX importer made a skeletal mesh of a static one instead). Empty when it is what was asked.
-inline FString McpTakeProblem(const FMcpFbxImportOptions &Options, const UObject &Asset, const TArray<UObject *> &Imported, FString &OutCode) {
-  if (Options.bImportAnimations && Options.SkeletonPath.IsEmpty() && !Imported.ContainsByPredicate([](const UObject *O) { return O && O->IsA<UAnimSequence>(); })) {
+inline FString McpTakeProblem(const FMcpImportRig &Rig, const UObject &Asset, const TArray<UObject *> &Imported, FString &OutCode) {
+  if (Rig.Animations.Get(false) && Rig.SkeletonPath.IsEmpty() && !Imported.ContainsByPredicate([](const UObject *O) { return O && O->IsA<UAnimSequence>(); })) {
     OutCode = TEXT("NO_ANIMATION_TAKE");
     return FString::Printf(TEXT("importAnimations asked for the file's animation takes, but it holds none (the importer made %s %s): import it without importAnimations for the mesh alone."),
                            *Asset.GetClass()->GetName(), *Asset.GetPathName());
   }
-  if (Options.SkeletonPath.IsEmpty() || Options.bImportMesh || Asset.IsA<UAnimSequence>()) {
+  if (!Rig.TakesAlone() || Asset.IsA<UAnimSequence>()) {
     return FString();
   }
   OutCode = TEXT("IMPORT_FAILED");

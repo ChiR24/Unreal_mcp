@@ -10,6 +10,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 
 ### Added
 - **Saved levels** (`Domains/Level/World/McpLevelFile.cpp`): a level read from its file, never made a world; `control_actor list` and `get_level_details` share it.
+- **Figures out of a glTF** (`McpImportRig.h`): what an import asks of skeleton, takes, physics asset and morph targets goes into the switches of the file's own Interchange pipelines (`McpImportSwitches::Ask`); the FBX factory is for an FBX alone.
 - **Materials of the project on an import** (`McpImportIntoFolder.cpp`): with `materialPrefix` the file's are not made, nor a texture only they read.
 - **Unload and reload** (`McpAssetUnload.cpp`): assets with a class, a level, unsaved changes or an open editor stay without being tried; `WhoHolds` names what holds the others.
 - **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value, also from `Saved/Imports`.

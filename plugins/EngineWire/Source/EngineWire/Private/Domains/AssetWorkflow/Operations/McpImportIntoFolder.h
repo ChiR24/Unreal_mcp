@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Domains/AssetWorkflow/Import/McpImportNamesPipeline.h"
+#include "Domains/AssetWorkflow/Import/McpImportRig.h"
 #include "UObject/StrongObjectPtr.h"
 
 class UAssetImportTask;
@@ -14,12 +15,13 @@ class UInterchangeBaseNodeContainer;
 // the pipelines Interchange would have chosen for the file (the project's default stack, or its list for the file's
 // translator) with those two folder switches off, and nothing else changed, then UMcpImportNamesPipeline, which gives
 // an asset of the file whose place in that one folder is taken a free name instead of writing over what is there, has
-// a mesh written over with overwrite take the file's normals, and gives every mesh the call's nanite and materials. A task
+// a mesh written over with overwrite take the file's normals, and gives every mesh the call's nanite and materials. What Rig
+// asks (takes alone, onto which skeleton, which physics asset) goes into the switches the file's own pipelines have for it. A task
 // with a factory or options of its own is left alone, as is an engine without the pipeline override (it imports as
 // before; Task.bReplaceExisting alone keeps what stands at a place).
 struct FMcpImportIntoFolder
 {
-    explicit FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite = INDEX_NONE, const FString& MaterialPrefix = FString());
+    explicit FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite = INDEX_NONE, const FString& MaterialPrefix = FString(), const FMcpImportRig& Rig = FMcpImportRig());
 
     // Each asset of the file whose place was taken, once the import has run.
     TArray<FMcpImportClash> Clashes() const;

@@ -4,6 +4,7 @@
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
+#include "Algo/Count.h"
 #include "Dom/JsonObject.h"
 #include "Misc/PackageName.h"
 #include "UObject/GCObjectScopeGuard.h"
@@ -79,7 +80,13 @@ bool UEngineWireSubsystem::HandleImportAsset(
     return true;
   }
 
-  const FMcpFbxImportOptions FbxOptions = McpReadFbxImportOptions(Payload);
+  const FMcpImportRig Rig = McpReadImportRig(Payload);
+  // The FBX importer reads no other file; Interchange has the same switches where an import can bring its own pipelines.
+  const bool bFbx = Rig.Any() && FPaths::GetExtension(ResolvedSourcePath).Equals(TEXT("fbx"), ESearchCase::IgnoreCase);
+  if (Rig.Any() && !bFbx && !MCP_IMPORT_INTO_FOLDER) {
+    SendAutomationError(Socket, RequestId, TEXT("Before UE 5.7 the skeleton, animation and physics asset options go with an FBX alone: export the file as one. Nothing was imported."), TEXT("FEATURE_UNAVAILABLE"));
+    return true;
+  }
   const bool bOverwrite = GetJsonBoolField(Payload, TEXT("overwrite"), false);
   // Declared and never read: an imported asset stayed an unsaved package.
   const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
@@ -94,10 +101,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
   FString MaterialPrefix = GetJsonStringField(Payload, TEXT("materialPrefix")).TrimStartAndEnd();
   if (!MaterialPrefix.IsEmpty()) {
     const FString Safe = SanitizeProjectRelativePath(MaterialPrefix);
-    if (Safe.IsEmpty() || FbxOptions.Any() || !MCP_IMPORT_INTO_FOLDER) {
+    if (Safe.IsEmpty() || bFbx || !MCP_IMPORT_INTO_FOLDER) {
       SendAutomationError(Socket, RequestId, Safe.IsEmpty() ? McpPathRefusalMessage(TEXT("materialPrefix"), MaterialPrefix)
-          : FString(TEXT("materialPrefix goes with a plain import, without skeleton or animation options, on UE 5.7 and later.")),
-          Safe.IsEmpty() ? TEXT("INVALID_PATH") : FbxOptions.Any() ? TEXT("INVALID_ARGUMENT") : TEXT("FEATURE_UNAVAILABLE"));
+          : FString(TEXT("materialPrefix goes with a plain import, not with an FBX's skeleton or animation options, on UE 5.7 and later.")),
+          Safe.IsEmpty() ? TEXT("INVALID_PATH") : bFbx ? TEXT("INVALID_ARGUMENT") : TEXT("FEATURE_UNAVAILABLE"));
       return true;
     }
     MaterialPrefix = MaterialPrefix.EndsWith(TEXT("/")) && !Safe.EndsWith(TEXT("/")) ? Safe + TEXT("/") : Safe;
@@ -130,7 +137,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
   DestName.ReplaceInline(TEXT("."), TEXT("_"));
   // An animation take alone is one asset, so /Game/Anims/A_Run for A_Run.fbx names it; taken for a folder it made
   // A_Run/A_Run. A folder that is there stays one.
-  if (!FbxOptions.SkeletonPath.IsEmpty() && !FbxOptions.bImportMesh && FPaths::GetCleanFilename(DestPath).Equals(DestName, ESearchCase::IgnoreCase) &&
+  if (Rig.TakesAlone() && FPaths::GetCleanFilename(DestPath).Equals(DestName, ESearchCase::IgnoreCase) &&
       !UEditorAssetLibrary::DoesDirectoryExist(DestPath)) {
     DestPath = FPaths::GetPath(DestPath);
   }
@@ -145,7 +152,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
     TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
     RunOutsideTicker(RequestId, TEXT("manage_asset import"),
         [WeakThis, RequestId, ResolvedSourcePath, DestPath, DestName, Socket, Nanite,
-         Collision, MaterialPrefix, FbxOptions, bOverwrite, bSave, Staged]() {
+         Collision, MaterialPrefix, Given = Rig, bFbx, bOverwrite, bSave, Staged]() {
           UEngineWireSubsystem *StrongThis = WeakThis.Get();
           if (!StrongThis) {
             return;
@@ -160,7 +167,9 @@ bool UEngineWireSubsystem::HandleImportAsset(
           ImportData->DestinationPath = DestPath;
           ImportData->Filenames = {ResolvedSourcePath};
           FString SetupError, SetupCode;
-          ImportData->Factory = McpMakeFbxFactory(ImportData, FbxOptions, SetupError, SetupCode);
+          FMcpImportRig Asked = Given;
+          if (Asked.Load(SetupError, SetupCode) && bFbx) ImportData->Factory = McpMakeFbxFactory(ImportData, Asked);
+          const FGCObjectScopeGuard KeepSkeleton(Asked.Skeleton), KeepPhysics(Asked.Physics);
           // A factory may write additional assets under source-derived names. Do not overwrite those either.
           if (ImportData->Factory) ImportData->bReplaceExisting = false;
           if (SetupError.IsEmpty()) {
@@ -189,7 +198,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
           TArray<FMcpImportClash> Clashes;
           {
             FMcpImportLogCapture Capture;
-            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Nanite, MaterialPrefix, Clashes, NoMaterial, !Collision.IsEmpty());
+            ImportedAssets = McpImportAndCollect(AssetTools, ImportData, DestPath, DestName, Nanite, MaterialPrefix, Asked, Clashes, NoMaterial, !Collision.IsEmpty());
             ImporterLines = Capture.Take();
           }
 
@@ -203,13 +212,16 @@ bool UEngineWireSubsystem::HandleImportAsset(
             // A take asked alone that came out as something else keeps its own name (a mesh took the take's), and a
             // rename the editor refused fails the call: both answered success.
             FString Code;
-            FString Problem = McpTakeProblem(FbxOptions, *Asset, ImportedAssets, Code);
+            FString Problem = McpTakeProblem(Asked, *Asset, ImportedAssets, Code);
+            // Several movements out of one file keep the names they came in with: none of them is the one the call names.
+            const int32 Takes = static_cast<int32>(Algo::CountIf(ImportedAssets, [](const UObject *Each) { return Each && Each->IsA<UAnimSequence>(); }));
+            const bool bOwnNames = Asked.TakesAlone() && Takes > 1;
             FString FinalAssetPath = Asset->GetPathName();
             // What the import made, by package, before the rename below: the clash warnings are judged by it.
             const TSet<FString> MadePackages = McpPackagesOf(ImportedAssets);
             const FString PrimaryWas = Asset->GetOutermost()->GetName();
             FString PrimaryIs;
-            if (Problem.IsEmpty() && Asset->GetName() != DestName) {
+            if (Problem.IsEmpty() && !bOwnNames && Asset->GetName() != DestName) {
               FAssetRenameData RenameData(Asset, DestPath, DestName);
               // After a rename the Asset pointer may be stale, so the path comes from the destination.
               const bool bRenamed = AssetTools.RenameAssets({RenameData});
@@ -222,6 +234,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
 
             TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
             Resp->SetStringField(TEXT("assetPath"), FinalAssetPath);
+            if (Takes > 0) Resp->SetNumberField(TEXT("takes"), Takes);
             // Add verification data
             UObject *ImportedAsset = McpLoadAsset(FinalAssetPath);
             if (ImportedAsset) {
