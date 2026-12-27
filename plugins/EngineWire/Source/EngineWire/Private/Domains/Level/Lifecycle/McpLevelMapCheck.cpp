@@ -8,6 +8,7 @@
 #include "Domains/Level/Lifecycle/McpLevelMapCheckReach.h"
 #include "EngineUtils.h"
 #include "Editor.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPDiag.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "IMessageLogListing.h"
 #include "Logging/MessageLog.h"
@@ -162,8 +163,26 @@ bool HandleRunMapCheckAction(UEngineWireSubsystem& Subsystem, const FString& Req
     return true;
 }
 
+// Named by its label, as every call addresses it (the message's object token is its internal name), with the map error's name when
+// it has one.
+static FString MapCheckWords(const FTokenizedMessage& Message)
+{
+    FString Text, Actor, Code;
+    for (const TSharedRef<IMessageToken>& Token : Message.GetMessageTokens())
+    {
+        Text += Token->GetType() == EMessageToken::Text ? Token->ToText().ToString() : FString();
+    }
+    const TSharedPtr<FJsonObject> Row = MapCheckRow(Message);
+    Row->TryGetStringField(TEXT("actor"), Actor);
+    Row->TryGetStringField(TEXT("code"), Code);
+    const FString Kind = Code.IsEmpty() ? FString(TEXT("Map Check")) : FString::Printf(TEXT("Map Check (%s)"), *Code);
+    return Actor.IsEmpty() ? Kind + TEXT(": ") + Message.ToText().ToString().TrimStartAndEnd()
+                           : FString::Printf(TEXT("'%s': %s: %s"), *Actor, *Kind, *Text.TrimStartAndEnd());
+}
+
 // Called while a reply is built: its captured log lines were taken before, so the [MapCheck] copies of these messages
-// in the output log are no warning of the call.
+// in the output log are no warning of the call. What an actor's last check in another request found as well was told then: a sea
+// with no landscape said so at every wave set on it.
 void MapCheckActors(const TArray<AActor*>& Actors, TArray<FString>& OutIssues)
 {
     if (Actors.Num() == 0)
@@ -172,47 +191,35 @@ void MapCheckActors(const TArray<AActor*>& Actors, TArray<FString>& OutIssues)
     }
     const TSharedRef<IMessageLogListing> Listing =
         FModuleManager::LoadModuleChecked<FMessageLogModule>(TEXT("MessageLog")).GetLogListing(TEXT("MapCheck"));
-    const int32 Before = Listing->GetFilteredMessages().Num();
-    for (AActor* Actor : Actors)
-    {
-        if (IsValid(Actor))
-        {
-            Actor->CheckForErrors();
-        }
-    }
     // ponytail: the listing applies the Map Check tab's severity filters, so a severity hidden there is not reported.
     const TArray<TSharedRef<FTokenizedMessage>>& Messages = Listing->GetFilteredMessages();
-    TArray<TSharedRef<FTokenizedMessage>> Found;
-    for (int32 Index = Before; Index < Messages.Num(); ++Index)
+    const int32 Before = Messages.Num();
+    for (AActor* Actor : Actors)
     {
-        if (McpMapCheckReach::Told(*Messages[Index]))
-        {
-            Found.Add(Messages[Index]);
-        }
-    }
-    // For a caller held to paths, what the checks drew from other teams' content, worked out among its own.
-    Found.Append(McpMapCheckReach::OwnWorldWide(Actors, nullptr, MakeArrayView(Messages).RightChop(Before)));
-    for (const TSharedRef<FTokenizedMessage>& Each : Found)
-    {
-        const FTokenizedMessage& Message = *Each;
-        if (Message.GetSeverity() == EMessageSeverity::Info)
+        if (!IsValid(Actor))
         {
             continue;
         }
-        // Named by its label, as every call addresses it (the message's object token is its internal name), with the
-        // map error's name when it has one.
-        FString Text;
-        for (const TSharedRef<IMessageToken>& Token : Message.GetMessageTokens())
+        const int32 From = Messages.Num();
+        Actor->CheckForErrors();
+        TArray<FString> Found;
+        for (int32 Index = From; Index < Messages.Num(); ++Index)
         {
-            Text += Token->GetType() == EMessageToken::Text ? Token->ToText().ToString() : FString();
+            const FTokenizedMessage& Message = *Messages[Index];
+            if (Message.GetSeverity() != EMessageSeverity::Info && McpMapCheckReach::Told(Message))
+            {
+                Found.Add(MapCheckWords(Message));
+            }
         }
-        const TSharedPtr<FJsonObject> Row = MapCheckRow(Message);
-        FString Actor, Code;
-        Row->TryGetStringField(TEXT("actor"), Actor);
-        Row->TryGetStringField(TEXT("code"), Code);
-        const FString Kind = Code.IsEmpty() ? FString(TEXT("Map Check")) : FString::Printf(TEXT("Map Check (%s)"), *Code);
-        OutIssues.Add(Actor.IsEmpty() ? Kind + TEXT(": ") + Message.ToText().ToString().TrimStartAndEnd()
-                                      : FString::Printf(TEXT("'%s': %s: %s"), *Actor, *Kind, *Text.TrimStartAndEnd()));
+        OutIssues.Append(McpNewFindings(FString::Printf(TEXT("%s#%u"), *Actor->GetPathName(), Actor->GetUniqueID()), Found));
+    }
+    // For a caller held to paths, what the checks drew from other teams' content, worked out among its own.
+    for (const TSharedRef<FTokenizedMessage>& Each : McpMapCheckReach::OwnWorldWide(Actors, nullptr, MakeArrayView(Messages).RightChop(Before)))
+    {
+        if (Each->GetSeverity() != EMessageSeverity::Info)
+        {
+            OutIssues.Add(MapCheckWords(*Each));
+        }
     }
 }
 } // namespace McpLevelHandlers

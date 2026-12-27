@@ -36,13 +36,13 @@ inline FString McpBlueprintStatusName(EBlueprintStatus Status) {
 // one) or an object of a running play session; OutHeld names the first one found. Foundation/Blueprint/McpBlueprintUndoHistory.cpp.
 bool McpUndoHistoryHoldsStale(FString &OutHeld);
 
-// Of what the checks below find in a Blueprint, what its last compile in another request had not: that was told then, and
-// stays in diagnostics. Told at every edit, whatever it edited, one was read past thirteen times.
-inline TArray<FString> McpNewFindings(const UBlueprint *Blueprint, const TArray<FString> &Findings) {
+// Of what a check finds in the thing Key names, what its last check in another request had not: that was told then. Told at every
+// edit, whatever it edited, one was read past thirteen times.
+inline TArray<FString> McpNewFindings(const FString &Key, const TArray<FString> &Findings) {
   struct FTold { FString Request; TArray<FString> Before, Now; };
   static TMap<FString, FTold> Of;
-  const FString Path = Blueprint->GetPathName(), Request = McpChangeJournal::CurrentRequest();
-  FTold &Told = Of.FindOrAdd(Path);
+  const FString Request = McpChangeJournal::CurrentRequest();
+  FTold &Told = Of.FindOrAdd(Key);
   if (Told.Request != Request || Request.IsEmpty()) {
     Told.Before = MoveTemp(Told.Now);
   }
@@ -50,9 +50,13 @@ inline TArray<FString> McpNewFindings(const UBlueprint *Blueprint, const TArray<
   Told.Now = Findings;
   const TArray<FString> New = Findings.FilterByPredicate([&Told](const FString &Each) { return !Told.Before.Contains(Each); });
   if (Findings.Num() == 0) {
-    Of.Remove(Path);
+    Of.Remove(Key);
   }
   return New;
+}
+// Of what the checks below find in a Blueprint; what was told stays in diagnostics.
+inline TArray<FString> McpNewFindings(const UBlueprint *Blueprint, const TArray<FString> &Findings) {
+  return McpNewFindings(Blueprint->GetPathName(), Findings);
 }
 
 // Compiles and fills Out with compilerStatus/compiled/errorCount/warningCount
