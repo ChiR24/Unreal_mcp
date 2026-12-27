@@ -28,6 +28,7 @@ bool FMcpSmartObjectSlotsTest::RunTest(const FString& Parameters)
     {
         const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
         Payload->SetStringField(TEXT("action"), Action);
+        Payload->SetStringField(TEXT("subAction"), Action);
         Payload->SetStringField(TEXT("name"), Name);
         Payload->SetStringField(TEXT("path"), TEXT("/Game/_McpScratch"));
         Payload->SetStringField(TEXT("definitionPath"), Path);

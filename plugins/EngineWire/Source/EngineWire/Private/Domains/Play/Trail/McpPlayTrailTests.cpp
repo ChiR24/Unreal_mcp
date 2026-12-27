@@ -140,13 +140,14 @@ bool FMcpPlayTrailInPlayTest::RunTest(const FString& Parameters)
             return McpCaptureResponse(Id, [&] { GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, Tool, Call, nullptr); }, false);
         };
         const FMcpCapturedResponse Reply = Ask(TEXT("control_editor"), TEXT("get_last_play"));
-        const TSharedPtr<FJsonObject> Back = Row(Reply.Result, TEXT("putBacks"));
+        const TSharedPtr<FJsonObject> Told = McpHandlerUtils::GetObjectFieldOrNull(Reply.Result, TEXT("data"));
+        const TSharedPtr<FJsonObject> Back = Row(Told, TEXT("putBacks"));
         TestTrue(TEXT("the Play just ended is told, with the one place the player was put back from: ") + Reply.Message,
                  Reply.bSuccess && Back.IsValid() && Back->GetNumberField(TEXT("times")) == 1.0 && Across(Back, TEXT("from")) > 2900.0 && FMath::Abs(Across(Back, TEXT("to"))) < 100.0);
-        const TSharedPtr<FJsonObject> End = McpHandlerUtils::GetObjectFieldOrNull(Reply.Result, TEXT("end"));
+        const TSharedPtr<FJsonObject> End = McpHandlerUtils::GetObjectFieldOrNull(Told, TEXT("end"));
         const TSharedPtr<FJsonObject> Eye = McpHandlerUtils::GetObjectFieldOrNull(McpHandlerUtils::GetObjectFieldOrNull(End, TEXT("camera")), TEXT("location"));
         TestTrue(TEXT("and with what the camera saw last"), Eye.IsValid() && FMath::IsNearlyEqual(Eye->GetNumberField(TEXT("z")), 300000.0, 1000.0));
-        const TSharedPtr<FJsonObject> Next = McpHandlerUtils::GetObjectFieldOrNull(Reply.Result, TEXT("nextCall"));
+        const TSharedPtr<FJsonObject> Next = McpHandlerUtils::GetObjectFieldOrNull(Told, TEXT("nextCall"));
         TestTrue(TEXT("a picture from there is one call away"), Next.IsValid() && McpHandlerUtils::GetObjectFieldOrNull(Next, TEXT("params")).IsValid());
         const TSharedPtr<FJsonObject> Short = McpHandlerUtils::GetObjectFieldOrNull(Ask(TEXT("inspect"), TEXT("get_editor_focus")).Result, TEXT("lastPlay"));
         TestTrue(TEXT("who asks what the user has in front of them hears that they played"), Short.IsValid() && Short->GetNumberField(TEXT("putBack")) == 1.0);

@@ -96,9 +96,9 @@ bool FMcpDailyPlayThroughTest::RunTest(const FString& Parameters)
 (return (list shut.ended (len shut.stops) stop.kind (contains (try stop.against "") "DAILY") shut.gotOn free.ended free.gotOn (len free.stops) nokey (contains (str (try shut.textsTooShort "")) "BRIDGE"))))ew"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Theirs = McpPlayTrail::Known().Num(), Popup = TWeakObjectPtr<ATextRenderActor>(), bCame = false, Until = FPlatformTime::Seconds() + 90.0]() mutable -> bool
     {
-        // A popup before the player's eyes for one second of the run shut in.
+        // A popup before the player's eyes for one second of the run shut in, which gives up after three and a little.
         UWorld* const World = McpHandlerUtils::GetPlayWorld();
-        if (const APlayerController* Player = !bCame && World && World->GetRealTimeSeconds() > 3.0 ? World->GetFirstPlayerController() : nullptr)
+        if (const APlayerController* Player = !bCame && World && World->GetRealTimeSeconds() > 1.5 ? World->GetFirstPlayerController() : nullptr)
         {
             FVector Eye;
             FRotator Facing;
@@ -110,7 +110,7 @@ bool FMcpDailyPlayThroughTest::RunTest(const FString& Parameters)
                 Popup->GetTextRender()->SetText(FText::FromString(TEXT("THE BRIDGE IS OUT, TAKE THE TUNNEL")));
             }
         }
-        if (Popup.IsValid() && World && World->GetRealTimeSeconds() > 4.0)
+        if (Popup.IsValid() && World && World->GetRealTimeSeconds() > 2.5)
         {
             Popup->Destroy();
         }
