@@ -6,7 +6,9 @@
 #include "Testing/McpIsolatedTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/TextRenderComponent.h"
 #include "Domains/Play/McpPlaySession.h"
+#include "Engine/TextRenderActor.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
@@ -83,16 +85,34 @@ bool FMcpDailyPlayThroughTest::RunTest(const FString& Parameters)
 (let free (control_editor.play_through :hold (list "W") :seconds 3 :stuckSeconds 2 :pictures false))
 (let nokey (try (control_editor.play_through :hold (list "Whatever") :seconds 3) "refused"))
 (control_editor.play :control "stop")
-(return (list shut.ended (len shut.stops) stop.kind (contains (try stop.against "") "DAILY") shut.gotOn free.ended free.gotOn (len free.stops) nokey)))ew"));
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
+(return (list shut.ended (len shut.stops) stop.kind (contains (try stop.against "") "DAILY") shut.gotOn free.ended free.gotOn (len free.stops) nokey (contains (str (try shut.textsTooShort "")) "BRIDGE"))))ew"));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Popup = TWeakObjectPtr<ATextRenderActor>(), bCame = false, Until = FPlatformTime::Seconds() + 90.0]() mutable -> bool
     {
+        // A popup before the player's eyes for one second of the run shut in.
+        UWorld* const World = McpHandlerUtils::GetPlayWorld();
+        if (const APlayerController* Player = !bCame && World && World->GetRealTimeSeconds() > 3.0 ? World->GetFirstPlayerController() : nullptr)
+        {
+            FVector Eye;
+            FRotator Facing;
+            Player->GetPlayerViewPoint(Eye, Facing);
+            Popup = World->SpawnActor<ATextRenderActor>(Eye + 200.0 * Facing.Vector(), Facing);
+            bCame = Popup.IsValid();
+            if (bCame)
+            {
+                Popup->GetTextRender()->SetText(FText::FromString(TEXT("THE BRIDGE IS OUT, TAKE THE TUNNEL")));
+            }
+        }
+        if (Popup.IsValid() && World && World->GetRealTimeSeconds() > 4.0)
+        {
+            Popup->Destroy();
+        }
         if ((!Daily->IsDone() || McpHandlerUtils::IsPlaySessionRunning()) && FPlatformTime::Seconds() < Until)
         {
             return false;
         }
         TestTrue(TEXT("the script answers"), Daily->IsDone());
         const FString Read = Daily->Finish();
-        TestEqual(TEXT("shut in, the player stands at a wall till the call gives up; with room, they get on"), Read, FString(Daily->bOff ? TEXT("") : TEXT("stuck 1 standing 1 0 seconds 1 0 refused")));
+        TestEqual(TEXT("shut in, the player stands at a wall till the call gives up, and a popup of a second is told; with room, they get on"), Read, FString(Daily->bOff ? TEXT("") : TEXT("stuck 1 standing 1 0 seconds 1 0 refused 1")));
         return true;
     }));
     return true;

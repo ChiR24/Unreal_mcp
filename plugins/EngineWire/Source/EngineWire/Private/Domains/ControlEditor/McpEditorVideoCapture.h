@@ -6,6 +6,7 @@
 
 #include "CoreMinimal.h"
 #include "Containers/Ticker.h"
+#include "Domains/Play/Through/McpTextWatch.h"
 #include "FrameGrabber.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/ThreadSafeCounter.h"
@@ -39,6 +40,7 @@ struct FMcpVideoCapture {
   bool bGameClock = false;  // stamp frames with the play world's clock (a game on a fixed step plays back at game speed)
   TWeakObjectPtr<UWorld> ClockWorld;  // the level that clock was read from last, its zero on the capture's clock, and what it said
   double ClockZero = 0.0, ClockNow = 0.0;
+  McpTextWatch::FWatch Texts;  // that came up while it was filmed
   // Sound: the main submix of the play world's audio device, taken from the first frame to the stop.
   bool bAudio = false, bAudioNonRealtime = false;
   TSharedPtr<class FMcpSoundTape, ESPMode::ThreadSafe> Tape;

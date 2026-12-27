@@ -220,6 +220,10 @@ TSharedPtr<FJsonObject> StatusForMcp(FMcpVideoCapture &C) {
     }
     if (!C.AudioError.IsEmpty()) R->SetStringField(TEXT("audioError"), C.AudioError);
   }
+  // Told once, with the finished film: it is asked for again and again until then.
+  if (!C.bActive && !C.bEncoding && !C.bWriting) {
+    if (const FString Unread = C.Texts.Tell(*R); !Unread.IsEmpty()) McpHandlerUtils::AppendWarning(R, Unread);
+  }
   if (!C.bActive) {
     // A caller without a player of its own sees the film as a sheet of pictures, once its list is written, where it can be read back.
     if (McpSystemControlHandlers::FMcpFilm Film; !C.bWriting && McpSystemControlHandlers::McpOpenFilm(C.Dir, Film)) {

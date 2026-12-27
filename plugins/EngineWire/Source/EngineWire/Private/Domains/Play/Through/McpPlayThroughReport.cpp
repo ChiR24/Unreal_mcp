@@ -167,6 +167,10 @@ TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessag
     {
         Data->SetArrayField(TEXT("scriptErrors"), McpHandlerUtils::ToJsonStringArray(TArray<FString>(Errors.GetData(), FMath::Min(8, Errors.Num()))));
     }
+    if (const FString Unread = Run.Texts.Tell(*Data); !Unread.IsEmpty())
+    {
+        OutWarnings.Add(Unread);
+    }
     if (Run.Pictures.Num() > 0)
     {
         FString Said, Code;

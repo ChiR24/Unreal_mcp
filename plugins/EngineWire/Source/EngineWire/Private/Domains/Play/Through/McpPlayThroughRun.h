@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Domains/Play/Through/McpPlayThroughProgress.h"
+#include "Domains/Play/Through/McpTextWatch.h"
 #include "Dom/JsonObject.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Engine/World.h"
@@ -28,6 +29,7 @@ struct FRun
 {
     TArray<FKeyInUse> Keys;
     FProgress Progress;
+    McpTextWatch::FWatch Texts;
     double Seconds = 120.0, GiveUp = 40.0;
     double Clock = 0.0, LastGame = 0.0, LastReal = 0.0, StartReal = 0.0, NextPath = 0.0, SaidAt = 0.0;
     double LogSince = FMcpLogHistory::Now();

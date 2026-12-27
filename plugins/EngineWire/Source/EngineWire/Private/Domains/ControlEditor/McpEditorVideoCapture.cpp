@@ -110,6 +110,7 @@ bool TickCaptureForMcp(float) {
     return true;
   }
   TickAudioForMcp(C, Now);
+  if (UWorld *Play = McpHandlerUtils::GetPlayWorld()) C.Texts.Look(*Play);
   if (C.Grabber && C.Grabber->IsCapturingFrames() && (C.LastRequest < 0.0 || Now - C.LastRequest >= 1.0 / C.Fps - 1e-4)) {
     C.LastRequest = Now;
     // Asked for while the window is minimised, a picture would wait and take the first one drawn afterwards: every later

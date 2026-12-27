@@ -80,6 +80,8 @@ export const P = {
   videoAverageFps: num('Frames captured per real second.'),
   videoEncoded: bool('True once the mp4 is written.'),
   videoNextCall: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Once its pictures are written: the call that shows the film as one sheet of them (read_output_file).' },
+  videoTextsCameUp: int('Texts that came up while it was filmed, as widgets and in the level; told with the finished film.'),
+  videoTextsTooShort: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'With the finished film: the texts gone again before a player could have read them, each {text, by, atSeconds, seconds, needs, times}, as play_through judges them.' },
   videoFramesFailed: int('Frames that could not be read or written.'),
   videoWidth: num('Width of the captured frames in pixels.'),
   videoHeight: num('Height of the captured frames in pixels.'),

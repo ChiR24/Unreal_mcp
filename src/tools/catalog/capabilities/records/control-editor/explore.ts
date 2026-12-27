@@ -85,6 +85,8 @@ export const EXPLORE_RECORDS: readonly CapabilityRecordSource[] = [
       end: { type: 'array', items: { type: 'number' }, description: 'Where the player was at the end, [x, y, z].' },
       endPicture: { type: 'number', description: 'The number of the picture taken at the end, when that was no stop.' },
       pictures: ROWS('The pictures on the sheet, each {number, path, width, height}; the files stay in Saved/Screenshots/WindowsEditor.'),
+      textsCameUp: { type: 'number', description: 'Texts that came up during the run: widgets\' texts, and text renders in the level in the player\'s sight.' },
+      textsTooShort: ROWS('Those of them gone again before a player could have read them, the one that lacked most first, at most 20 (a warning counts them all): {text, by (its widget or actor), atSeconds, seconds (it stood), needs, times (it came up)}. needs is 0.9 s to notice a text and one for every 17 letters. Seconds are the player\'s own, whatever slow motion or a pause does. One that stood long enough once, or came up often enough to be read bit by bit, is left out.'),
       scriptErrors: { type: 'array', items: { type: 'string' }, description: 'Blueprint errors raised during the run, at most 8.' },
       mimeType: { type: 'string', description: 'The sheet\'s, image/png or image/jpeg.' },
       width: { type: 'number', description: 'The sheet\'s, in pixels.' },

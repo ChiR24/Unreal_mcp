@@ -113,6 +113,7 @@ FString Step(FRun& Run)
     Run.Clock += bPaused ? Frame : Passed;
     Run.LastGame = World->GetTimeSeconds();
     Run.World = World;
+    Run.Texts.Look(*World);
     for (FKeyInUse& Key : Run.Keys)
     {
         Press(Key, Run.Clock, World);
