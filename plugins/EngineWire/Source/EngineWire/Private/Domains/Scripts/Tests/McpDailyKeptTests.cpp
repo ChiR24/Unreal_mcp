@@ -44,6 +44,12 @@ bool FMcpDailyParentsTest::RunTest(const FString& Parameters)
 (return (list both.compilerStatus both.created (contains both.code "(|Parent:Tick DeltaSeconds)") next.compilerStatus next.created (contains next.code "(|Parent:Tick DeltaSeconds)")))
 )ew")), FString(TEXT("UpToDate 1 1 UpToDate 0 1")));
     TestFalse(TEXT("and nothing is lost any more: ") + Told(), Told().Contains(TEXT("no longer runs")));
+    TestEqual(TEXT("the lines of its code with a word in them, and by a neighbouring name of the parameter"), Daily.Run(TEXT(R"ew(
+(let found (blueprint.read_graph_as_code :blueprintPath "/Game/DAILY/ROW_DAILY" :words (list "parent:tick" "nothing of the kind")))
+(let print (blueprint.read_graph_as_code :blueprintPath "/Game/DAILY/ROW_DAILY" :graphName "EventGraph" :search "printstring"))
+(let line (nth found.lines 0))
+(return (list found.lineCount line.graph line.entry (contains line.text "(|Parent:Tick DeltaSeconds)") print.lineCount (try found.code "no code")))
+)ew")), FString(TEXT("1 EventGraph EventTick 1 1 no code")));
     return true;
 }
 
