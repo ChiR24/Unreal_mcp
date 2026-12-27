@@ -64,7 +64,7 @@ bool FMcpImportMovementsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpMovingStrip(), *File));
     Daily->Start(TEXT(R"((let body (asset.import :sourcePath "Saved/SK_DAILY.gltf" :destinationPath "/Game/DAILY/SK_DAILY.SK_DAILY" :importAnimations false :createPhysicsAsset false :nanite true))
 (let moves (asset.import :sourcePath "Saved/SK_DAILY.gltf" :destinationPath "/Game/DAILY/Moves" :skeletonPath body.skeleton))
-(return (list (try body.takes 0) moves.takes body.physicsAsset moves.assetPath)))"));
+(return (list (try body.takes 0) moves.takes body.mesh.triangles (len body.mesh.materials) body.physicsAsset moves.assetPath)))"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
@@ -79,7 +79,7 @@ bool FMcpImportMovementsTest::RunTest(const FString& Parameters)
             return true;
         }
         const FString Folder = TEXT("/Game/") + Daily->Name;
-        TestTrue(TEXT("the figure comes without its movements and with no physics asset, then the two of them alone: ") + Said, Said.StartsWith(TEXT("0 2 ")) && !Said.Contains(TEXT("_Physics")));
+        TestTrue(TEXT("the figure comes without its movements and with no physics asset, then the two of them alone; it has two triangles and a slot: ") + Said, Said.StartsWith(TEXT("0 2 2 1 ")) && !Said.Contains(TEXT("_Physics")));
         TestEqual(TEXT("nothing else of the file lies beside them"), McpAssetPathsIn(Folder / TEXT("Moves")).Num(), 2);
         const USkeletalMesh* const Figure = Daily->Asset<USkeletalMesh>(TEXT("SK_"));
         TestEqual(TEXT("the figure is built for Nanite, as the call asked, where the project's shader formats have it"), McpAssetNanite::HasData(Figure), McpAssetNanite::IsTargeted());

@@ -46,9 +46,9 @@ const IMPORT_OUTPUT = schema({
   mesh: { type: 'object', additionalProperties: false, properties: {
     triangles: num('As drawn: with Nanite its own count, not the fallback\'s.'),
     size: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, additionalProperties: false, description: 'Its box in cm.' },
-    nanite: bool('Whether Nanite is on.'), collisionShapes: num('Simple collision shapes; 0 for none.'),
+    nanite: bool('Whether Nanite is on.'), collisionShapes: num('Static mesh: simple collision shapes; 0 for none.'),
     materials: { type: 'array', items: { type: 'object', properties: { slot: { type: 'string' }, materialPath: { type: 'string' } }, additionalProperties: false }, description: 'Each slot and what it wears, as asset.process_asset mesh_materials takes them.' },
-  }, description: 'Static mesh: what it is now, so inspect_object need not be asked.' },
+  }, description: 'The mesh: what it is now, so inspect_object need not be asked.' },
   skeleton: str('Skeletal mesh: the skeleton it is bound to.'), physicsAsset: str('Skeletal mesh: its physics asset (empty when none).'),
   bones: num('Skeletal mesh: bones in its reference skeleton.'), morphTargets: num('Skeletal mesh: morph targets it carries.'),
   details: { type: 'object', 'x-unreal-reflection-boundary': true, description: 'Operation details.' },

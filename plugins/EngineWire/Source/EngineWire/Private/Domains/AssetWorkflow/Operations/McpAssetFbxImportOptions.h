@@ -7,6 +7,8 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Dom/JsonObject.h"
 #include "Domains/AssetWorkflow/Import/McpImportRig.h"
+#include "Domains/AssetWorkflow/Materials/McpAssetMeshMatSlots.h"
+#include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture.h"
@@ -245,27 +247,36 @@ inline void McpWarnTakenForNormalMap(const TArray<UObject *> &Imported, const TS
   }
 }
 
-// What a static mesh is after its import: the next call judged its size and painted its slots, and had to ask for both
-// first. materials are rows as mesh_materials takes them.
-inline TSharedPtr<FJsonObject> McpImportedMesh(const UStaticMesh &Mesh) {
+// What a mesh is after its import: the next call judged its size and painted its slots, and had to ask for both
+// first. materials are rows as mesh_materials takes them. Nothing for what is no mesh.
+inline TSharedPtr<FJsonObject> McpImportedMesh(UObject *Mesh) {
+  McpMeshMaterials::FMeshSlots Slots;
+  Slots.Static = Cast<UStaticMesh>(Mesh);
+  Slots.Skeletal = Cast<USkeletalMesh>(Mesh);
+  if (!Slots.Static && !Slots.Skeletal) return nullptr;
   const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
-  // With Nanite LOD 0 is the fallback, a hundredth of what is drawn.
-  Out->SetNumberField(TEXT("triangles"), Mesh.HasValidNaniteData() ? Mesh.GetNumNaniteTriangles() : Mesh.GetNumTriangles(0));
-  Out->SetObjectField(TEXT("size"), McpHandlerUtils::VectorToJson(FVector(Mesh.GetBounds().BoxExtent) * 2.0));
-  Out->SetBoolField(TEXT("nanite"), MCP_STATIC_MESH_NANITE_ENABLED(&Mesh));
-  Out->SetNumberField(TEXT("collisionShapes"), Mesh.GetBodySetup() ? Mesh.GetBodySetup()->AggGeom.GetElementCount() : 0);
+  Out->SetNumberField(TEXT("triangles"), McpAssetNanite::Triangles(Mesh));
+  const FBoxSphereBounds Bounds(Slots.Static ? Slots.Static->GetBounds() : Slots.Skeletal->GetBounds());
+  Out->SetObjectField(TEXT("size"), McpHandlerUtils::VectorToJson(FVector(Bounds.BoxExtent) * 2.0));
+  const FMeshNaniteSettings *Nanite = McpAssetNanite::SettingsOf(Mesh);
+  Out->SetBoolField(TEXT("nanite"), Nanite && Nanite->bEnabled);
+  if (Slots.Static) {
+    const UBodySetup *Body = Slots.Static->GetBodySetup();
+    Out->SetNumberField(TEXT("collisionShapes"), Body ? Body->AggGeom.GetElementCount() : 0);
+  }
   TArray<TSharedPtr<FJsonValue>> Materials;
-  for (const FStaticMaterial &Slot : Mesh.GetStaticMaterials()) {
+  for (int32 Index = 0; Index < Slots.Num(); ++Index) {
+    const UMaterialInterface *Material = Slots.Material(Index);
     const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-    Row->SetStringField(TEXT("slot"), Slot.MaterialSlotName.ToString());
-    Row->SetStringField(TEXT("materialPath"), Slot.MaterialInterface ? Slot.MaterialInterface->GetPathName() : FString());
+    Row->SetStringField(TEXT("slot"), Slots.Name(Index).ToString());
+    Row->SetStringField(TEXT("materialPath"), Material ? Material->GetPathName() : FString());
     Materials.Add(MakeShared<FJsonValueObject>(Row));
   }
   Out->SetArrayField(TEXT("materials"), Materials);
   return Out;
 }
 
-// Everything the import made besides the primary asset, what a static mesh is, and for a skeletal mesh the skeleton, physics
+// Everything the import made besides the primary asset, what a mesh is, and for a skeletal mesh the skeleton, physics
 // asset, bone and morph target counts it ended up with, so the next call can use them without searching.
 inline void McpDescribeImport(const TArray<UObject *> &Imported, const UObject *Primary, UObject *Reloaded,
                               const TSharedPtr<FJsonObject> &Resp) {
@@ -278,8 +289,8 @@ inline void McpDescribeImport(const TArray<UObject *> &Imported, const UObject *
   if (Others.Num() > 0) {
     Resp->SetArrayField(TEXT("alsoImported"), Others);
   }
-  if (const UStaticMesh *Static = Cast<UStaticMesh>(Reloaded)) {
-    Resp->SetObjectField(TEXT("mesh"), McpImportedMesh(*Static));
+  if (const TSharedPtr<FJsonObject> Mesh = McpImportedMesh(Reloaded)) {
+    Resp->SetObjectField(TEXT("mesh"), Mesh);
   }
   if (USkeletalMesh *Mesh = Cast<USkeletalMesh>(Reloaded)) {
     Resp->SetStringField(TEXT("skeleton"), Mesh->GetSkeleton() ? Mesh->GetSkeleton()->GetPathName() : FString());
