@@ -6,6 +6,8 @@
 
 #include "Domains/Play/McpPlaySession.h"
 
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/ScopeLock.h"
 
 namespace McpPlaySession
@@ -15,7 +17,22 @@ namespace PlayAfterParts // named: a unity blob merges files, and anonymous help
 FCriticalSection GMutex; // the transport's thread adds a call, the game thread serves it
 // ponytail: a waiting call that is cancelled leaves its id here until the editor closes; nothing asks for it again.
 TSet<FString> GWaiting;
+// Somebody who tests their game ends it and starts it again within seconds. What waited began in between, and held their next
+// Play up or landed in it; so it waits this long after a Play that no call started. One a call started ends for it at once.
+constexpr double TheirBreak = 15.0;
+double GTheirsSeen = -TheirBreak; // when such a Play last ran, as the queue saw it
 } // namespace PlayAfterParts
+
+bool PlayHolds()
+{
+    const double Now = FPlatformTime::Seconds();
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        PlayAfterParts::GTheirsSeen = RunsForCall() ? PlayAfterParts::GTheirsSeen : Now;
+        return true;
+    }
+    return Now < PlayAfterParts::GTheirsSeen + PlayAfterParts::TheirBreak;
+}
 
 void RunAfterPlay(const FString& RequestId, const bool bWait)
 {

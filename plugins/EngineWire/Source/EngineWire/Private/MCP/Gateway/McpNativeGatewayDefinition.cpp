@@ -120,7 +120,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 							"as a play test, judged in the running game by control_editor run_play_tests and as Unreal Automation test "
 							"EngineWire.Generated (reply playTest); false keeps none. On by default."))
 						.Boolean(TEXT("afterPlay"), TEXT("true: while Play In Editor runs, the call waits instead of being refused, and runs by itself the moment Play "
-							"has ended, before anything else (the next Play too): for an editor several sessions or a player share. It is answered "
+							"has ended (15 s after one the user started), before anything else (the next Play too): for an editor several sessions or a player share. It is answered "
 							"at once with a task; manage_tools get_task_result reads its result, cancel_task takes it back."));
 			})
 		.Integer(TEXT("limit"), TEXT("Rows per page. search defaults to 12 and clamps to 25. describe accepts up to 50; "

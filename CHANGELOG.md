@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <details>
 <summary><b>🔧 Fixed</b></summary>
 
+- **`control_editor play`** starts no second Play in a game the user, or another session, is in: it is refused (`PIE_ACTIVE`, with whose it is) where it answered "already active" and a script went on in their game. `options.afterPlay` leaves a user 15 seconds after their own Play, which they often start again at once.
 - **Editor crash**: an import over an asset whose import notes are empty, as old kits have them (UE 5.7 on), a new asset under the name of one of another kind deleted in the same session, `inspect_struct` on a struct with a member of a rarer kind (the field path in `GameplayAttribute`), and a reload or a Play after an undo: the code of a Blueprint loaded since the undone step began pointed at variables that were gone. That holds for your own undo too.
 - **Undo**: an edit of a material, mesh, widget or component that was saved and then undone stood there as saved while its file still held the edit. The asset counts as changed now, and a failed script's files go back with it. `get_level_details` no longer clears the undo history when it reads a level that is not open.
 - **Long scripts** (`run_script`) are no longer stopped and undone once they have held the editor for 25 seconds in all: they let it go for a second between two calls and go on until `deadlineMs`. What a loop's steps warn of alike is one line.

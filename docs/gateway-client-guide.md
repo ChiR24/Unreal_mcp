@@ -575,11 +575,14 @@ A change sent while Play In Editor runs is refused (`EDITOR_STATE_MISMATCH`, wit
 whose Play it is), since it would land on assets the running game uses. In an
 editor that several sessions or a player share, `options.afterPlay: true` sends it
 once instead: the call waits in the queue and runs by itself the moment Play has
-ended, before anything else, the next Play included. It is answered at once with a
+ended, before anything else, the next Play included. After a Play that somebody
+started in the editor it waits 15 seconds longer, since a person who tests their game
+often starts it again at once. It is answered at once with a
 task: `manage_tools get_task_result` reads the result (with `waitSeconds`, up to 25,
 it answers the moment the task ends), `cancel_task` takes the call back while it waits. With no Play running the option changes nothing.
 
 - **A read can disturb Play too.** Work on the game thread can hold up the player. A call that does so for at least 0.1 seconds adds a warning with the duration. Somebody plays when the Play was started in the editor, or when the editor is in front and its keys or mouse were just used. `noWarnings` does not count it.
+- **`control_editor play` starts no second Play:** while one runs that the user or another session started it is refused (`PIE_ACTIVE`, with whose it is), so a script that begins with it stops there instead of going on in their game. Asked to look at the running game or to drive it, leave the call out.
 - **Waiting calls take no one's place:** they are not counted among the calls a session may have open (a remote app's are, within its share), so they never keep `stop` out.
 - **Two things are asked again before one runs:** whether the access settings are still those it came in under (`REAUTHENTICATION_REQUIRED`), and whether another agent has leased what it names since (`LEASE_HELD`).
 - **A call about the Play that runs now cannot wait for its end:** `control_editor stop`, a pause, a frame step or anything that needs a running game is refused with the option (`INVALID_OPTIONS`).

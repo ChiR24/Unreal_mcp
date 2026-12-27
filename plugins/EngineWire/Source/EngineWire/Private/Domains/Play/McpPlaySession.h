@@ -88,6 +88,8 @@ bool StartedByRequest(const FString& RequestId);
 // next Play somebody asks for does not come first (McpPlayAfter.cpp); bWait false once it is served. Any thread.
 void RunAfterPlay(const FString& RequestId, bool bWait = true);
 bool RunsAfterPlay(const FString& RequestId);
+// Whether those calls wait on: while Play runs, and for some seconds after one that no call started. Game thread.
+bool PlayHolds();
 // A queued call, as ServableNow judges it: its request, and whether it runs a script or starts Play.
 struct FQueuedCall
 {
@@ -106,6 +108,9 @@ FString WhosePlay(const FString& Caller, const FString& Client);
 // Who a Play started by Client of App is to that caller: 1 itself, 0 somebody else, -1 for the same app when either gave
 // no word for its session, so it stays open. Several sessions of an app share one token, and each read "started by you".
 int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Caller, const FString& CallerClient);
+// The refusal of a second Play for the call being served, while one runs that is the user's own or another caller's; empty when
+// none runs, and when the running one is, or may be, the caller's own.
+FString RefuseSecondPlay();
 // The editor's pause as a call holds it: on, or lifted for one frame. The player's input waits through it, so a key pressed
 // between two steps is new to the next one, and one held across them stays held (McpPausedInput.cpp).
 void PauseByCall(UWorld& World);

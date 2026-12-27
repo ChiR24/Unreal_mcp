@@ -237,6 +237,27 @@ int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Ca
     return Client.IsEmpty() || CallerClient.IsEmpty() ? -1 : Client.Equals(CallerClient, ESearchCase::CaseSensitive) ? 1 : 0;
 }
 
+FString RefuseSecondPlay()
+{
+    if (!McpHandlerUtils::IsPlaySessionRunning())
+    {
+        return FString();
+    }
+    const FMcpCapabilityPrincipal* Principal = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    const FString Caller = Principal ? McpCapabilityPrincipal::CallOwner(*Principal) : FString();
+    const FString Client = Principal ? Principal->Client : FString();
+    {
+        FScopeLock Lock(&PlayOwnerParts::GStartedByMutex);
+        const PlayOwnerParts::FStartedBy& By = PlayOwnerParts::GStartedBy;
+        if (!By.What.IsEmpty() && (By.App.IsEmpty() || IsCallersPlay(By.App, By.Client, Caller, Client) != 0))
+        {
+            return FString();
+        }
+    }
+    return WhosePlay(Caller, Client) + TEXT(" Another cannot begin beside it: sent with options.afterPlay true, this call starts one once it has "
+        "ended. Asked to look at the running game or to drive it, go on without this call.");
+}
+
 FString WhosePlay(const FString& Caller, const FString& Client)
 {
     using namespace PlayOwnerParts;

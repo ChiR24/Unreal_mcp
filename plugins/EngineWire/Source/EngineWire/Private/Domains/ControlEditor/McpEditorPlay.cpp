@@ -17,6 +17,11 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     SendAutomationError(Socket, RequestId, Refused, FilmCode);
     return true;
   }
+  // "Already active" let a script that began with play go on in the game the user was in, and move them to another level.
+  if (const FString Theirs = McpPlaySession::RefuseSecondPlay(); !Theirs.IsEmpty()) {
+    SendAutomationError(Socket, RequestId, Theirs, TEXT("PIE_ACTIVE"));
+    return true;
+  }
   if (McpHandlerUtils::IsPlaySessionRunning()) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("alreadyPlaying"), true);

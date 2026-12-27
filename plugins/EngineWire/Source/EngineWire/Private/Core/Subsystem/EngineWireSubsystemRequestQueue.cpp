@@ -8,7 +8,6 @@
 #include "Domains/Play/McpPlaySession.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
-#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpLiveStateRevisions.h"
 #include "Foundation/McpTelemetryRegistry.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
@@ -200,11 +199,11 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
                 (Queued.Payload.IsValid() && GetJsonBoolField(Queued.Payload, TEXT("startPlay")));
             Calls.Add({Queued.RequestId, Called == TEXT("run_script") || Called == TEXT("run_recipe"), bStartsPlay});
         }
-        // A call sent with options.afterPlay stays queued while Play runs, and while a Live Coding patch goes in: the
+        // A call sent with options.afterPlay stays queued while Play holds it, and while a Live Coding patch goes in: the
         // engine marks nothing unsaved then, so its change would be lost. A script, or the start of Play, stays queued
         // while another script runs.
         const TArray<int32> Ready = McpPlaySession::ServableNow(
-            Calls, McpHandlerUtils::IsPlaySessionRunning() || IsReloadActive(), McpEditorCheckpoint::OtherScriptRunning(FString()));
+            Calls, McpPlaySession::PlayHolds() || IsReloadActive(), McpEditorCheckpoint::OtherScriptRunning(FString()));
         TArray<FString> SessionKeys;
         for (const int32 Index : Ready)
         {

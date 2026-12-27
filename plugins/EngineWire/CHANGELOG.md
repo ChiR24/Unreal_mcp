@@ -32,6 +32,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Names**: Server Instructions is called Notes for your AI (`NativeMCPInstructions`), and the setting categories are new.
 
 ### Fixed
+- **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay` refuses `play` in a Play that is not the caller's; `PlayHolds` (`McpPlayAfter`) keeps `options.afterPlay` waiting for 15 s after one no call started.
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
 - **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.
 - **Script check** (`WrongChoice`): a plain value is held to its parameter's choices by the validator of a direct call.

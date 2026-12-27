@@ -94,6 +94,7 @@ bool FMcpBrokenBlueprintAskedTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the editor asks about the one again"), Unasked.IsValid() && Unasked->bDisplayCompilePIEWarning);
         TestFalse(TEXT("and still not about the one it was told yes for"), Accepted.IsValid() && Accepted->bDisplayCompilePIEWarning);
         TestTrue(TEXT("a Play a call started is nobody's to disturb, unless somebody sits at the editor"), McpPlaySession::HeldThePlayer(1.0).IsEmpty() || FApp::HasFocus());
+        TestEqual(TEXT("and a call that may be the same caller's is not refused in it"), McpPlaySession::RefuseSecondPlay(), FString());
         GEditor->RequestEndPlayMap();
         return true;
     }));
@@ -137,12 +138,20 @@ bool FMcpHeldThePlayerTest::RunTest(const FString& Parameters)
         const FString Said = McpPlaySession::HeldThePlayer(0.74);
         TestTrue(FString::Printf(TEXT("a call that held it is told for how long, and what to do (%s)"), *Said), Said.Contains(TEXT("0.7 s")) && Said.Contains(TEXT("options.afterPlay")));
         TestEqual(TEXT("a frame's share is not worth a word"), McpPlaySession::HeldThePlayer(0.03), FString());
+        const FString Second = McpPlaySession::RefuseSecondPlay();
+        TestTrue(FString::Printf(TEXT("a call that asks for a Play is told whose this one is, and how to wait (%s)"), *Second), Second.Contains(TEXT("not through EngineWire")) && Second.Contains(TEXT("options.afterPlay")));
+        TestTrue(TEXT("what waits for its end waits"), McpPlaySession::PlayHolds());
         GEditor->RequestEndPlayMap();
         return true;
     }));
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Until]() -> bool
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until]() -> bool
     {
-        return !McpHandlerUtils::IsPlaySessionRunning() || FPlatformTime::Seconds() >= Until;
+        if (McpHandlerUtils::IsPlaySessionRunning() && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        TestTrue(TEXT("and for a moment longer: they may start it again"), McpPlaySession::PlayHolds());
+        return true;
     }));
     return true;
 }

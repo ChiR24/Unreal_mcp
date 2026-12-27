@@ -25,14 +25,15 @@ FString NotFound(const FString& TaskId)
 
 FString FMcpNativeTransport::WorkOf(const FString& RequestId) const
 {
-	if (McpPlaySession::RunsAfterPlay(RequestId) && McpHandlerUtils::IsPlaySessionRunning())
+	const bool bAfterPlay = McpPlaySession::RunsAfterPlay(RequestId);
+	if (bAfterPlay && McpHandlerUtils::IsPlaySessionRunning())
 	{
 		return TEXT("playing (Play In Editor), and this call waits for that to end, as its options.afterPlay asks");
 	}
 	const FString Work = EngineWire::DescribeEditorWork(RequestId);
-	if (!Work.IsEmpty())
+	if (!Work.IsEmpty() || bAfterPlay)
 	{
-		return Work;
+		return !Work.IsEmpty() ? Work : FString(TEXT("no longer playing, and this call runs within 15 s: the user, whose Play it was, may start again at once"));
 	}
 	// The handler returned and its work goes on outside it: what it last reported.
 	FScopeLock Lock(&SSEConnectionsMutex);
