@@ -10,6 +10,7 @@
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "GameFramework/PlayerController.h"
 #include "MaterialEditingLibrary.h"
@@ -154,6 +155,10 @@ bool FMcpFlickerSurfacesTest::RunTest(const FString&)
     TestTrue(TEXT("a sign two units off the wall"), Met.Num() == 3 && Met[0].Part == Sign->GetStaticMeshComponent() && !McpFlicker::InOnePlane(Met[0], Met[1]));
     Sign->SetActorHiddenInGame(true);
     TestEqual(TEXT("a hidden one is not seen"), McpFlicker::Along(World, From, Line).Num(), 2);
+    FMcpCapabilityPrincipal Caller;
+    Caller.AllowedPathPrefixes = {TEXT("/Game/Elsewhere")};
+    const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
+    TestEqual(TEXT("nor what stands in a level the caller may not see"), McpFlicker::Along(World, From, Line).Num(), 0);
     return true;
 }
 

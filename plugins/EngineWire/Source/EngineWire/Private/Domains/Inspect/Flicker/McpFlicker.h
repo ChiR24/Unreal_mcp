@@ -58,7 +58,8 @@ struct FSurface
     FVector Normal = FVector::ZeroVector;
 };
 
-/** Every surface drawn along Line from From, nearest first: read off the triangles, since scenery often collides with nothing. */
+/** Every surface drawn along Line from From, nearest first: read off the triangles, since scenery often collides with nothing. It
+ *  ends at the first in a level the active caller may not see. */
 TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line);
 
 /** Whether the two lie in one plane, so that the renderer cannot tell which is in front. */

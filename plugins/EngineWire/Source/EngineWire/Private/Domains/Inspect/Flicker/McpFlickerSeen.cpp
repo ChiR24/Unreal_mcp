@@ -12,6 +12,7 @@
 #include "Engine/BlendableInterface.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "SceneView.h"
@@ -108,6 +109,9 @@ TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line)
         Out.Add({Hit.GetComponent(), nullptr, Hit.Distance, Hit.ImpactPoint, Hit.ImpactNormal});
     }
     Out.Sort([](const FSurface& A, const FSurface& B) { return A.Distance < B.Distance; });
+    // What stands in a level outside the caller's paths is neither named nor looked behind.
+    const int32 Withheld = Out.IndexOfByPredicate([](const FSurface& Each) { return !McpCapabilityPrincipal::ActiveRequestPermitsObject(Each.Part); });
+    Out.SetNum(Withheld == INDEX_NONE ? Out.Num() : Withheld);
     return Out;
 }
 
@@ -126,7 +130,7 @@ TArray<FString> Reasons(const FSceneView& View, FString& OutSmoothing)
         const FString Shakes = Material && Material->GetMaterial() ? McpMaterialAuthoringHandlers::McpShakes(*Material->GetMaterial(), Effect->GetLocation()) : FString();
         if (!Shakes.IsEmpty())
         {
-            Out.AddUnique(FString::Printf(TEXT("%s: %s"), *Material->GetPathName(), *Shakes));
+            Out.AddUnique(FString::Printf(TEXT("%s: %s"), McpCapabilityPrincipal::ActiveRequestPermitsReferenceTo(Material) ? *Material->GetPathName() : TEXT("A screen effect"), *Shakes));
         }
     }
     const IConsoleVariable* Guard = IConsoleManager::Get().FindConsoleVariable(TEXT("r.TSR.ShadingRejection.Flickering"));
