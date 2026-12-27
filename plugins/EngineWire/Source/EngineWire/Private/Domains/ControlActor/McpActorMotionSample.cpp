@@ -95,6 +95,13 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
     McpSampleMotionInOwnPlay(this, RequestId, Socket, [Again, Payload]() { Again(Payload); });
     return true;
   }
+  // One that runs is used, but what asked for a Play of its own presses no keys and calls nothing in somebody else's.
+  if (GetJsonBoolField(Payload, TEXT("startPlay")) && (Payload->HasField(TEXT("inputs")) || Payload->HasField(TEXT("calls")))) {
+    if (const FString Theirs = McpPlaySession::RefuseSecondPlay(TEXT("startPlay")); !Theirs.IsEmpty()) {
+      SendStandardErrorResponse(this, Socket, RequestId, TEXT("PIE_ACTIVE"), Theirs);
+      return true;
+    }
+  }
   FString TargetName;
   Payload->TryGetStringField(TEXT("actorName"), TargetName);
   // spawnOf: the actor does not exist yet; the first one of that class the game spawns is watched.

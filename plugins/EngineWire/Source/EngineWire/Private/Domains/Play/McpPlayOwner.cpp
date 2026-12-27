@@ -237,7 +237,7 @@ int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Ca
     return Client.IsEmpty() || CallerClient.IsEmpty() ? -1 : Client.Equals(CallerClient, ESearchCase::CaseSensitive) ? 1 : 0;
 }
 
-FString RefuseSecondPlay()
+FString TheirPlay()
 {
     if (!McpHandlerUtils::IsPlaySessionRunning())
     {
@@ -254,8 +254,15 @@ FString RefuseSecondPlay()
             return FString();
         }
     }
-    return WhosePlay(Caller, Client) + TEXT(" Another cannot begin beside it: sent with options.afterPlay true, this call starts one once it has "
-        "ended. Asked to look at the running game or to drive it, go on without this call.");
+    return WhosePlay(Caller, Client);
+}
+
+FString RefuseSecondPlay(const TCHAR* Asks)
+{
+    const FString Theirs = TheirPlay();
+    return Theirs.IsEmpty() ? Theirs
+        : Theirs + FString::Printf(TEXT(" Another cannot begin beside it: sent with options.afterPlay true, this call (or the whole run_script it "
+            "is in) waits until it has ended. Asked to look at the running game or to drive it, go on without %s."), Asks);
 }
 
 FString WhosePlay(const FString& Caller, const FString& Client)

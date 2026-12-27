@@ -120,7 +120,8 @@ bool FRunner::Call(const McpGraphCode::FSExpr& Form, const FNames& Names, TShare
     }
     // The check read the name it was given; held again to what the gateway resolved it to.
     FString Code;
-    const FString Why = StepRefusal(Plan.CapabilityId, Plan.Arguments, Allowed, Code);
+    FString Why = StepRefusal(Plan.CapabilityId, Plan.Arguments, Allowed, Code);
+    if (Why.IsEmpty()) Why = IntoTheirs(Plan.CapabilityId, Plan.Arguments, Code);
     bAsked |= AsksConsent(Plan.CapabilityId, Plan.Arguments);
     FMcpPrequeueRequest Auth;
     Auth.Principal = &Principal;

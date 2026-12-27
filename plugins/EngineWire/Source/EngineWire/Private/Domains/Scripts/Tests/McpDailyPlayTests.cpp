@@ -1,18 +1,21 @@
 // McpDailyPlayTests.cpp — the daily calls (McpDailyCallsTests.cpp) of a Play: started, stepped, resumed, the player walked by a
 // key and followed, an actor of the running game moved and read, and stopped, all in one script. And what is said of a running
 // game: a recording is not ended by the time an earlier one was given, a frame costs what the clock says in slow motion too, and
-// the game mode's classes are the running one's.
+// the game mode's classes are the running one's. A script whose Play somebody ended, to start their own, changes nothing in theirs.
 
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Domains/Play/McpPlaySession.h"
 #include "Engine/StaticMeshActor.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/Paths.h"
+#include "Tests/AutomationEditorCommon.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPlayTest, "EngineWire.Daily.Play", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyRunningGameTest, "EngineWire.Daily.RunningGame", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyTheirPlayTest, "EngineWire.Daily.TheirPlay", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
 {
@@ -116,6 +119,57 @@ bool FMcpDailyRunningGameTest::RunTest(const FString& Parameters)
         }
         return true;
     }));
+    return true;
+}
+
+bool FMcpDailyTheirPlayTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    if (McpHandlerUtils::IsPlaySessionRunning())
+    {
+        AddInfo(TEXT("A Play runs already: nothing to test on."));
+        return true;
+    }
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    Daily->bStops = true;
+    Daily->Start(TEXT(R"(
+(control_editor.play :control "play")
+(wait 12)
+(let seen (try (control_actor.get_transform :actorName "PlayerPawn").location 0))
+(try (control_actor.set_transform :actorName "PlayerPawn" :location (list 0 0 500)) 0)
+(return (list "it went on"))
+)"));
+    // Ended some frames after its play answered: the script waits by then.
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Until = FPlatformTime::Seconds() + 60.0, EndAt = uint64(0)]() mutable -> bool
+    {
+        if (EndAt == 0 && McpPlaySession::StartedByMcp(McpHandlerUtils::GetPlayWorld()))
+        {
+            EndAt = GFrameCounter + 20;
+        }
+        if (GFrameCounter == EndAt)
+        {
+            GEditor->RequestEndPlayMap();
+        }
+        return (EndAt != 0 && GFrameCounter > EndAt && !McpHandlerUtils::IsPlaySessionRunning()) || FPlatformTime::Seconds() > Until;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false)); // theirs, as the editor's own button starts it
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
+    {
+        if (!Daily->IsDone() && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        const FString Said = Daily->Finish();
+        if (!Daily->bOff)
+        {
+            TestEqual(FString::Printf(TEXT("it reads in their Play, and stops at its first change (%s)"), *Said), Daily->ErrorCode, FString(TEXT("PIE_ACTIVE")));
+        }
+        TestTrue(TEXT("which goes on"), McpHandlerUtils::IsPlaySessionRunning());
+        GEditor->RequestEndPlayMap();
+        return true;
+    }));
+    // Daily is held until no Play runs: letting go of it takes away what the script made.
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Daily, Until = FPlatformTime::Seconds() + 120.0]() { return !McpHandlerUtils::IsPlaySessionRunning() || FPlatformTime::Seconds() > Until; }));
     return true;
 }
 #endif

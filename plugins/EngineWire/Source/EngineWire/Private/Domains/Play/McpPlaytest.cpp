@@ -241,7 +241,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     if (!McpPlaySession::StartedByMcp(World))
     {
         return Refuse(TEXT("PLAY_NOT_STARTED_BY_MCP"), TEXT("The running game was started in the editor, not through this server: someone "
-                      "may be playing it, so nothing is driven. Stop it and start Play with control_editor play."));
+                      "may be playing it, so nothing is driven. Start one of your own (control_editor play) once it has ended."));
     }
     // A leg in a paused world sat out its whole time limit and came back inconclusive, with nothing having moved.
     if (World->IsPaused())

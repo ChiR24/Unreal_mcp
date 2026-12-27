@@ -108,9 +108,11 @@ FString WhosePlay(const FString& Caller, const FString& Client);
 // Who a Play started by Client of App is to that caller: 1 itself, 0 somebody else, -1 for the same app when either gave
 // no word for its session, so it stays open. Several sessions of an app share one token, and each read "started by you".
 int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Caller, const FString& CallerClient);
-// The refusal of a second Play for the call being served, while one runs that is the user's own or another caller's; empty when
-// none runs, and when the running one is, or may be, the caller's own.
-FString RefuseSecondPlay();
+// WhosePlay for the call being served, while a Play runs that is the user's own or another caller's; empty when none runs, and when
+// the running one is, or may be, the caller's own.
+FString TheirPlay();
+// The refusal of a second Play beside that one. Asks is what asks for it: without that the call goes on.
+FString RefuseSecondPlay(const TCHAR* Asks = TEXT("this call"));
 // The editor's pause as a call holds it: on, or lifted for one frame. The player's input waits through it, so a key pressed
 // between two steps is new to the next one, and one held across them stays held (McpPausedInput.cpp).
 void PauseByCall(UWorld& World);

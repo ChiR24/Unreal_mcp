@@ -34,10 +34,11 @@ const CALLS: Record<string, RegExp> = {
 // Where each is called: the guard's actions that reach the file, or why it needs none.
 const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: string }> = {
   [`${EW}Domains/ControlEditor/McpEditorPlay.cpp`]: {
-    calls: ['endPlay', 'startPlay', 'pause'],
-    actions: ['control_editor play', 'control_editor stop', 'control_editor pause', 'control_editor resume',
+    calls: ['startPlay', 'pause'],
+    actions: ['control_editor play', 'control_editor pause', 'control_editor resume',
       'control_editor step_frame', 'control_editor single_frame_step'],
   },
+  [`${EW}Domains/ControlEditor/Session/McpEditorStop.cpp`]: { calls: ['endPlay'], actions: ['control_editor stop'] },
   [`${EW}Domains/ControlEditor/Session/McpEditorGameSpeed.cpp`]: {
     calls: ['pause'], actions: ['control_editor set_game_speed'],
   },

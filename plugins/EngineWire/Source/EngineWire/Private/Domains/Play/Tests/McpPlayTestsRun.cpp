@@ -276,7 +276,8 @@ bool Run(const TArray<FSpec>& Specs, TFunction<void(const TArray<FResult>&)> OnD
     }
     if (McpHandlerUtils::IsPlaySessionRunning())
     {
-        OutError = TEXT("Play is running: a play test starts a Play session of its own, so stop this one first");
+        const FString Theirs = McpPlaySession::RefuseSecondPlay();
+        OutError = !Theirs.IsEmpty() ? Theirs : FString(TEXT("Play is running: a play test starts a Play session of its own, so stop this one first"));
         return false;
     }
     TSharedPtr<FRun> RunPtr = MakeShared<FRun>();

@@ -6,6 +6,7 @@
 
 #include "Domains/BlueprintGraph/Code/McpGraphCodeParse.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "UObject/WeakObjectPtr.h"
 
 namespace McpEditorCheckpoint { struct FRunFiles; }
 class FMcpBridgeWebSocket;
@@ -50,6 +51,9 @@ struct FStep
 
 // How long a run may hold the game thread at a stretch: the editor stands still meanwhile. A test shortens it.
 inline double StretchSeconds = 25.0;
+
+// McpScriptPolicy.cpp: what the running Play is told by, its game instance (a level change keeps it); null with none.
+UObject* RunningGame();
 
 struct FRunLimits
 {
@@ -167,6 +171,9 @@ private:
     FMcpCapabilityPrincipal Principal;
     TSet<FString> Allowed;
     FRunLimits Limits;
+    // The Play its steps may change: the one that ran as it began, or one its caller has started since.
+    FWeakObjectPtr OwnGame = RunningGame();
+    FString IntoTheirs(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params, FString& OutCode); // McpScriptPolicy.cpp: why a step may not
     bool bReturned = false;
     double PassStarted = 0.0; // FPlatformTime::Seconds() at which the pass under way began
     double LastStepAt = 0.0;  // and at which a call it made answered last; 0 while it made none

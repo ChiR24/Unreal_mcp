@@ -8,6 +8,7 @@ import { P } from './properties.js';
 
 const F = 'session';
 const D = 'editor';
+const USER_ASKED = { type: 'boolean', description: 'true when the user asked for this: ends a Play they started themself too. Without it theirs goes on and the call is refused (PIE_ACTIVE).' } as const;
 
 export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
@@ -36,8 +37,8 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     topics: ['stop pie', 'stop game', 'end play', 'exit pie'],
     summary: 'Stop the running PIE session.',
     whenToUse: ['The PIE session must be terminated.'],
-    whenNotToUse: ['PIE should only be paused.'],
-    inputProps: {},
+    whenNotToUse: ['PIE should only be paused.', 'The user started the Play that runs and did not ask for its end (PIE_ACTIVE).'],
+    inputProps: { userAsked: USER_ASKED },
     effect: 'write', behavior: { idempotency: 'idempotent' },
     costLatency: 'interactive',
     exampleInput: { action: 'stop' },
@@ -49,7 +50,7 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     summary: 'Stop the running PIE session (alias for stop).',
     whenToUse: ['The PIE session must be terminated using the stop_pie alias.'],
     whenNotToUse: ['PIE should only be paused.'],
-    inputProps: {},
+    inputProps: { userAsked: USER_ASKED },
     effect: 'write', behavior: { idempotency: 'idempotent' },
     costLatency: 'interactive',
     exampleInput: { action: 'stop_pie' },

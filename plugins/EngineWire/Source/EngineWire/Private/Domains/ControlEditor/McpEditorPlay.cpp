@@ -123,41 +123,8 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   return true;
 }
 
-bool UEngineWireSubsystem::HandleControlEditorStop(
-    const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
-    TSharedPtr<FMcpBridgeWebSocket> Socket) {
-  if (!McpHandlerUtils::IsPlaySessionRunning()) {
-    TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-    Resp->SetBoolField(TEXT("alreadyStopped"), true);
-    SendAutomationResponse(Socket, RequestId, true, TEXT("Play session not active"), Resp, FString());
-    return true;
-  }
-
-  GEditor->RequestEndPlayMap();
-  // The session ends on a later editor tick, seconds later in a minimized editor, so "stopped" came back while the
-  // play world still ran and the next edit could land in it and be thrown away. Reply once it has gone.
-  TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
-  const double Deadline = FPlatformTime::Seconds() + 20.0;
-  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline](float) {
-    const bool bStopped = !McpHandlerUtils::IsPlaySessionRunning();
-    if (!WeakThis.IsValid() || (!bStopped && FPlatformTime::Seconds() < Deadline)) {
-      return WeakThis.IsValid();
-    }
-    // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
-    // watch, undo block, journal), which a reply sent straight from here would skip.
-    WeakThis->RunLatentReply(RequestId, TEXT("control_editor stop"), [Self = WeakThis.Get(), Socket, RequestId, bStopped]() {
-      TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
-      Resp->SetBoolField(TEXT("success"), bStopped);
-      Self->SendAutomationResponse(Socket, RequestId, bStopped,
-          bStopped ? TEXT("Play in Editor stopped") : TEXT("Play in Editor was asked to stop but still ran after 20 s"),
-          Resp, bStopped ? FString() : TEXT("PIE_STOP_TIMEOUT"));
-    });
-    return false;
-  }), 0.0f);
-  return true;
-}
-
-// possess lives in Session/McpEditorEject.cpp, beside eject: one switch, two directions. set_game_speed is in Session/McpEditorGameSpeed.cpp.
+// possess lives in Session/McpEditorEject.cpp, beside eject: one switch, two directions. set_game_speed is in Session/McpEditorGameSpeed.cpp,
+// stop in Session/McpEditorStop.cpp.
 bool UEngineWireSubsystem::HandleControlEditorPause(
     const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket) {

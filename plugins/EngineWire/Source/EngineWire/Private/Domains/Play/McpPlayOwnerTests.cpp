@@ -1,9 +1,12 @@
 #include "Domains/Play/McpPlaySession.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Requests/McpResponseCaptureRegistry.h"
+#include "Dom/JsonObject.h"
 #include "Editor.h"
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/World.h"
+#include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "GameFramework/Actor.h"
@@ -114,7 +117,8 @@ bool FMcpBrokenBlueprintAskedTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpHeldThePlayerTest, "EngineWire.Play.HeldThePlayer",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// A call that holds the game of somebody who pressed Play in the editor is told for how long; a short one is not.
+// A call that holds the game of somebody who pressed Play in the editor is told for how long; a short one is not. None begins a
+// Play beside it, presses keys in it as in one of its own, or ends it unasked.
 bool FMcpHeldThePlayerTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -126,7 +130,8 @@ bool FMcpHeldThePlayerTest::RunTest(const FString& Parameters)
     }
     ADD_LATENT_AUTOMATION_COMMAND(FStartPIECommand(false)); // as the editor's own button starts it
     const double Until = FPlatformTime::Seconds() + 60.0;
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until]() -> bool
+    const FString Asked = TEXT("their-play-ends");
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Asked]() -> bool
     {
         const UWorld* World = McpHandlerUtils::GetPlayWorld();
         const bool bPlays = World && World->HasBegunPlay();
@@ -141,15 +146,34 @@ bool FMcpHeldThePlayerTest::RunTest(const FString& Parameters)
         const FString Second = McpPlaySession::RefuseSecondPlay();
         TestTrue(FString::Printf(TEXT("a call that asks for a Play is told whose this one is, and how to wait (%s)"), *Second), Second.Contains(TEXT("not through EngineWire")) && Second.Contains(TEXT("options.afterPlay")));
         TestTrue(TEXT("what waits for its end waits"), McpPlaySession::PlayHolds());
-        GEditor->RequestEndPlayMap();
+        const auto Code = [](const TCHAR* Tool, const TCHAR* Action, bool bPresses)
+        {
+            const FString Id = FString(TEXT("others-play-")) + Action;
+            const TSharedPtr<FJsonObject> Call = MakeShared<FJsonObject>();
+            Call->SetStringField(TEXT("subAction"), Action);
+            Call->SetStringField(TEXT("actorName"), TEXT("NobodyOfThisName"));
+            Call->SetBoolField(TEXT("startPlay"), true);
+            if (bPresses) { Call->SetArrayField(TEXT("inputs"), {}); }
+            return McpCaptureResponse(Id, [&] { GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Id, Tool, Call, nullptr); }, false).ErrorCode;
+        };
+        TestEqual(TEXT("play is refused in it"), Code(TEXT("control_editor"), TEXT("play"), false), FString(TEXT("PIE_ACTIVE")));
+        TestEqual(TEXT("and so is a sample with keys that asks for a Play"), Code(TEXT("control_actor"), TEXT("sample_motion"), true), FString(TEXT("PIE_ACTIVE")));
+        TestEqual(TEXT("one that only watches is not"), Code(TEXT("control_actor"), TEXT("sample_motion"), false), FString(TEXT("ACTOR_NOT_FOUND")));
+        TestEqual(TEXT("stop leaves it running"), Code(TEXT("control_editor"), TEXT("stop"), false), FString(TEXT("PIE_ACTIVE")));
+        const TSharedPtr<FJsonObject> End = MakeShared<FJsonObject>();
+        End->SetStringField(TEXT("subAction"), TEXT("stop"));
+        End->SetBoolField(TEXT("userAsked"), true);
+        FMcpResponseCaptureRegistry::Get().Begin(Asked, false); // it answers once the Play has ended
+        GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(Asked, TEXT("control_editor"), End, nullptr);
         return true;
     }));
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until]() -> bool
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Until, Asked]() -> bool
     {
-        if (McpHandlerUtils::IsPlaySessionRunning() && FPlatformTime::Seconds() < Until)
+        if (!FMcpResponseCaptureRegistry::Get().HasReply(Asked) && FPlatformTime::Seconds() < Until)
         {
             return false;
         }
+        TestTrue(TEXT("until they ask for its end"), FMcpResponseCaptureRegistry::Get().End(Asked).bSuccess && !McpHandlerUtils::IsPlaySessionRunning());
         TestTrue(TEXT("and for a moment longer: they may start it again"), McpPlaySession::PlayHolds());
         return true;
     }));

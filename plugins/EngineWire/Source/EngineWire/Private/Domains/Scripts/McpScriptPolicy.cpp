@@ -1,7 +1,11 @@
 #include "Domains/Scripts/McpScript.h"
 
 #include "Core/Security/McpPrequeueGate.h"
+#include "Domains/Play/McpPlaySession.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "MCP/Execute/Guidance/McpWrongChoiceGuidance.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
@@ -98,6 +102,39 @@ FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& 
     return FString::Printf(TEXT("%s asks for consent%s: list it in destructive and send the run with a consent grant, which covers the "
                                 "whole list (describe with param destructive returns one)."), *CapabilityId,
                            RaisedBy.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" when it is sent %s"), *RaisedBy));
+}
+
+UObject* RunningGame()
+{
+    const UWorld* const World = McpHandlerUtils::GetPlayWorld();
+    return World ? World->GetGameInstance() : nullptr;
+}
+
+// Somebody who tests their game ends the Play a script runs in and starts their own within seconds. Nothing told the script: the
+// rest of it, in (try ...) as a rule, would move their player or open another level. Reads go on. A script whose own play was
+// refused has no Play, whatever ran as it began.
+FString FRunner::IntoTheirs(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params, FString& OutCode)
+{
+    OutCode = TEXT("PIE_ACTIVE");
+    UObject* const Now = RunningGame();
+    if (!Now)
+    {
+        return FString();
+    }
+    const auto WasRefused = [](const FStep& Each) { return Each.ErrorCode == TEXT("PIE_ACTIVE") && Each.Capability == TEXT("control_editor.play"); };
+    const FString Theirs = McpPlaySession::TheirPlay();
+    if (Theirs.IsEmpty() || (Now == OwnGame.Get() && !Steps.ContainsByPredicate(WasRefused)))
+    {
+        OwnGame = Now;
+        return FString();
+    }
+    FMcpPrequeueRequest Request;
+    Request.CapabilityId = CapabilityId;
+    Request.Payload = Params;
+    const FMcpCapabilityDemand Demand = McpPrequeueGate::ResolveDemand(Request);
+    return Demand.RequiredScope == EMcpCapabilityScope::Read && Demand.AlsoRequiredScopes.Num() == 0 ? FString()
+        : Theirs + TEXT(" This script neither began in it nor started it, so it changes nothing there. Sent with options.afterPlay true, the script runs once "
+            "that Play has ended.");
 }
 
 // A script of 140 steps was undone for one word on its last line, spawn's report "summary", which stood there all along.
