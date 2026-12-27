@@ -87,8 +87,8 @@ TSharedPtr<FJsonObject> HandleAimOffsetActions(const FString& SubAction, const T
         {
             ANIM_ERROR_RESPONSE(FString::Printf(TEXT("Could not load animation: %s"), *AnimationPath), TEXT("ANIMATION_NOT_FOUND"));
         }
-        // AddSample refuses these (and widened the axes first): the call answered "added" with no sample added.
-        const FVector SampleValue(Yaw, Pitch, 0.0f);
+        // McpAddBlendSample refuses these (and widened the axes first): the call answered "added" with no sample added.
+        const FVector SampleValue = McpBlendSamplePlace(*Target, FVector(Yaw, Pitch, 0.0f));
         if (!Target->ValidateAnimationSequence(Animation) || Target->IsTooCloseToExistingSamplePoint(SampleValue, INDEX_NONE))
         {
             ANIM_ERROR_RESPONSE(FString::Printf(TEXT("%s takes no %s at yaw %g, pitch %g: a sample already exists there, or the clip's "
@@ -100,9 +100,13 @@ TSharedPtr<FJsonObject> HandleAimOffsetActions(const FString& SubAction, const T
             const FMcpAssetEdit Edit(TEXT("Add Aim Offset Sample"), {Target}, Response);
             SampleIndex = McpAddBlendSample(Target, Animation, SampleValue);
         }
+        if (SampleIndex == INDEX_NONE)
+        {
+            ANIM_ERROR_RESPONSE(FString::Printf(TEXT("%s took no sample of %s at yaw %g, pitch %g"), *Target->GetName(), *Animation->GetName(), SampleValue.X, SampleValue.Y), TEXT("SAMPLE_REJECTED"));
+        }
         SaveAnimAssetAndReport(Target, bSave, Response);
         Response->SetNumberField(TEXT("sampleIndex"), SampleIndex);
-        ANIM_SUCCESS_RESPONSE(FString::Printf(TEXT("Sample %d added to %s"), SampleIndex, *Target->GetName()));
+        ANIM_SUCCESS_RESPONSE(FString::Printf(TEXT("Sample %d added to %s at yaw %g, pitch %g"), SampleIndex, *Target->GetName(), SampleValue.X, SampleValue.Y));
         McpHandlerUtils::AddVerification(Response, Target);
         return Response;
     }

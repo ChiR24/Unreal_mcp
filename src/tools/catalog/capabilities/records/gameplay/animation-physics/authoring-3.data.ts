@@ -82,7 +82,7 @@ export const ANIM_AUTHORED_3: readonly CapabilityRecordSource[] = [
     exampleOutput: { success: true, message: 'Physical material created', physicalMaterialPath: '/Game/Physics/PM_Bouncy.PM_Bouncy', created: true } }),
   buildRecord({ parentTool: T, action: 'add_blend_sample', family: F,
     summary: 'Add a blend sample to a Blend Space.', whenToUse: ['Blend sample needed.'], whenNotToUse: ['Use create_blend_space.'],
-    inputProps: { assetPath: P.assetPath, sampleValue: { description: 'Sample position: a number on a 1D blend space, or {x, y} (or [x, y]) on a 2D one.' }, animationPath: str('Sequence to place at sampleValue.'), save: A.save }, required: ['assetPath', 'animationPath'],
+    inputProps: { assetPath: P.assetPath, sampleValue: { description: 'Sample position: a number on a 1D blend space, or {x, y} (or [x, y]) on a 2D one. An axis that snaps to its grid takes the nearest grid point.' }, animationPath: str('Sequence to place at sampleValue.'), save: A.save }, required: ['assetPath', 'animationPath'],
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive', plugins: ESU,
     exampleInput: { action: 'add_blend_sample', assetPath: '/Game/BS_Locomotion', animationPath: '/Game/A_Run', sampleValue: 100 } }),
   buildRecord({ parentTool: T, action: 'force_rebuild_blend_space', family: F,

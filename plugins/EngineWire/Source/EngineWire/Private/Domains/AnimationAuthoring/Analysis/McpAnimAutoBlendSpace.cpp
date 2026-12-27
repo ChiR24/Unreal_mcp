@@ -160,6 +160,7 @@ TSharedPtr<FJsonObject> HandleAutoBlendSpace(const TSharedPtr<FJsonObject>& Para
             BlendAxes[Axis].Min = static_cast<float>(Axes[Axis].Min);
             BlendAxes[Axis].Max = static_cast<float>(Axes[Axis].Max);
             BlendAxes[Axis].bWrapInput = Axes[Axis].bWrap;
+            BlendAxes[Axis].bSnapToGrid = false; // each clip stands at the speed it was measured at
         }
         for (int32 Index = bKeep ? -1 : BlendSpace->GetNumberOfBlendSamples() - 1; Index >= 0; --Index)
         {

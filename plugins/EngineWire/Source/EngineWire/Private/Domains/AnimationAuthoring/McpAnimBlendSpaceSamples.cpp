@@ -53,9 +53,10 @@ TSharedPtr<FJsonObject> HandleBlendSpaceSampleActions(const FString& SubAction, 
             }
         }
 
-        // AddSample refuses an animation of another skeleton or additive type and a position another sample holds
+        // McpAddBlendSample refuses an animation of another skeleton or additive type and a position another sample holds
         // (INDEX_NONE), after widening the axes; refused here first, so a refusal changes nothing, and each refusal
         // names its own cause.
+        SampleValue = McpBlendSamplePlace(*BlendSpace, SampleValue);
         if (!BlendSpace->ValidateAnimationSequence(Animation))
         {
             ANIM_ERROR_RESPONSE(FString::Printf(TEXT("The blend space refused %s: its skeleton or additive type does not match the blend space's"), *Animation->GetName()), TEXT("SAMPLE_REJECTED"));
@@ -80,7 +81,7 @@ TSharedPtr<FJsonObject> HandleBlendSpaceSampleActions(const FString& SubAction, 
         Response->SetNumberField(TEXT("sampleIndex"), SampleIndex);
         Response->SetBoolField(TEXT("saved"), bSave && SaveAnimAsset(BlendSpace, bSave));
         McpHandlerUtils::AddVerification(Response, BlendSpace);
-        ANIM_SUCCESS_RESPONSE(TEXT("Blend sample added"));
+        ANIM_SUCCESS_RESPONSE(FString::Printf(TEXT("Blend sample added at (%g, %g)"), SampleValue.X, SampleValue.Y));
         return Response;
     }
 
