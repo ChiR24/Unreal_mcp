@@ -89,6 +89,7 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
     TArray<TSharedPtr<FJsonValue>> BlueprintsFixed;
     TMap<FString, FString> Left; // each pair the last pass could not part, and why
     int32 PairsFound = INDEX_NONE;
+    int32 WouldStay = 0; // pairs the last pass leaves, two pieces counted once as PairsFound does, whatever faces they share
     int32 Passes = 0;
     FMcpCoplanarLimit Limit(20.0);
     while (Passes < (bDryRun ? 1 : 4))
@@ -117,9 +118,12 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
             bDryRun ? nullptr : MakeUnique<FScopedTransaction>(NSLOCTEXT("McpCoplanar", "FixCoplanar", "Fix Coplanar Faces"));
         const FMcpCoplanarSettle Settle = SettleCoplanar(Pieces, Targets, Distance, &Limit);
         Left.Reset();
+        TSet<FIntPoint> Staying;
         for (const TPair<int32, FString>& Entry : Settle.Left)
         {
-            Left.Add(McpCoplanarPairName(Pieces, Targets[Entry.Key]), Entry.Value);
+            const FMcpCoplanarPair& Pair = Targets[Entry.Key];
+            Staying.Add(FIntPoint(FMath::Min(Pair.Piece, Pair.Other), FMath::Max(Pair.Piece, Pair.Other)));
+            Left.Add(McpCoplanarPairName(Pieces, Pair), Entry.Value);
         }
         TMap<AActor*, FVector> ActorMoves;
         TArray<FMcpPartMove> PartMoves;
@@ -191,6 +195,7 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
         {
             McpCoplanarSkip(Skipped, SkippedSeen, Line);
         }
+        WouldStay = Staying.Num() + BlueprintSkips.Num();
         if (Settle.Moves.Num() == 0 || Limit.bOver)
         {
             break;
@@ -205,8 +210,8 @@ bool HandleFixCoplanar(UEngineWireSubsystem* Bridge, const FString& RequestId,
         {
             McpCoplanarSkip(Skipped, SkippedSeen, Entry.Key + TEXT(": ") + Entry.Value);
         }
-        // What the plan would leave, not what is there while nothing has moved. skipped names two faces of one pair apart.
-        Remaining = FMath::Min(Skipped.Num(), FMath::Max(PairsFound, 0));
+        // What the plan would leave, not what is there while nothing has moved, nor a line of skipped for each face of it.
+        Remaining = FMath::Min(WouldStay, FMath::Max(PairsFound, 0));
     }
     else
     {
