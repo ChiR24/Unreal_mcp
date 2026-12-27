@@ -24,6 +24,9 @@ struct FTile
 TArray<FColor> Shade(const TArray<FLinearColor>& Normals, const TArray<FLinearColor>& Depth, const TArray<FLinearColor>& Alone,
                      const FVector& Forward, const FVector& Right, const FVector& Up);
 
+// The exact allocation including label bands, also used to check a sheet's budget before decoding any tile.
+FIntPoint SheetSize(const FString& Title, int32 Count, FIntPoint TileSize, int32 Across);
+
 /** The tiles laid out under a title, Across of them side by side, each with its label above it and its grid over it. */
 TArray<FColor> Compose(const FString& Title, const TArray<FTile>& Tiles, FIntPoint TileSize, int32& OutWidth, int32& OutHeight, int32 Across = 3);
 

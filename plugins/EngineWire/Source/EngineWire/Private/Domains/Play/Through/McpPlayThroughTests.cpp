@@ -6,7 +6,12 @@
 #include "Testing/McpIsolatedTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Domains/Play/McpPlaySession.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Engine/World.h"
+#include "Misc/App.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayThroughProgressTest, "EngineWire.Play.ThroughProgress", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyPlayThroughTest, "EngineWire.Daily.PlayThrough", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -88,6 +93,60 @@ bool FMcpDailyPlayThroughTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the script answers"), Daily->IsDone());
         const FString Read = Daily->Finish();
         TestEqual(TEXT("shut in, the player stands at a wall till the call gives up; with room, they get on"), Read, FString(Daily->bOff ? TEXT("") : TEXT("stuck 1 standing 1 0 seconds 1 0 refused")));
+        return true;
+    }));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayThroughCancelTest, "EngineWire.Play.ThroughScriptCancel",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPlayThroughCancelTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    if (McpHandlerUtils::IsPlaySessionRunning() || GEditor->IsPlaySessionRequestQueued()) return true;
+    // Separate request ids: the script being cancelled must not stop the Play it borrowed.
+    const TSharedRef<FMcpDaily> Owner = MakeShared<FMcpDaily>(*this);
+    const TSharedRef<FMcpDaily> Client = MakeShared<FMcpDaily>(*this);
+    Owner->Start(TEXT(R"((control_editor.play :control "play"))"));
+    const double Until = FPlatformTime::Seconds() + 90.0;
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Owner, Client, Until]() {
+        if (!Owner->IsDone() && FPlatformTime::Seconds() < Until) return false;
+        Owner->Finish();
+        if (Owner->bOff || !TestTrue(TEXT("test started Play"), McpPlaySession::StartedByRequest(Owner->Name))) return true;
+        Client->bStops = true;
+        Client->Start(TEXT(R"((control_editor.play_through :hold (list "W") :seconds 120 :fps 60 :pictures false))"));
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Client, Frame = uint64(0)]() mutable {
+        if (!Client->bStops) return true;
+        if (!Frame) Frame = GFrameCounter + 3;
+        if (GFrameCounter < Frame) return false;
+        UEngineWireSubsystem* Bridge = GEditor->GetEditorSubsystem<UEngineWireSubsystem>();
+        TestTrue(TEXT("the parent can be cancelled"), Bridge->CancelAutomationRequest(Client->Name));
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Owner, Client, Until, WasFixed = FApp::UseFixedTimeStep(), WasDelta = FApp::GetFixedDeltaTime()]() {
+        if (!Client->bStops) return true;
+        if (!Client->IsDone() && FPlatformTime::Seconds() < Until) return false;
+        Client->Finish();
+        TestEqual(TEXT("parent cancelled"), Client->ErrorCode, FString(TEXT("CANCELLED")));
+        TestTrue(TEXT("the child restored the clock before the parent answered"),
+                 FApp::UseFixedTimeStep() == WasFixed && FApp::GetFixedDeltaTime() == WasDelta);
+        TestFalse(TEXT("the child is already released"), FMcpResponseCaptureRegistry::Get().IsCapturing(Client->Name + TEXT("#step1")));
+        UWorld* World = McpHandlerUtils::GetPlayWorld();
+        if (!TestTrue(TEXT("the original Play survives"), World && McpPlaySession::StartedByRequest(Owner->Name))) return true;
+        const APlayerController* Player = World->GetFirstPlayerController();
+        TestTrue(TEXT("the script let go of W"), Player && !Player->IsInputKeyDown(EKeys::W));
+        Owner->Start(TEXT(R"((control_editor.play :control "stop"))"));
+        return true;
+    }));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Owner, Client, Until]() {
+        if (!Client->bStops || !FMcpResponseCaptureRegistry::Get().IsCapturing(Owner->Name)) return true;
+        if ((!Owner->IsDone() || McpHandlerUtils::IsPlaySessionRunning()) && FPlatformTime::Seconds() < Until + 30.0) return false;
+        Owner->Finish();
+        TestFalse(TEXT("the test ended its Play"), McpHandlerUtils::IsPlaySessionRunning());
         return true;
     }));
     return true;

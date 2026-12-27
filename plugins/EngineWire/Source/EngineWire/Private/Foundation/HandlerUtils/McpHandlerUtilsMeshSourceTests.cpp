@@ -3,6 +3,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
+#include "Core/Compatibility/McpPackageCompat.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsUnload.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "HAL/FileManager.h"
@@ -108,19 +110,30 @@ bool FMcpIdleMeshesTest::RunTest(const FString& Parameters)
 	const auto StaysLoaded = [](const TWeakObjectPtr<UStaticMesh>& Mesh) { return Mesh.IsValid() && Mesh->HasAnyFlags(RF_Standalone); };
 	McpHandlerUtils::UnloadIdleMeshes(MAX_uint64 / 2);
 	TestTrue(TEXT("nothing goes before the editor has grown"), Idle.IsValid());
-	TestFalse(TEXT("the undo history stays as a rule"), McpHandlerUtils::UnloadIdleMeshes(0));
+	const int32 Steps = GEditor->Trans->GetQueueLength();
+	McpHandlerUtils::UnloadIdleMeshes(0);
+	TestTrue(TEXT("cleanup preserves the whole undo queue"), Steps > 0 && GEditor->Trans->GetQueueLength() == Steps);
 	TestFalse(TEXT("the idle one goes"), Idle.IsValid());
 	TestTrue(TEXT("the one in the level stays"), StaysLoaded(Used) && Used->GetPackage()->IsFullyLoaded());
 	TestTrue(TEXT("and the one changed since"), StaysLoaded(Open));
 	TestTrue(TEXT("and the one an undo would change back"), StaysLoaded(Done));
 	const UStaticMesh* const Again = Daily.Asset<UStaticMesh>(TEXT("IDLE_"));
 	TestTrue(TEXT("asked for, the idle one is read again"), Again && Again->GetNumTriangles(0) > 0 && Again->GetNumTriangles(0) == Used->GetNumTriangles(0));
-	TestTrue(TEXT("where memory is short that history goes"), McpHandlerUtils::UnloadIdleMeshes(0, 0));
-	TestFalse(TEXT("and the mesh it held"), Done.IsValid());
-	Daily.Run(TEXT(R"((asset.process_asset :process "mesh_collision" :assetPath "/Game/DAILY/USED_DAILY" :collisionType "none"))"));
-	TestFalse(TEXT("but not for one the level draws, which nothing would free"), McpHandlerUtils::UnloadIdleMeshes(0, 0));
-	TestTrue(TEXT("whose step can still be undone"), Used.IsValid() && GEditor->Trans->GetQueueLength() > 0);
-	Open->GetPackage()->SetDirtyFlag(false);
+	McpHandlerUtils::UnloadIdleMeshes(0);
+	TestTrue(TEXT("another collection keeps the mesh and its undo step"), StaysLoaded(Done) && GEditor->Trans->GetQueueLength() == Steps);
+	TestTrue(TEXT("the step can still be undone"), GEditor->UndoTransaction());
+	if (!Open.IsValid()) return false;
+	UPackage* const Dirty = Open->GetPackage();
+	McpCompat::MarkAsUnloaded(*Dirty, 0);
+	{
+		McpHandlerUtils::FMcpLoadedToRead Read;
+	}
+	TestTrue(TEXT("a read keeps a previously dirty partial package"), StaysLoaded(Open) && Open->GetPackage()->IsDirty());
+	if (Open.IsValid())
+	{
+		Open->GetPackage()->MarkAsFullyLoaded();
+		Open->GetPackage()->SetDirtyFlag(false);
+	}
 	return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS

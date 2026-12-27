@@ -123,7 +123,7 @@ bool McpReadLevelNotOpen(const FString& LevelPath, int32 Offset, int32 Limit, co
   TArray<TSharedPtr<FJsonValue>> Rows;
   for (int32 At = First; At < End; ++At) {
     const FLevelActorEntry& Entry = Entries[At];
-    const AActor* Actor = Entry.Actor || Entry.ExternalPackage.IsNone() ? Entry.Actor : McpActorOfFile(Entry.ExternalPackage);
+    const AActor* Actor = Entry.Actor || Entry.ExternalPackage.IsNone() ? Entry.Actor : File.ActorOfFile(Entry.ExternalPackage);
     Rows.Add(MakeShared<FJsonValueObject>(ActorRow(Entry, Actor)));
   }
 

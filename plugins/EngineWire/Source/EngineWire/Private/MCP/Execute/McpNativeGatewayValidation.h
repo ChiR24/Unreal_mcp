@@ -83,7 +83,7 @@ TSharedPtr<FJsonObject> McpProjectCanonicalOutput(
  * ({success, data, warnings}) keeps its lists in `data`, where options.aggregate and paging, which pick a top-level
  * list, did not look.
  */
-TSharedPtr<FJsonObject> McpLiftReplyPayload(const TSharedPtr<FJsonObject>& Result);
+TSharedPtr<FJsonObject> McpLiftReplyPayload(const TSharedPtr<FJsonObject>& Result, const TSharedPtr<FJsonObject>& OutputSchema = nullptr);
 
 /**
  * Validate a projected canonical output against the capability output schema.

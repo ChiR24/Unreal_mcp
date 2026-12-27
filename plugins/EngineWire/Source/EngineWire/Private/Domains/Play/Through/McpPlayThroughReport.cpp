@@ -11,6 +11,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "UObject/UObjectIterator.h"
@@ -42,7 +43,8 @@ TArray<FString> TextsAround(const FRun& Run)
     }
     for (TObjectIterator<UTextRenderComponent> It; It; ++It)
     {
-        if (It->GetWorld() == Run.World.Get() && It->IsVisible() && It->GetOwner() && !It->GetOwner()->IsHidden() && FVector::Dist(It->GetComponentLocation(), Run.Where) < ReadCm)
+        if (It->GetWorld() == Run.World.Get() && It->IsVisible() && It->GetOwner() && !It->GetOwner()->IsHidden() &&
+            McpCapabilityPrincipal::ActiveRequestPermitsObject(It->GetOwner()) && FVector::Dist(It->GetComponentLocation(), Run.Where) < ReadCm)
         {
             Out.Add(It->Text.ToString());
         }
@@ -52,11 +54,12 @@ TArray<FString> TextsAround(const FRun& Run)
 
 void TakePicture(FRun& Run, FJsonObject& Row)
 {
-    if (!Run.NoPicture.IsEmpty())
+    if (!Run.NoPicture.IsEmpty() || !Run.World.IsValid() || Run.World.Get() != McpHandlerUtils::GetPlayWorld() ||
+        !Run.Session.IsValid() || Run.World->GetGameInstance() != Run.Session.Get())
     {
         return;
     }
-    UGameViewportClient* Client = Run.World.IsValid() ? Run.World->GetGameViewport() : nullptr;
+    UGameViewportClient* Client = Run.World->GetGameViewport();
     const TSharedPtr<FJsonObject> Size = MakeShared<FJsonObject>();
     Size->SetStringField(TEXT("resolution"), TEXT("1280x720"));
     TArray<uint8> Png;
@@ -124,7 +127,7 @@ void LookAgain(FRun& Run)
 TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessage, TArray<FString>& OutWarnings)
 {
     const TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
-    if (!Run.Progress.IsStopped())
+    if (!Run.Progress.IsStopped() && (Ended == TEXT("seconds") || Ended == TEXT("real_time")))
     {
         const TSharedRef<FJsonObject> Last = MakeShared<FJsonObject>();
         ReportParts::TakePicture(Run, *Last); // where it ended, which is no stop
@@ -177,7 +180,15 @@ TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessag
         }
         else
         {
-            Data->SetArrayField(TEXT("pictures"), McpHandlerUtils::ToJsonStringArray(Run.Pictures));
+            TArray<TSharedPtr<FJsonValue>> Pictures;
+            for (const FString& Path : Run.Pictures)
+            {
+                const TSharedRef<FJsonObject> Picture = MakeShared<FJsonObject>();
+                Picture->SetNumberField(TEXT("number"), Pictures.Num() + 1);
+                Picture->SetStringField(TEXT("path"), Path);
+                Pictures.Add(MakeShared<FJsonValueObject>(Picture));
+            }
+            Data->SetArrayField(TEXT("pictures"), Pictures);
             OutWarnings.Add(Said);
         }
     }

@@ -19,6 +19,7 @@
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
+#include "Testing/McpIsolatedTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayFilmTest, "EngineWire.Play.Film",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -29,6 +30,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlayStepTest, "EngineWire.Play.StepPutBack"
 bool FMcpPlayStepTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    if (McpHandlerUtils::IsPlaySessionRunning() || IsEditorRunHeldForMcp()) return true;
     const bool bWas = FApp::UseFixedTimeStep();
     const double Was = FApp::GetFixedDeltaTime();
     FApp::SetUseFixedTimeStep(true);
@@ -38,6 +41,18 @@ bool FMcpPlayStepTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("held as asked last"), FApp::UseFixedTimeStep() && FApp::GetFixedDeltaTime() == 0.04);
     McpPlaySession::HoldFixedStep(0.0);
     TestTrue(TEXT("and let go to the editor's own"), FApp::UseFixedTimeStep() && FApp::GetFixedDeltaTime() == 0.02);
+    FApp::SetUseFixedTimeStep(false);
+    McpPlaySession::HoldFixedStep(1.0 / 30.0);
+    FMcpEditorRunHold First = BeginEditorRunForMcp();
+    HoldFixedStepForMcp(First, 60.0);
+    FMcpEditorRunHold Second = BeginEditorRunForMcp();
+    HoldFixedStepForMcp(Second, 5.0);
+    McpPlaySession::HoldFixedStep(0.0); // EndPIE before either ticker sees it
+    EndEditorRunForMcp(First);
+    TestTrue(TEXT("the remaining run still owns the step"), FApp::UseFixedTimeStep() && FApp::GetFixedDeltaTime() == 0.2);
+    EndEditorRunForMcp(Second);
+    EndEditorRunForMcp(First);
+    TestTrue(TEXT("neither a film nor an older sampler is restored"), !FApp::UseFixedTimeStep() && FApp::GetFixedDeltaTime() == 0.02);
     FApp::SetUseFixedTimeStep(bWas);
     FApp::SetFixedDeltaTime(Was);
     return true;

@@ -29,12 +29,12 @@ struct FMcpLevelFile {
   FString Code;
   FString Message;
 
+  // The actor an actor file holds, loaded; null where it will not load.
+  AActor* ActorOfFile(FName File);
+
 private:
   McpHandlerUtils::FMcpLoadedToRead Loaded;
 };
-
-// The actor an actor file holds, loaded; null where it will not load.
-AActor* McpActorOfFile(FName File);
 
 // Where a component stands as its file holds it: no world was made, so none is registered or has a world transform yet.
 FTransform McpSavedTransform(const USceneComponent* Component);

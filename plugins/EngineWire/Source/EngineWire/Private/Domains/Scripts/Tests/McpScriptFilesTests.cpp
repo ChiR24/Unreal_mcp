@@ -60,7 +60,20 @@ bool FMcpScriptFilesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a file reads the names before it and binds its own for what follows"), Picks(TEXT("(let a 5)\n(include \"HERE/twice.txt\")\n(return (+ a b c))")), 26.0);
     TestEqual(TEXT("in a loop for each item"), Picks(TEXT("(let xs (map a (list 1 2) (include \"HERE/twice.txt\") c))\n(return (+ (* 10 xs.0) xs.1))")), 35.0);
     TestEqual(TEXT("and one may include another"), Picks(TEXT("(let a 1)\n(include \"HERE/both.txt\")\n(return d)")), 5.0);
-    TestTrue(TEXT("not itself: ") + Error, Picks(TEXT("(include \"HERE/own.txt\")\n(return 1)")) == -1.0 && Code == TEXT("SCRIPT_INVALID"));
+    {
+        FMcpCapabilityPrincipal Caller;
+        Caller.Scopes = {EMcpCapabilityScope::Destructive};
+        const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
+        TestEqual(TEXT("no include needs no extra scope"), Picks(TEXT("(return 2)")), 2.0);
+        Picks(TEXT("(include \"HERE/none.txt\")"));
+        TestEqual(TEXT("Read is required before even resolving a file"), Code, FString(TEXT("SCOPE_NOT_GRANTED")));
+        Caller.Scopes.Add(EMcpCapabilityScope::Read);
+        TestEqual(TEXT("Read permits inclusion"), Picks(TEXT("(let a 1) (include \"HERE/both.txt\") (return d)")), 5.0);
+    }
+    Holds(TEXT("over.txt"), FString::ChrN(1000001, ' '));
+    Picks(TEXT("(include \"HERE/over.txt\") (return 1)"));
+    TestEqual(TEXT("decoded length is bounded too"), Code, FString(TEXT("SCRIPT_INVALID")));
+    TestTrue(TEXT("not itself: ") + Error, Picks(TEXT("(include \"HERE/own.txt\")\n(return 1)")) == -1.0 && Code == TEXT("SCRIPT_INVALID") && Error.Contains(TEXT("5 files deep")));
     TestTrue(TEXT("one that is not there is refused"), Picks(TEXT("(include \"HERE/none.txt\")\n(return 1)")) == -1.0 && Code == TEXT("FILE_NOT_FOUND"));
     TestTrue(TEXT("so is one outside the folders a script reads"), Picks(TEXT("(include \"Config/DefaultEngine.ini\")\n(return 1)")) == -1.0 && Code == TEXT("PATH_OUTSIDE_OUTPUT_ROOTS"));
     Picks(TEXT("(let a 1)\n(include \"HERE/open.txt\")\n(return a)"));

@@ -56,6 +56,18 @@ bool FMcpDailyHalfMadeTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("one that was there has its colour back, with nothing left to say of its file: ") + Again, IsGreen() && !Again.Contains(TEXT("filesNotUndone")));
     Daily.Run(TEXT(R"((asset.process_asset :process "reload" :assetPaths (list "/Game/DAILY/MI_DAILY") :discardUnsaved true))"));
     TestTrue(TEXT("and has it in its file"), IsGreen());
+
+    // Creation alone leaves the same instance in memory and on disk. Cleanup is still needed, a reload is not.
+    Daily.bStops = true;
+    const FString Only = Daily.Run(TEXT(R"ew(
+(material.create_material_instance :name "MI_Only_DAILY" :savePath "/Game/DAILY" :parentMaterial "/Engine/BasicShapes/BasicShapeMaterial")
+(control_actor.get_transform :actorName "DAILY_None")
+)ew"));
+    const auto* Instance = Daily.Asset<UMaterialInstanceConstant>(TEXT("MI_Only_"));
+    TestTrue(TEXT("the failed script left a saved instance: ") + Only, Daily.ErrorCode == TEXT("ACTOR_NOT_FOUND") && Instance &&
+             FPackageName::DoesPackageExist(Instance->GetOutermost()->GetName()) && !Instance->GetOutermost()->IsDirty());
+    TestTrue(TEXT("only cleanup is suggested: ") + Only, Only.Contains(TEXT("cleanupCall")) &&
+             !Only.Contains(TEXT("filesNotUndone")) && !Only.Contains(TEXT("discardUnsaved")));
     return true;
 }
 

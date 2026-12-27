@@ -48,15 +48,17 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     Run->NoPicture = GetJsonBoolField(Payload, TEXT("pictures"), true) ? TEXT("") : TEXT("-");
     Run->PictureName = TEXT("play_through_") + FDateTime::Now().ToString(TEXT("%m%d_%H%M%S"));
     Run->StartReal = Run->LastReal = FPlatformTime::Seconds();
-    Run->bHeld = McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
+    Run->World = World; // the first tick may already be in another map
+    Run->Session = World->GetGameInstance();
+    if (const auto* Caller = McpCapabilityPrincipal::ActiveRequestPrincipal()) Run->Caller = *Caller;
     Run->Hold = BeginEditorRunForMcp(Run->NoPicture.IsEmpty());
     const double Fps = GetJsonNumberField(Payload, TEXT("fps"), 0.0);
     if (Fps > 0.0)
     {
-        HoldFixedStepForMcp(Run->Hold, FMath::Clamp(Fps, 5.0, 240.0));
+        HoldFixedStepForMcp(Run->Hold, Fps);
     }
     GRunning = true;
-    Bridge.RegisterAutomationRequestCancellation(RequestId, [Weak = TWeakPtr<FRun>(Run)]
+    Run->bCancelled = !Bridge.RegisterAutomationRequestCancellation(RequestId, [Weak = TWeakPtr<FRun>(Run)]
     {
         if (const TSharedPtr<FRun> Live = Weak.Pin())
         {
@@ -66,7 +68,9 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Owner = TWeakObjectPtr<UEngineWireSubsystem>(&Bridge), Run, RequestId, Socket](float)
     {
         UEngineWireSubsystem* Self = Owner.Get();
-        FString Ended = Self ? Step(*Run) : FString(TEXT("play_ended"));
+        const McpCapabilityPrincipal::FActiveRequestScope Scope(Run->Caller.IsSet() ? &Run->Caller.GetValue() : nullptr);
+        if (Self && Self->IsAutomationRequestCancellationClaimed(RequestId)) Run->bCancelled = true;
+        const FString Ended = Self ? Step(*Run) : FString(TEXT("play_ended"));
         if (Ended.IsEmpty())
         {
             if (Run->LastReal - Run->SaidAt >= 5.0)
@@ -88,8 +92,10 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         {
             FString Message;
             TArray<FString> Warnings;
-            const bool bCancelled = Ended == TEXT("cancelled") || !Self->CommitAutomationRequest(RequestId);
-            const TSharedPtr<FJsonObject> Data = Tell(*Run, Ended, Message, Warnings);
+            const McpCapabilityPrincipal::FActiveRequestScope ReplyScope(Run->Caller.IsSet() ? &Run->Caller.GetValue() : nullptr);
+            const bool bCancelled = !Self->CommitAutomationRequest(RequestId) || Run->bCancelled;
+            if (bCancelled) Self->ClearAutomationRequestCancellation(RequestId);
+            const TSharedPtr<FJsonObject> Data = Tell(*Run, bCancelled ? FString(TEXT("cancelled")) : Ended, Message, Warnings);
             EndEditorRunForMcp(Run->Hold); // after the last picture
             if (bCancelled)
             {

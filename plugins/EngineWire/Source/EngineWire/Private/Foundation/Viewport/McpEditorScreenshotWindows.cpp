@@ -283,23 +283,36 @@ FMcpEditorRunHold BeginEditorRunForMcp(const bool bDrawn) {
   return Hold;
 }
 
+// A film can end before its sampler. Only the first owner snapshots the editor, and only the last restores it.
+void SetMcpClockStep(uint32 Owner, double Delta) {
+  static TArray<TPair<uint32, double>> Held;
+  static bool bFixed = false;
+  static double Before = 0.0;
+  if (Held.IsEmpty()) {
+    if (Delta <= 0.0) {
+      if (!Owner) FApp::SetUseFixedTimeStep(false); // explicit set_fixed_delta_time 0
+      return;
+    }
+    bFixed = FApp::UseFixedTimeStep();
+    Before = FApp::GetFixedDeltaTime();
+  }
+  Held.RemoveAll([Owner](const TPair<uint32, double>& Item) { return Item.Key == Owner; });
+  if (Delta > 0.0) Held.Emplace(Owner, Delta);
+  FApp::SetFixedDeltaTime(Held.IsEmpty() ? Before : Held.Last().Value);
+  FApp::SetUseFixedTimeStep(!Held.IsEmpty() || bFixed);
+}
+
 void HoldFixedStepForMcp(FMcpEditorRunHold &Hold, double Fps) {
+  if (!GMcpRunsHeld.Contains(Hold.Run)) return;
   Hold.bFixedStep = true;
-  Hold.bWasFixed = FApp::UseFixedTimeStep();
-  Hold.WasDelta = FApp::GetFixedDeltaTime();
-  FApp::SetUseFixedTimeStep(true);
-  Hold.FixedFps = FMath::Clamp(Fps, 10.0, 240.0);
-  FApp::SetFixedDeltaTime(1.0 / Hold.FixedFps);
+  Hold.FixedFps = FMath::Clamp(Fps, 5.0, 240.0);
+  SetMcpClockStep(Hold.Run, 1.0 / Hold.FixedFps);
 }
 
 void EndEditorRunForMcp(const FMcpEditorRunHold &Hold) {
-  if (GMcpRunsHeld.Remove(Hold.Run) > 0) {
-    KeepGameGoingForMcp(false);
-  }
-  if (Hold.bFixedStep) {
-    FApp::SetUseFixedTimeStep(Hold.bWasFixed);
-    FApp::SetFixedDeltaTime(Hold.WasDelta);
-  }
+  if (!GMcpRunsHeld.Remove(Hold.Run)) return;
+  KeepGameGoingForMcp(false);
+  if (Hold.bFixedStep) SetMcpClockStep(Hold.Run, 0.0);
   if (Hold.bThrottleWasOn) {
     GetMutableDefault<UEditorPerformanceSettings>()->bThrottleCPUWhenNotForeground = true;
   }

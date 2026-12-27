@@ -100,9 +100,9 @@ bool McpNamesOpenLevel(const FString& LevelPath) {
          Open->GetOutermost()->GetName().Equals(FPackageName::ObjectPathToPackageName(Rooted), ESearchCase::IgnoreCase);
 }
 
-AActor* McpActorOfFile(FName File) {
+AActor* FMcpLevelFile::ActorOfFile(FName File) {
   UPackage* Package = FindPackage(nullptr, *File.ToString());
-  Package = Package ? Package : LoadPackage(nullptr, *File.ToString(), LOAD_NoWarn | LOAD_Quiet);
+  if (!Package) Package = Loaded.Load(File.ToString());
   AActor* Found = nullptr;
   if (Package) {
     ForEachObjectWithPackage(Package, [&Found](UObject* Object) {
@@ -135,7 +135,7 @@ FMcpLevelFile::FMcpLevelFile(const FString& LevelPath, const TCHAR* Param) {
     Message = FString::Printf(TEXT("No level at %s."), *PackageName);
     return;
   }
-  Package = World ? Package : LoadPackage(nullptr, *PackageName, LOAD_NoWarn | LOAD_Quiet);
+  if (!World) Package = Loaded.Load(PackageName);
   World = Package ? UWorld::FindWorldInPackage(Package) : nullptr;
   if (!World || !World->PersistentLevel) {
     World = nullptr;
@@ -176,7 +176,7 @@ bool FMcpLevelFile::Listed(TArray<AActor*>& OutActors) {
     All.Add(Actor);
   }
   for (const FAssetData& File : Files) {
-    All.Add(McpActorOfFile(File.PackageName));
+    All.Add(ActorOfFile(File.PackageName));
   }
   for (AActor* Actor : All) {
     if (Actor && Actor->IsEditable() && Actor->IsListedInSceneOutliner() && !Actor->IsTemplate() && !Actor->HasAnyFlags(RF_Transient) &&

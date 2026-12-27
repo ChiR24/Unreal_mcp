@@ -11,15 +11,26 @@ class UEngineWireSubsystem;
 class FMcpBridgeWebSocket;
 class FTransaction;
 class UBlueprint;
+class UPackage;
 
 namespace McpEditorCheckpoint
 {
+// Internal to a script rollback, not the filtered, bounded list on a checkpoint reply. Never save a replacement
+// object under the same name, a newly made package, or anything another request touched after our save.
+struct FRunFiles
+{
+    TMap<FName, TWeakObjectPtr<UPackage>> Saved;
+    TSet<FName> Unsafe;
+    TSet<TWeakObjectPtr<UPackage>> Undone;
+    TSet<FName> Created;
+};
+
 // op begin | status | rollback | end, on the caller's own restore point (one per caller); label names it on begin. Run
 // names the request a script's own restore point belongs to (run_script passes its request id): its rollback undoes only
 // that request's steps, so a step another call made while the script waited on a step that answers later is in the way
 // as a user's is, and no other call of that caller may begin, roll back or end it while the script runs.
 bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
-            TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Run = FString());
+            TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Run = FString(), FRunFiles* Files = nullptr);
 
 // Whether the caller being served may apply Step (undo, redo or roll it back). The editor keeps one undo history for
 // every caller: a caller held to paths applies only a step its own calls made (NotCallers otherwise, and is told nothing
@@ -37,7 +48,7 @@ EStepAccess StepAccess(const FTransaction* Step);
 
 // The Blueprints Steps change, read before they are applied: applying one can clear the history it lives in, and what it
 // changed may be collected. The engine compiles none of them on undo.
-TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints(const TArray<const FTransaction*>& Steps);
+TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints(const TArray<const FTransaction*>& Steps, FRunFiles* Files = nullptr);
 
 // Closes an open restore point and unbinds its engine delegates: a module unload (Live Coding) must leave none behind.
 void Shutdown();

@@ -18,8 +18,11 @@ struct FMcpLoadedToRead : FNoncopyable
 {
 	FMcpLoadedToRead();
 	~FMcpLoadedToRead();
+	// Only these packages and their newly loaded hard dependencies belong to this read.
+	UPackage* Load(const FString& PackageName);
 
 private:
 	TSet<FName> Before;
+	TArray<FName> Roots;
 };
 } // namespace McpHandlerUtils

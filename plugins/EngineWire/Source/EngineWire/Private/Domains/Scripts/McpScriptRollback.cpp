@@ -11,6 +11,7 @@
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Security/McpReplyJudge.h"
+#include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
@@ -58,23 +59,25 @@ TArray<FString> LeftByRollback(const FRunner& Runner, const TSharedPtr<FJsonObje
     return Left;
 }
 
-TArray<FString> FilesLeftByRollback(const FRunner& Runner, const TSharedPtr<FJsonObject>& Undone, const TSharedPtr<FJsonObject>& Result)
+TArray<FString> FilesLeftByRollback(const FRunner& Runner, const McpEditorCheckpoint::FRunFiles& Files, const TSharedPtr<FJsonObject>& Result)
 {
     TArray<FString> Left;
-    const TArray<FString> Created = McpHandlerUtils::GetStringArrayField(Undone, TEXT("assetsCreatedByRun"));
-    for (const FString& Name : McpHandlerUtils::GetStringArrayField(Undone, TEXT("packagesSaved")))
+    for (const auto& Saved : Files.Saved)
     {
-        UPackage* const Package = FindPackage(nullptr, *Name);
-        const bool bMade = Created.Contains(Name);
-        // Undoing a step from before a save marks the package changed. One the script made has no file where it was deleted since.
-        if (!Package || !Package->IsDirty() || (bMade && !FPackageName::DoesPackageExist(Name)))
+        const FString Name = Saved.Key.ToString();
+        UPackage* const Package = Saved.Value.Get();
+        const bool bSame = Package && Package->GetFName() == Saved.Key;
+        const bool bCreated = Files.Created.Contains(Saved.Key);
+        const bool bExists = FPackageName::DoesPackageExist(Name);
+        // A new asset can need cleanup without needing a reload: no edit since its first save was undone.
+        const bool bAsSaved = bExists && bSame && !Package->IsDirty() && !Files.Undone.Contains(Saved.Value);
+        if (bAsSaved || (bCreated && !bExists))
         {
             continue;
         }
-        // Not whole: an import's mesh stays while its collision goes back, and an asset the script made stays without what its steps
-        // set on it since (material instances with none of their values). A level is its caller's to save, with its actors' files.
         const FString Of = McpReplyJudge::AnswersTo(Name);
-        const bool bWhole = !bMade && !Runner.bDeferred && !Runner.bOutside && !Runner.NotUndone.Contains(Name) && !Package->ContainsMap() && Of == Name;
+        const bool bWhole = bExists && bSame && !bCreated && Files.Undone.Contains(Saved.Value) && !Files.Unsafe.Contains(Saved.Key) &&
+            !Runner.bDeferred && !Runner.bOutside && !Runner.NotUndone.Contains(Name) && !Package->ContainsMap() && Of == Name;
         if (!bWhole || !McpSafeAssetSave(Package))
         {
             Left.AddUnique(Of);

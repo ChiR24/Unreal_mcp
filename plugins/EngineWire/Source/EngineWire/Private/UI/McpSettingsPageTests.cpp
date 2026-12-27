@@ -173,9 +173,11 @@ bool FMcpSettingsPageFirstLineTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("another port waits for a restart"), DescribeServer(true, 3000, 3005, 0).Detail.Contains(Restart));
 	TestTrue(TEXT("so does a port of the project's own"), DescribeServer(true, 3000, 0, 0).Detail.Contains(Restart));
 	TestFalse(TEXT("which, once served, waits for nothing"), DescribeServer(true, 51234, 0, 0).Detail.Contains(Restart));
-	TestEqual(TEXT("on, but nothing listens"), DescribeServer(true, 0, 3000, 0).Title, FString(TEXT("EngineWire is not running")));
-	TestEqual(TEXT("switched off while it still runs"), DescribeServer(false, 3000, 3000, 2).Title, FString(TEXT("EngineWire is still on")));
-	TestEqual(TEXT("off"), DescribeServer(false, 0, 3000, 0).Title, FString(TEXT("EngineWire is off")));
+	TestEqual(TEXT("on, but nothing listens"), DescribeServer(true, 0, 3000, 0).Title, FString(TEXT("Native MCP is not running")));
+	TestEqual(TEXT("switched off while it still runs"), DescribeServer(false, 3000, 3000, 2).Title, FString(TEXT("Native MCP is still on")));
+	TestEqual(TEXT("the switch controls native MCP only"), DescribeServer(false, 0, 3000, 0).Title, FString(TEXT("Native MCP is off")));
+	TestTrue(TEXT("the bridge ports are reported independently"), SMcpSettingsHome::DescribeBridge({8090, 8091}).Contains(TEXT("8090, 8091")));
+	TestTrue(TEXT("no WebSocket listener"), SMcpSettingsHome::DescribeBridge({}).Contains(TEXT("not listening")));
 	return true;
 }
 

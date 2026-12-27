@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "GameFramework/Actor.h"
 #include "UObject/Package.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -50,6 +51,7 @@ void McpTrackMotionPasses(FMcpMotionPasses &Passes, AActor *Actor) {
                                        FCollisionResponseParams(Body->GetCollisionResponseToChannels()))) {
     return;
   }
+  if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Hit.GetActor()) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Hit.GetComponent())) return;
   const FString Name = Hit.GetActor() ? McpActorRef(Hit.GetActor()) : FString(TEXT("the level"));
   const FString Part = Hit.GetComponent() ? Hit.GetComponent()->GetName() : FString();
   const double Speed = FMath::RoundToDouble(Step / Dt);
@@ -96,6 +98,7 @@ FString McpStandsAgainst(const AActor &Actor) {
                                     Body->GetCollisionShape(), Params, FCollisionResponseParams(Body->GetCollisionResponseToChannels())) &&
         (Hit.ImpactNormal | Side.Value) < -0.71) {
       const UPrimitiveComponent *Part = Hit.GetComponent();
+      if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Hit.GetActor()) || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Part)) continue;
       Found.Add(FString::Printf(TEXT("%s (%s%s) on its %s side"), Hit.GetActor() ? *McpActorRef(Hit.GetActor()) : TEXT("the level"), Part ? *Part->GetName() : TEXT("?"),
                                 Part && McpPlacement::DrawsNothing(*Part, Hit.ImpactPoint) ? TEXT(", which draws nothing") : TEXT(""), Side.Key));
     }
@@ -147,7 +150,7 @@ void McpTrackMotionOverlaps(FMcpMotionOverlaps &Overlaps, AActor *Actor) {
   // A touch the actor's own event announced counts even when it ended within the same frame.
   if (Overlaps.Probe) {
     for (const TWeakObjectPtr<AActor> &Heard : Overlaps.Probe->Heard) {
-      if (Heard.IsValid() && !Overlaps.Touching.Contains(Heard)) {
+      if (Heard.IsValid() && !Overlaps.Touching.Contains(Heard) && McpCapabilityPrincipal::ActiveRequestPermitsObject(Heard.Get())) {
         Begin(Heard.Get());
       }
     }
@@ -158,7 +161,7 @@ void McpTrackMotionOverlaps(FMcpMotionOverlaps &Overlaps, AActor *Actor) {
   TMap<TWeakObjectPtr<AActor>, FString> Current;
   for (AActor *Other : Now) {
     const FString *Known = Other ? Overlaps.Touching.Find(Other) : nullptr;
-    if (Other) {
+    if (Other && McpCapabilityPrincipal::ActiveRequestPermitsObject(Other)) {
       Current.Add(Other, Known ? *Known : Begin(Other));
     }
   }

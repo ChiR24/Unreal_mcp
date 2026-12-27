@@ -14,6 +14,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "Serialization/Archive.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -24,6 +25,16 @@
 // comes back as text, credentials masked, a page at a time; a JSON file as its value where asJson asks for it: an agent with
 // hundreds of rows to apply retyped them into scripts, for a script had no way to a file's numbers.
 namespace McpSystemControlHandlers {
+bool ReadOutputBytes(const FString& Full, int64 Limit, TArray<uint8>& Bytes, int64& Size) {
+  TUniquePtr<FArchive> File(IFileManager::Get().CreateFileReader(*Full, FILEREAD_Silent));
+  Size = File ? File->TotalSize() : -1;
+  if (Size < 0 || Size > Limit || Size > MAX_int32 - 2) return false;
+  Bytes.Reserve(static_cast<int32>(Size) + 2); // the padding LoadFileToArray leaves for text decoding
+  Bytes.SetNumUninitialized(static_cast<int32>(Size));
+  if (Size) File->Serialize(Bytes.GetData(), Size);
+  return File->Close() && !File->IsError();
+}
+
 bool DecodePicture(IImageWrapper& Wrapper, bool bFloat, FIntPoint Size, TArray<FColor>& Out) {
   TArray64<uint8> Raw;
   const int64 Pixels = int64(Size.X) * Size.Y;
@@ -192,10 +203,6 @@ int32 JsonDepth(const FString& Text) {
 
 // The file's value under data. The reply's own masking walks it by its keys, as it does every reply and script step.
 bool SendJson(const FReadReply& Reply, const TArray<uint8>& Bytes, const FString& Path, const TSharedPtr<FJsonObject>& Resp) {
-  // mcp-cap: input (a larger file is refused with FILE_TOO_LARGE; nothing is cut from it)
-  if (Bytes.Num() > MaxJsonBytes) {
-    return Reply.Fail(FString::Printf(TEXT("%s is %d bytes; a JSON file of at most 8 MB is read as its value."), *Path, Bytes.Num()), TEXT("FILE_TOO_LARGE"));
-  }
   FString Text;
   FFileHelper::BufferToString(Text, Bytes.GetData(), Bytes.Num());
   if (JsonDepth(Text) > McpMaxReplyTreeDepth) {
@@ -241,20 +248,23 @@ bool HandleReadOutputFile(UEngineWireSubsystem* Self, const FString& RequestId, 
   if (!ResolveOutputFile(Path, Full, RootFull, ErrorCode, Error, /*bToRead=*/true)) {
     return Reply.Fail(Error, *ErrorCode);
   }
-  const int64 SizeBytes = IFileManager::Get().FileSize(*Full);
-  if (SizeBytes > MaxReadBytes) {
-    return Reply.Fail(FString::Printf(TEXT("%s is %lld bytes; a file of at most 64 MB is read."), *Path, SizeBytes),
-                      TEXT("FILE_TOO_LARGE"));
-  }
+  // mcp-cap: input (over the file limit is refused before any bytes are read)
+  const bool bJson = GetJsonBoolField(Payload, TEXT("asJson"), false);
+  const int64 Limit = bJson ? MaxJsonBytes : MaxReadBytes;
+  int64 SizeBytes = 0;
   TArray<uint8> Bytes;
-  if (!FFileHelper::LoadFileToArray(Bytes, *Full)) {
+  if (!ReadOutputBytes(Full, Limit, Bytes, SizeBytes)) {
+    if (SizeBytes > Limit) {
+      return Reply.Fail(FString::Printf(TEXT("%s is %lld bytes; a file of at most %lld MB is read."), *Path, SizeBytes, Limit / (1024 * 1024)),
+                        TEXT("FILE_TOO_LARGE"));
+    }
     return Reply.Fail(FString::Printf(TEXT("%s could not be read (in use or not readable)."), *Path), TEXT("READ_FAILED"));
   }
   TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
   Resp->SetStringField(TEXT("path"), Path);
   Resp->SetNumberField(TEXT("sizeBytes"), double(Bytes.Num()));
   Resp->SetStringField(TEXT("modified"), IFileManager::Get().GetTimeStamp(*Full).ToIso8601());
-  if (GetJsonBoolField(Payload, TEXT("asJson"), false)) {
+  if (bJson) {
     return SendJson(Reply, Bytes, Path, Resp);
   }
   IImageWrapperModule& Images = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));

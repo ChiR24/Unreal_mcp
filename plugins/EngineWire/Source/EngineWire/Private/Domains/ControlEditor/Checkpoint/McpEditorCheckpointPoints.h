@@ -2,7 +2,7 @@
 // each has seen created, removed or saved since it opened.
 #pragma once
 
-#include "CoreMinimal.h"
+#include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 
 namespace McpEditorCheckpoint
 {
@@ -20,6 +20,9 @@ struct FCheckpoint
     int32 LastLive = 0;
     bool bCleared = false;
     TArray<FString> Added, Removed, Saved;
+    FRunFiles Files; // complete, never exposed as the checkpoint's display list
+    bool Owns(const FString& Request) const;
+    void NoteSave(UPackage& Package, const FString& Request);
     TMap<FString, FString> AddedByMcp; // of Added, those a request through this server made, and whose call made each
     TArray<FString> AddedByRun; // of those, the ones the script's own request (Run) or its later steps made
     // The packages known to have been there when the point opened: those only in memory then, and those with a file at their

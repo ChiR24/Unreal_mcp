@@ -54,7 +54,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Undone Blueprints** (`Safety/Undo`): after each undo every loaded Blueprint is put back on the list of those it uses (`CachedDependents`), which the engine undoes with the Blueprint; a compile repairs the code of those on it alone.
 - **Bones of a mesh** (`get_skeleton_info`): its own, not those its skeleton keeps from meshes merged into it before.
 - **Recording for undo** (`FMcpOwnTransaction::Record`) in place of `Modify(false)`: the package is recorded with the object, which the engine does only once it was marked inside a step.
-- **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` lets go of saved meshes nothing uses as an import begins; past half the machine's memory the history goes too where it is what holds one, and the reply says so.
+- **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` releases unused saved meshes after import preflight without clearing undo history. Reading a level leaves dirty packages alone.
 - **Compiling** on every engine version, one file at a time: the headers some files left to their neighbours (hit result, material domain, channel proxy, the constants UE 5.0 lacks), a constant read in a lambda (`McpTextEdits.cpp`), code clang never reaches (`McpFileAccess.cpp`).
 
 ## [0.6.1-beta-d] - 2026-12-25

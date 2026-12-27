@@ -30,7 +30,7 @@ EStepAccess StepAccess(const FTransaction* Step)
     return bOutside ? EStepAccess::Outside : EStepAccess::Allowed;
 }
 
-TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints(const TArray<const FTransaction*>& Steps)
+TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints(const TArray<const FTransaction*>& Steps, FRunFiles* Files)
 {
     TArray<TWeakObjectPtr<UBlueprint>> Found;
     for (const FTransaction* Step : Steps)
@@ -42,6 +42,10 @@ TArray<TWeakObjectPtr<UBlueprint>> StepBlueprints(const TArray<const FTransactio
         }
         for (UObject* Object : Touched)
         {
+            if (Files && Object)
+            {
+                Files->Undone.Add(Object->GetPackage());
+            }
             UBlueprint* Own = Cast<UBlueprint>(Object);
             if (UBlueprint* Blueprint = Own ? Own : Object ? Object->GetTypedOuter<UBlueprint>() : nullptr)
             {

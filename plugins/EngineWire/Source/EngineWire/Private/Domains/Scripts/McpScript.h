@@ -7,6 +7,7 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeParse.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
+namespace McpEditorCheckpoint { struct FRunFiles; }
 class FMcpBridgeWebSocket;
 class UEngineWireSubsystem;
 struct FMcpCapabilityRecord;
@@ -251,7 +252,7 @@ FGuid UndoTop();
 TArray<FString> LeftByRollback(const FRunner& Runner, const TSharedPtr<FJsonObject>& Undone, const TSharedPtr<FJsonObject>& Result);
 /** After a rollback that undid: what undo took back whole is saved again where a step had saved it. The rest, whose file
  *  still holds what the script did and the editor does not: they are put on Result as filesNotUndone. */
-TArray<FString> FilesLeftByRollback(const FRunner& Runner, const TSharedPtr<FJsonObject>& Undone, const TSharedPtr<FJsonObject>& Result);
+TArray<FString> FilesLeftByRollback(const FRunner& Runner, const McpEditorCheckpoint::FRunFiles& Files, const TSharedPtr<FJsonObject>& Result);
 /** What the script's answer says of its rollback: whether assets it created, changes undo does not reach (bLeft) or files (bFiles) stay. */
 FString SayRollback(const FRunner& Runner, const FMcpCapturedResponse& Undone, bool bCreated, bool bLeft, bool bFiles);
 
@@ -294,6 +295,7 @@ struct FScriptRun : TSharedFromThis<FScriptRun>
     TSharedPtr<FTrial> Trial;      // a trial run: judged, always taken back, and no reply (save_recipe's tests)
     double LogSince = 0.0;         // the log clock when the run began: what an expectation's logged reads over
     bool bCancelled = false;       // cancelled while it waited (McpScriptAwait.cpp)
+    bool bStoppingPlayback = false; // await key and clock release before ending this script
     bool bKeep = false;            // stopped early, it leaves what its finished steps did (a long batch of independent items)
     double PlayEndsBy = 0.0;       // stopped early, it waits this long at most for the Play it had started to end
 };

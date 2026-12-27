@@ -12,6 +12,7 @@
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMotionPassesTest, "EngineWire.ControlActor.MotionPasses",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -62,6 +63,12 @@ bool FMcpMotionPassesTest::RunTest(const FString& Parameters)
     Round->SetSphereRadius(34.0f);
     const FString Drawn = McpStandsAgainst(*Ball);
     TestTrue(FString::Printf(TEXT("the wall a unit away is named with its side (%s)"), *Drawn), Drawn.Contains(TEXT("on its +X side")) && !Drawn.Contains(TEXT(", ")));
+    {
+        FMcpCapabilityPrincipal Caller;
+        Caller.AllowedPathPrefixes = {TEXT("/Game/UnrelatedMotionTestMap")};
+        const McpCapabilityPrincipal::FActiveRequestScope Scope(&Caller);
+        TestTrue(TEXT("a wall outside the caller's maps is not described"), McpStandsAgainst(*Ball).IsEmpty());
+    }
     Ball->SetActorLocation(Place + FVector(-38.0, 0.0, 0.0));
     const FString Within = McpStandsAgainst(*Ball);
     TestTrue(FString::Printf(TEXT("one it is a unit into on that side alone (%s)"), *Within), Within.Contains(TEXT("on its +X side")) && !Within.Contains(TEXT("on its -X side")) && !Within.Contains(TEXT("Y side")));

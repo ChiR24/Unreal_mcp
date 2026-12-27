@@ -25,13 +25,13 @@ constexpr double DefaultMs = 20000.0;
 
 // The restore point, driven in-process: begin, rollback or end. It is this request's own (Run): its rollback undoes only
 // the script's steps, and no other call takes it while the script waits on a step.
-FMcpCapturedResponse RestorePoint(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TCHAR* Op)
+FMcpCapturedResponse RestorePoint(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TCHAR* Op, McpEditorCheckpoint::FRunFiles* Files = nullptr)
 {
     const FString Id = RequestId + TEXT("#restore-") + Op;
     TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
     Payload->SetStringField(TEXT("op"), Op);
     Payload->SetStringField(TEXT("label"), TEXT("run_script"));
-    return McpCaptureResponse(Id, [&] { McpEditorCheckpoint::Handle(&Subsystem, Id, Payload, nullptr, RequestId); });
+    return McpCaptureResponse(Id, [&] { McpEditorCheckpoint::Handle(&Subsystem, Id, Payload, nullptr, RequestId, Files); });
 }
 
 // Message ended as a sentence, so another can follow it.
@@ -80,7 +80,8 @@ void FinishTrial(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bR
             Outcome.Verdicts.Add(MakeShared<FJsonValueObject>(Row));
         }
     }
-    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, TEXT("rollback"));
+    McpEditorCheckpoint::FRunFiles Saved;
+    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, TEXT("rollback"), &Saved);
     RestorePoint(Subsystem, RequestId, TEXT("end"));
     Outcome.Rollback = Undone.Message;
     // Undo deletes no asset: the ones the script's own steps created go now, unreferenced by anything outside them.
@@ -106,7 +107,7 @@ void FinishTrial(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bR
     if (Undone.bSuccess)
     {
         Outcome.AssetsLeft.Append(LeftByRollback(Runner, Undone.Result, nullptr));
-        for (const FString& Name : FilesLeftByRollback(Runner, Undone.Result, nullptr))
+        for (const FString& Name : FilesLeftByRollback(Runner, Saved, nullptr))
         {
             Outcome.AssetsLeft.AddUnique(Name);
         }
@@ -164,6 +165,7 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     {
         return Refuse(TEXT("SCRIPT_INVALID"), Error);
     }
+    const McpCapabilityPrincipal::FActiveRequestScope ScriptCaller(&Principal);
     if (!SpliceFiles(Forms, Error, Code) || !Check(Forms, Allowed, Error, Code))
     {
         return Refuse(Code, Error);
@@ -261,7 +263,8 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     {
         Result->SetArrayField(TEXT("gathered"), Runner.Gathered);
     }
-    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, bKept ? TEXT("status") : TEXT("rollback"));
+    McpEditorCheckpoint::FRunFiles Saved;
+    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, bKept ? TEXT("status") : TEXT("rollback"), &Saved);
     RestorePoint(Subsystem, RequestId, TEXT("end"));
     const TSharedPtr<FJsonObject>* Cleanup = nullptr;
     const bool bCreated = !bKept && Undone.Result.IsValid() && Undone.Result->TryGetObjectField(TEXT("cleanupCall"), Cleanup) && Cleanup;
@@ -272,7 +275,7 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     // Rolled back only when nothing the script did is left: undo deletes no asset, stops no step still running and may not
     // reach what a step that answered outside any request's brackets made.
     const int32 Left = bKept ? 0 : LeftByRollback(Runner, Undone.Result, Result).Num(); // changed with no undo step: named in notUndone
-    const int32 Files = Undone.bSuccess && !bKept ? FilesLeftByRollback(Runner, Undone.Result, Result).Num() : 0; // saved, then undone: named in filesNotUndone
+    const int32 Files = Undone.bSuccess && !bKept ? FilesLeftByRollback(Runner, Saved, Result).Num() : 0; // saved, then undone: named in filesNotUndone
     Result->SetBoolField(TEXT("rolledBack"), !bKept && Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && !bCreated && Left == 0 && Files == 0);
     Result->SetStringField(TEXT("rollback"), Undone.Message);
     Subsystem.SendAutomationResponse(Run.Socket, RequestId, false, Sentence(Runner.Error) + (Run.PlayEndsBy > 0.0 ? TEXT(" The Play it had started was ended.") : TEXT("")) +

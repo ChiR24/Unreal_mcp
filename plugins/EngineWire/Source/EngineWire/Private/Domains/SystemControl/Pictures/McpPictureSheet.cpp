@@ -15,7 +15,6 @@
 #include "IImageWrapperModule.h"
 #include "ImageUtils.h"
 #include "Misc/Base64.h"
-#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 
@@ -25,6 +24,8 @@ namespace {
 constexpr int32 MaxSheetPictures = 36;
 constexpr int32 MaxSheetPictureSide = 4096;
 constexpr int64 MaxSheetPictureFile = 64LL * 1024 * 1024;
+constexpr int64 MaxSheetInput = 128LL * 1024 * 1024;  // compressed pictures kept by the wrappers
+constexpr int64 MaxSheetPixels = 48LL * 1024 * 1024; // tiles plus sheet including its title and labels
 constexpr int64 MaxSheetBytes = 3LL * 1024 * 1024;  // what a picture is handed back at
 constexpr int32 SheetJpegQuality = 88;
 const FColor SheetEmpty(44, 48, 56);
@@ -38,11 +39,17 @@ struct FSheetPicture {
 };
 
 // The picture in the file at Full; why not, for one that is none.
-FString OpenPicture(IImageWrapperModule& Images, const FString& Full, FSheetPicture& Out) {
+FString OpenPicture(IImageWrapperModule& Images, const FString& Full, FSheetPicture& Out, int64& Remaining) {
   TArray<uint8> Bytes;
-  if (IFileManager::Get().FileSize(*Full) > MaxSheetPictureFile || !FFileHelper::LoadFileToArray(Bytes, *Full)) {
+  int64 Size = 0;
+  if (!ReadOutputBytes(Full, FMath::Min(Remaining, MaxSheetPictureFile), Bytes, Size)) {
+    if (Size <= MaxSheetPictureFile && Size > Remaining) {
+      Remaining = -1;
+      return TEXT("The pictures together exceed 128 MB. Request fewer pictures per sheet.");
+    }
     return FString::Printf(TEXT("%s is larger than 64 MB or could not be read."), *Out.Path);
   }
+  Remaining -= Size;
   Out.Format = Images.DetectImageFormat(Bytes.GetData(), Bytes.Num());
   Out.Image = Out.Format != EImageFormat::Invalid ? Images.CreateImageWrapper(Out.Format) : nullptr;
   if (!Out.Image.IsValid() || !Out.Image->SetCompressed(Bytes.GetData(), Bytes.Num())) {
@@ -112,13 +119,15 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
   TArray<FSheetPicture> Pictures;
   TArray<FString> Left;
   FString LeftCode;
+  int64 Remaining = MaxSheetInput;
   for (int32 At = 0; At < Paths.Num(); ++At) {
     FSheetPicture Picture;
     Picture.Number = At + 1;
     Picture.Path = Paths[At];
     FString Full, RootFull, Code, Why;
     if (ResolveOutputFile(Picture.Path, Full, RootFull, Code, Why, /*bToRead=*/true)) {
-      Why = OpenPicture(Images, Full, Picture);
+      Why = OpenPicture(Images, Full, Picture, Remaining);
+      if (Remaining < 0) return Fail(Why, TEXT("IMAGE_TOO_LARGE"));
       Code = TEXT("UNSUPPORTED_FILE");
     } else if (Code != TEXT("FILE_NOT_FOUND")) {
       return Fail(Why, *Code);
@@ -138,6 +147,13 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
   const int32 Across = TilesAcross(Pictures.Num(), Pictures[0].Size, Box.IsEmpty() ? FString(TEXT("1600x1200")) : Box, TileSize, Error);
   if (Across == 0) {
     return Fail(Error, TEXT("INVALID_ARGUMENT"));
+  }
+  const FString Title = FString::Printf(TEXT("%d pictures"), Pictures.Num());
+  const FIntPoint SheetExtent = McpPerception::Sheet::SheetSize(Title, Pictures.Num(), TileSize, Across);
+  const int64 PixelsNeeded = int64(TileSize.X) * TileSize.Y * Pictures.Num() + int64(SheetExtent.X) * SheetExtent.Y;
+  // mcp-cap: input (refuse before decoding; all tiles coexist with the labelled sheet)
+  if (PixelsNeeded > MaxSheetPixels) {
+    return Fail(TEXT("The tiles and sheet together exceed 48 megapixels. Request a smaller resolution."), TEXT("IMAGE_TOO_LARGE"));
   }
   TArray<McpPerception::Sheet::FTile> Tiles;
   TArray<TSharedPtr<FJsonValue>> Rows;
@@ -162,7 +178,7 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
     Rows.Add(MakeShared<FJsonValueObject>(Row));
   }
   int32 Width = 0, Height = 0;
-  const TArray<FColor> Sheet = McpPerception::Sheet::Compose(FString::Printf(TEXT("%d pictures"), Pictures.Num()), Tiles, TileSize, Width, Height, Across);
+  const TArray<FColor> Sheet = McpPerception::Sheet::Compose(Title, Tiles, TileSize, Width, Height, Across);
   TArray64<uint8> Bytes;
   FImageUtils::PNGCompressImageArray(Width, Height, TArrayView64<const FColor>(Sheet.GetData(), Sheet.Num()), Bytes);
   const TCHAR* Mime = TEXT("image/png");

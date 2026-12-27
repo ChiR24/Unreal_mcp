@@ -12,6 +12,7 @@
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "Settings/LevelEditorPlaySettings.h"
@@ -67,12 +68,9 @@ void FilmIsOver()
 void HoldFixedStep(double DeltaTime)
 {
     static FDelegateHandle Ended, Cancelled;
-    static bool bWasFixed = false; // the step the editor ran at before this hold, put back when it ends
-    static double WasDelta = 0.0;
     const auto LetGo = []
     {
-        FApp::SetUseFixedTimeStep(bWasFixed);
-        FApp::SetFixedDeltaTime(WasDelta);
+        SetMcpClockStep(0, 0.0);
         FEditorDelegates::EndPIE.Remove(Ended);
         FEditorDelegates::CancelPIE.Remove(Cancelled);
         Ended.Reset();
@@ -80,15 +78,11 @@ void HoldFixedStep(double DeltaTime)
     };
     if (DeltaTime <= 0.0)
     {
-        Ended.IsValid() ? LetGo() : FApp::SetUseFixedTimeStep(false);
+        LetGo();
         return;
     }
-    const bool bHeld = Ended.IsValid();
-    bWasFixed = bHeld ? bWasFixed : FApp::UseFixedTimeStep();
-    WasDelta = bHeld ? WasDelta : FApp::GetFixedDeltaTime();
-    FApp::SetFixedDeltaTime(DeltaTime);
-    FApp::SetUseFixedTimeStep(true);
-    if (bHeld)
+    SetMcpClockStep(0, DeltaTime);
+    if (Ended.IsValid())
     {
         return;
     }

@@ -3,6 +3,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Core/Journal/McpChangeJournal.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -19,7 +20,7 @@ namespace // inside the module namespace: a unity blob merges files, and these h
 constexpr int32 MaxListed = 200;
 
 TMap<FString, FCheckpoint> GPoints;
-FDelegateHandle GAddedHandle, GRemovedHandle, GPreSaveHandle, GSavedHandle, GBufferHandle, GStateHandle;
+FDelegateHandle GAddedHandle, GRemovedHandle, GPreSaveHandle, GSavedHandle, GDirtyHandle, GBufferHandle, GStateHandle;
 TWeakObjectPtr<UTransBuffer> GBuffer;
 
 int32 LiveSteps(const UTransBuffer* Trans)
@@ -50,7 +51,8 @@ void Note(TArray<FString>& List, const FString& Path)
 bool WasThere(const FCheckpoint& Point, const FAssetData& Asset)
 {
     const FString Path = Asset.PackageName.ToString();
-    const bool bOldFile = Asset.IsAssetLoaded() && !Point.Saved.Contains(Path) && FPackageName::DoesPackageExist(Path); // no save since has written it
+    const bool bOldFile = Asset.IsAssetLoaded() && !Point.Files.Saved.Contains(Asset.PackageName) &&
+                          !Point.Saved.Contains(Path) && FPackageName::DoesPackageExist(Path); // no save since has written it
     return bOldFile || Point.Before.Contains(Asset.PackageName);
 }
 
@@ -64,6 +66,7 @@ void Unbind()
     }
     UPackage::PreSavePackageWithContextEvent.Remove(GPreSaveHandle);
     UPackage::PackageSavedWithContextEvent.Remove(GSavedHandle);
+    UPackage::PackageMarkedDirtyEvent.Remove(GDirtyHandle);
     if (UTransBuffer* Trans = GBuffer.Get())
     {
         Trans->OnUndoBufferChanged().Remove(GBufferHandle);
@@ -73,6 +76,7 @@ void Unbind()
     GRemovedHandle.Reset();
     GPreSaveHandle.Reset();
     GSavedHandle.Reset();
+    GDirtyHandle.Reset();
     GBufferHandle.Reset();
     GStateHandle.Reset();
     GBuffer.Reset();
@@ -104,9 +108,9 @@ void Bind()
             {
                 Point.AddedByMcp.Add(Path, By);
             }
-            // A step of the script that answered later runs under its own id, <Run>#step<n>.
-            if (bByMcp && !Point.Run.IsEmpty() && (Request == Point.Run || Request.StartsWith(Point.Run + TEXT("#"))))
+            if (Point.Owns(Request))
             {
+                Point.Files.Created.Add(Asset.PackageName); // no undo deletes a new asset
                 Note(Point.AddedByRun, Path);
             }
         }
@@ -118,27 +122,36 @@ void Bind()
             Each.Value.Before.Remove(Asset.PackageName); // one made anew under its name is made since
         }
     });
-    GPreSaveHandle = UPackage::PreSavePackageWithContextEvent.AddLambda([](UPackage* Package, FObjectPreSaveContext) {
-        const FString Name = Package ? Package->GetName() : FString();
-        const bool bFile = Name.StartsWith(TEXT("/Game/")) && FPackageName::DoesPackageExist(Name);
+    GPreSaveHandle = UPackage::PreSavePackageWithContextEvent.AddLambda([](UPackage* Package, FObjectPreSaveContext Context) {
+        if (!IsInGameThread() || !Package || (Context.GetSaveFlags() & SAVE_FromAutosave) || Context.IsProceduralSave() ||
+            Package->HasAnyPackageFlags(PKG_PlayInEditor)) return;
+        const FString Name = Package->GetName();
+        const bool bFile = FPackageName::DoesPackageExist(Name);
         for (TPair<FString, FCheckpoint>& Each : GPoints)
         {
-            if (bFile && !Each.Value.Saved.Contains(Name)) // else a save since may have made that file
+            if (bFile && !Each.Value.Files.Saved.Contains(Package->GetFName()) && !Each.Value.Saved.Contains(Name))
             {
                 Each.Value.Before.Add(Package->GetFName());
             }
         }
     });
     GSavedHandle = UPackage::PackageSavedWithContextEvent.AddLambda(
-        [](const FString&, UPackage* Package, FObjectPostSaveContext) {
-            for (TPair<FString, FCheckpoint>& Each : GPoints)
-            {
-                if (Package)
-                {
-                    Note(Each.Value.Saved, Package->GetName());
-                }
-            }
+        [](const FString&, UPackage* Package, FObjectPostSaveContext Context) {
+            if (!IsInGameThread() || !Package || (Context.GetSaveFlags() & SAVE_FromAutosave) || Context.IsProceduralSave() ||
+                Package->HasAnyPackageFlags(PKG_PlayInEditor)) return;
+            const FString Request = McpChangeJournal::CurrentRequest();
+            for (auto& Each : GPoints) Each.Value.NoteSave(*Package, Request);
         });
+    // A thumbnail or other edit made between passes need not have left any foreign transaction.
+    GDirtyHandle = UPackage::PackageMarkedDirtyEvent.AddLambda([](UPackage* Package, bool) {
+        if (!IsInGameThread() || !Package) return;
+        const FString Request = McpChangeJournal::CurrentRequest();
+        for (auto& Each : GPoints)
+        {
+            FCheckpoint& Point = Each.Value;
+            if (!Point.Run.IsEmpty() && !Point.Owns(Request)) Point.Files.Unsafe.Add(Package->GetFName());
+        }
+    });
     if (UTransBuffer* Trans = GEditor ? Cast<UTransBuffer>(GEditor->Trans) : nullptr)
     {
         GBuffer = Trans;
@@ -147,6 +160,28 @@ void Bind()
     }
 }
 } // namespace
+
+bool FCheckpoint::Owns(const FString& Request) const
+{
+    return !Run.IsEmpty() && !Request.IsEmpty() &&
+           (Request.Equals(Run, ESearchCase::CaseSensitive) || McpPrequeueGate::IsStepRequest(Request, Run));
+}
+
+void FCheckpoint::NoteSave(UPackage& Package, const FString& Request)
+{
+    Note(Saved, Package.GetName()); // the public checkpoint summary only
+    if (Run.IsEmpty()) return;
+    const FName Name = Package.GetFName();
+    if (Owns(Request))
+    {
+        Files.Saved.Add(Name, &Package);
+        if (!Before.Contains(Name)) Files.Created.Add(Name); // a first save of a new asset
+    }
+    else
+    {
+        Files.Unsafe.Add(Name);
+    }
+}
 
 FString CallerNow()
 {
@@ -183,7 +218,7 @@ FCheckpoint& OpenPoint(const FString& Caller)
     Point.Caller = Caller;
     for (TObjectIterator<UPackage> It; It; ++It)
     {
-        if (It->IsDirty() && It->GetName().StartsWith(TEXT("/Game/")) && !FPackageName::DoesPackageExist(It->GetName()))
+        if (It->IsDirty() && FPackageName::IsValidLongPackageName(It->GetName()) && !FPackageName::DoesPackageExist(It->GetName()))
         {
             Point.Before.Add(It->GetFName());
         }

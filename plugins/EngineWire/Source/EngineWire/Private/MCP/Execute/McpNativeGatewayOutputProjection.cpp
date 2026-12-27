@@ -3,6 +3,7 @@
 // fields folded into a declared `details` boundary object.
 
 #include "MCP/Execute/McpNativeGatewayValidation.h"
+#include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
@@ -113,7 +114,8 @@ TSharedPtr<FJsonObject> McpProjectCanonicalOutput(
 		return MakeShared<FJsonObject>();
 	}
 	const TSharedPtr<FJsonObject>* Payload = nullptr;
-	const bool bHasPayload = Result->TryGetObjectField(TEXT("data"), Payload) && Payload;
+	// A declared data field is a value, not a second source of fields (e.g. a JSON file with its own success or path).
+	const bool bHasPayload = !(*Properties)->HasField(TEXT("data")) && Result->TryGetObjectField(TEXT("data"), Payload) && Payload;
 	TSharedPtr<FJsonObject> Projected = MakeShared<FJsonObject>();
 	for (const auto& Property : (*Properties)->Values)
 	{
@@ -191,8 +193,12 @@ TSharedPtr<FJsonObject> McpProjectCanonicalOutput(
 	return Projected;
 }
 
-TSharedPtr<FJsonObject> McpLiftReplyPayload(const TSharedPtr<FJsonObject>& Result)
+TSharedPtr<FJsonObject> McpLiftReplyPayload(const TSharedPtr<FJsonObject>& Result, const TSharedPtr<FJsonObject>& OutputSchema)
 {
+	if (McpSchemaDeclaresProperty(OutputSchema, TEXT("data")))
+	{
+		return Result; // the contract owns this field, including any object inside it
+	}
 	const TSharedPtr<FJsonObject>* Payload = nullptr;
 	if (!Result.IsValid() || !Result->TryGetObjectField(TEXT("data"), Payload) || !Payload)
 	{

@@ -97,15 +97,15 @@ FString Step(FRun& Run)
     {
         return Run.bCancelled ? TEXT("cancelled") : Real - Run.StartReal > MaxRealSeconds ? TEXT("real_time") : TEXT("play_ended");
     }
-    if (!World || !World->HasBegunPlay())
-    {
-        return FString(); // a level is on its way
-    }
-    const bool bAnotherWorld = Run.World.Get() != World;
-    if (bAnotherWorld && Run.bHeld && !Run.World.IsExplicitlyNull())
+    if (!World || (Run.World.Get() != World && McpCapabilityPrincipal::ActiveRequestIsPathRestricted()))
     {
         return TEXT("level_changed");
     }
+    if (!World->HasBegunPlay()) return FString(); // a level is on its way
+    if (!McpPlaySession::StartedByMcp(World) || Run.Session.Get() != World->GetGameInstance()) return TEXT("play_ended");
+    APawn* Pawn = McpPlaySession::ResolvePawn(World, FString());
+    if (!McpCapabilityPrincipal::ActiveRequestPermitsObject(Pawn)) return TEXT("level_changed");
+    const bool bAnotherWorld = Run.Level.IsEmpty() || Run.World.Get() != World;
     const double Passed = bAnotherWorld ? 0.0 : World->GetTimeSeconds() - Run.LastGame;
     const bool bPaused = !bAnotherWorld && Passed <= 0.0;
     // The keys go on while the game stands still: one of them may be what its menu waits for.
@@ -125,7 +125,6 @@ FString Step(FRun& Run)
         Row->SetNumberField(TEXT("atSeconds"), McpRoundTo(Run.Clock, 10.0));
         Run.Levels.Add(MakeShared<FJsonValueObject>(Row));
     }
-    APawn* Pawn = McpPlaySession::ResolvePawn(World, FString());
     const bool bAnother = bAnotherWorld || (Pawn && Run.Pawn.Get() != Pawn);
     Run.Pawn = Pawn;
     Run.Where = Pawn ? Pawn->GetActorLocation() : Run.Where;
@@ -156,7 +155,8 @@ void LetGo(FRun& Run)
 {
     for (const FKeyInUse& Key : Run.Keys)
     {
-        if (Key.DownAt >= 0.0 && Key.World.IsValid() && Key.World.Get() == McpHandlerUtils::GetPlayWorld())
+        if (Key.DownAt >= 0.0 && Key.World.IsValid() && Key.World.Get() == McpHandlerUtils::GetPlayWorld() &&
+            Run.Session.IsValid() && Key.World->GetGameInstance() == Run.Session.Get())
         {
             RunParts::Send(Key.Key, false);
         }

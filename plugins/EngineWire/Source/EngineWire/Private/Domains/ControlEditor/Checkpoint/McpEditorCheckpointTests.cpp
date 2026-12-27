@@ -8,6 +8,10 @@
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
+#include "Domains/ControlEditor/Checkpoint/McpEditorCheckpointPoints.h"
+#include "Core/Security/McpPrequeueGate.h"
+#include "Foundation/McpCapabilityPrincipal.h"
+#include "Misc/Guid.h"
 #include "Editor.h"
 #include "Editor/Transactor.h"
 #include "EngineWireSubsystem.h"
@@ -120,6 +124,29 @@ bool FMcpEditorCheckpointRunTest::RunTest(const FString& Parameters)
     USceneComponent* Probe = NewObject<USceneComponent>(GetTransientPackage(), NAME_None, RF_Transactional);
 
     TestTrue(TEXT("the script opens its point"), ScriptOp(Subsystem, TEXT("begin")).bSuccess);
+    if (McpEditorCheckpoint::FCheckpoint* Point = McpEditorCheckpoint::FindPoint(McpEditorCheckpoint::CallerNow()))
+    {
+        UPackage* const Package = CreatePackage(*FString::Printf(TEXT("/Game/_McpScratch/McpSave_%s"), *FGuid::NewGuid().ToString()));
+        Point->Before.Add(Package->GetFName());
+        // A full public list cannot hide a save from rollback. A lookalike step id is not a registered child.
+        for (int32 Index = 0; Index < 200; ++Index) Point->Saved.Add(FString::Printf(TEXT("/Game/Previous%d"), Index));
+        Point->NoteSave(*Package, TEXT("checkpoint-run#step999"));
+        TestEqual(TEXT("unrelated save ignored"), Point->Files.Saved.Num(), 0);
+        const FString Child = Point->Run + TEXT("#step1");
+        FMcpCapabilityPrincipal Principal;
+        TestTrue(TEXT("register the parent"), McpPrequeueGate::RememberRequestPrincipal(Point->Run, Principal));
+        TestTrue(TEXT("register the child"), McpPrequeueGate::RememberStepPrincipal(Child, Point->Run, Principal));
+        Point->NoteSave(*Package, Child);
+        McpPrequeueGate::ForgetRequestPrincipal(Child);
+        McpPrequeueGate::ForgetRequestPrincipal(Point->Run);
+        TestTrue(TEXT("child save beyond the list"), Point->Files.Saved.Contains(Package->GetFName()) && !Point->Saved.Contains(Package->GetName()));
+        TestTrue(TEXT("a foreign save prevents automatic resaving"), Point->Files.Unsafe.Contains(Package->GetFName()));
+        Point->Files.Unsafe.Reset();
+        Package->MarkPackageDirty();
+        TestTrue(TEXT("an unrelated nontransactional edit also blocks it"), Point->Files.Unsafe.Contains(Package->GetFName()));
+        Package->SetDirtyFlag(false);
+        Package->MarkAsGarbage();
+    }
     Step(Probe, TEXT("Own"), TEXT("checkpoint-run"));         // a step it ran in-process
     Step(Probe, TEXT("Later"), TEXT("checkpoint-run#step2")); // a step of it that answered later, in a bracket of its own
     TestEqual(TEXT("no other call ends it while the script runs"), Run(Subsystem, TEXT("end")).ErrorCode, FString(TEXT("RESTORE_POINT_OPEN")));

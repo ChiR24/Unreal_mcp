@@ -58,7 +58,7 @@ void OpenCheckpoint(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> 
 
 void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& RequestId,
               const FCheckpoint& Point, const TArray<const FTransaction*>& Steps, const FTransaction* Foreign,
-              const bool bIntact, const bool bHeld, const TSharedPtr<FJsonObject>& Result)
+              const bool bIntact, const bool bHeld, const TSharedPtr<FJsonObject>& Result, FRunFiles* Files)
 {
     if (McpHandlerUtils::IsPlaySessionRunning())
     {
@@ -122,7 +122,8 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
                                *(*Stale)->GetContext().Title.ToString()), Result);
         return;
     }
-    const TArray<TWeakObjectPtr<UBlueprint>> Blueprints = StepBlueprints(Steps);
+    if (Files) { *Files = Point.Files; }
+    const TArray<TWeakObjectPtr<UBlueprint>> Blueprints = StepBlueprints(Steps, Files);
     TArray<TSharedPtr<FJsonValue>> Undone;
     for (const FTransaction* Step : Steps)
     {
@@ -135,11 +136,17 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
     }
     // Undo puts back that a Blueprint was up to date and leaves its class: it still had the components and variables the steps
     // had added, whose names were taken for the next that wanted them (its "A" became "A_1"), and so had the copies placed.
+    bool bCompiled = true;
     for (const TWeakObjectPtr<UBlueprint>& Each : Blueprints)
     {
-        McpSafeCompileBlueprint(Each.Get());
+        bCompiled &= McpSafeCompileBlueprint(Each.Get());
     }
     Result->SetArrayField(TEXT("undone"), Undone);
+    if (!bCompiled)
+    {
+        Refuse(Self, Socket, RequestId, TEXT("UNDO_FAILED"), TEXT("A Blueprint could not be recompiled after undo. Check its graph before saving."), Result);
+        return;
+    }
     const bool bAll = Undone.Num() == Steps.Num();
     Self->SendAutomationResponse(Socket, RequestId, bAll,
         FString::Printf(TEXT("Undid %d of %d step(s) back to restore point '%s'. Assets created since stay until deleted%s."), Undone.Num(), Steps.Num(), *Point.Label,
@@ -149,7 +156,7 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
 } // namespace
 
 bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
-            TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Run)
+            TSharedPtr<FMcpBridgeWebSocket> Socket, const FString& Run, FRunFiles* Files)
 {
     const FString Op = GetJsonStringField(Payload, TEXT("op"), TEXT("status")).ToLower();
     UTransBuffer* Trans = GEditor ? Cast<UTransBuffer>(GEditor->Trans) : nullptr;
@@ -253,7 +260,7 @@ bool Handle(UEngineWireSubsystem* Self, const FString& RequestId, const TSharedP
     }
     if (Op == TEXT("rollback"))
     {
-        Rollback(Self, Socket, RequestId, *Point, Steps, Foreign, bIntact, bHeld, Result);
+        Rollback(Self, Socket, RequestId, *Point, Steps, Foreign, bIntact, bHeld, Result, Files);
         return true;
     }
     Self->SendAutomationResponse(Socket, RequestId, true,

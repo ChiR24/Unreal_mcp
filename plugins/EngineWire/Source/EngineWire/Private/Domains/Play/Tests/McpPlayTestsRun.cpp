@@ -171,10 +171,11 @@ bool Tick(const TSharedPtr<FRun>& RunPtr)
             // Held at speed wherever the window is, and stepped at a fixed rate so the samples land on the same game times on
             // any machine (the step the editor had is put back when the run ends).
             Run.Hold = BeginEditorRunForMcp();
-            HoldFixedStepForMcp(Run.Hold, Fps);
             Run.bHeld = true;
         }
-        FApp::SetFixedDeltaTime(1.0 / Fps);
+        // SteppedFps may exceed the user-facing limit to follow physics substeps.
+        Run.Hold.bFixedStep = true;
+        SetMcpClockStep(Run.Hold.Run, 1.0 / Fps);
         Run.LogSince = FMcpLogHistory::Now(); // before Play: an error in the level's own BeginPlay is the run's
         McpPlaySession::RequestPlay();
         Run.Phase = FRun::EPhase::Starting;

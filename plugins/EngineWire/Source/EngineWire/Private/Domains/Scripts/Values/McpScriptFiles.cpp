@@ -60,10 +60,18 @@ bool Splice(TArray<McpGraphCode::FSExpr>& Forms, int32 Depth, int32& Chars, FStr
         {
             return Fail(TEXT("SCRIPT_INVALID"), TEXT("(include \"opening.txt\") names one file, as text: under Saved/Imports, or by its path in the project."));
         }
+        if (!McpCapabilityPrincipal::ActiveRequestHoldsScope(EMcpCapabilityScope::Read))
+        {
+            return Fail(TEXT("SCOPE_NOT_GRANTED"), TEXT("(include ...) needs the Read scope."));
+        }
         // As read_output_file: those folders lie under none of the paths such a caller is held to.
         if (McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
         {
             return Fail(TEXT("PATH_NOT_PERMITTED"), TEXT("(include ...) reads the project's Saved folder, which lies under none of the caller's allowed paths."));
+        }
+        if (Depth >= MaxDepth)
+        {
+            return Fail(TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("%s is included %d files deep: does one include itself?"), *Items[1].Text, Depth + 1));
         }
         FString Path = Items[1].Text.TrimStartAndEnd(), Full, Root, Code, Why, Text;
         Path = Path.Contains(TEXT("/")) || Path.Contains(TEXT("\\")) ? Path : TEXT("Saved/Imports/") + Path;
@@ -71,11 +79,16 @@ bool Splice(TArray<McpGraphCode::FSExpr>& Forms, int32 Depth, int32& Chars, FStr
         {
             return Fail(*Code, Why);
         }
-        if (!FFileHelper::LoadFileToString(Text, *Full) || (Chars += Text.Len()) > MaxChars || Depth >= MaxDepth)
+        // Allow four UTF-8 bytes per remaining character plus a BOM, then check the actual decoded length.
+        TArray<uint8> Bytes;
+        int64 Size = 0;
+        const bool bRead = McpSystemControlHandlers::ReadOutputBytes(Full, 4LL * (MaxChars - Chars) + 4, Bytes, Size);
+        if (bRead && Bytes.Num()) FFileHelper::BufferToString(Text, Bytes.GetData(), Bytes.Num());
+        if (!bRead || Text.Len() > MaxChars - Chars)
         {
-            return Fail(TEXT("SCRIPT_INVALID"), Depth >= MaxDepth ? FString::Printf(TEXT("%s is included %d files deep: does one include itself?"), *Path, Depth + 1)
-                                                : FString::Printf(TEXT("%s could not be read, or the files of this script hold more than %d characters."), *Path, MaxChars));
+            return Fail(TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("%s could not be read, or the files of this script hold more than %d characters."), *Path, MaxChars));
         }
+        Chars += Text.Len();
         const FString Name = FPaths::GetCleanFilename(Path);
         TArray<FSExpr> Read;
         if (!McpGraphCode::ParseScript(Text, Read, Why))

@@ -77,6 +77,18 @@ bool FMcpPictureSheetTest::RunTest(const FString& Parameters) {
   TestEqual(TEXT("none of them there is refused"), Read({Under / TEXT("none.png")}).ErrorCode, FString(TEXT("FILE_NOT_FOUND")));
   TestEqual(TEXT("and so is one outside the output folders, whatever stands beside it"), Read({Paths[0], TEXT("Config/DefaultEngine.ini")}).ErrorCode, FString(TEXT("PATH_OUTSIDE_OUTPUT_ROOTS")));
 
+  // One small compressed file can name enough full-size tiles to overflow the aggregate budget.
+  Pixels.Init(FColor::Blue, 1024 * 1024);
+  TArray64<uint8> Large;
+  FImageUtils::PNGCompressImageArray(1024, 1024, TArrayView64<const FColor>(Pixels.GetData(), Pixels.Num()), Large);
+  TestTrue(TEXT("a compressible picture"), FFileHelper::SaveArrayToFile(Large, *(Folder / TEXT("large.png"))));
+  TArray<FString> Many;
+  Many.Init(Under / TEXT("large.png"), 36);
+  FString Why, Code;
+  TestFalse(TEXT("the sheet and its tiles are bounded before compression"), McpSystemControlHandlers::MakePictureSheet(
+      Many, TEXT("6144x6144"), MakeShared<FJsonObject>(), Why, Code));
+  TestEqual(TEXT("the aggregate pixel limit"), Code, FString(TEXT("IMAGE_TOO_LARGE")));
+
   const TSharedRef<FJsonObject> Reply = MakeShared<FJsonObject>();
   McpScript::PutReturned(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueString>(TEXT("said")), MakeShared<FJsonValueObject>(Sheet.Result)}), *Reply);
   const TArray<TSharedPtr<FJsonValue>>& Returned = Reply->GetArrayField(TEXT("returned"));

@@ -6,6 +6,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Misc/PackageName.h"
+#include "UObject/GCObjectScopeGuard.h"
 #include "Misc/Paths.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -150,8 +151,6 @@ bool UEngineWireSubsystem::HandleImportAsset(
             return;
           }
 
-          // What earlier imports left behind goes first: a set of hundreds of models outgrew the machine.
-          const bool bUndoCleared = McpHandlerUtils::UnloadIdleMeshes(1024ull * 1024 * 1024, FPlatformMemory::GetStats().TotalPhysical / 2);
           IAssetTools &AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools").Get();
           UAutomatedAssetImportData *ImportData = NewObject<UAutomatedAssetImportData>();
           // The importer writes over an asset only with overwrite: on every engine it otherwise keeps what stands at a
@@ -182,6 +181,9 @@ bool UEngineWireSubsystem::HandleImportAsset(
                                                SetupError, Way, SetupCode);
             return;
           }
+          // Cleanup can collect garbage. Keep the validated import and its factory alive through it.
+          FGCObjectScopeGuard KeepImport(ImportData);
+          McpHandlerUtils::UnloadIdleMeshes();
           TArray<FString> ImporterLines, NoMaterial;
           TArray<UObject *> ImportedAssets;
           TArray<FMcpImportClash> Clashes;
@@ -237,9 +239,6 @@ bool UEngineWireSubsystem::HandleImportAsset(
             // After McpDescribeImport, which sets the warnings: a mesh wound inside out is added to them.
             McpMeshCheck::AppendInsideOutWarnings(ImportedAssets, Resp);
             McpAppendClashWarnings(Clashes, MadePackages, PrimaryWas, PrimaryIs, Resp);
-            if (bUndoCleared) {
-              McpHandlerUtils::AppendWarning(Resp, TEXT("The undo history was cleared: the editor held more than half of the machine's memory, and the history kept the meshes of earlier imports that nothing uses."));
-            }
             if (NoMaterial.Num() > 0) {
               McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("The project has no material %s<name> for %s: the file's own were made for these."),
                                                                    *MaterialPrefix, *FString::Join(NoMaterial, TEXT(", "))));

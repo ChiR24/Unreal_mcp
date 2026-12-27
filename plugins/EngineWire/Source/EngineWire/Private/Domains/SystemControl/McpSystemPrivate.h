@@ -140,6 +140,8 @@ bool HandleReadPictureSheet(UEngineWireSubsystem* Self, const FString& RequestId
 // what was left out, warnings on Resp. False with why in OutMessage and OutCode when none can be shown.
 bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TSharedPtr<FJsonObject>& Resp, FString& OutMessage,
                       FString& OutCode);
+// Read from one handle after checking its size, for a file already checked by ResolveOutputFile.
+bool ReadOutputBytes(const FString& Full, int64 Limit, TArray<uint8>& Bytes, int64& Size);
 // A picture's pixels as 8-bit BGRA. An EXR (bFloat) holds scene light: it is clamped to 0..1 and sRGB-encoded for display.
 bool DecodePicture(IImageWrapper& Wrapper, bool bFloat, FIntPoint Size, TArray<FColor>& Out);
 // Path (trimmed, forward slashes) as a file under one of the output roots: its absolute path and root, or false with

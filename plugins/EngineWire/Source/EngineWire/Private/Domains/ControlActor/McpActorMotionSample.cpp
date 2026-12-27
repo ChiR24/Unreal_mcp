@@ -197,10 +197,12 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
           EndEditorRunForMcp(Run->Hold);
           return false;
         }
+        const McpLogReaders::FReadAs Reader(RequestId); // sample collision hits and read the log as the original caller
         const FString Ended = McpAdvanceMotionRun(*Run);
         if (Ended.IsEmpty()) {
           return true;
         }
+        const TArray<FString> Logged = FMcpLogHistory::Get().WarningsSince(Run->LogSince, 5);
         // Duration, real-time or sample cap, actor destroyed, world ended, startWhen timeout: all end here.
         McpApplyMotionInputs(Run->Inputs, Run->LastGame - Run->StartGame, true);
         EndEditorRunForMcp(Run->Hold);
@@ -222,8 +224,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
         }
         // What the game logged while it ran (an Accessed None, a light that cannot move): the samples showed only
         // that nothing changed.
-        const McpLogReaders::FReadAs Reader(RequestId); // a ticker answers it: the log is read as its caller
-        Warnings.Append(FMcpLogHistory::Get().WarningsSince(Run->LogSince, 5));
+        Warnings.Append(Logged);
         const TSharedPtr<FJsonObject> Data = McpMotionResult(*Run, ActorName, Ended);
         if (Run->Hold.bFixedStep) {
           Data->SetNumberField(TEXT("fixedFps"), Run->Hold.FixedFps);

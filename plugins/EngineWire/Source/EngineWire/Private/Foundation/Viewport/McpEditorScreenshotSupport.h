@@ -114,15 +114,14 @@ struct FMcpEditorRunHold {
   bool bWindowRestored = false;
   bool bThrottleWasOn = false;
   uint32 RestoreCount = 0;
-  // A fixed engine step for the run (HoldFixedStepForMcp): what the app used before, put back at the end.
   bool bFixedStep = false;
-  bool bWasFixed = false;
-  double WasDelta = 0.0;
   double FixedFps = 0.0; // the step the run used
 };
 // Steps the engine by exactly 1/Fps a frame until EndEditorRunForMcp, so a timed run reads the same game times on any
 // machine (S12's determinism): the samples land on frames, not on wall time.
 ENGINEWIRE_API void HoldFixedStepForMcp(FMcpEditorRunHold &Hold, double Fps);
+// Owner 0 is the Play session. Runs have their own numbers. Delta 0 releases just this owner.
+void SetMcpClockStep(uint32 Owner, double Delta);
 ENGINEWIRE_API FMcpEditorRunHold BeginEditorRunForMcp(bool bDrawn = false);
 /** Slate holds the running game, no frame of which passes, while a notification fades in, a menu is open or, from UE 5.8, any
  *  texture, mesh or shader compiles. On, it does not, until off is said as often as on. */

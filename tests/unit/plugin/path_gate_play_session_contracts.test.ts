@@ -24,7 +24,7 @@ const CALLS: Record<string, RegExp> = {
   endPlay: /RequestEndPlayMap\(/u,
   simulate: /RequestToggleBetweenPIEandSIE\(/u,
   startPlay: /\bRequest(?:Play|NetworkedPlay|Session)\w*\(|StartQueuedPlaySessionRequest\(/u,
-  fixedStep: /FApp::Set(?:FixedDeltaTime|UseFixedTimeStep)\(|\bHoldFixedStep(?:ForMcp)?\(/u,
+  fixedStep: /FApp::Set(?:FixedDeltaTime|UseFixedTimeStep)\(|\b(?:HoldFixedStep(?:ForMcp)?|SetMcpClockStep)\(/u,
   pause: /\bSetGamePaused\(|\bSetGlobalTimeDilation\(|\bbDebug(?:Pause|FrameStep)Execution\s*=(?!=)|\b(?:Pause|Step)ByCall\(|->SetTimeDilation\(/u,
   gameViewport: /GameViewport->\w+\s*=(?!=)|GameViewport->(?:SetViewMode|EngineShowFlags)\b/u,
   slateInput: /(?:\.|->)Process(?!Event\b)\w+Event\(/u,

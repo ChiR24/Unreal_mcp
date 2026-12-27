@@ -112,13 +112,18 @@ TArray<FColor> Shade(const TArray<FLinearColor>& Normals, const TArray<FLinearCo
     return Out;
 }
 
+FIntPoint SheetSize(const FString& Title, int32 Count, FIntPoint TileSize, int32 Across)
+{
+    return FIntPoint(FMath::Max(FMath::Min(Count, Across) * TileSize.X, TitleWidth(Title)),
+                     StripHeight + FMath::DivideAndRoundUp(Count, Across) * (StripHeight + TileSize.Y));
+}
+
 TArray<FColor> Compose(const FString& Title, const TArray<FTile>& Tiles, FIntPoint TileSize, int32& OutWidth, int32& OutHeight, int32 Across)
 {
-    // One or two small tiles are narrower than the title: the sheet widens to fit it, the tiles centred under it.
-    const int32 TilesWidth = FMath::Min(Tiles.Num(), Across) * TileSize.X;
-    OutWidth = FMath::Max(TilesWidth, TitleWidth(Title));
-    const int32 Inset = (OutWidth - TilesWidth) / 2;
-    OutHeight = StripHeight + FMath::DivideAndRoundUp(Tiles.Num(), Across) * (StripHeight + TileSize.Y);
+    const FIntPoint Size = SheetSize(Title, Tiles.Num(), TileSize, Across);
+    OutWidth = Size.X;
+    OutHeight = Size.Y;
+    const int32 Inset = (OutWidth - FMath::Min(Tiles.Num(), Across) * TileSize.X) / 2;
     TArray<FColor> Sheet;
     Sheet.Init(SheetBackground, OutWidth * OutHeight);
     for (int32 Index = 0; Index < Tiles.Num(); ++Index)

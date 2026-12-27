@@ -12,7 +12,7 @@
 #include "CoreGlobals.h"
 #include "Exporters/Exporter.h"
 #include "HAL/FileManager.h"
-#include "Misc/FileHelper.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectFileWrite.h"
 #include "UObject/GCObjectScopeGuard.h"
 #include <string_view>
 
@@ -33,6 +33,16 @@ bool MendRefraction(TArray<uint8>& File)
         bMended = true;
     }
     return bMended;
+}
+
+// Do not even read an earlier export on failure. Replace only the exact file read for repair.
+bool FinishExport(bool bExported, const FString& Format, const FString& File, FString& Error)
+{
+    if (!bExported || !Format.StartsWith(TEXT("gl"))) return bExported;
+    TArray<uint8> Content;
+    FMcpProjectFileStamp Expected, Written;
+    if (!McpReadProjectFile(File, Content, Expected, Error) || !Expected.bValid || Content.IsEmpty()) return false;
+    return !MendRefraction(Content) || McpReplaceProjectFile(File, Content, Expected, Written, Error);
 }
 
 namespace
@@ -131,21 +141,18 @@ void ExportAndReply(UEngineWireSubsystem* Bridge, const FString& RequestId, TSha
         TGuardValue<bool> Unattended(GIsAutomationTesting, true);
         bExported = UExporter::RunAssetExportTask(Task);
     }
-    TArray<uint8> Content;
-    if (Format.StartsWith(TEXT("gl")) && FFileHelper::LoadFileToArray(Content, *File, FILEREAD_Silent) && MendRefraction(Content))
-    {
-        FFileHelper::SaveArrayToFile(Content, *File);
-    }
     const FString Notes = MaterialNotes(*Bridge, BakeSize.IsSet() && BakeSize.GetValue() == 0);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("assetPath"), Asset->GetPathName());
     Result->SetStringField(TEXT("format"), Format);
     Result->SetStringField(TEXT("path"), File);
-    const int64 Bytes = IFileManager::Get().FileSize(*File);
-    if (!bExported || Bytes <= 0)
+    FString Error;
+    const bool bFinished = FinishExport(bExported, Format, File, Error);
+    const int64 Bytes = bFinished ? IFileManager::Get().FileSize(*File) : 0;
+    if (Bytes <= 0)
     {
-        const FString Why = Task->Errors.Num() > 0 ? TEXT(": ") + Task->Errors[0] : FString(TEXT("."));
+        const FString Why = !Error.IsEmpty() ? TEXT(": ") + Error : Task->Errors.Num() > 0 ? TEXT(": ") + Task->Errors[0] : FString(TEXT("."));
         Bridge->SendAutomationResponse(Socket, RequestId, false,
             FString::Printf(TEXT("%s was not exported as %s%s"), *Asset->GetName(), *Format, *Why), Result, TEXT("EXPORT_FAILED"));
         return;

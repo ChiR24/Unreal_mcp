@@ -1,6 +1,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsUnload.h"
 
 #include "AssetCompilingManager.h"
+#include "AssetRegistry/IAssetRegistry.h"
 #include "Components/ActorComponent.h"
 #include "Core/Compatibility/McpPackageCompat.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -100,24 +101,38 @@ FMcpLoadedToRead::FMcpLoadedToRead()
 {
 	for (TObjectIterator<UPackage> It; It; ++It)
 	{
-		if (!CanHaveFile(**It) || It->IsFullyLoaded()) // not what is left of one that was unloaded
+		if (It->IsDirty() || !CanHaveFile(**It) || It->IsFullyLoaded()) // unloaded shells can be reused, never dirty ones
 		{
 			Before.Add(It->GetFName());
 		}
 	}
 }
 
+UPackage* FMcpLoadedToRead::Load(const FString& PackageName)
+{
+	UPackage* const Package = LoadPackage(nullptr, *PackageName, LOAD_NoWarn | LOAD_Quiet);
+	if (Package) Roots.Add(Package->GetFName());
+	return Package;
+}
+
 FMcpLoadedToRead::~FMcpLoadedToRead()
 {
+	// Concurrent loads are not ours. Follow only hard references from the files actually read, stopping at
+	// packages already resident on entry. Missing registry data means keeping a package, never guessing.
 	TArray<UPackage*> Loaded;
-	for (TObjectIterator<UPackage> It; It; ++It)
+	for (int32 At = 0; At < Roots.Num(); ++At)
 	{
-		if (Before.Contains(It->GetFName()) || It->HasAnyPackageFlags(PKG_CompiledIn) || !HasFile(**It))
-		{
-			continue;
-		}
+		const FName Name = Roots[At];
+		if (Before.Contains(Name)) continue;
+		Before.Add(Name);
+		UPackage* const Package = FindPackage(nullptr, *Name.ToString());
+		if (!Package || Package->IsDirty() || Package->HasAnyPackageFlags(PKG_CompiledIn) || !HasFile(*Package)) continue;
+		TArray<FName> Dependencies;
+		IAssetRegistry::GetChecked().GetDependencies(Name, Dependencies, UE::AssetRegistry::EDependencyCategory::Package,
+		                                             UE::AssetRegistry::EDependencyQuery::Hard);
+		Roots.Append(Dependencies);
 		bool bClass = false, bLevel = false;
-		ForEachObjectWithPackage(*It, [&bClass, &bLevel](UObject* Object)
+		ForEachObjectWithPackage(Package, [&bClass, &bLevel](UObject* Object)
 		{
 			bClass |= Object->IsA<UClass>();
 			bLevel |= Object->IsA<UWorld>();
@@ -125,11 +140,7 @@ FMcpLoadedToRead::~FMcpLoadedToRead()
 		});
 		if (bLevel || !bClass)
 		{
-			if (It->IsDirty())
-			{
-				It->SetDirtyFlag(false); // brought up to date as it loaded, by no edit of anybody's
-			}
-			Loaded.Add(*It);
+			Loaded.Add(Package);
 		}
 	}
 	// What came with a level may still be built: a second is spent on having that done, and what is not done by then stays.

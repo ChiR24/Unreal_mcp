@@ -7,8 +7,8 @@ class IPropertyHandle;
 struct FSlateDynamicImageBrush;
 
 /**
- * What EngineWire's settings page opens with (UI/McpSettingsPage.h): a line that says whether EngineWire runs, with its
- * switch, and the two ways in, a card each. "On this computer" copies what a local app needs, ready to paste; "In the
+ * What EngineWire's settings page opens with (UI/McpSettingsPage.h): the native MCP switch, the live WebSocket
+ * listener status, and the two ways into MCP, a card each. "On this computer" copies what a local app needs, ready to paste; "In the
  * cloud" is SMcpConnectAppsPanel.
  */
 class SMcpSettingsHome : public SCompoundWidget
@@ -33,6 +33,7 @@ public:
 	/** bOn: Enable Native MCP Server. Listening: the port served now, 0 for none. Requested: the port the settings ask for
 	 *  at the next start, 0 for one of the project's own. */
 	static FServerLine DescribeServer(bool bOn, int32 Listening, int32 Requested, int32 Connections);
+	static FString DescribeBridge(const TArray<int32>& Ports);
 
 	/** What an app on this computer needs to come in on Port: a command for Claude Code, the JSON entry most others read.
 	 *  Key: the capability token, empty where the settings ask for none. */

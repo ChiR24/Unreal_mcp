@@ -3,6 +3,7 @@
 #include "Containers/Ticker.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Core/Requests/McpUndoLedger.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseEnrichment.h"
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Core/Journal/McpChangeJournal.h"
@@ -120,9 +121,9 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
     ScriptAwaitParts::KeepWhatWasSaid(Subsystem, Run->Runner, Run->RequestId);
     McpUndoLedger::Park(Run->RequestId); // the reply's undo block counts the steps of every pass
     // cancel_task, or a client that takes its call back, stops the run here (called on the game thread, its claim then dropped).
-    Subsystem.RegisterAutomationRequestCancellation(Run->RequestId, [Waits = TWeakPtr<FScriptRun>(Run)] {
+    if (!Subsystem.RegisterAutomationRequestCancellation(Run->RequestId, [Waits = TWeakPtr<FScriptRun>(Run)] {
         if (const TSharedPtr<FScriptRun> Live = Waits.Pin()) { Live->bCancelled = true; }
-    });
+    })) Run->bCancelled = true;
     const TWeakObjectPtr<UEngineWireSubsystem> Weak(&Subsystem);
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, Run](float) {
         UEngineWireSubsystem* Self = Weak.Get();
@@ -134,10 +135,23 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
         const bool bEnding = Run->PlayEndsBy > 0.0;
         const bool bFrame = Run->Runner.bWaitingFrame;
         const bool bCame = bEnding ? !McpHandlerUtils::IsPlaySessionRunning() : bFrame ? Run->Runner.FrameCame() : Capture.HasReply(Run->Runner.Waiting);
+        if (!bEnding && Self->IsAutomationRequestCancellationClaimed(Run->RequestId)) Run->bCancelled = true;
         const bool bWaits = !bCame && (bEnding || !Run->bCancelled) && FPlatformTime::Seconds() <= (bEnding ? Run->PlayEndsBy : Run->Runner.Deadline());
         // Not inside other work that holds the queue (a drain, a latent edit), whose brackets are not this request's.
         if (Self->QueueFairness.bDraining || bWaits)
         {
+            return true;
+        }
+        // Unlike an import, a play_through can stop. Its reply comes after key-up and clock restoration.
+        // Cancel from this tick, never re-enter the queue from the parent's cancellation callback.
+        if (!bCame && !bFrame && !bEnding && Run->Runner.Steps.Last().Capability == TEXT("control_editor.play_through") &&
+            McpPrequeueGate::IsStepRequest(Run->Runner.Waiting, Run->RequestId))
+        {
+            if (!Run->bStoppingPlayback)
+            {
+                Run->bStoppingPlayback = true;
+                Self->CancelAutomationRequest(Run->Runner.Waiting);
+            }
             return true;
         }
         // As RunOutsideTicker does: a step that pumps the ticks dispatches no queued request in the middle of the script.
@@ -149,7 +163,21 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
                 return;
             }
             // The next pass writes: from here a cancel is answered as one that cannot stop it, until the run waits again.
-            if (Run->bCancelled || !Self->CommitAutomationRequest(Run->RequestId))
+            const bool bCancelled = Run->bCancelled || !Self->CommitAutomationRequest(Run->RequestId);
+            if (Run->bStoppingPlayback)
+            {
+                FRunner& Runner = Run->Runner;
+                FMcpResponseCaptureRegistry::Get().End(Runner.Waiting);
+                McpPrequeueGate::ForgetRequestPrincipal(Runner.Waiting);
+                Runner.Waiting.Reset();
+                Runner.ErrorCode = bCancelled ? TEXT("CANCELLED") : TEXT("SCRIPT_DEADLINE");
+                Runner.Error = bCancelled ? TEXT("The script was cancelled. Playback stopped.") : TEXT("Playback stopped at the script deadline (deadlineMs).");
+                Runner.Steps.Last().ErrorCode = Runner.ErrorCode;
+                Runner.Steps.Last().Message = Runner.Error;
+                Finish(*Self, *Run, false);
+                return;
+            }
+            if (bCancelled)
             {
                 bFrame ? Run->Runner.ResumeFrame(false) : Run->Runner.Resume(FMcpCapturedResponse()); // the step is given up
                 if (!bFrame) // in words for a deadline, which had not passed

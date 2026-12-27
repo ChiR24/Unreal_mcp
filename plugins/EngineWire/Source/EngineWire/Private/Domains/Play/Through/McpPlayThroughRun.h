@@ -5,6 +5,8 @@
 #include "Dom/JsonObject.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Engine/World.h"
+#include "Engine/GameInstance.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "GameFramework/Pawn.h"
 
@@ -41,7 +43,8 @@ struct FRun
     FString PictureName, NoPicture; // why there is none, "" as long as they are taken
     FMcpEditorRunHold Hold;
     bool bCancelled = false;
-    bool bHeld = false; // its caller is held to folders: a level it opens may lie outside them
+    TWeakObjectPtr<UGameInstance> Session; // map travel may keep the session, restarting Play does not
+    TOptional<FMcpCapabilityPrincipal> Caller;
 };
 
 /** The keys of hold and tap; why they cannot be had, or nothing. */

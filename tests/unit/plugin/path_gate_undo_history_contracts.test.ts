@@ -89,8 +89,13 @@ describe('a path-restricted caller undoes, redoes and rolls back only its own st
     expect(sliceBetween(points, 'bool OtherScriptRunning(const FString& Run)', '\n}\n')).toContain('!Each.Value.Run.IsEmpty() && Each.Value.Run != Run');
     expect(handle).toContain('Shown(Point->Run.IsEmpty() ? Made : Point->AddedByRun)');
     expect(handle).toMatch(/if \(!bHeld \|\| Each\.Value == Caller\)\s*\{\s*Made\.Add\(Each\.Key\);/u);
-    // A step of the script that answered later is the run's own.
-    expect(points).toContain('(Request == Point.Run || Request.StartsWith(Point.Run + TEXT("#")))');
+    // Creation and resaving must use the gate's registered child, not just an id with the same prefix.
+    const owns = sliceBetween(points, 'bool FCheckpoint::Owns(', '\n}\n');
+    expect(owns).toContain('Request.Equals(Run, ESearchCase::CaseSensitive)');
+    expect(owns).toContain('McpPrequeueGate::IsStepRequest(Request, Run)');
+    expect(owns).not.toContain('StartsWith');
+    expect(points).toMatch(/if \(Point\.Owns\(Request\)\)\s*\{[^}]*Point\.AddedByRun/u);
+    expect(points).toMatch(/if \(Owns\(Request\)\)\s*\{[^}]*Files\.Saved\.Add/u);
   });
 
   it('finds a history reset under a point begun on an empty stack', () => {

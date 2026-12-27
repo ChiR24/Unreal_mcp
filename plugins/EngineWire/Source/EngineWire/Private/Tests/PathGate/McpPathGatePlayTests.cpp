@@ -7,6 +7,7 @@
 #include "Core/Security/McpWriteBarrier.h"
 #include "Dom/JsonObject.h"
 #include "Domains/Play/McpPlaySession.h"
+#include "Domains/Play/Through/McpPlayThroughRun.h"
 #include "Editor.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -177,6 +178,15 @@ bool FMcpPathGatePlaySessionTest::RunTest(const FString& Parameters)
 		ExpectWithheld(*this, TEXT("set_view_mode"), RunAs(*Bridge, Held, TEXT("control_editor"), Mode));
 		ExpectWithheld(*this, TEXT("play while it runs"), RunAs(*Bridge, Held, TEXT("control_editor"), ActionBody(TEXT("play"))));
 		ExpectWithheld(*this, TEXT("sample_motion"), RunAs(*Bridge, Held, TEXT("control_actor"), ActionBody(TEXT("sample_motion"))));
+		ExpectWithheld(*this, TEXT("play_through"), RunAs(*Bridge, Held, TEXT("control_editor"), ActionBody(TEXT("play_through"))));
+		{
+			McpPlayThrough::FRun Run;
+			Run.StartReal = Run.LastReal = FPlatformTime::Seconds();
+			Run.World = McpHandlerUtils::GetEditorWorld(); // the admitted world differs before the first sample
+			const McpCapabilityPrincipal::FActiveRequestScope Scope(&*Own);
+			TestEqual(TEXT("a different first world is not adopted"), McpPlayThrough::Step(Run), FString(TEXT("level_changed")));
+			TestTrue(TEXT("nothing sampled"), Run.Path.IsEmpty() && Run.Levels.IsEmpty());
+		}
 		ExpectWithheld(*this, TEXT("a key into its game"), RunAs(*Bridge, Held, TEXT("control_editor"), InputBody(TEXT("key_down"))));
 		ExpectWithheld(*this, TEXT("a click on its viewport"),
 			RunAs(*Bridge, Held, TEXT("control_editor"), InputBody(TEXT("mouse_click"), Centre.X, Centre.Y)));

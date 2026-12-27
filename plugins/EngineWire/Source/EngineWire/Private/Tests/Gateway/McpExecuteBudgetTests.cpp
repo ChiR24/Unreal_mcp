@@ -5,6 +5,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonValue.h"
+#include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
+#include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 #include "MCP/Execute/McpNativeReceiptRedaction.h"
 #include "MCP/Gateway/McpNativeGatewayExecuteReceiptBuild.h"
@@ -182,4 +184,30 @@ bool FMcpExecuteBudgetReceiptTest::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpFileDataReceiptTest, "EngineWire.Gateway.JsonFileData",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpFileDataReceiptTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    const FMcpCapabilityRecord* Record = FMcpCanonicalRecordIndex::Get().FindById(TEXT("system_control.read_output_file"));
+    if (!TestNotNull(TEXT("the file read contract"), Record)) return false;
+    const TSharedPtr<FJsonObject>& Schema = Record->OutputSchema;
+    const TSharedPtr<FJsonObject> File = MakeShared<FJsonObject>();
+    File->SetBoolField(TEXT("success"), false);
+    File->SetStringField(TEXT("path"), TEXT("original"));
+    File->SetStringField(TEXT("text"), TEXT("not metadata"));
+    const TSharedPtr<FJsonObject> Result = MakeShared<FJsonObject>();
+    Result->SetStringField(TEXT("kind"), TEXT("json"));
+    Result->SetStringField(TEXT("path"), TEXT("Saved/Imports/data.json"));
+    Result->SetObjectField(TEXT("data"), File);
+    const auto Receipt = McpBuildGatewayExecuteReceipt(TEXT("system_control.read_output_file"), Schema, FMcpReceiptContext(), true, TEXT("read"), Result, FString());
+    const TSharedPtr<FJsonObject>* Out = nullptr;
+    const TSharedPtr<FJsonObject>* Value = nullptr;
+    TestTrue(TEXT("the file is a value, not a verdict or a source of metadata"), McpReceiptSucceeded(Receipt) &&
+        Receipt->TryGetObjectField(TEXT("data"), Out) && Out && !(*Out)->HasField(TEXT("text")) &&
+        (*Out)->TryGetObjectField(TEXT("data"), Value) && Value && (*Value)->GetStringField(TEXT("path")) == TEXT("original") &&
+        !(*Value)->GetBoolField(TEXT("success")) && (*Out)->GetStringField(TEXT("path")) == TEXT("Saved/Imports/data.json"));
+    return true;
+}
 #endif // WITH_DEV_AUTOMATION_TESTS

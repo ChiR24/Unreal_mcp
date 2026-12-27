@@ -4,7 +4,10 @@
 #include "Brushes/SlateDynamicImageBrush.h"
 #include "Core/Module/McpOwnPlugin.h"
 #include "Core/Subsystem/McpNativePort.h"
+#include "Editor.h"
 #include "EngineWireSettings.h"
+#include "EngineWireSubsystem.h"
+#include "McpConnectionManager.h"
 #include "Foundation/BridgeHelpers/Security/McpCapToken.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformProcess.h"
@@ -29,8 +32,12 @@ SMcpSettingsHome::FServerLine SettingsHomeLine()
 {
 	const UEngineWireSettings* Settings = GetDefault<UEngineWireSettings>();
 	const FMcpNativeTransport* Transport = SMcpStatusBarWidget::RunningTransport();
-	return SMcpSettingsHome::DescribeServer(Settings->bEnableNativeMCP, McpNativePort::Listening(), McpNativePort::Requested(*Settings),
+	auto Line = SMcpSettingsHome::DescribeServer(Settings->bEnableNativeMCP, McpNativePort::Listening(), McpNativePort::Requested(*Settings),
 		Transport ? Transport->GetActiveSessionCount() : 0);
+	const UEngineWireSubsystem* Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
+	const TArray<int32> Ports = Subsystem && Subsystem->ConnectionManager ? Subsystem->ConnectionManager->GetListeningPorts() : TArray<int32>();
+	Line.Detail += TEXT("\n") + SMcpSettingsHome::DescribeBridge(Ports);
+	return Line;
 }
 
 // The key as a setup holds it. One typed by hand may hold what a terminal or JSON reads as its own: the user puts that in.
@@ -150,21 +157,28 @@ FReply SMcpSettingsHome::CopySetup(bool bClaudeCode)
 	return FReply::Handled();
 }
 
+FString SMcpSettingsHome::DescribeBridge(const TArray<int32>& Ports)
+{
+	if (Ports.IsEmpty()) return TEXT("WebSocket bridge: not listening.");
+	const FString List = FString::JoinBy(Ports, TEXT(", "), [](int32 Port) { return FString::FromInt(Port); });
+	return FString::Printf(TEXT("WebSocket bridge: listening on %s. Controlled separately by Always Listen."), *List);
+}
+
 SMcpSettingsHome::FServerLine SMcpSettingsHome::DescribeServer(bool bOn, int32 Listening, int32 Requested, int32 Connections)
 {
 	if (!bOn)
 	{
-		return Listening > 0 ? FServerLine{ TEXT("EngineWire is still on"), TEXT("It goes off when the editor restarts. Until then, apps can work in it.") }
-			: FServerLine{ TEXT("EngineWire is off"), TEXT("No AI app can work in this editor.") };
+		return Listening > 0 ? FServerLine{ TEXT("Native MCP is still on"), TEXT("It goes off when the editor restarts. Until then, apps can use it.") }
+			: FServerLine{ TEXT("Native MCP is off"), TEXT("The native MCP server is not accepting connections.") };
 	}
 	if (Listening == 0)
 	{
-		return { TEXT("EngineWire is not running"), TEXT("Restart the editor to start it. If it still does not run, another program has its port, most likely ")
+		return { TEXT("Native MCP is not running"), TEXT("Restart the editor to start it. If it still does not run, another program has its port, most likely ")
 			TEXT("another editor: set Native MCP Port to 0 (Advanced, Local Server).") };
 	}
 	// 0 asks for a port of the project's own, which is 49152 or higher (McpEndpointFile::ProjectPort).
 	const bool bMoves = Requested == 0 ? Listening < 49152 : Requested != Listening;
-	return { TEXT("EngineWire is on"), FString::Printf(TEXT("Open on port %d. %s%s"), Listening,
+	return { TEXT("Native MCP is on"), FString::Printf(TEXT("Open on port %d. %s%s"), Listening,
 		*(Connections == 0 ? FString(TEXT("No app is connected.")) : FString::Printf(TEXT("%d %s."), Connections, Connections == 1 ? TEXT("connection") : TEXT("connections"))),
 		bMoves ? TEXT(" Restart the editor to move it to the new port.") : TEXT("")) };
 }
