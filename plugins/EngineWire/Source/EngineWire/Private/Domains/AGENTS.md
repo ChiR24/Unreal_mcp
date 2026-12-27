@@ -97,6 +97,9 @@ Enforced by Vitest source-contract tests that read C++ text and fail CI (`tests/
 | Writing to the socket (`FMcpBridgeWebSocket::Send`) from a handler | `SendAutomationResponse` / `SendAutomationError`; `BroadcastAutomationEvent` for an event |
 | Leaf handler emits "Unknown <X> subAction" | return `false`; let the dispatcher own it |
 | A Blueprint compile inside an open `FScopedTransaction` | compile through `McpCompileBlueprint` with the step handed over (`FMcpOwnTransaction::Hand`: it is paused across the compile), or close your scope before `FinalizeBlueprintSCSChange` |
+| A Blueprint compile after each of several additions in one call | `FMcpHoldCompiles` around them (`Blueprint/McpHoldCompiles.h`): one compile, the last one's |
+| A wire, a cut or a pin value for each of many nodes: the engine marks the whole Blueprint changed at every one | `FMcpHoldMarks` around them (the same header): one mark at the end. Not around what needs the skeleton of now |
+| Starting, ending or changing a Play without asking whose it is | `McpPlaySession::TheirPlay()` (`Play/McpPlayOwner.cpp`): whose it is when it is not the caller's (its user's, another session's), else empty |
 | `Transaction->Cancel()` on a step that may sit inside another handler's | `FMcpOwnTransaction::Drop()` (cancels only the outermost: the engine cancels the whole of a nested one), or let an unchanged step close: the buffer keeps none |
 | `GEditor->SelectNone` to clear the editor's selection | `McpHandlerUtils::DeselectReachableActors` with the same flags (another team's selected actors stay selected; `SelectKeptActorsAgain` after an engine call that clears the selection itself) |
 | `if (!World \|\| IsPlaySessionRunning())` answered `PIE_ACTIVE` before an edit made in the editor | `McpHandlerUtils::EditorEdit` (`PIE_ACTIVE` only while Play runs; `NO_WORLD` only for an edit in the level) |
