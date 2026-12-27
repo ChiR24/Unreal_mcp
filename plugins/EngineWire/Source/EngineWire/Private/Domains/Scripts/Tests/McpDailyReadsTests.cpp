@@ -7,6 +7,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -63,13 +64,16 @@ bool FMcpDailyCompilersTest::RunTest(const FString& Parameters)
 {
     if (!McpRequireIsolatedTest(*this)) return false;
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
-    // A block with two holes through it (genus 2), and a capsule 20 cm thick and 60 long between its ends (108,909 cm3).
+    // A block with two holes through it (genus 2), and a capsule 20 cm thick and 60 long between its ends (108,909 cm3), its one end
+    // painted; each in the materials it is sent.
     Daily->Start(TEXT(R"(
-(let block (manage_geometry.compile_hard_surface :outputPath "/Game/DAILY/SM_DAILY" :collision "none" :parts (list
+(let plain "/Engine/BasicShapes/BasicShapeMaterial")
+(let block (manage_geometry.compile_hard_surface :outputPath "/Game/DAILY/SM_DAILY" :collision "none" :materials (list plain) :parts (list
   (obj :shape "box" :size (obj :x 120 :y 80 :z 40) :bevel 6)
   (obj :shape "cylinder" :op "subtract" :radius 8 :height 60 :location (obj :x -30 :y 0 :z 0) :count 2 :step (obj :x 60 :y 0 :z 0)))))
-(let ball (manage_geometry.compile_sculpt :outputPath "/Game/DAILY/SC_DAILY" :collision "none" :resolution 60 :strokes (list
-  (obj :op "add" :points (list (obj :x 0 :y 0 :z 0) (obj :x 0 :y 0 :z 60)) :radii (list 20 20)))))
+(let ball (manage_geometry.compile_sculpt :outputPath "/Game/DAILY/SC_DAILY" :collision "none" :resolution 60 :materials (list "" plain) :strokes (list
+  (obj :op "add" :points (list (obj :x 0 :y 0 :z 0) (obj :x 0 :y 0 :z 60)) :radii (list 20 20))
+  (obj :op "paint" :points (list (obj :x 0 :y 0 :z 80)) :radius 15 :material 1))))
 (return (list block.verdict block.genus block.shells ball.verdict (> ball.volume 103000) (< ball.volume 113000)))
 )"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
@@ -85,6 +89,8 @@ bool FMcpDailyCompilersTest::RunTest(const FString& Parameters)
             TestEqual(TEXT("both pass their proof, the block with its two holes, the capsule of its volume"), Read, FString(TEXT("pass 2 1 pass 1 1")));
             const UStaticMesh* Block = Daily->Asset<UStaticMesh>(TEXT("SM_"));
             const UStaticMesh* Ball = Daily->Asset<UStaticMesh>(TEXT("SC_"));
+            const auto Holds = [](const UStaticMesh* Mesh, int32 Slot) { return Mesh && Mesh->GetMaterial(Slot) && Mesh->GetMaterial(Slot)->GetName() == TEXT("BasicShapeMaterial"); };
+            TestTrue(TEXT("in the materials they were sent, by slot"), Holds(Block, 0) && Holds(Ball, 1) && !Holds(Ball, 0));
             TestTrue(TEXT("and both are meshes of their size"), Block && Ball && Block->GetBoundingBox().GetSize().Equals(FVector(120.0, 80.0, 40.0), 0.1) && Ball->GetBoundingBox().GetSize().Equals(FVector(40.0, 40.0, 100.0), 3.0));
         }
         return true;

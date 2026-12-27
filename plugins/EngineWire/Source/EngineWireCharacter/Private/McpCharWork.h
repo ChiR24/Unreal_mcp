@@ -26,6 +26,7 @@
 #include <atomic>
 
 class FMcpBridgeWebSocket;
+class UMaterialInterface;
 
 namespace McpCharWork
 {
@@ -238,6 +239,10 @@ inline void Refused(UEngineWireSubsystem& Self, const FRun& Run, const TSharedPt
 	if (!Commit(Self, Run)) return Cancelled(Self, Run, Socket, WhenCancelled);
 	Failed(Self, Run, Socket, Why, Code);
 }
+
+/** Game thread: the materials at Paths put into the slots of InOut, in order (an empty path leaves its slot as it is, and
+ *  there are more slots where there are more paths). False with OutError where one is not there. */
+bool PutMaterials(TArrayView<const FString> Paths, TArray<UMaterialInterface*>& InOut, FString& OutError);
 
 /** Whether OutputPackage is one of the packages a compile reads (Sources): it is never replaced by what is made from
  *  them (INVALID_ARGUMENT, as McpCheckOwnOutputPath words it), whether that source is loaded or not. */

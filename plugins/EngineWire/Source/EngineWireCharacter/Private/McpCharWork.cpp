@@ -8,8 +8,11 @@
 #include "McpCharWork.h"
 
 #include "Containers/Ticker.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
+#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "HAL/Runnable.h"
 #include "HAL/RunnableThread.h"
+#include "Materials/MaterialInterface.h"
 #include "UObject/GarbageCollection.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -159,5 +162,21 @@ void Drain()
 		}
 		for (const uint64 Id : Ids) Finish(Id);
 	}
+}
+
+bool PutMaterials(TArrayView<const FString> Paths, TArray<UMaterialInterface*>& InOut, FString& OutError)
+{
+	InOut.SetNumZeroed(FMath::Max(InOut.Num(), Paths.Num()));
+	for (int32 I = 0; I < Paths.Num(); ++I)
+	{
+		if (Paths[I].IsEmpty()) continue;
+		InOut[I] = Cast<UMaterialInterface>(McpLoadAsset(SanitizeProjectRelativePath(Paths[I])));
+		if (!InOut[I])
+		{
+			OutError = FString::Printf(TEXT("materials[%d]: no material at %s"), I, *Paths[I]);
+			return false;
+		}
+	}
+	return true;
 }
 } // namespace McpCharWork

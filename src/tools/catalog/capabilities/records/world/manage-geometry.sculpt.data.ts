@@ -42,6 +42,7 @@ export const GEOMETRY_SCULPT_RECORDS: readonly CapabilityRecordSource[] = [
     inputProps: {
       meshPath: { type: 'string', description: 'A static mesh to solidify and sculpt on (optional when add strokes make the shape).' },
       strokes: { type: 'array', items: STROKE, maxItems: 256, description: 'The strokes, applied in order.' },
+      materials: { type: 'array', items: { type: 'string' }, maxItems: 64, description: 'Material per slot (by stroke material), instead of the source mesh\'s. In plain colours a model reads as clay: asset.process_asset process=finish on it afterwards gives worn rims, dirt in the cracks and a grain.' },
       resolution: { type: 'integer', minimum: 16, maximum: 384, description: 'Voxels along the longest side of the bounds (default 128).' },
       voxelSize: { type: 'number', minimum: 0.001, description: 'Voxel size in cm instead of resolution.' },
       smoothIterations: { type: 'integer', minimum: 0, maximum: 500, description: 'Taubin lambda|mu iterations (default 10).' },
@@ -77,7 +78,7 @@ export const GEOMETRY_SCULPT_RECORDS: readonly CapabilityRecordSource[] = [
       seconds: NUM('Time taken.'),
     },
     outputRequired: ['assetPath', 'verdict', 'rules'],
-    exampleInput: { action: 'compile_sculpt', meshPath: '/Game/Meshes/SM_Head', strokes: [{ op: 'add', points: [{ x: 10, y: 0, z: 40 }, { x: 20, y: 0, z: 60 }], radii: [6, 1], blend: 3, material: 1 }], resolution: 160, outputPath: '/Game/Sculpts/SM_Head_High' },
+    exampleInput: { action: 'compile_sculpt', meshPath: '/Game/Meshes/SM_Head', strokes: [{ op: 'add', points: [{ x: 10, y: 0, z: 40 }, { x: 20, y: 0, z: 60 }], radii: [6, 1], blend: 3, material: 1 }], materials: ['', '/Game/Materials/MI_Horn'], resolution: 160, outputPath: '/Game/Sculpts/SM_Head_High' },
     exampleOutput: { success: true, assetPath: '/Game/Sculpts/SM_Head_High.SM_Head_High', verdict: 'pass', rules: { manifold: { checked: 1, failed: 0, text: 'closed, 0 crossing faces' } }, triangles: 180000, volumeChange: -0.002, laplacianVolumeChange: -0.06 },
   }),
   buildWorldRecord({

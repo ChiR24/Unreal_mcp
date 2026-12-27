@@ -8,6 +8,7 @@
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "EngineWireSubsystem.h"
 #include "McpCharJson.h"
@@ -48,13 +49,14 @@ void ScAnswer(UEngineWireSubsystem& Self, const FScWorkRef& W, const FScMaterial
 	// The output again, as it is now: the asset there may have changed while the sculpt ran.
 	// The source by its package as named and by the asset itself, wherever it went while the sculpt ran.
 	if (!ScCheckOutput(*W, W->SourceAsset.Get(), Why, Code)) return McpCharWork::Refused(Self, Run, Socket, Why, Code);
-	// The write cannot be stopped part way: a cancel accepted before this point writes nothing, one after it is told so.
-	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	int32 Slots = 1;
 	for (const int32 G : W->Mesh.TriGroups) Slots = FMath::Max(Slots, G + 1);
 	TArray<UMaterialInterface*> Materials;
 	Materials.Init(nullptr, Slots);
 	for (int32 I = 0; I < SourceMaterials->Num() && I < Slots; ++I) Materials[I] = (*SourceMaterials)[I].Get();
+	if (!McpCharWork::PutMaterials(W->MaterialPaths, Materials, Why)) return McpCharWork::Refused(Self, Run, Socket, Why, TEXT("ASSET_NOT_FOUND"));
+	// The write cannot be stopped part way: a cancel accepted before this point writes nothing, one after it is told so.
+	if (!McpCharWork::Commit(Self, Run)) return McpCharWork::Cancelled(Self, Run, Socket, NotWritten);
 	UStaticMesh* Written = McpWriteStaticMesh(W->Mesh, Materials, W->AssetPath, FVector::ZeroVector, W->Collision, Code, Why);
 	if (!Written) return McpCharWork::Failed(Self, Run, Socket, Why, Code);
 	// stored: the asset as the engine built it is still the closed solid that was proved.
@@ -81,7 +83,7 @@ void ScAnswer(UEngineWireSubsystem& Self, const FScWorkRef& W, const FScMaterial
 	Result->SetNumberField(TEXT("strokes"), W->Strokes.Num());
 	Result->SetNumberField(TEXT("vertices"), W->Mesh.Positions.Num());
 	Result->SetNumberField(TEXT("triangles"), W->Mesh.NumTriangles());
-	Result->SetNumberField(TEXT("materialSlots"), Slots);
+	Result->SetNumberField(TEXT("materialSlots"), Materials.Num());
 	if (W->Paints > 0)
 	{
 		TArray<TSharedPtr<FJsonValue>> PaintedOut, ReachedOut;
@@ -122,6 +124,9 @@ bool HandleCompileSculpt(UEngineWireSubsystem& Self, const FString& RequestId, c
 	};
 	if (!ReadStrokes(Payload, W->Strokes, Why)) return Fail(Why, TEXT("INVALID_ARGUMENT"));
 	if (!McpCharJson::OutputPath(Payload, TEXT("/Game/GeneratedMeshes/"), TEXT("SM_Sculpt"), W->AssetPath, Why)) return Fail(Why, TEXT("INVALID_PATH"));
+	W->MaterialPaths = McpHandlerUtils::GetStringArrayField(Payload, TEXT("materials"));
+	TArray<UMaterialInterface*> Asked;
+	if (!McpCharWork::PutMaterials(W->MaterialPaths, Asked, Why)) return Fail(Why, TEXT("ASSET_NOT_FOUND"));
 	UStaticMesh* SourceAsset = nullptr;
 	const FString SourcePath = McpCharJson::String(Payload, TEXT("meshPath"), TEXT(""));
 	if (!SourcePath.IsEmpty())

@@ -14,9 +14,8 @@
 #include "Domains/Geometry/Spatial/McpSpatialMeshes.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetOutputs.h"
-#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
-#include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/BridgeHelpers/Responses/McpRuleJudge.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 
 #if MCP_HAS_FULL_GEOMETRY_SCRIPT
 #include "Engine/StaticMesh.h"
@@ -75,18 +74,8 @@ bool HsLoadMaterials(const FHsCompile& C, TArray<UMaterialInterface*>& Out, FStr
 {
 	int32 Slots = 1;
 	for (const FPart& Part : C.Program.Parts) Slots = FMath::Max(Slots, Part.Material + 1);
-	Out.Init(nullptr, FMath::Max(Slots, C.MaterialPaths.Num()));
-	for (int32 I = 0; I < C.MaterialPaths.Num(); ++I)
-	{
-		if (C.MaterialPaths[I].IsEmpty()) continue;
-		Out[I] = Cast<UMaterialInterface>(McpLoadAsset(SanitizeProjectRelativePath(C.MaterialPaths[I])));
-		if (!Out[I])
-		{
-			Why = FString::Printf(TEXT("materials[%d]: no material at %s"), I, *C.MaterialPaths[I]);
-			return false;
-		}
-	}
-	return true;
+	Out.Init(nullptr, Slots);
+	return McpCharWork::PutMaterials(C.MaterialPaths, Out, Why);
 }
 
 /** Worker: the parts tessellated and, through Manifold, the chain run. */
@@ -267,11 +256,7 @@ bool HandleCompileHardSurface(UEngineWireSubsystem& Self, const FString& Request
 	// A static mesh there is replaced in place; a mesh part's own asset, or any other asset there, is refused before
 	// anything is built.
 	if (!HsCheckOutput(*C, Why, Code)) return Fail(Why, Code);
-	const TArray<TSharedPtr<FJsonValue>>* MaterialPaths = nullptr;
-	if (Payload->TryGetArrayField(TEXT("materials"), MaterialPaths) && MaterialPaths)
-	{
-		for (int32 I = 0; I < MaterialPaths->Num() && I < 64; ++I) C->MaterialPaths.Add((*MaterialPaths)[I]->AsString());
-	}
+	C->MaterialPaths = McpHandlerUtils::GetStringArrayField(Payload, TEXT("materials"));
 	TArray<UMaterialInterface*> Materials;
 	if (!HsLoadMaterials(*C, Materials, Why)) return Fail(Why, TEXT("ASSET_NOT_FOUND"));
 	C->Place = ReadPlaceRequest(Payload, C->AssetPath);

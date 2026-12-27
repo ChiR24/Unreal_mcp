@@ -45,6 +45,7 @@ struct FSculptWork
 	TArray<FStrokeSpec> Strokes;
 	McpSpatial::FMesh Source;
 	FString AssetPath, SourcePackage, Collision;
+	TArray<FString> MaterialPaths; // by slot, instead of the source's
 	TWeakObjectPtr<UObject> SourceAsset; // the source mesh, wherever it is renamed to meanwhile (game thread only)
 	FBox3d Box = FBox3d(ForceInit);
 	double Voxel = 1.0, Band = 1.0, Lambda = 0.5, Mu = 0.0, Tolerance = 1.0, MaxVolumeChange = 0.01;
