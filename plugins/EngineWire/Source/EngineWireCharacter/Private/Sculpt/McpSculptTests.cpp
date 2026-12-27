@@ -1,6 +1,6 @@
 // Copyright (c) 2025 EngineWire Contributors
 
-#include "Sculpt/McpSculpt.h"
+#include "Sculpt/McpSculptRequest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Core/Compatibility/McpVersionCompatibility.h"
@@ -43,6 +43,32 @@ bool FMcpSculptTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("the smoothed sphere stays within a voxel of radius 30 (%.3f)"), Worst), Worst < Voxel);
 	Top = McpSpatial::Analyze(Mesh, 1e-9, true);
 	TestTrue(TEXT("the smoothed sphere is still a closed manifold with no crossing faces"), Top.bManifold && Top.SelfIntersections == 0);
+	// A spot painted on its top, and one across that: each edge lies on the paint's own, whatever triangles there were.
+	TArray<FStrokeSpec> Strokes;
+	Strokes.SetNum(3);
+	Strokes[0].Stroke = Strokes[1].Stroke = Strokes[2].Stroke = Ball;
+	Strokes[0].Material = 0;
+	Strokes[1].Stroke.Op = Strokes[2].Stroke.Op = FStroke::EOp::Paint;
+	Strokes[1].Stroke.Points = {FVector3d(0, 0, 30)};
+	Strokes[2].Stroke.Points = {FVector3d(14, 0, 27)};
+	Strokes[1].Stroke.Radii = Strokes[2].Stroke.Radii = {12.0};
+	Strokes[1].Material = 1, Strokes[2].Material = 2;
+	const double Before = Volume(Mesh);
+	const int32 Uncut = Mesh.NumTriangles();
+	TArray<int32> Painted, Reached;
+	AssignGroups(Mesh, nullptr, Strokes, Painted, Reached);
+	double Off = 0.0;
+	TArray<TSet<int32>> Around;
+	Around.SetNum(Mesh.Positions.Num());
+	for (int32 I = 0; I < Mesh.Indices.Num(); ++I) Around[Mesh.Indices[I]].Add(Mesh.TriGroups[I / 3]);
+	for (int32 V = 0; V < Around.Num(); ++V)
+	{
+		if (Around[V].Num() == 2) Off = FMath::Max(Off, FMath::Min(FMath::Abs(Strokes[1].Stroke.Distance(Mesh.Positions[V])), FMath::Abs(Strokes[2].Stroke.Distance(Mesh.Positions[V]))));
+	}
+	Top = McpSpatial::Analyze(Mesh, 1e-9, true);
+	TestTrue(FString::Printf(TEXT("the edges of paint lie on it (%.3f off at most), %d of %d triangles more"), Off, Mesh.NumTriangles() - Uncut, Uncut), Off < 0.2 && Mesh.NumTriangles() > Uncut);
+	TestTrue(TEXT("the ball is closed as before, and as large"), Top.bManifold && Top.SelfIntersections == 0 && FMath::IsNearlyEqual(Volume(Mesh), Before, 1e-6 * Before));
+	TestTrue(TEXT("each spot holds triangles, the later one all it reaches"), Painted[1] > 0 && Painted[1] < Reached[1] && FMath::Abs(Painted[2] - Reached[2]) <= Reached[2] / 50);
 	// An egg and a box with round edges, each turned, by themselves: their volumes, and a point on each one's own axis.
 	for (const FStroke::EForm Form : {FStroke::EForm::Egg, FStroke::EForm::Box})
 	{

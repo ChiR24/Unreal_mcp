@@ -25,9 +25,10 @@ bool ReadPoint(const TSharedPtr<FJsonValue>& V, FVector3d& Out);
 bool ReadStrokes(const TSharedPtr<FJsonObject>& Payload, TArray<FStrokeSpec>& Out, FString& Why);
 
 /** Each triangle's material: the nearest source triangle's group, or a material stroke's where its surface is nearer;
- *  then each paint stroke in order gives its material to the triangles whose centre lies inside it. OutReached holds,
- *  per stroke, the triangles inside it, OutPainted those it still holds after the later paint strokes (both 0 for any
- *  other stroke). Once Stop is set the triangles not yet reached are left at group 0 (the caller discards the mesh). */
+ *  then each paint stroke in order gives its material to what lies inside it. A triangle with corners of two materials is
+ *  cut where they meet, its surface staying as it is. OutReached holds, per stroke, the triangles inside it, OutPainted
+ *  those it still holds after the later paint strokes (both 0 for any other stroke). Once Stop is set the rest are left
+ *  out (the caller discards the mesh). */
 void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes, TArray<int32>& OutPainted, TArray<int32>& OutReached,
 	const std::atomic<bool>* Stop = nullptr);
 

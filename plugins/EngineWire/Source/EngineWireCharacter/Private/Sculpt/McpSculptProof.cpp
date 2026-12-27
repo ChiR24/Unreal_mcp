@@ -4,61 +4,11 @@
 
 #include "Async/ParallelFor.h"
 #include "McpCharLoops.h"
-#include "HAL/PlatformAtomics.h"
 #include "Dom/JsonObject.h"
 #include "McpCharJson.h"
 
 namespace McpSculpt
 {
-void AssignGroups(McpSpatial::FMesh& Mesh, const McpSpatial::FMesh* Source, TArrayView<const FStrokeSpec> Strokes, TArray<int32>& OutPainted, TArray<int32>& OutReached,
-	const std::atomic<bool>* Stop)
-{
-	// OutReached: the triangles inside each paint stroke; OutPainted: those it still holds once the later strokes are on.
-	OutReached.Init(0, Strokes.Num());
-	TArray<int32> PaintedBy;
-	PaintedBy.Init(INDEX_NONE, Mesh.NumTriangles());
-	McpSpatial::FWindingNumber Tree;
-	if (Source && Source->NumTriangles() > 0) Tree.Build(Source->Positions, Source->Indices, 2.0, 2, Stop);
-	Mesh.TriGroups.Init(0, Mesh.NumTriangles());
-	ParallelFor(Mesh.NumTriangles(), [&](int32 T)
-	{
-		if (Stop && Stop->load(std::memory_order_relaxed)) return;
-		const FVector3d C = (Mesh.Positions[Mesh.Indices[T * 3]] + Mesh.Positions[Mesh.Indices[T * 3 + 1]] + Mesh.Positions[Mesh.Indices[T * 3 + 2]]) / 3.0;
-		double Best = TNumericLimits<double>::Max();
-		if (!Tree.IsEmpty())
-		{
-			int32 Tri = INDEX_NONE;
-			FVector3d Bary;
-			Best = Tree.NearestDistance(C, Tri, Bary);
-			if (Tri != INDEX_NONE && Source->TriGroups.IsValidIndex(Tri)) Mesh.TriGroups[T] = Source->TriGroups[Tri];
-		}
-		for (const FStrokeSpec& S : Strokes)
-		{
-			if (S.Material < 0 || S.Stroke.Op != FStroke::EOp::Add) continue;
-			const double D = FMath::Abs(S.Stroke.Distance(C));
-			if (D < Best)
-			{
-				Best = D;
-				Mesh.TriGroups[T] = S.Material;
-			}
-		}
-		for (int32 S = 0; S < Strokes.Num(); ++S)
-		{
-			if (Strokes[S].Stroke.Op == FStroke::EOp::Paint && Strokes[S].Stroke.Distance(C) <= 0.0)
-			{
-				Mesh.TriGroups[T] = Strokes[S].Material;
-				PaintedBy[T] = S;
-				FPlatformAtomics::InterlockedIncrement(&OutReached[S]);
-			}
-		}
-	}, McpCharLoops::Flags());
-	OutPainted.Init(0, Strokes.Num());
-	for (const int32 S : PaintedBy)
-	{
-		if (S != INDEX_NONE) ++OutPainted[S];
-	}
-}
-
 TSharedPtr<FJsonObject> Prove(const McpSpatial::FMesh& Smoothed, const FGrid& Grid, TArrayView<const FStrokeSpec> Strokes, double Tolerance, double RawVolume, double MaxVolumeChange,
 	int32& OutFailed, const std::atomic<bool>* Stop)
 {
