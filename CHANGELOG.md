@@ -85,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).
 - **Memory**: a long set of imports lets go of the finished models nothing uses, and the warning of little memory names `reload` before a restart.
 - **Nanite meshes**: `inspect_object` gives their own triangle count (`naniteTriangleCount`) beside the fallback's, and a translucent material given to one is warned of.
+- **UE 5.9**: a blend space sample beyond its axis (a sprint at 900 where the axis ends at 600) widens the axis again. It was refused, and `add_aim_offset_sample` said a pose was added that was not. `compile_toon_look` works there too, and a Custom node that reads the picture in a loop is told what UE 5.9 takes it for, and the way round.
 - **Compiling the plugin** one file at a time (without unity files), or with the older compilers UE 5.0 to 5.2 come with, stopped with errors.
 
 </details>

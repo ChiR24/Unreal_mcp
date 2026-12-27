@@ -139,12 +139,23 @@ The memory gate is falsifiable by construction: a run whose baseline is itself a
 
 **What was asked of a running editor.** On 5.8.3 it also answered `/mcp` calls: an `inspect.set_property` of an unregistered gameplay tag on a Gameplay Ability's `ActivationOwnedTags` was refused naming the tag, with nothing set and no engine error logged. On 5.2.1, `inspect.describe_engine_roles` resolved `FieldNotify.Interface` to `/Script/UMG.NotifyFieldValueChanged` (stage `moved`).
 
+### Windows, 2026-12-27
+
+Commit `4c337c7cf`, built with MSVC 14.50 on Windows 11 and run in a headless editor (`-nullrhi -unattended`), each engine in a project of its own.
+
+| Engine | Plugin build, all 15 add-on plugins with it | EngineWire automation tests | The add-ons' own tests |
+| --- | --- | --- | --- |
+| 5.9.0 | succeeded, 373 steps in 15 minutes on 8 jobs | 1,005 of 1,006 pass | 26 of 26 pass |
+| 5.8.3 | succeeded | 1,006 of 1,006 pass | 26 of 26 pass |
+
+The one that failed on 5.9 expected the undo history to keep a step on a widget of the running game until Play ends. UE 5.9 drops such a step itself, and the test allows for both since. The 66 tests that look at pictures or materials ran on 5.9 a second time with drawing (Direct3D 12 on the processor, `-warp`): 64 pass. The toon look's shader was refused by UE 5.9, and a texture edited twice in a row logged an engine error; both are mended since, but not yet run. Every engine property, function, class and console variable the plugin looks up by name, and finds in the 5.8 source, still stands in that of 5.9. That is a check of the names, not of what they do.
+
 ### What these runs do not cover
 
-- The plugin after 2026-11-22.
-- Windows and macOS builds, and packaged (cooked) games. Every run above is a Linux editor build.
+- The plugin after 2026-11-22 on Linux, and after 2026-12-27 on Windows.
+- macOS builds, and packaged (cooked) games. Every run above is an editor build.
 - An end-to-end MCP client test on every engine. Only the two spot checks above were recorded alongside the automation runs.
-- UE 5.9, which was not run.
+- UE 5.9 on Linux.
 - One run per engine. A test that fails intermittently would need more runs to show.
 
 ## Catalog determinism

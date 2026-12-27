@@ -119,7 +119,7 @@ The plugin binds loopback only. The native transport never binds anything else (
 
 ### Which engine you can actually run this against
 
-The plugin targets UE 5.0 to 5.9. The 2026-11-22 matrix covers **5.0 to 5.8 only**, one Linux editor build and automation run per minor. It does not certify this checkout, UE 5.9, Windows, macOS or packaged games.
+The plugin targets UE 5.0 to 5.9. The 2026-11-22 matrix covers **5.0 to 5.8**, one Linux editor build and automation run per minor; a run of 2026-12-27 covers **5.8 and 5.9 on Windows**. Neither certifies this checkout, macOS or packaged games.
 
 Read the per-engine table and its limits in [`performance-and-evidence.md`](performance-and-evidence.md#engine-support-and-certification) before you pick an engine.
 
