@@ -215,6 +215,12 @@ bool FTranspiler::Component(const FSExpr& Call, const FBindings& Bindings, FFlow
     {
         return false;
     }
+    // An event's delegate, as it was printed for a while: the event itself stands for it.
+    if (Source && Source->PinName == TEXT("OutputDelegate") && Attr.Equals(TEXT("outputdelegate"), ESearchCase::IgnoreCase))
+    {
+        Out = Source;
+        return true;
+    }
     // Or another output of the call it is asked of, by the pin's name: (.impactnormal (Collision|BreakHitResult hit)).
     const TArray<UEdGraphPin*> Beside = Source ? DataPins(Source->GetOwningNode(), false) : TArray<UEdGraphPin*>();
     FString Outputs;

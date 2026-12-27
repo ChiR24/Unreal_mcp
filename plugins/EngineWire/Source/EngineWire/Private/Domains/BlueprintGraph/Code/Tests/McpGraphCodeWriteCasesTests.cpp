@@ -226,6 +226,8 @@ bool FMcpGraphCodeBindTest::RunTest(const FString& Parameters)
               WriteInto(Scratch.Blueprint, Scratch.Events, Text.Replace(TEXT(" 2.5)  ; n"), TEXT(" 3)  ; n"))), FString());
     const UEdGraphPin* Value = InputOf(Scratch.Events, TEXT("MakeLiteralDouble"), TEXT("Value"));
     TestTrue(TEXT("into the nodes that were there"), Scratch.Events->Nodes.Num() == Nodes && Value && FCString::Atod(*Value->DefaultValue) == 3.0);
+    TestEqual(TEXT("an event's delegate may be named, as it once read"), WriteInto(Scratch.Blueprint, Scratch.Events,
+        TEXT("(event Custom|Later\n  (Utilities|Time|SetTimerbyEvent (.outputdelegate (AddEvent|Custom|Named)) 2.0))")), FString());
     TestEqual(TEXT("three outputs take their names"), WriteInto(Scratch.Blueprint, Scratch.Events,
         TEXT("(event Custom|Parts\n  (bind x y z (Math|Vector|BreakVector (Transformation|GetActorLocation)))\n  (Utilities|FlowControl|RetriggerableDelay y))")), FString());
     const UEdGraphPin* Wait = InputOf(Scratch.Events, TEXT("RetriggerableDelay"), TEXT("Duration"));
