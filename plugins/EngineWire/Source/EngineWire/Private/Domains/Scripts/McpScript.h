@@ -111,6 +111,8 @@ bool AsksConsent(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Par
 FString StepRefusal(const FString& CapabilityId, const TSharedPtr<FJsonObject>& Params, const TSet<FString>& Allowed, FString& OutCode);
 /** What is wrong with Value, written out in a script, for Param of a capability: none of its choices. Empty when it fits. */
 FString WrongChoice(const FMcpCapabilityRecord& Record, const FString& Param, const TSharedPtr<FJsonValue>& Value);
+// What a call with Sent lacks of what its contract, or the variant it chooses, requires (Pinned: what an old name chooses). Empty: nothing.
+FString Lacking(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Sent, const TSharedPtr<FJsonObject>& Pinned);
 /** Before anything runs: every call names a capability a script may run, with only parameters its contract declares, none
  *  of them a choice it has not got, and each one it requires; each capability that asks for consent is in Allowed (canonical ids); every name is bound
  *  before use. False with OutError (and its line) and OutCode. */

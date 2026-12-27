@@ -126,6 +126,10 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("nor two values for one name"), Checked(TEXT("(let n (list 1) (list 2))")), FString(TEXT("SCRIPT_INVALID")));
     TestEqual(TEXT("and a list read off its call"), Checked(TEXT("(let r (map a (control_actor.list :limit 5).actors a.name))")), FString(TEXT("ok")));
     TestEqual(TEXT("whose parameters are checked as anywhere"), Checked(TEXT("(let r (control_actor.list :nosuchparam 5).actors)")), FString(TEXT("UNDECLARED_PARAMETER")));
+    TestEqual(TEXT("a family's choice left out stops it before anything runs, where nothing sent tells it"), Checked(TEXT("(control_actor.edit_component :actorName \"A\" :componentName \"B\" :properties (obj :bVisible false))")), FString(TEXT("MISSING_REQUIRED_PARAMETER")));
+    TestEqual(TEXT("so does what the choice needs"), Checked(TEXT("(control_actor.edit_component :edit \"set_properties\" :actorName \"A\" :properties (obj :bVisible false))")), FString(TEXT("MISSING_REQUIRED_PARAMETER")));
+    TestEqual(TEXT("not where a parameter of one choice alone does"), Checked(TEXT("(control_actor.edit_component :actorName \"A\" :componentType \"PointLightComponent\")")), FString(TEXT("ok")));
+    TestEqual(TEXT("nor where an old name is the choice"), Checked(TEXT("(control_actor.set_component_property :actorName \"A\" :componentName \"B\" :properties (obj :bVisible false))")), FString(TEXT("ok")));
     TestEqual(TEXT("not a field of nothing"), Checked(TEXT("(let n 1)\n(return (+ n .label))")), FString(TEXT("SCRIPT_UNBOUND_NAME")));
     TestEqual(TEXT("and an (elif ...) with no (else ...)"), Checked(TEXT("(let n 1)\n(if (== n 1) (let a n) (elif (== n 2) (let b n)))")), FString(TEXT("ok")));
     TestEqual(TEXT("their names unknown after it"), Checked(TEXT("(let xs (map a (range 3) (let b a) b))\n(return b)")), FString(TEXT("SCRIPT_UNBOUND_NAME")));

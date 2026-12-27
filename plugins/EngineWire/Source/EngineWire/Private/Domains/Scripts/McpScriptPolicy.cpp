@@ -9,7 +9,9 @@
 #include "MCP/Execute/Guidance/McpWrongChoiceGuidance.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Execute/McpNativeGatewaySchemaValidation.h"
+#include "MCP/Execute/Request/McpFoldVariantRules.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/McpNativeGatewayFolding.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Gateway/Search/McpSearchSupport.h"
 #include "Internationalization/Regex.h"
@@ -160,6 +162,35 @@ FString WrongChoice(const FMcpCapabilityRecord& Record, const FString& Param, co
         McpWrongChoiceNextCall(Record, Record.Parent, McpCapabilityPublicAction(Record), Sent, Hint);
     }
     return Wrong.Message + TEXT(". ") + Hint;
+}
+
+// The names of a step's parameters all stand in the script, so what is missing is known before the first of them runs: twice in an hour a
+// second line stopped for one, after the first had changed the level.
+FString Lacking(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Sent, const TSharedPtr<FJsonObject>& Pinned)
+{
+    const TSharedPtr<FJsonObject> All = MakeShared<FJsonObject>(*Sent);
+    All->Values.Append(Pinned->Values);
+    // What is sent can imply a family's choice, as the gateway works out.
+    const TArray<FString> Implied = All->HasField(Record.DispatchBySelector) ? TArray<FString>() : McpFoldSelectorCandidates(Record, All);
+    if (Implied.Num() == 1)
+    {
+        All->SetStringField(Record.DispatchBySelector, Implied[0]);
+    }
+    for (const FString& Param : McpHandlerUtils::GetStringArrayField(Record.InputSchema, TEXT("required")))
+    {
+        if (Param != TEXT("action") && !All->HasField(Param))
+        {
+            TArray<FString> Choices;
+            Record.DispatchByActions.GenerateKeyArray(Choices);
+            return FString::Printf(TEXT("%s needs :%s%s."), *Record.Id, *Param,
+                                   Param == Record.DispatchBySelector ? *(TEXT(", one of ") + FString::Join(Choices, TEXT(", "))) : TEXT(""));
+        }
+    }
+    FString Choice;
+    FMcpSchemaViolationDetail Lacks;
+    const FString* const Variant = All->TryGetStringField(Record.DispatchBySelector, Choice) ? Record.DispatchByActions.Find(Choice) : nullptr;
+    const bool bHasAll = !Variant || McpCheckVariantRequirements(Record, *Variant, McpApplyCanonicalSchemaDefaults(All, Record.InputSchema), Lacks);
+    return bHasAll ? FString() : FString::Printf(TEXT("%s: %s."), *Record.Id, *Lacks.Message);
 }
 
 bool FRunner::ListedForNothing(const TArray<McpGraphCode::FSExpr>& Forms) const

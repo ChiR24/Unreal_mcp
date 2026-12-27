@@ -143,20 +143,8 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
         Why = Why.IsEmpty() ? Why : Id + TEXT(": ") + Why;
     }
     if (!Why.IsEmpty()) return Fail(Form.Line, *StepCode, Why);
-    // A folded family's selector is left to the gateway: an old name pins it (find_by_name: findBy name), and the
-    // parameters sent can imply it.
-    const TArray<TSharedPtr<FJsonValue>>* Required = nullptr;
-    if (Record->InputSchema.IsValid() && Record->InputSchema->TryGetArrayField(TEXT("required"), Required))
-    {
-        for (const TSharedPtr<FJsonValue>& Value : *Required)
-        {
-            const FString Param = Value.IsValid() ? Value->AsString() : FString();
-            if (!Param.IsEmpty() && Param != TEXT("action") && Param != Record->DispatchBySelector && !Sent.Contains(Param))
-            {
-                return Fail(Form.Line, TEXT("MISSING_REQUIRED_PARAMETER"), FString::Printf(TEXT("%s needs :%s."), *Id, *Param));
-            }
-        }
-    }
+    const FString Lacks = Lacking(*Record, Values, Pinned);
+    if (!Lacks.IsEmpty()) return Fail(Form.Line, TEXT("MISSING_REQUIRED_PARAMETER"), Lacks);
     return true;
 }
 
