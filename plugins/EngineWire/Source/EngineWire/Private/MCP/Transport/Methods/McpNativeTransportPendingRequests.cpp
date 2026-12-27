@@ -174,7 +174,7 @@ bool FMcpNativeTransport::CompletePendingRequest(
 		McpLedgerRecord(Conn->CapabilityId, Context.Caller, CallParams, bReportedSuccess ? TEXT("ok") : TEXT("error"),
 			ReportedResult, Context.IsCallerHeld());
 		McpSettleIdempotency(Conn->IdempotencySlot, bReportedSuccess, ReportedResult);
-		McpLoopGuardNote(Conn->PageOwner, bReportedSuccess, ReportedErrorCode);
+		McpLoopGuardNote(Conn->PageOwner, bReportedSuccess, ReportedErrorCode, ReportedMessage);
 		McpRecipeInduce::Note(Conn->PageOwner, bReportedSuccess, ReportedResult); // what propose_recipe reads
 		McpRepeatedCallHint::Add(Conn->Principal + TEXT("|") + Conn->SessionId, Conn->CapabilityId, CallParams, bReportedSuccess, ReportedResult);
 	}

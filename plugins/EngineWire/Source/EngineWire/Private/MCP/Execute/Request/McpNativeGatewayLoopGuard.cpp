@@ -1,5 +1,6 @@
-// The loop guard: a call that failed the same way three times in a row within a minute is refused REPEATED_FAILURE
-// before it runs (or asks for consent) again. Only a failure that would recur counts; a moment (a timeout, a busy
+// The loop guard: a call that failed with the same words three times in a row within a minute is refused REPEATED_FAILURE
+// before it runs (or asks for consent) again. Other words are another failure: a script that includes a file is one call
+// however often the file is mended. Only a failure that would recur counts; a moment (a timeout, a busy
 // editor, a refused quota, consent) clears the streak, as a success does.
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
 
@@ -17,6 +18,7 @@ struct FStreak
 {
 	FString Fingerprint;
 	FString Code;
+	FString Words;
 	int32 Count = 0;
 	double At = 0.0;
 };
@@ -57,7 +59,7 @@ FString McpLoopGuardRefusal(const TSharedPtr<FMcpPageOwner>& Owner)
 		Streak->Count, *Streak->Code);
 }
 
-void McpLoopGuardNote(const TSharedPtr<FMcpPageOwner>& Owner, bool bSuccess, const FString& ErrorCode)
+void McpLoopGuardNote(const TSharedPtr<FMcpPageOwner>& Owner, bool bSuccess, const FString& ErrorCode, const FString& Words)
 {
 	using namespace McpNativeLoopGuard;
 	if (!Owner.IsValid())
@@ -73,9 +75,10 @@ void McpLoopGuardNote(const TSharedPtr<FMcpPageOwner>& Owner, bool bSuccess, con
 	}
 	const double Now = FPlatformTime::Seconds();
 	FStreak& Streak = GStreaks.FindOrAdd(Owner->Principal);
-	const bool bRepeat = Streak.Count > 0 && Streak.Fingerprint == Owner->Fingerprint && Now - Streak.At < LoopWindowSeconds;
+	const bool bRepeat = Streak.Count > 0 && Streak.Fingerprint == Owner->Fingerprint && Streak.Words == Words && Now - Streak.At < LoopWindowSeconds;
 	Streak.Count = bRepeat ? Streak.Count + 1 : 1;
 	Streak.Fingerprint = Owner->Fingerprint;
 	Streak.Code = Code;
+	Streak.Words = Words;
 	Streak.At = Now;
 }

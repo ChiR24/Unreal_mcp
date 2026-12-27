@@ -184,12 +184,12 @@ TSharedPtr<FJsonObject> McpClaimIdempotencyKey(const FString& PrincipalIdentity,
 	const FMcpGatewayExecutePlan& Plan, FMcpReceiptContext& Context);
 
 /** Loop guard: the refusal message when this exact call (the owner's principal and
- *  params fingerprint) already failed the same way McpLoopLimit times in a row within a minute, else empty. */
+ *  params fingerprint) already failed with the same words McpLoopLimit times in a row within a minute, else empty. */
 FString McpLoopGuardRefusal(const TSharedPtr<FMcpPageOwner>& Owner);
 
-/** Records a dispatched call's outcome at the completion funnel: a failure extends or starts its streak; a success,
- *  another call or a failure that names a passing moment (a dialog, a timeout, a stale pin, consent) ends it. */
-void McpLoopGuardNote(const TSharedPtr<FMcpPageOwner>& Owner, bool bSuccess, const FString& ErrorCode);
+/** Records a dispatched call's outcome at the completion funnel, Words its message: a failure extends or starts its streak; a
+ *  success, another call or a failure that names a passing moment (a dialog, a timeout, a stale pin, consent) ends it. */
+void McpLoopGuardNote(const TSharedPtr<FMcpPageOwner>& Owner, bool bSuccess, const FString& ErrorCode, const FString& Words);
 
 /** Error receipt. Guidance (suggestions/nextCall/etc.) is merged in when supplied. */
 TSharedPtr<FJsonObject> McpBuildErrorReceipt(
