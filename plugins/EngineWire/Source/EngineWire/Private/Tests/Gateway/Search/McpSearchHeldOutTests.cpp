@@ -7,6 +7,7 @@
 // The same run holds "none of these clearly matches" (Search/Unclear/McpSearchUnclear.cpp) to both sides: how many of the
 // requests answered right are told so, and how many jobs nothing is made for are (Data/search-none.json).
 
+#include "Async/ParallelFor.h"
 #include "Dom/JsonObject.h"
 #include "Interfaces/IPluginManager.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
@@ -127,10 +128,25 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 			bOutUnclear = Judged.IsValid() && (Judged->HasField(TEXT("noClearMatch")) || (Judged->TryGetArrayField(TEXT("results"), Rows) && Rows->Num() == 0));
 			return Found;
 		};
-		for (const FHeldOutCase& Case : Cases)
+		// Side by side, as requests of several callers are answered: one after another the thousand took eight minutes.
+		struct FAnswer
 		{
+			TSharedPtr<FJsonObject> Reply;
 			bool bUnclear = false;
-			const TSharedPtr<FJsonObject> Reply = Search(Case.Query, bUnclear);
+		};
+		const auto Ask = [&Search](const TArray<FHeldOutCase>& Asked)
+		{
+			TArray<FAnswer> Answers;
+			Answers.SetNum(Asked.Num());
+			ParallelFor(Asked.Num(), [&](int32 At) { Answers[At].Reply = Search(Asked[At].Query, Answers[At].bUnclear); }, EParallelForFlags::Unbalanced);
+			return Answers;
+		};
+		const TArray<FAnswer> Answers = Ask(Cases);
+		for (int32 At = 0; At < Cases.Num(); ++At)
+		{
+			const FHeldOutCase& Case = Cases[At];
+			const bool bUnclear = Answers[At].bUnclear;
+			const TSharedPtr<FJsonObject> Reply = Answers[At].Reply;
 			const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
 			if (!Reply.IsValid() || !Reply->TryGetArrayField(TEXT("results"), Rows) || !Rows) continue;
 			int32 RightAt = 0;
@@ -154,11 +170,9 @@ bool FMcpSearchHeldOutTest::RunTest(const FString& Parameters)
 		}
 		FFileHelper::SaveStringToFile(Ranks, *FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("search-held-out-ranks.tsv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		int32 NoneFound = 0;
-		for (const FHeldOutCase& Case : None)
+		for (const FAnswer& Answer : Ask(None))
 		{
-			bool bUnclear = false;
-			Search(Case.Query, bUnclear);
-			NoneFound += bUnclear ? 1 : 0;
+			NoneFound += Answer.bUnclear ? 1 : 0;
 		}
 		UE_LOG(LogMcpSearchHeldOut, Display, TEXT("%s"), *FString::Printf(TEXT("held-out: told that nothing clearly matches: %d of %d answered right, %d of %d nothing is made for"),
 			FalseAlarms, Top1, NoneFound, None.Num()));
