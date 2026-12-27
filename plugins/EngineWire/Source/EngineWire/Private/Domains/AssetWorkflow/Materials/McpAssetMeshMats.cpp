@@ -100,7 +100,9 @@ void ReportUsage(const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObjec
 
 void WarnUndrawn(const FMeshSlots& Slots, const TSharedPtr<FJsonObject>& Resp)
 {
-    const FString Slot = Slots.Static && MCP_STATIC_MESH_NANITE_ENABLED(Slots.Static) ? McpAssetNanite::Undrawn(*Slots.Static) : FString();
+    UObject* Mesh = Slots.Static ? static_cast<UObject*>(Slots.Static) : Slots.Skeletal;
+    const FMeshNaniteSettings* Nanite = McpAssetNanite::SettingsOf(Mesh);
+    const FString Slot = Nanite && Nanite->bEnabled ? McpAssetNanite::Undrawn(Mesh) : FString();
     if (!Slot.IsEmpty())
     {
         McpHandlerUtils::AppendWarning(Resp, Slot + TEXT(" Turn Nanite off for this mesh (asset.nanite_rebuild_mesh, enabled false), or give the slot an opaque or masked material."));

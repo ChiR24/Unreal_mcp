@@ -3,7 +3,10 @@
 #include "Core/Requests/McpVisitAssets.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Animation/MorphTarget.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
+#include "Engine/SkeletalMesh.h"
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Engine/StaticMesh.h"
@@ -56,6 +59,46 @@ bool FMcpNaniteListTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("each is warned of"), Daily->Warnings.FilterByPredicate([](const FString& Line) { return Line.Contains(TEXT("Nanite draws only opaque")); }).Num(), 2);
         return true;
     }));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpNaniteMovingTest, "EngineWire.AssetWorkflow.NaniteOnAMovingMesh", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A mesh on a skeleton takes Nanite as a static one does, on an engine that draws such meshes by it, and what stands still on it from
+// then on is told.
+bool FMcpNaniteMovingTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    Daily->Run(TEXT(R"((asset.duplicate :sourcePath "/Engine/EngineMeshes/SkeletalCube" :destinationPath "/Game/DAILY/SK_DAILY"))"));
+    USkeletalMesh* Mesh = Daily->Asset<USkeletalMesh>(TEXT("SK_"));
+    if (Daily->bOff || !TestNotNull(TEXT("the mesh"), Mesh))
+    {
+        return Daily->bOff;
+    }
+    const FMeshNaniteSettings* Settings = McpAssetNanite::SettingsOf(Mesh);
+    if (!Settings)
+    {
+        AddInfo(TEXT("This engine draws no skeletal mesh by Nanite."));
+        return true;
+    }
+    const FString Said = Daily->Run(TEXT(R"((let on (asset.nanite_rebuild_mesh :assetPath "/Game/DAILY/SK_DAILY" :trianglePercent 50))
+(return (list on.naniteEnabled on.trianglePercent)))"));
+    TestEqual(TEXT("the call says what it set"), Said, FString(TEXT("1 50")));
+    TestTrue(TEXT("the mesh has it on and is saved"), Settings->bEnabled && !Mesh->GetPackage()->IsDirty());
+    const FString Warned = FString::Join(Daily->Warnings, TEXT("; "));
+    TestEqual(TEXT("it is built with data to be drawn by it, where the project's shader formats have it"), McpAssetNanite::HasData(Mesh), McpAssetNanite::IsTargeted());
+    TestEqual(TEXT("where they have not, that is said, and else nothing: ") + Warned, Warned.Contains(TEXT("SM6")), !McpAssetNanite::IsTargeted());
+
+    const TSharedPtr<FJsonObject> Told = MakeShared<FJsonObject>();
+    Mesh->GetMorphTargets().Add(NewObject<UMorphTarget>(Mesh, TEXT("Smile")));
+    McpAssetNanite::Warn(Mesh, Told);
+    Mesh->GetMorphTargets().Pop();
+    TestTrue(TEXT("a mesh with a morph target is, which Nanite does not play"), FString::Join(McpHandlerUtils::GetStringArrayField(Told, TEXT("warnings")), TEXT("; ")).Contains(TEXT("by its bones alone")));
+
+    Daily->Run(TEXT(R"((asset.nanite_rebuild_mesh :assetPath "/Game/DAILY/SK_DAILY" :enabled false))"));
+    TestFalse(TEXT("and it goes off again"), Settings->bEnabled || McpAssetNanite::HasData(Mesh));
     return true;
 }
 

@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_IMPORT_INTO_FOLDER
 #include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
+#include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Misc/Base64.h"
 #include "Misc/FileHelper.h"
@@ -61,9 +62,9 @@ bool FMcpImportMovementsTest::RunTest(const FString& Parameters)
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     const FString File = FPaths::ProjectSavedDir() / TEXT("SK_") + Daily->Name + TEXT(".gltf");
     TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpMovingStrip(), *File));
-    Daily->Start(TEXT(R"((let body (asset.import :sourcePath "Saved/SK_DAILY.gltf" :destinationPath "/Game/DAILY/SK_DAILY.SK_DAILY" :importAnimations false :createPhysicsAsset false))
+    Daily->Start(TEXT(R"((let body (asset.import :sourcePath "Saved/SK_DAILY.gltf" :destinationPath "/Game/DAILY/SK_DAILY.SK_DAILY" :importAnimations false :createPhysicsAsset false :nanite true))
 (let moves (asset.import :sourcePath "Saved/SK_DAILY.gltf" :destinationPath "/Game/DAILY/Moves" :skeletonPath body.skeleton))
-(return (list (try body.takes 0) moves.takes body.physicsAsset moves.assetPath))"));
+(return (list (try body.takes 0) moves.takes body.physicsAsset moves.assetPath)))"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
@@ -81,6 +82,7 @@ bool FMcpImportMovementsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the figure comes without its movements and with no physics asset, then the two of them alone: ") + Said, Said.StartsWith(TEXT("0 2 ")) && !Said.Contains(TEXT("_Physics")));
         TestEqual(TEXT("nothing else of the file lies beside them"), McpAssetPathsIn(Folder / TEXT("Moves")).Num(), 2);
         const USkeletalMesh* const Figure = Daily->Asset<USkeletalMesh>(TEXT("SK_"));
+        TestEqual(TEXT("the figure is built for Nanite, as the call asked, where the project's shader formats have it"), McpAssetNanite::HasData(Figure), McpAssetNanite::IsTargeted());
         const auto ArmAt = [&](const TCHAR* Name, double Time)
         {
             const UAnimSequence* const Move = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/Moves/%s.%s"), *Folder, Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);

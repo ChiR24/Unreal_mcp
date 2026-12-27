@@ -285,9 +285,9 @@ void UMcpImportNamesPipeline::ExecutePostFactoryPipeline(const UInterchangeBaseN
     McpImportMaterials::Dress(CreatedAsset, MaterialPrefix); // before Nanite is judged by them
     // By the attribute's name: the mesh factory node's class lives in the Interchange plugin, which EngineWire does not link.
     UStaticMesh* Mesh = Cast<UStaticMesh>(CreatedAsset);
-    if (Mesh && Nanite != INDEX_NONE)
+    if (Nanite != INDEX_NONE)
     {
-        MCP_STATIC_MESH_NANITE_SETTINGS(Mesh).bEnabled = Nanite != 0 && McpAssetNanite::WhyNot(*Mesh).IsEmpty();
+        McpAssetNanite::Switch(CreatedAsset, Nanite != 0);
     }
     const UInterchangeBaseNode* Node = Mesh && BaseNodeContainer ? BaseNodeContainer->GetNode(NodeKey) : nullptr;
     bool bCompute = true;
