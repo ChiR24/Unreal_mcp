@@ -96,9 +96,9 @@ FMcpBridgeSwitch McpSwitchPluginBridges(const FString& PluginName, bool bEnable,
 {
 	FMcpBridgeSwitch Out;
 	TArray<FString>& Switched = Out.Switched;
-	const FProjectDescriptor* Project = IProjectManager::Get().GetCurrentProject();
 	for (const TSharedRef<IPlugin>& Bridge : IPluginManager::Get().GetDiscoveredPlugins())
 	{
+		const FProjectDescriptor* Project = IProjectManager::Get().GetCurrentProject(); // a new one after each reference written
 		const TArray<FPluginReferenceDescriptor>& Refs = Bridge->GetDescriptor().Plugins;
 		const FPluginReferenceDescriptor* Lead = BridgeLead(*Bridge);
 		if (!Lead)
@@ -123,11 +123,15 @@ FMcpBridgeSwitch McpSwitchPluginBridges(const FString& PluginName, bool bEnable,
 			Out.LeftOff.Emplace(Bridge->GetName(), Missing);
 			continue;
 		}
+		// For the editor alone, where a bridge runs: enabled for every target it carried the plugins it needs into the packaged game.
 		FText Fail;
-		if (!IProjectManager::Get().SetPluginEnabled(Bridge->GetName(), bEnable, Fail))
+		FString Why;
+		bool bWritten = false;
+		if (bEnable ? !McpWritePluginReference(Bridge->GetName(), {EBuildTargetType::Editor}, bWritten, Why)
+		            : !IProjectManager::Get().SetPluginEnabled(Bridge->GetName(), false, Fail))
 		{
 			OutError = FString::Printf(TEXT("EngineWire's %s plugin, which goes with %s, could not be %s: %s"), *Bridge->GetName(), *PluginName,
-				bEnable ? TEXT("enabled") : TEXT("disabled"), *Fail.ToString());
+				bEnable ? TEXT("enabled") : TEXT("disabled"), bEnable ? *Why : *Fail.ToString());
 			return Out;
 		}
 		Switched.Add(Bridge->GetName());
@@ -148,6 +152,11 @@ FString McpNoteBridges(FJsonObject& Result, const FMcpBridgeSwitch& Bridges)
 		Result.SetArrayField(TEXT("bridgePlugins"), McpHandlerUtils::ToJsonStringArray(Bridges.Switched));
 		Note = FString::Printf(TEXT(" EngineWire's %s, which links it, is switched with it in the project file and loads or drops at the editor's next start."),
 			*FString::Join(Bridges.Switched, TEXT(" and ")));
+		if (Bridges.Switched.Contains(TEXT("EngineWireGameFeatures")) && Result.GetBoolField(TEXT("enabled")))
+		{
+			Note += TEXT(" Until the project has a Game Feature the engine logs an error at each start, that the Asset Manager has no entry "
+				"for GameFeatureData; create_plugin with template game_feature adds it.");
+		}
 	}
 	TArray<TSharedPtr<FJsonValue>> LeftOff;
 	for (const TPair<FString, TArray<FString>>& Each : Bridges.LeftOff)

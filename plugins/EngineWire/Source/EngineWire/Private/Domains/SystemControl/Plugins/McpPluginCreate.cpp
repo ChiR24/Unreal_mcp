@@ -9,6 +9,8 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Dom/JsonObject.h"
+#include "Engine/AssetManager.h"
+#include "Engine/AssetManagerSettings.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Dom/JsonValue.h"
@@ -83,6 +85,25 @@ bool PluginCreateDropReference(const FString& PluginName, bool& bOutDropped, FSt
 	FProjectDescriptor Descriptor = *Current;
 	Descriptor.Plugins.RemoveAll([&PluginName](const FPluginReferenceDescriptor& Each) { return Each.Name == PluginName; });
 	return McpSystemControlHandlers::McpSaveProjectDescriptor(Descriptor, OutError);
+}
+
+// The Asset Manager entry the engine asks for at every start of a project with Game Features (its message's own button adds this
+// one): without it their data is neither scanned nor cooked. Answers the message's ending; empty where there is one already.
+FString PluginCreateScanGameFeatures()
+{
+	UClass* const Data = FindObject<UClass>(nullptr, TEXT("/Script/GameFeatures.GameFeatureData"));
+	UAssetManagerSettings* const Settings = GetMutableDefault<UAssetManagerSettings>();
+	if (!Data || Settings->PrimaryAssetTypesToScan.ContainsByPredicate([Data](const FPrimaryAssetTypeInfo& Each) { return Each.PrimaryAssetType == Data->GetFName(); }))
+	{
+		return FString();
+	}
+	FPrimaryAssetTypeInfo& Entry = Settings->PrimaryAssetTypesToScan.Emplace_GetRef(Data->GetFName(), Data, false, false);
+	Entry.Rules.CookRule = EPrimaryAssetCookRule::AlwaysCook;
+	const FString File = PluginCreateShown(Settings->GetDefaultConfigFilename());
+	const bool bSaved = Settings->TryUpdateDefaultConfigFile();
+	UAssetManager::Get().ReinitializeFromConfig();
+	return FString::Printf(TEXT(" The Asset Manager had no entry for GameFeatureData, which Game Features need: %s %s."),
+		bSaved ? TEXT("it is now in") : TEXT("this editor has it now, but it could not be written to"), *File);
 }
 } // namespace
 
@@ -162,6 +183,8 @@ bool HandleCreatePlugin(UEngineWireSubsystem* Self, const FString& RequestId, co
 	Result->SetStringField(TEXT("folder"), PluginCreateShown(Folder));
 	Result->SetStringField(TEXT("mountedContentPath"), Root);
 	Result->SetBoolField(TEXT("enabled"), Plugin.IsValid() && Plugin->IsEnabled());
+	// Before the plugin registers: the Asset Manager starts over on a new entry, and drops what a registered one gave it.
+	const FString Scanned = GameFeatures ? PluginCreateScanGameFeatures() : FString();
 	// Its GameFeatureData, saved first (the subsystem registers a plugin only when that package is on disk); then the
 	// subsystem registers the plugin and activates it as its descriptor asks over the next frames.
 	FString MakeError, MakeCode;
@@ -172,7 +195,7 @@ bool HandleCreatePlugin(UEngineWireSubsystem* Self, const FString& RequestId, co
 	if (GameFeatures && !GameFeatures->AdoptNewPlugin(Name, Create, [](UObject* Data) { return McpSafeAssetSave(Data); }))
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("%s is created and enabled, but its "
-			"GameFeatureData asset could not be made and saved, so no game feature runs from it.%s%s"), *Name, MakeError.IsEmpty() ? TEXT("") : TEXT(" "), *MakeError),
+			"GameFeatureData asset could not be made and saved, so no game feature runs from it.%s%s%s"), *Name, MakeError.IsEmpty() ? TEXT("") : TEXT(" "), *MakeError, *Scanned),
 			TEXT("GAME_FEATURE_FAILED"));
 		return true;
 	}
@@ -181,8 +204,8 @@ bool HandleCreatePlugin(UEngineWireSubsystem* Self, const FString& RequestId, co
 		Result->SetStringField(TEXT("gameFeatureData"), Root + Name);
 	}
 	Self->SendAutomationResponse(RequestingSocket, RequestId, true, FString::Printf(
-		TEXT("Created %s and enabled it in the project; its assets go under %s.%s"), *Name, *Root,
-		GameFeatures ? TEXT(" It is a game feature plugin, activating now (list_game_features shows its state).") : TEXT("")), Result);
+		TEXT("Created %s and enabled it in the project; its assets go under %s.%s%s"), *Name, *Root,
+		GameFeatures ? TEXT(" It is a game feature plugin, activating now (list_game_features shows its state).") : TEXT(""), *Scanned), Result);
 	return true;
 }
 

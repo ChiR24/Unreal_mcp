@@ -188,7 +188,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       changed: { type: 'boolean', description: 'False when the plugin was already in the requested state and nothing was written.' },
       referenceUpdated: { type: 'boolean', description: 'True when the plugin was on already and only its project file reference was brought up to date (its platforms or marketplace link).' },
       restartRequired: { type: 'boolean', description: 'True when this editor loads or drops the plugin only at its next start; a packaged game takes the project file as it is when it builds.' },
-      bridgePlugins: { type: 'array', items: { type: 'string' }, description: 'EngineWire\'s bridge plugins enabled with it (the ones whose actions link this plugin); absent when none was switched.' },
+      bridgePlugins: { type: 'array', items: { type: 'string' }, description: 'EngineWire\'s bridge plugins enabled with it (the ones whose actions link this plugin), for the editor only, so they bring nothing into a packaged game; absent when none was switched.' },
       bridgesLeftOff: {
         type: 'array',
         items: { type: 'object', properties: { bridge: { type: 'string' }, missingPlugins: { type: 'array', items: { type: 'string' } } }, required: ['bridge', 'missingPlugins'], additionalProperties: false },

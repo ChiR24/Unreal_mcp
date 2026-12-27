@@ -56,6 +56,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Recording for undo** (`FMcpOwnTransaction::Record`) in place of `Modify(false)`: the package is recorded with the object, which the engine does only once it was marked inside a step.
 - **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` releases unused saved meshes after import preflight without clearing undo history. Reading a level leaves dirty packages alone.
 - **Bridges in finished copies** (`EngineWireZoneGraph.Build.cs`): the Mass modules load late on Windows, as their plugins are optional to it.
+- **Bridge switch** (`McpSwitchPluginBridges`): a bridge's project reference is limited to the Editor target, and an enable reads the plugin list again first.
 - **Compiling** on every engine version, one file at a time: the headers some files left to their neighbours (hit result, material domain, channel proxy, the constants UE 5.0 lacks), a constant read in a lambda (`McpTextEdits.cpp`), code clang never reaches (`McpFileAccess.cpp`).
 
 ## [0.6.1-beta-d] - 2026-12-25

@@ -159,6 +159,10 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
     return true;
   }
 
+  if (bEnable) {
+    // A plugin folder put into the project while this editor runs is in no list yet: it, or a bridge, took a restart to be found.
+    PluginManager.RefreshPluginsList();
+  }
   TSharedPtr<IPlugin> Plugin = PluginManager.FindPlugin(PluginName);
   if (!Plugin.IsValid()) {
     Self->SendAutomationError(
