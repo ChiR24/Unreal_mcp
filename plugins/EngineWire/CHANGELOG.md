@@ -51,6 +51,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
 - **Missing values** (`McpMaskSecretsDeep`): an empty pointer in a reply, or a number without end, becomes null before the JSON writer gets it.
 - **Reimport** (`McpAssetReimport.cpp`): what `OnPostReimport` tells of is reimported; `FReimportManager::Reimport` is true for an import that made nothing.
+- **Undone Blueprints** (`Safety/Undo`): after each undo every loaded Blueprint is put back on the list of those it uses (`CachedDependents`), which the engine undoes with the Blueprint; a compile repairs the code of those on it alone.
 - **Bones of a mesh** (`get_skeleton_info`): its own, not those its skeleton keeps from meshes merged into it before.
 - **Recording for undo** (`FMcpOwnTransaction::Record`) in place of `Modify(false)`: the package is recorded with the object, which the engine does only once it was marked inside a step.
 - **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` lets go of saved meshes nothing uses as an import begins; past half the machine's memory the history goes too where it is what holds one, and the reply says so.

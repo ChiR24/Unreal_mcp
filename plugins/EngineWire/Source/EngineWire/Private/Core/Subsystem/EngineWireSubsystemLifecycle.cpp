@@ -25,6 +25,7 @@
 #include "Foundation/McpLiveStateRevisionTracker.h"
 #include "Foundation/McpReadinessState.h"
 #include "Foundation/Reflect/McpEngineRoles.h"
+#include "Safety/Undo/McpUndoneBlueprints.h"
 #include "Framework/Application/SlateApplication.h"
 
 void UEngineWireSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -113,6 +114,7 @@ void UEngineWireSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     // registered handlers and installed the ticker. Readiness is a POSITIVE
     // observation: the early commandlet return above leaves it false.
     McpWorldTickTimer::Start();
+    McpUndoneBlueprints::Watch();
     FMcpReadinessState::Get().SetEditorReady(true);
 
     UE_LOG(
@@ -130,6 +132,7 @@ void UEngineWireSubsystem::Deinitialize()
     }
     FMcpReadinessState::Get().Reset();
     McpWorldTickTimer::Stop();
+    McpUndoneBlueprints::Unwatch();
     StopAcceptingAutomationRequests();
     McpStopLiveStateTracking();
     // An open restore point holds lambdas on engine delegates that outlive this module.
