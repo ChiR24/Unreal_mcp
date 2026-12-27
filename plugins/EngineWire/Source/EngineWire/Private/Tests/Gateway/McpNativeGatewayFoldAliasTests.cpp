@@ -2,6 +2,7 @@
 // (legacyIds[n].aliases), so McpRequestedLegacyAction names the pair and its pins and dispatch apply as they do for the
 // old name: blueprint.add_component_to_blueprint (add_scs_component's) was refused for the selector edit_scs requires.
 
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "MCP/DynamicTools/McpDynamicToolManager.h"
 #include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
 #include "MCP/Execute/McpNativeGatewayReceipt.h"
@@ -163,6 +164,11 @@ bool FMcpNativeFoldAliasTest::RunTest(const FString& Parameters)
 	const FMcpCapabilityRecord* Fits = McpRecordFitting(FString(), FinderParams);
 	TestEqual(TEXT("the finder's params alone fit inspect_graph"), Fits ? Fits->Id : FString(), FString(TEXT("blueprint.inspect_graph")));
 	TestNull(TEXT("params many capabilities take fit none"), McpRecordFitting(FString(), Shared));
+	FMcpDynamicToolManager Configure;
+	Configure.Initialize(FMcpToolRegistry::Get(), true);
+	const TSharedPtr<FJsonObject> Unknown = Configure.HandleAction(TEXT("get_active_tasks"), MakeShared<FJsonObject>(), nullptr);
+	TestTrue(TEXT("an unknown configure action is answered with those there are, and a call to make next: ") + GetJsonStringField(Unknown, TEXT("error")),
+		GetJsonStringField(Unknown, TEXT("error")).Contains(TEXT("get_task_result")) && Unknown->HasField(TEXT("nextCall")));
 	return true;
 }
 

@@ -2,6 +2,8 @@
 #include "Core/Security/McpConsentWindows.h"
 #include "MCP/Extensions/McpExtensions.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "MCP/Execute/McpNativeGatewayCanonicalRecords.h"
+#include "MCP/Gateway/McpNativeGatewayGuidance.h"
 #include "MCP/Primitives/McpPromptRender.h"
 #include "MCP/RemoteAccess/McpRemoteAccess.h"
 #include "MCP/Registry/McpToolRegistry.h"
@@ -128,9 +130,13 @@ TSharedPtr<FJsonObject> FMcpDynamicToolManager::HandleAction(
 		return Result;
 	}
 
+	// As execute answers it: get_active_tasks was sent back to describe the tool, where get_task_result lists the tasks.
+	const FString Own = TEXT("manage_tools");
+	const TArray<FString> Actions = FMcpCanonicalRecordIndex::Get().GetLegacyActionsForTool(Own);
+	const FMcpUnknownActionGuide Guide = GatewayGuideUnknownAction(Own, Action, Actions, {});
 	auto Err = MakeShared<FJsonObject>();
 	Err->SetBoolField(TEXT("success"), false);
-	Err->SetStringField(TEXT("error"),
-		FString::Printf(TEXT("Unknown action: %s. Describe the tool manage_tools to list its actions."), *Action));
+	Err->SetStringField(TEXT("error"), FString::Printf(TEXT("Unknown action: %s.%s Its actions: %s."), *Action, *Guide.Hint, *FString::Join(Actions, TEXT(", "))));
+	if (Guide.NextCall.IsValid()) Err->SetObjectField(TEXT("nextCall"), Guide.NextCall);
 	return Err;
 }
