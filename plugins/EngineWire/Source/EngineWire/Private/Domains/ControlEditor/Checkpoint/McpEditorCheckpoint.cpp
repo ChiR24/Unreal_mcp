@@ -142,8 +142,8 @@ void Rollback(UEngineWireSubsystem* Self, TSharedPtr<FMcpBridgeWebSocket> Socket
     Result->SetArrayField(TEXT("undone"), Undone);
     const bool bAll = Undone.Num() == Steps.Num();
     Self->SendAutomationResponse(Socket, RequestId, bAll,
-        FString::Printf(TEXT("Undid %d of %d step(s) back to restore point '%s'. Assets created since stay until deleted; "
-                             "saved files keep what was saved."), Undone.Num(), Steps.Num(), *Point.Label),
+        FString::Printf(TEXT("Undid %d of %d step(s) back to restore point '%s'. Assets created since stay until deleted%s."), Undone.Num(), Steps.Num(), *Point.Label,
+                        Point.Run.IsEmpty() ? TEXT("; saved files keep what was saved") : TEXT("")), // a script saves again what it took back whole
         Result, bAll ? FString() : FString(TEXT("UNDO_FAILED")));
 }
 } // namespace
