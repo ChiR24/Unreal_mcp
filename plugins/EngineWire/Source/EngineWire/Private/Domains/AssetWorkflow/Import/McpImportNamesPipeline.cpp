@@ -163,6 +163,15 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
     // already, or was told to overwrite it, and renames the asset its reply is about to it after the import. Any other
     // place this import writes must be free, or hold what overwrite may replace.
     TSet<FString> Claimed{Destination.Package()};
+    // Both, as Interchange's own clash renaming does: a texture node's asset name, any other node's label.
+    auto Rename = [&Claimed](FPlace& Place, const FString& Name) {
+        Place.Name = Name;
+        Claimed.Add(Place.Package());
+        Place.Node->SetDisplayLabel(Name);
+        Place.Node->SetAssetName(Name);
+    };
+    // All that comes in is the asset the call names, whatever the file calls it: a single movement, written over in place.
+    if (Places.Num() == 1) Rename(Places[0], FPlace::NameIn(Places[0].Folder, PrimaryName));
     int32 Primary = INDEX_NONE;
     for (int32 Index = 0; Index < Places.Num(); ++Index)
     {
@@ -174,13 +183,6 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
     auto Keeps = [this, &Claimed](const FPlace& Place) {
         const FString Package = Place.Package();
         return !Claimed.Contains(Package) && (!McpImportNames::Taken(Package) || (bOverwrite && McpImportNames::MadeByNode(Place, SourceFile)));
-    };
-    // Both, as Interchange's own clash renaming does: a texture node's asset name, any other node's label.
-    auto Rename = [&Claimed](FPlace& Place, const FString& Name) {
-        Place.Name = Name;
-        Claimed.Add(Place.Package());
-        Place.Node->SetDisplayLabel(Name);
-        Place.Node->SetAssetName(Name);
     };
     auto Wanted = [this](const FPlace& Place) { return PrimaryName + TEXT("_") + Place.Node->GetAssetName(); };
     // With overwrite, the free name an earlier import of this same file gave the asset (its own place was taken then):

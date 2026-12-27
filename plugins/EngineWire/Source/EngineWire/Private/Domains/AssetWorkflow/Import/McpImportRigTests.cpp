@@ -16,8 +16,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportMovementsTest, "EngineWire.AssetWorkf
 namespace
 {
 // A strip two metres high as a glTF file, skinned to two bones: Hip, and Arm a metre above it. Two movements of a second move the Arm
-// and put it back: Lift raises it by a metre, Turn turns it by a quarter.
-FString McpMovingStrip()
+// and put it back: Lift raises it by a metre, Turn turns it by a quarter. bBoth false: Turn is not in the file.
+FString McpMovingStrip(bool bBoth)
 {
     const float Places[] = {0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 2, 0}, Normals[] = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
     const uint8 Joints[] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
@@ -46,9 +46,9 @@ FString McpMovingStrip()
 "nodes":[{"name":"Strip","mesh":0,"skin":0},{"name":"Hip","children":[2]},{"name":"Arm","translation":[0,1,0]}],
 "meshes":[{"name":"Strip","primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"JOINTS_0":2,"WEIGHTS_0":3},"indices":4}]}],
 "skins":[{"joints":[1,2],"inverseBindMatrices":5,"skeleton":1}],
-"animations":[{"name":"Lift","samplers":[{"input":6,"output":7}],"channels":[{"sampler":0,"target":{"node":2,"path":"translation"}}]},
-{"name":"Turn","samplers":[{"input":6,"output":8}],"channels":[{"sampler":0,"target":{"node":2,"path":"rotation"}}]}],
-"accessors":[)")) + FString::Join(Accessors, TEXT(",")) + TEXT("],\"bufferViews\":[") + FString::Join(Views, TEXT(",")) +
+"animations":[{"name":"Lift","samplers":[{"input":6,"output":7}],"channels":[{"sampler":0,"target":{"node":2,"path":"translation"}}]})")) + (bBoth ? TEXT(R"(,
+{"name":"Turn","samplers":[{"input":6,"output":8}],"channels":[{"sampler":0,"target":{"node":2,"path":"rotation"}}]})") : TEXT("")) + TEXT(R"(],
+"accessors":[)") + FString::Join(Accessors, TEXT(",")) + TEXT("],\"bufferViews\":[") + FString::Join(Views, TEXT(",")) +
         FString::Printf(TEXT("],\"buffers\":[{\"byteLength\":%d,\"uri\":\"data:application/octet-stream;base64,"), Bytes.Num()) + FBase64::Encode(Bytes) + TEXT("\"}]}");
 }
 } // namespace
@@ -60,12 +60,14 @@ bool FMcpImportMovementsTest::RunTest(const FString& Parameters)
     (void)Parameters;
     if (!McpRequireIsolatedTest(*this)) return false;
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
-    const FString File = FPaths::ProjectSavedDir() / TEXT("SK_") + Daily->Name + TEXT(".gltf");
-    TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpMovingStrip(), *File));
+    const FString File = FPaths::ProjectSavedDir() / TEXT("SK_") + Daily->Name + TEXT(".gltf"), Single = FPaths::ProjectSavedDir() / TEXT("One_") + Daily->Name + TEXT(".gltf");
+    TestTrue(TEXT("the files are written"), FFileHelper::SaveStringToFile(McpMovingStrip(true), *File) && FFileHelper::SaveStringToFile(McpMovingStrip(false), *Single));
     Daily->Start(TEXT(R"((let body (asset.import :sourcePath "Saved/SK_DAILY.gltf" :destinationPath "/Game/DAILY/SK_DAILY.SK_DAILY" :importAnimations false :createPhysicsAsset false :nanite true))
 (let moves (asset.import :sourcePath "Saved/SK_DAILY.gltf" :destinationPath "/Game/DAILY/Moves" :skeletonPath body.skeleton))
-(return (list (try body.takes 0) moves.takes body.mesh.triangles (len body.mesh.materials) body.physicsAsset moves.assetPath)))"));
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
+(let one (asset.import :sourcePath "Saved/One_DAILY.gltf" :destinationPath "/Game/DAILY/A_Up.A_Up" :skeletonPath body.skeleton))
+(let again (asset.import :sourcePath "Saved/One_DAILY.gltf" :destinationPath "/Game/DAILY/A_Up.A_Up" :skeletonPath body.skeleton :overwrite true))
+(return (list (try body.takes 0) moves.takes body.mesh.triangles (len body.mesh.materials) one.assetPath again.assetPath body.physicsAsset moves.assetPath)))"), {TEXT("asset.import")});
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, Single, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 90.0)
         {
@@ -74,12 +76,15 @@ bool FMcpImportMovementsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("both imports answer"), Daily->IsDone());
         const FString Said = Daily->Finish();
         IFileManager::Get().Delete(*File, false, true, true);
+        IFileManager::Get().Delete(*Single, false, true, true);
         if (Daily->bOff)
         {
             return true;
         }
         const FString Folder = TEXT("/Game/") + Daily->Name;
         TestTrue(TEXT("the figure comes without its movements and with no physics asset, then the two of them alone; it has two triangles and a slot: ") + Said, Said.StartsWith(TEXT("0 2 2 1 ")) && !Said.Contains(TEXT("_Physics")));
+        const FString Up = Folder + TEXT("/A_Up");
+        TestTrue(TEXT("a single movement takes the name the call gives, and is written over there"), Said.Contains(FString::Printf(TEXT(" %s %s "), *Up, *Up)));
         TestEqual(TEXT("nothing else of the file lies beside them"), McpAssetPathsIn(Folder / TEXT("Moves")).Num(), 2);
         const USkeletalMesh* const Figure = Daily->Asset<USkeletalMesh>(TEXT("SK_"));
         TestEqual(TEXT("the figure is built for Nanite, as the call asked, where the project's shader formats have it"), McpAssetNanite::HasData(Figure), McpAssetNanite::IsTargeted());
