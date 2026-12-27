@@ -256,7 +256,7 @@ struct FGraphPlan
     TArray<int32> Forms;
     TArray<UEdGraphNode*> Entries;
     TArray<UEdGraphNode*> Old;
-    // Each Old node's id as read_graph_as_code prints it, for the nodes a refused write would have removed.
+    // Each Old node's id as read_graph_as_code prints it, for the nodes a refused write would have removed; none for a greyed-out one.
     TMap<const UEdGraphNode*, FString> OldIds;
     // Old-body nodes the code kept by their ids (BuildForms takes them out of Old).
     int32 Kept = 0;
@@ -290,6 +290,13 @@ void PureCastAsValue(UEdGraphNode* Node, bool bValue);
 /** Among Menu's entries sharing Found's id, the one whose node takes First's object class (its target, else its first
  *  object parameter); Found when First is no object or none takes it (McpGraphCodeLoadNamed.cpp). */
 const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self = nullptr);
+/** Of the calls to a parent's own version of an event or function (|Parent:Tick), those Titles names, which no node menu offers. */
+TArray<FMenuEntry> ParentCalls(const UBlueprint* Blueprint, const TSet<FString>& Titles);
+/** The parents' events Blueprint has a version of its own of. The greyed-out ones a new graph comes with are none. */
+TSet<FName> OwnEvents(const UBlueprint* Blueprint);
+/** What to say of those it has beyond Before whose parent is a Blueprint that has one too, and that call none: that one no longer
+ *  runs here (Parents/McpGraphCodeParents.cpp); empty for none. */
+FString ParentsCutOff(const UBlueprint* Blueprint, const TSet<FName>& Before);
 /** The runtime check of what Forms write: run_play_tests with assertions `logged "<text>" >= 1` for each literal a PrintString
  *  in an (event ...) form prints (at most 8), so the logic is seen to run in the game and not only to compile; null when
  *  the code prints no literal (McpGraphCodeWriteValues.cpp). With none of Blueprint's actors in the open level, the check

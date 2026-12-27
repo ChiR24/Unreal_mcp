@@ -239,7 +239,11 @@ bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError)
         if (Node && !Kept.Contains(At) && !IsEntry(Read.Nodes[At]))
         {
             Plan.Old.Add(Node);
-            Plan.OldIds.Add(Node, Ids.FindRef(Read.Nodes[At].Guid));
+            // Nobody placed a greyed-out node of a new graph, and it does not run. Told now: a wire to its event makes it a real one.
+            if (!Node->IsAutomaticallyPlacedGhostNode())
+            {
+                Plan.OldIds.Add(Node, Ids.FindRef(Read.Nodes[At].Guid));
+            }
         }
     }
     return true;
@@ -254,9 +258,10 @@ TArray<TSharedPtr<FJsonValue>> RemovalRows(const TArray<FGraphPlan>& Plans)
         {
             // A value node (no exec pin) is an argument the code makes again from its inline expression, and an old
             // return node is still in Old only when the code makes its own (return ...): both are remade, not removed. A
-            // reroute is no statement: the code reads through it and wires past it, so it never carries an id to keep.
+            // reroute is no statement: the code reads through it and wires past it, so it never carries an id to keep. A
+            // greyed-out node of a new graph has none (PlanGraph).
             const bool bRuns = Node->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin && Pin->PinType.PinCategory == UEdGraphSchema_K2::PC_Exec; });
-            if (!bRuns || Node->IsA<UK2Node_FunctionResult>() || Node->IsA<UK2Node_Knot>())
+            if (!bRuns || Node->IsA<UK2Node_FunctionResult>() || Node->IsA<UK2Node_Knot>() || !Plan.OldIds.Contains(Node))
             {
                 continue;
             }

@@ -123,6 +123,7 @@ void FTranspiler::FollowMenu()
         bMenuTaken = true;
         Candidates.RemoveAll(IsOwn);
         Menu = MenuEntries(Blueprint, Graph, Candidates, Titles); // everybody else's, which no write here changes: asked once
+        Menu.Append(ParentCalls(Blueprint, Titles));
     }
     TArray<FMenuEntry> Mine;
     for (int32 At = 0; Own && At < Own->Num(); ++At)

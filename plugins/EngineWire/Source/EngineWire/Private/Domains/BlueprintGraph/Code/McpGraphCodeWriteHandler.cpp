@@ -133,6 +133,7 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     if (!Before.bRecoveryReady) {
         return Refuse(TEXT("Could not preserve the prior Blueprint. No code was written."), TEXT("BACKUP_FAILED"));
     }
+    const TSet<FName> Overridden = OwnEvents(Blueprint);
     // After the snapshot: a dirty Blueprint compiles there, and spawners gathered before name its old skeleton's members
     // (FollowMenu reads the Blueprint's own again for the same reason).
     TArray<FMenuEntry> Candidates = MenuCandidates(Titles);
@@ -249,6 +250,10 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     if (Taken.Num() > 0)
     {
         McpHandlerUtils::AppendWarning(Result, FString::Join(Taken, TEXT(", ")) + TEXT(" by now, and was taken so: values are numbered anew each time the code is read."));
+    }
+    if (const FString Lost = ParentsCutOff(Blueprint, Overridden); !Lost.IsEmpty())
+    {
+        McpHandlerUtils::AppendWarning(Result, Lost);
     }
     Result->SetNumberField(TEXT("created"), Made.Num() - Kept);
     Result->SetNumberField(TEXT("kept"), Kept);

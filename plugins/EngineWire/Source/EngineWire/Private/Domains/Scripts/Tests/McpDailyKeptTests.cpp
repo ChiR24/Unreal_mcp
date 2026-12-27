@@ -1,5 +1,5 @@
-// McpDailyKeptTests.cpp — calls that say they kept something, held to it (McpDailyCalls.h): the row a list is drawn with, and
-// Blueprints refreshed together of which one no longer compiles.
+// McpDailyKeptTests.cpp — calls that say they kept something, held to it (McpDailyCalls.h): the row a list is drawn with,
+// Blueprints refreshed together of which one no longer compiles, and what a parent does in an event its child has too.
 
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
@@ -15,6 +15,37 @@
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyListRowsTest, "EngineWire.Daily.ListRows", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyRefreshedTest, "EngineWire.Daily.Refreshed", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyParentsTest, "EngineWire.Daily.Parents", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A new child comes with greyed-out nodes for its parent's Tick, which are nobody's work. Its own Tick then runs in place of the
+// parent's: told once, with the statement that runs both, which no node menu offers and code can write.
+bool FMcpDailyParentsTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    FMcpDaily Daily(*this);
+    const FString Alone = Daily.Run(TEXT(R"ew(
+(let lead (blueprint.create :name "BP_DAILY" :savePath "/Game/DAILY" :parentClass "Actor"))
+(blueprint.edit_variable :edit "add_variable" :blueprintPath lead.blueprintPath :variableName "Beat" :variableType "Float" :defaultValue 0)
+(blueprint.write_graph_from_code :blueprintPath lead.blueprintPath :code "(event EventTick (DeltaSeconds)\n  (Variables|Default|SetBeat (+ (Variables|Default|GetBeat) DeltaSeconds)))")
+(let walk (blueprint.create :name "ROW_DAILY" :savePath "/Game/DAILY" :parentClass lead.blueprintPath))
+(let own (blueprint.write_graph_from_code :blueprintPath walk.blueprintPath :code "(event EventTick (DeltaSeconds)\n  (Development|PrintString \"step\"))"))
+(return (list own.compilerStatus (contains own.code "Parent:")))
+)ew"));
+    if (Daily.bOff)
+    {
+        return true;
+    }
+    TestEqual(TEXT("written, and the parent's is not called"), Alone, FString(TEXT("UpToDate 0")));
+    const auto Told = [&Daily] { return FString::Join(Daily.Warnings, TEXT(" ")); };
+    TestTrue(TEXT("which is said: ") + Told(), Told().Contains(FString::Printf(TEXT("(|Parent:Tick DeltaSeconds) runs BP_%s's"), *Daily.Name)));
+    TestEqual(TEXT("the call is one new node, and stays in the next change"), Daily.Run(TEXT(R"ew(
+(let both (blueprint.write_graph_from_code :blueprintPath "/Game/DAILY/ROW_DAILY" :graphName "EventGraph" :edits (list (obj :find "(Development|PrintString" :replaceWith "(|Parent:Tick DeltaSeconds)\n  (Development|PrintString"))))
+(let next (blueprint.write_graph_from_code :blueprintPath "/Game/DAILY/ROW_DAILY" :graphName "EventGraph" :edits (list (obj :find "\"step\"" :replaceWith "\"on\""))))
+(return (list both.compilerStatus both.created (contains both.code "(|Parent:Tick DeltaSeconds)") next.compilerStatus next.created (contains next.code "(|Parent:Tick DeltaSeconds)")))
+)ew")), FString(TEXT("UpToDate 1 1 UpToDate 0 1")));
+    TestFalse(TEXT("and nothing is lost any more: ") + Told(), Told().Contains(TEXT("no longer runs")));
+    return true;
+}
 
 bool FMcpDailyListRowsTest::RunTest(const FString& Parameters)
 {
