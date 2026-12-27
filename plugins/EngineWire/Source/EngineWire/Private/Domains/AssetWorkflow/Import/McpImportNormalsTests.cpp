@@ -204,7 +204,8 @@ bool FMcpImportOverDeletedTest::RunTest(const FString& Parameters)
 }
 
 // With materialPrefix a file's Rust is the project's MI_Rust: on a mesh made new and on one written over, which the importer
-// leaves its old materials. The file's own Rust is not made then, nor its texture; Foo bar, which the project has not, is. And
+// leaves its old materials. A slot somebody gave another material keeps that through the next import. The file's own Rust is
+// not made then, nor its texture; Foo bar, which the project has not, is. And
 // folder.name is that name in the folder: taken by its package it made an asset beside the folder, called as the folder is.
 bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
 {
@@ -212,7 +213,10 @@ bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     const FString File = FPaths::ProjectSavedDir() / TEXT("SM_") + Daily->Name + TEXT(".gltf");
     TestTrue(TEXT("the file is written"), FFileHelper::SaveStringToFile(McpLeaningPlate(true), *File));
-    Daily->Start(TEXT(R"ew((material.create_material :kind "material" :name "MI_Rust" :path "/Game/DAILY/Mats")
+    Daily->Start(TEXT(R"ew((for name (list "MI_Rust" "Chosen") (material.create_material :kind "material" :name name :path "/Game/DAILY/Mats"))
+(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Kept/SM_DAILY.SM_DAILY" :materialPrefix "/Game/DAILY/Mats/MI_")
+(asset.process_asset :process "mesh_materials" :assetPath "/Game/DAILY/Kept/SM_DAILY" :materials (list (obj :slot "Rust" :materialPath "/Game/DAILY/Mats/Chosen")))
+(asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Kept/SM_DAILY.SM_DAILY" :overwrite true :materialPrefix "/Game/DAILY/Mats/MI_")
 (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Old/SM_DAILY.SM_DAILY")
 (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/Old/SM_DAILY.SM_DAILY" :overwrite true :materialPrefix "/Game/DAILY/Mats/MI_")
 (let boxed (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/New/SM_DAILY.SM_DAILY" :materialPrefix "/Game/DAILY/Mats/MI_" :collisionType "box"))
@@ -225,10 +229,10 @@ bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
         {
             return false;
         }
-        TestEqual(TEXT("four imports, one with a box and one with no collision, and one refused that names an asset in another"), Daily->IsDone() ? Daily->Finish() : FString(), FString(Daily->bOff ? TEXT("") : TEXT("through refused 1 0")));
+        TestEqual(TEXT("six imports, one with a box and one with no collision, and one refused that names an asset in another"), Daily->IsDone() ? Daily->Finish() : FString(), FString(Daily->bOff ? TEXT("") : TEXT("through refused 1 0")));
         const FString Root = TEXT("/Game/") + Daily->Name;
         TestTrue(TEXT("folder.name goes into the folder, not beside it"), Daily->bOff || (FPackageName::DoesPackageExist(Root + TEXT("/New/SM_In")) && !FPackageName::DoesPackageExist(Root + TEXT("/New")) && !FPackageName::DoesPackageExist(Root + TEXT("/NoFolder"))));
-        for (const TCHAR* Folder : {TEXT("/Old"), TEXT("/New")})
+        for (const TCHAR* Folder : {TEXT("/Old"), TEXT("/New"), TEXT("/Kept")})
         {
             const UStaticMesh* Mesh = Daily->bOff ? nullptr : LoadObject<UStaticMesh>(nullptr, *(Root + Folder + TEXT("/SM_") + Daily->Name));
             FString Worn;
@@ -236,7 +240,8 @@ bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
             {
                 Worn += (Slot.MaterialInterface ? Slot.MaterialInterface->GetPathName().RightChop(Root.Len()) : TEXT("none")) + TEXT(" ");
             }
-            TestEqual(FString(TEXT("what the mesh wears in ")) + Folder, Worn, FString::Printf(TEXT("/Mats/MI_Rust.MI_Rust %s/Foo_bar.Foo_bar "), Folder));
+            const TCHAR* const Rust = FCString::Strcmp(Folder, TEXT("/Kept")) == 0 ? TEXT("Chosen.Chosen") : TEXT("MI_Rust.MI_Rust");
+            TestEqual(FString(TEXT("what the mesh wears in ")) + Folder, Worn, FString::Printf(TEXT("/Mats/%s %s/Foo_bar.Foo_bar "), Rust, Folder));
         }
         TestTrue(TEXT("without the option the file's own are made"), FPackageName::DoesPackageExist(Root + TEXT("/Old/Rust")) && FPackageName::DoesPackageExist(Root + TEXT("/Old/RustMap")));
         TestFalse(TEXT("with it no Rust"), FPackageName::DoesPackageExist(Root + TEXT("/New/Rust")));

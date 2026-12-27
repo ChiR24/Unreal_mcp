@@ -51,7 +51,8 @@ namespace McpImportMaterials
  *  the names the project has none for, whose materials the import makes as ever. */
 void Use(UInterchangeBaseNodeContainer& Nodes, const FString& Prefix, TArray<FString>& OutNone);
 
-/** Once a mesh is made: its slots take the project's materials. The importer leaves a mesh written over its old ones. */
+/** Once a mesh is made: its slots take the project's materials. The importer leaves a mesh written over its old ones; so does
+ *  this one that somebody gave it: hands that wave and ice that slides came back as plain paint after each new version. */
 void Dress(UObject* Mesh, const FString& Prefix);
 } // namespace McpImportMaterials
 #endif

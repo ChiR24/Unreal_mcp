@@ -14,6 +14,8 @@
 #include "InterchangePipelineBase.h"
 #include "InterchangeProjectSettings.h"
 #include "InterchangeSourceData.h"
+#include "MaterialDomain.h"
+#include "Materials/Material.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "Nodes/InterchangeBaseNodeContainer.h"
@@ -76,13 +78,20 @@ void Use(UInterchangeBaseNodeContainer& Nodes, const FString& Prefix, TArray<FSt
     }
 }
 
+// Whether somebody gave a slot this material: neither the engine's stand-in nor one an import made, which notes its file.
+static bool IsChosen(const UMaterialInterface* Material)
+{
+    return Material && !Material->AssetImportData && Material != UMaterial::GetDefaultMaterial(MD_Surface);
+}
+
 void Dress(UObject* Mesh, const FString& Prefix)
 {
     const auto InSlots = [&Prefix](auto& Slots)
     {
         for (auto& Slot : Slots)
         {
-            if (UMaterialInterface* Own = Find(Prefix, Slot.MaterialSlotName.ToString()))
+            UMaterialInterface* Own = IsChosen(Slot.MaterialInterface) ? nullptr : Find(Prefix, Slot.MaterialSlotName.ToString());
+            if (Own)
             {
                 Slot.MaterialInterface = Own;
             }
