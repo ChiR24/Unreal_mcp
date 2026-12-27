@@ -148,7 +148,10 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (let page (asset.list :path "/Engine/BasicShapes" :limit 5000))
 (return (list (len (filter a named.actors (> (len a.properties) 0))) (len (filter a shaped.actors (== a.label "DAILY_B"))) (len found.functions) (len first.location) (> (len page.assets) 4)))
 )ew")), FString(TEXT("5 1 1 3 1")));
-        TestEqual(TEXT("a material and a mesh by their full path, a component named beside its property, one line without a list and its ends as lists"), Daily.Run(TEXT(R"ew(
+        TestEqual(TEXT("a material and a mesh by their full path, a component named beside its property, one line without a list and its ends as lists, a camera's own property at its spawn"), Daily.Run(TEXT(R"ew(
+(control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.CameraActor" :actorName "DAILY_E" :location (list 0 3000 500000) :properties (obj :AutoActivateForPlayer "Player0" :bVisible false))
+(let whose (inspect.get_property :actorName "DAILY_E" :propertyName "AutoActivateForPlayer").value)
+(let seen (inspect.get_property :actorName "DAILY_E" :componentName "SceneComponent" :propertyName "bVisible").value)
 (material.create_material :materialPath "/Game/DAILY/M_DAILY_2" :twoSided true)
 (material.set_material_property :materialProperty "blend_mode" :materialPath "/Game/DAILY/M_DAILY_2" :blendMode "Masked")
 (let cube (inspect.inspect_object :objectKind "mesh" :meshPath "/Engine/BasicShapes/Cube.Cube"))
@@ -156,8 +159,8 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (inspect.set_property :blueprintPath "/Game/DAILY/BP_DAILY" :componentName "Shape" :propertyName "BoundsScale" :value 3)
 (let own (inspect.get_property :blueprintPath "/Game/DAILY/BP_DAILY" :componentName "Shape" :propertyNames (list "BoundsScale" "Shape.CachedMaxDrawDistance")).properties)
 (let down (nth (inspect.raycast_world :start (list 100 0 500200) :end (list 100 0 499900)).hits 0))
-(return (list (asset.query_asset :lookup "exists" :assetPath "/Game/DAILY/M_DAILY_2").exists cube.materialSlotCount own.0.value (len own) (== down.actorName "DAILY_B") (round down.location.z)))
-)ew")), FString(TEXT("1 1 3 2 1 500000")));
+(return (list (asset.query_asset :lookup "exists" :assetPath "/Game/DAILY/M_DAILY_2").exists cube.materialSlotCount own.0.value (len own) (== down.actorName "DAILY_B") (round down.location.z) (contains (str whose) "Player0") seen))
+)ew")), FString(TEXT("1 1 3 2 1 500000 1 0")));
     }
     return true;
 }

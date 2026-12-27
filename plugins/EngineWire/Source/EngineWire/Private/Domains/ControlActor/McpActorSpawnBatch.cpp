@@ -149,6 +149,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawnBatch(
     // set_blueprint_variables. An empty object sets nothing and is not a
     // failure: generated layouts emit `variables: {}` for plain items, and the
     // whole batch used to come back SPAWN_BATCH_INCOMPLETE with every actor placed.
+    McpSortSpawnProperties(Actor, Item);
     const TSharedPtr<FJsonObject> *VariablesObj = nullptr;
     if (Item->TryGetObjectField(TEXT("variables"), VariablesObj) && VariablesObj != nullptr &&
         (*VariablesObj)->Values.Num() > 0) {

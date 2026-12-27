@@ -5,6 +5,32 @@
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 
+void McpSortSpawnProperties(AActor *Actor, const TSharedPtr<FJsonObject> &Item) {
+  const TSharedPtr<FJsonObject> *Properties = nullptr, *Variables = nullptr;
+  USceneComponent *Root = Actor ? Actor->GetRootComponent() : nullptr;
+  if (!Actor || Item->HasField(TEXT("componentName")) || !Item->TryGetObjectField(TEXT("properties"), Properties)) {
+    return;
+  }
+  const TSharedRef<FJsonObject> Own = MakeShared<FJsonObject>();
+  if (Item->TryGetObjectField(TEXT("variables"), Variables)) {
+    Own->Values = (*Variables)->Values;
+  }
+  TArray<FString> Moved;
+  for (const auto &Pair : (*Properties)->Values) {
+    const FString Name(*Pair.Key);
+    void *Container = nullptr;
+    FString Path, Error;
+    if (!Own->HasField(Name) && Actor->GetClass()->FindPropertyByName(*Name) && !(Root && McpResolvePropertyPath(Root, Name, Container, Path, Error))) {
+      Own->SetField(Name, Pair.Value);
+      Moved.Add(Name);
+    }
+  }
+  for (const FString &Name : Moved) {
+    (*Properties)->RemoveField(Name);
+    Item->SetObjectField(TEXT("variables"), Own);
+  }
+}
+
 bool McpSpawnOneDressed(UEngineWireSubsystem &Bridge, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
                         const TSharedPtr<FMcpBridgeWebSocket> &Socket) {
   const auto Has = [&Payload](const TCHAR *Key) { return Payload->HasField(Key); };

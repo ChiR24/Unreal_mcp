@@ -24,7 +24,7 @@ struct FMcpDaily
     ~FMcpDaily()
     {
         bStops = false; // what takes the assets away is a script too
-        for (const TCHAR* End : {TEXT("_A"), TEXT("_B"), TEXT("_P"), TEXT("_Q"), TEXT("_S")})
+        for (const TCHAR* End : {TEXT("_A"), TEXT("_B"), TEXT("_E"), TEXT("_P"), TEXT("_Q"), TEXT("_S")})
         {
             if (AActor* Left = Actor<AActor>(End))
             {

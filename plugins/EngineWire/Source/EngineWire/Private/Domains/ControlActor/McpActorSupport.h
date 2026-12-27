@@ -52,6 +52,9 @@ void McpApplyComponentProperties(UActorComponent *Component, const TSharedPtr<FJ
 // A spawn_batch item's properties on the actor it spawned (its root component, or componentName); "" when every one
 // applied or none was given, else what did not.
 FString McpApplySpawnItemProperties(AActor *Actor, const TSharedPtr<FJsonObject> &Item);
+// An item's properties are its root component's, its variables the actor's own. One the component lacks and the actor has (a
+// camera's AutoActivateForPlayer) was refused in the component's name: it goes with the variables (McpActorSpawnOne.cpp).
+void McpSortSpawnProperties(AActor *Actor, const TSharedPtr<FJsonObject> &Item);
 // Answers a single spawn that carries variables, properties, a material or a parent (McpActorSpawnOne.cpp); false when it
 // carries none, and nothing was done.
 bool McpSpawnOneDressed(UEngineWireSubsystem &Bridge, const FString &RequestId, const TSharedPtr<FJsonObject> &Payload,
