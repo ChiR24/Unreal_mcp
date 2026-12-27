@@ -22,8 +22,8 @@ namespace WidgetAuthoringHelpers
 {
 static UWidgetBlueprint* LoadWidgetBlueprintRaw(const FString& WidgetPath)
 {
-    // A class path (WBP_X_C) names the generated class, not the Blueprint.
-    if (WidgetPath.EndsWith(TEXT("_C")))
+    // A class path (WBP_X_C) names the generated class, not the Blueprint, unless one is called so.
+    if (WidgetPath.EndsWith(TEXT("_C")) && (WidgetPath.Contains(TEXT(".")) || !McpAssetExists(McpCanonicalizeContentPath(WidgetPath, true))))
     {
         return nullptr;
     }

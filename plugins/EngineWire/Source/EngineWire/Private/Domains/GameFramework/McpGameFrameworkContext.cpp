@@ -106,7 +106,7 @@ bool RequireGameModePath(FActionContext& Context)
 UBlueprint* LoadBlueprintFromPath(const FString& BlueprintPath)
 {
     FString CleanPath = BlueprintPath;
-    if (CleanPath.EndsWith(TEXT("_C"))) return nullptr;
+    if (CleanPath.EndsWith(TEXT("_C")) && (CleanPath.Contains(TEXT(".")) || !McpAssetExists(CleanPath))) return nullptr; // a class, not a Blueprint of such a name
 
     UBlueprint* Blueprint = Cast<UBlueprint>(StaticLoadObject(UBlueprint::StaticClass(), nullptr, *CleanPath));
     if (Blueprint) return Blueprint;

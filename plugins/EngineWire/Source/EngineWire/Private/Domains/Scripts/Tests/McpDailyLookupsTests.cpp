@@ -120,8 +120,12 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (let plan (control_actor.fix_coplanar :nameFilter "DAILY_" :dryRun true))
 (return (list sunk.flagged plan.pairsFound (> (len plan.moved) 0) plan.actorsMoved plan.remainingPairs))
 )ew")), FString(TEXT("2 1 1 0 0")));
-        // The same said another way: a folder as path, a place as a list, a shader's inputs by their names alone.
+        // The same said another way: a folder as path, a place as a list, a shader's inputs by their names alone. And one of three
+        // Blueprints named _A, _B and _C, which is itself and no class of a BP_DAILY.
         TestEqual(TEXT("a Blueprint in its folder, a light at its place, a shader node with its input wired"), Daily.Run(TEXT(R"ew(
+(let third (blueprint.create :name "ROW_DAILY_C" :path "/Game/DAILY" :parentClass "Actor"))
+(inspect.inspect_class :className "/Game/DAILY/ROW_DAILY_C")
+(blueprint.create :name "ROW_DAILY_D" :path "/Game/DAILY" :parentClass "/Game/DAILY/ROW_DAILY_C")
 (let made (blueprint.create :name "BP_DAILY" :path "/Game/DAILY" :parentClass "Actor"))
 (manage_level.create_light :lightType "point" :name "DAILY_S" :location (list 10 20 500300) :rotation (list 0 45 0))
 (let at (control_actor.get_transform :actorName "DAILY_S"))

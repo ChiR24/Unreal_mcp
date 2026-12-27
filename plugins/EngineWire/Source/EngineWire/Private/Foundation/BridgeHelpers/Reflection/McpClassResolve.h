@@ -135,15 +135,17 @@ static inline UClass *ResolveClassByName(const FString &ClassNameOrPath) {
   // in the Asset Registry" and returned null - a scary error for a path that
   // resolved fine one line later. Ask for the class directly, and load the
   // owning Blueprint (the path without the suffix) when it is not in memory.
+  // One whose own name ends so (BP_Crate_C beside _A and _B) is itself first:
+  // it was never found.
   if (ClassNameOrPath.EndsWith(TEXT("_C")) && ClassNameOrPath.Contains(TEXT("/"))) {
     if (!McpHeldPath(ClassNameOrPath))
       return nullptr;
     if (UClass *Generated = FindObject<UClass>(nullptr, *ClassNameOrPath))
       return Generated;
-    if (UObject *Asset = McpLoadAsset(ClassNameOrPath.LeftChop(2))) {
-      if (UBlueprint *BP = Cast<UBlueprint>(Asset))
-        return BP->GeneratedClass;
-    }
+    UObject *const Named = McpLoadAsset(ClassNameOrPath);
+    UObject *const Asset = Named ? Named : McpLoadAsset(ClassNameOrPath.LeftChop(2));
+    if (UBlueprint *BP = Cast<UBlueprint>(Asset))
+      return BP->GeneratedClass;
     return LoadObject<UClass>(nullptr, *ClassNameOrPath);
   }
 
