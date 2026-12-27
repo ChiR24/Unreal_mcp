@@ -78,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Material batches** (`add_material_node` with `operations`): a parameter named by `parameterName` was called `Param`, and a `collection` was dropped, both unsaid. They reach the node, as a parameter's `defaultValue` does, and a field no step reads is refused before anything runs.
 - **The lines of a Blueprint's code with a word in them**: `read_graph_as_code` with `words` lists them over all its graphs, each with its graph and event.
 - **A child Blueprint's own event** in code can run its parent's too: `(|Parent:Tick DeltaSeconds)`, which the engine's node menu does not offer. A write that cuts the parent's off says so, and the greyed-out nodes of a new child no longer refuse one.
-- **`spawn` `properties`** take the actor's own as well, such as a camera's `AutoActivateForPlayer`.
+- **`spawn` `properties`** take the actor's own as well, such as a camera's `AutoActivateForPlayer`, and those of another component by its name (`CameraComponent.FieldOfView`), as the contract says.
 - **Blueprints whose name ends in `_C`** (a third beside `_A` and `_B`) are found. The ending was taken for that of a class.
 - **A wrong actor name** is answered with the nearest labels, by `inspect_object` too, where it named a search to send or nothing. `spawn_batch` names the meshes nearest a path that has none.
 - **Warnings**: a graph check's finding is told once, not at every edit of the Blueprint, and a script's unsaved assets once, at its end. A cast of the game mode read after a Delay, scenery that stands on scenery without collision, and materials an import finds in its folder (`reusedMaterials`) are none.

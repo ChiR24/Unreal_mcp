@@ -155,7 +155,8 @@ void McpApplyComponentProperties(UActorComponent *Component, const TSharedPtr<FJ
 }
 
 // A spawn_batch item's properties, on the actor the item spawned: its root component, or the one componentName names.
-// A row of lights placed in one batch then took an edit_component call per light for its colour and intensity.
+// A row of lights placed in one batch then took an edit_component call per light for its colour and intensity. Another
+// component's goes to that one by its name: CameraComponent.FieldOfView.
 FString McpApplySpawnItemProperties(AActor *Actor, const TSharedPtr<FJsonObject> &Item) {
   const TSharedPtr<FJsonObject> *Properties = nullptr;
   if (!Actor || !Item->TryGetObjectField(TEXT("properties"), Properties) || !Properties || !(*Properties).IsValid() ||
@@ -170,10 +171,22 @@ FString McpApplySpawnItemProperties(AActor *Actor, const TSharedPtr<FJsonObject>
     return ComponentName.IsEmpty() ? FString(TEXT("the actor has no root component to take properties"))
                                    : McpNoComponentMessage(Actor, ComponentName);
   }
+  TMap<FString, TSharedPtr<FJsonObject>> Parts;
+  for (const auto &Pair : (*Properties)->Values) {
+    FString Name(*Pair.Key), Part, Rest;
+    const bool bNamed = Name.Split(TEXT("."), &Part, &Rest) && McpFindComponentExactly(Actor, Part);
+    TSharedPtr<FJsonObject> &Into = Parts.FindOrAdd(bNamed ? Part : FString());
+    Into = Into.IsValid() ? Into : MakeShared<FJsonObject>();
+    Into->SetField(bNamed ? Rest : Name, Pair.Value);
+  }
   TArray<FString> Applied, Warnings;
-  Component->Modify();
-  McpApplyComponentProperties(Component, *Properties, Applied, Warnings);
-  McpRefreshComponentAfterEdit(Component);
+  for (const TPair<FString, TSharedPtr<FJsonObject>> &Each : Parts) {
+    if (UActorComponent *To = Each.Key.IsEmpty() ? Component : McpFindComponentExactly(Actor, Each.Key)) {
+      To->Modify();
+      McpApplyComponentProperties(To, Each.Value, Applied, Warnings);
+      McpRefreshComponentAfterEdit(To);
+    }
+  }
   return FString::Join(Warnings, TEXT("; "));
 }
 
