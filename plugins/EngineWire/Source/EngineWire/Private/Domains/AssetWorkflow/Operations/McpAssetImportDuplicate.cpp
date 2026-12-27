@@ -21,6 +21,8 @@
 #include "Domains/AssetWorkflow/Optimization/McpAssetMeshCollision.h"
 #include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
+#include "Domains/Texture/McpTextureShared.h"
+#include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 #include "EditorAssetLibrary.h"
 #include "IAssetTools.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
@@ -98,6 +100,18 @@ bool UEngineWireSubsystem::HandleImportAsset(
     return true;
   }
 
+  // What a picture is for, which the importer cannot see: a mask read as a colour is bent by its sRGB.
+  TOptional<TextureCompressionSettings> Compression;
+  const FString Compress = GetJsonStringField(Payload, TEXT("compressionSettings"));
+  if (!Compress.IsEmpty()) {
+    TArray<FString> Valid;
+    const FString Unknown = McpTextureHandlers::ParseCompression(Compress, Compression.Emplace(TC_Default), Valid);
+    if (!Unknown.IsEmpty()) {
+      SendAutomationError(Socket, RequestId, Unknown, TEXT("INVALID_ARGUMENT"));
+      return true;
+    }
+  }
+
   FString MaterialPrefix = GetJsonStringField(Payload, TEXT("materialPrefix")).TrimStartAndEnd();
   if (!MaterialPrefix.IsEmpty()) {
     const FString Safe = SanitizeProjectRelativePath(MaterialPrefix);
@@ -152,7 +166,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
     TWeakObjectPtr<UEngineWireSubsystem> WeakThis(this);
     RunOutsideTicker(RequestId, TEXT("manage_asset import"),
         [WeakThis, RequestId, ResolvedSourcePath, DestPath, DestName, Socket, Nanite,
-         Collision, MaterialPrefix, Given = Rig, bFbx, bOverwrite, bSave, Staged]() {
+         Collision, Compression, MaterialPrefix, Given = Rig, bFbx, bOverwrite, bSave, Staged]() {
           UEngineWireSubsystem *StrongThis = WeakThis.Get();
           if (!StrongThis) {
             return;
@@ -248,7 +262,15 @@ bool UEngineWireSubsystem::HandleImportAsset(
                 McpMeshCollision::Set(*Mesh, Collision);
               }
             }
+            UTexture *Picture = Compression ? Cast<UTexture>(ImportedAsset) : nullptr;
+            if (Picture) {
+              McpTextureHandlers::SetCompression(*Picture, *Compression);
+              Resp->SetStringField(TEXT("compressionSettings"), McpEnumName(*Compression));
+            }
             McpDescribeImport(ImportedAssets, Asset, ImportedAsset, Resp);
+            if (Compression && !Picture) {
+              McpHandlerUtils::AppendWarning(Resp, TEXT("compressionSettings is for the import of a picture: the textures this file brought stay as the importer took them (texture.configure_texture changes one)."));
+            }
             if (Replaced > 0) { // thirteen cars lost the bodies their files carry, and the reply said "imported"
               McpHandlerUtils::AppendWarning(Resp, FString::Printf(TEXT("The file brings %d collision shape(s) of its own (UCX_, UBX_ and the like), which collisionType %s took the place of: leave collisionType out to have them."), Replaced, *Collision));
             }

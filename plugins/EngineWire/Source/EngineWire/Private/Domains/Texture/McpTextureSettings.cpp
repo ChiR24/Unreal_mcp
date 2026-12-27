@@ -66,6 +66,27 @@ TSharedPtr<FJsonObject> Refuse(const TSharedPtr<FJsonObject>& Response, const FS
 }
 }
 
+// An unknown compression name became TC_Default and a group was matched by substring ("Building" landed in UI), each answering success.
+FString ParseCompression(const FString& Name, TextureCompressionSettings& Out, TArray<FString>& OutValid)
+{
+    if (McpParseEnum(Name, Out))
+    {
+        return FString();
+    }
+    OutValid = EngineEnumNames<TextureCompressionSettings>(TEXT("TC_"));
+    return FString::Printf(TEXT("compressionSettings '%s' is not a texture compression setting; use one of %s (the TC_ prefix is optional). Nothing was changed."),
+        *Name, *FString::Join(OutValid, TEXT(", ")));
+}
+
+void SetCompression(UTexture& Texture, TextureCompressionSettings Compression)
+{
+    Texture.PreEditChange(nullptr);
+    Texture.CompressionSettings = Compression;
+    Texture.PostEditChange();
+    Texture.UpdateResource();
+    Texture.MarkPackageDirty();
+}
+
 TSharedPtr<FJsonObject> HandleTextureSettingsAction(const FString& SubAction, const TSharedPtr<FJsonObject>& Params)
 {
     TSharedPtr<FJsonObject> Response = McpHandlerUtils::CreateResultObject();
@@ -81,21 +102,14 @@ TSharedPtr<FJsonObject> HandleTextureSettingsAction(const FString& SubAction, co
 
     if (SubAction == TEXT("set_compression_settings"))
     {
-        const FString CompressionSettingsStr = GetJsonStringField(Params, TEXT("compressionSettings"));
         TextureCompressionSettings Compression = TC_Default;
-        // TC_Normalmap or Normalmap (McpParseEnum). An unknown compression name became TC_Default and a group was matched
-        // by substring ("Building" landed in UI), each answering success.
-        if (!McpParseEnum(CompressionSettingsStr, Compression))
+        TArray<FString> Valid;
+        const FString Unknown = ParseCompression(GetJsonStringField(Params, TEXT("compressionSettings")), Compression, Valid);
+        if (!Unknown.IsEmpty())
         {
-            const TArray<FString> Valid = EngineEnumNames<TextureCompressionSettings>(TEXT("TC_"));
-            return Refuse(Response, FString::Printf(TEXT("compressionSettings '%s' is not a texture compression setting; use one of %s "
-                "(the TC_ prefix is optional). Nothing was changed."), *CompressionSettingsStr, *FString::Join(Valid, TEXT(", "))), Valid);
+            return Refuse(Response, Unknown, Valid);
         }
-        Texture->PreEditChange(nullptr);
-        Texture->CompressionSettings = Compression;
-        Texture->PostEditChange();
-        Texture->UpdateResource();
-        Texture->MarkPackageDirty();
+        SetCompression(*Texture, Compression);
         Response->SetBoolField(TEXT("saved"), bSave && McpSafeAssetSave(Texture));
         Response->SetBoolField(TEXT("success"), true);
         Response->SetStringField(TEXT("compressionSettings"), McpEnumName(Compression));

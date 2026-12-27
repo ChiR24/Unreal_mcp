@@ -65,6 +65,10 @@ bool ReadGeneratedTextureTarget(const TSharedPtr<FJsonObject>& Params, FString& 
 // the pixel writer fills BGRA8 source data, so an hdr request made an 8-bit texture labelled HDR, and hdr is not read.
 TSharedPtr<FJsonObject> FinishGeneratedTexture(TSharedPtr<FJsonObject> Response, const FString& Path, const FString& Name,
                                                int32 Width, int32 Height, const TArray<uint8>& Pixels, const TCHAR* Kind);
+// Why Name is no texture compression setting, and in OutValid those there are. Empty for one, with or without its TC_, which is Out then.
+FString ParseCompression(const FString& Name, TextureCompressionSettings& Out, TArray<FString>& OutValid);
+// Compresses a texture as Compression, as its editor does: masks and normal maps lose their sRGB with it. Not saved.
+void SetCompression(UTexture& Texture, TextureCompressionSettings Compression);
 float FBMNoise(float X, float Y, int32 Octaves, float Persistence, float Lacunarity, int32 Seed);
 
 TSharedPtr<FJsonObject> HandleCreateNoiseTexture(const TSharedPtr<FJsonObject>& Params);
