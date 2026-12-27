@@ -94,6 +94,7 @@ bool FGlassAssets::Write(const FString &Dir, const FString &Name, UMaterial &Gla
   for (const FLinearColor &S : Caustic.Share) {
     Texels.Add(FFloat16Color(FLinearColor(S.R, S.G, S.B, 0)));
   }
+  FTextureCompilingManager::Get().FinishCompilation({Texture}); // one just loaded may still be building
   Texture->Modify();
   Texture->Source.Init(Caustic.Texels, Caustic.Texels, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8 *>(Texels.GetData()));
   Texture->SRGB = false;

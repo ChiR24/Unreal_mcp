@@ -185,6 +185,7 @@ UTexture2D *DarkTexture(FString &OutWhy) {
   if (bMade || !IsDark(*Tex)) {
     TArray<FFloat16Color> Zero;
     Zero.Init(FFloat16Color(FLinearColor(0, 0, 0, 0)), 16);
+    FTextureCompilingManager::Get().FinishCompilation({Tex}); // one just loaded may still be building
     Tex->Modify();
     Tex->Source.Init(4, 4, 1, 1, TSF_RGBA16F, reinterpret_cast<const uint8 *>(Zero.GetData()));
     Tex->SRGB = false;

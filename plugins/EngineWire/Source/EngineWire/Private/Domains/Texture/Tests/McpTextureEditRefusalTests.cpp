@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Engine/Texture2D.h"
+#include "Foundation/BridgeHelpers/Assets/McpTextureBuilds.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "Misc/ScopeExit.h"
@@ -63,6 +64,7 @@ bool FMcpTextureEditRefusalTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("RGBA is all four"), Ask(TEXT("invert"), TEXT(R"({"channel": "RGBA"})")));
     for (uint8& Value : Expected) { Value = 255 - Value; }
     TestTrue(TEXT("every byte turned"), Now() == Expected);
+    McpFinishTextureBuilds({Swatch});
     const uint8 Mips[] = {0,1,2,3,99};
     Swatch->Source.Init(2, 2, 1, 2, TSF_G8, Mips);
     FString Loaded, Why;

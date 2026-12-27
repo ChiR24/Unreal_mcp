@@ -1,5 +1,6 @@
 #include "Domains/Texture/McpTextureShared.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
+#include "Foundation/BridgeHelpers/Assets/McpTextureBuilds.h"
 #include "Foundation/BridgeHelpers/Security/McpAssetPathCanonical.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 
@@ -165,6 +166,11 @@ UTexture2D* LoadSourceTexture(const FString& RawPath, const TCHAR* Field, FStrin
             *OutErrorCode = TEXT("ENGINE_CONTENT");
         }
         return nullptr;
+    }
+    if (bConvertToBGRA8)
+    {
+        // Loading or the edit before may still be building it: with its pixels changed under that build the engine logs an error.
+        McpFinishTextureBuilds({Texture});
     }
     if (bConvertToBGRA8 && Format == TSF_G8)
     {
