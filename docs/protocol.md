@@ -47,7 +47,7 @@ The proxy (`src/proxy/native-proxy.ts`) answers `initialize` and `ping` itself. 
 
 | When | The proxy |
 | --- | --- |
-| the editor is down | answers `tools/call` with `NOT_CONNECTED`; `tools/list` returns cached tools or a placeholder `unreal` on first use |
+| the editor is down | answers `tools/call` with `NOT_CONNECTED`; `tools/list` returns cached tools or a placeholder `unreal` on first use; [`server/discover`](#serverdiscover-2026-07-28-discovery) returns what the last editor answered |
 | the editor is back | opens a new upstream session with the first request |
 | HTTP 404: the editor restarted and forgot the session | opens one and resends once |
 | HTTP 401 on a session: the token changed since it opened | opens one with the current token and resends once |
@@ -155,7 +155,7 @@ The native transport answers `server/discover` without a session, handshake or `
 | `_meta["io.modelcontextprotocol/serverInfo"]` | the server identity |
 | `ttlMs`, `cacheScope` | `3600000`, `"public"`: how long a client may keep it |
 
-Through the proxy, a `server/discover` sent while the editor is down fails, and a client that probes with it falls back to `initialize`.
+Through the proxy, a `server/discover` sent while the editor is down gets the answer the last editor gave. A client settles on one of the two protocols as it starts, for as long as it runs: one sent to `initialize` because the editor was not up yet would keep the older protocol, and have to fetch the result of each long call itself. Where no answer is kept (the first run, or a plugin that does not speak `2026-07-28`) the request fails and the client falls back to `initialize`.
 
 ### 2026-07-28 requests
 

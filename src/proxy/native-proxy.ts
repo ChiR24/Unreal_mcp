@@ -3,10 +3,13 @@
  * editor restarts. The client keeps one session for its whole life: while the editor is down every call answers
  * NOT_CONNECTED, and the first call after it is back opens a new upstream session by itself (a client talking to
  * `/mcp` directly loses its session with the editor and needs a manual reconnect). A 2026-07-28 request carries
- * its own version and needs no session, so it goes upstream on its own with that version in its headers.
+ * its own version and needs no session, so it goes upstream on its own with that version in its headers. A client
+ * settles on one of the two protocols as it starts, for as long as it runs, so while the editor is down its
+ * server/discover gets the last editor's answer.
  *
  * Env: UNREAL_MCP_URL (default http://127.0.0.1:3000/mcp); UNREAL_MCP_PROXY_CACHE (the editor's last tool
- * list, instructions and capabilities, so a session that starts before the editor still gets the real tool);
+ * list, instructions, capabilities and server/discover answer, so a session that starts before the editor still gets
+ * the real tool);
  * the capability token (MCP_AUTOMATION_CAPABILITY_TOKEN, else the plugin's token file under UE_PROJECT_PATH),
  * sent as X-MCP-Capability-Token, to another machine only with UNREAL_MCP_ALLOW_REMOTE_TOKEN=1 (HTTP is clear text).
  */
@@ -78,11 +81,17 @@ export function rateLimitRetry(res: Upstream, retries: number, waited: number): 
 /** What the proxy adds to the editor's instructions. */
 export const AFTER_INSTRUCTIONS = 'Reached through the stdio proxy: once the editor is up, the next call works, with no reconnect.';
 
-interface Cache { tools?: unknown[]; instructions?: string; capabilities?: Record<string, unknown> }
+interface Cache { tools?: unknown[]; instructions?: string; capabilities?: Record<string, unknown>; discover?: unknown }
 
 /** The versions the native endpoint negotiates; a client asking for another gets the newest. */
 const NATIVE_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const MODERN_VERSION_KEY = 'io.modelcontextprotocol/protocolVersion';
+/** What the proxy's own 2026-07-28 requests carry. */
+const MODERN_META = {
+  [MODERN_VERSION_KEY]: '2026-07-28',
+  'io.modelcontextprotocol/clientInfo': { name: `${PACKAGE.name} proxy`, version: PACKAGE.version },
+  'io.modelcontextprotocol/clientCapabilities': {}
+};
 
 /**
  * The headers native wants on a 2026-07-28 request (McpModern::HeaderMismatch): the body's version and method, and
@@ -302,6 +311,22 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     if (announce && clientReady) write({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
   };
 
+  // What the next client is told before its editor is up, asked of the editor itself: the discover answer that lets
+  // that client keep 2026-07-28 (and follow long calls as tasks), and the tool list, which a 2026-07-28 client opens no
+  // session to refresh. A plugin that does not speak it answers with an error, and the answer kept from another goes.
+  const learn = async (methods: string[]): Promise<void> => {
+    for (const method of methods) {
+      const ask: Message = { jsonrpc: '2.0', id: `proxy-${method}`, method, params: { _meta: MODERN_META } };
+      const res = await post(ask, undefined, undefined, modernHeaders(ask));
+      if (res.status === 401 || res.status === 429) throw new Error(`HTTP ${res.status}`); // its token or its rate: says nothing of the plugin
+      const result = res.reply?.result as { tools?: unknown } | undefined;
+      if (method === 'server/discover') remember({ discover: result });
+      else if (Array.isArray(result?.tools)) adoptTools(result.tools, false);
+    }
+  };
+  // Whether the editor there is now was asked: one that went away may come back as another version.
+  let learned = false;
+
   const openSession = (): Promise<Session> => {
     if (session) return Promise.resolve(session);
     opening ??= (async () => {
@@ -325,6 +350,7 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
             if (Array.isArray(tools)) adoptTools(tools, true);
           })
           .catch(() => { /* the next tools/list asks again */ });
+        learn(['server/discover']).catch(() => { /* the next session asks again */ });
         return opened;
       } finally {
         opening = undefined;
@@ -422,6 +448,8 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       : outcomeUnknown ? outcomeUnknownText(failed, where())
       : `${notConnectedText(told())} (${failed})`;
     const results: Record<string, unknown> = {
+      // Without an answer kept from an editor this fails, which sends the client to initialize.
+      'server/discover': cache.discover,
       'tools/list': { tools: servedTools },
       'tools/call': { content: [{ type: 'text', text: why }], isError: true },
       'resources/list': { resources: [] },
@@ -431,8 +459,9 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
     };
     const result = results[message.method ?? ''];
     if (!result) return { jsonrpc: '2.0', id: message.id, error: { code: -32000, message: why } };
-    // A 2026-07-28 result must say it is complete. A server/discover that fails sends the client to initialize.
-    return { jsonrpc: '2.0', id: message.id, result: modernHeaders(message) ? { resultType: 'complete', ...result } : result };
+    if (!modernHeaders(message)) return { jsonrpc: '2.0', id: message.id, result };
+    // A 2026-07-28 result must say it is complete, and a listing how long it holds: not at all, the editor may be up next.
+    return { jsonrpc: '2.0', id: message.id, result: { resultType: 'complete', ...(message.method?.endsWith('/list') ? { ttlMs: 0, cacheScope: 'private' } : {}), ...result } };
   };
 
   const handle = async (message: Message): Promise<void> => {
@@ -488,10 +517,15 @@ export function startNativeProxy(options: NativeProxyOptions = {}): { close: () 
       }
       const tools = method === 'tools/list' ? (res.reply?.result as { tools?: unknown } | undefined)?.tools : undefined;
       if (Array.isArray(tools)) adoptTools(tools, false); // the client is reading this list already
+      if (!learned && modernHeaders(message)) {
+        learned = true;
+        learn(['server/discover', 'tools/list']).catch(() => { learned = false; });
+      }
       write(res.reply ?? { jsonrpc: '2.0', id, error: { code: -32603, message: `the editor answered HTTP ${res.status} with no JSON-RPC reply: ${res.text.slice(0, 300)}` } });
     } catch (error) {
       // Cancelled by the client, or the proxy is closing: a cancelled request is not answered.
       if (isAbort(error)) return;
+      learned = false;
       write(offline(message, error));
     }
   };

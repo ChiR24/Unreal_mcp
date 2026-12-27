@@ -402,3 +402,31 @@ describe('cold cache', () => {
     expect(Date.now() - started).toBeLessThan(2500); // a refused connection does not wait out the 3 s
   });
 });
+
+// A client settles on one protocol as it starts: sent to initialize because the editor was not up yet, it kept the older
+// one for as long as it ran, and had to fetch the result of every long call by hand.
+describe('a 2026-07-28 client that starts before the editor', () => {
+  const discover = { resultType: 'complete', supportedVersions: ['2026-07-28'], ttlMs: 3600000, cacheScope: 'public',
+    capabilities: { tools: {}, extensions: { 'io.modelcontextprotocol/tasks': {} } }, instructions: 'from the editor' };
+  const ask = async (cache: object, method: string): Promise<{ result?: Record<string, unknown>; error?: { message: string } }> => {
+    const cacheFile = join(folder, 'proxy-early.json');
+    writeFileSync(cacheFile, JSON.stringify(cache));
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const proxy = startNativeProxy({ upstream: 'http://127.0.0.1:1/mcp', cacheFile, input, output, token: async () => undefined });
+    const reply = new Promise<string>((done) => { output.once('data', (chunk: Buffer) => done(chunk.toString())); });
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } })}\n`);
+    try { return JSON.parse(await reply); } finally { await proxy.close(); }
+  };
+
+  it('gets the answer the last editor gave to server/discover, and an error where none is kept', async () => {
+    expect((await ask({ discover }, 'server/discover')).result).toEqual(discover);
+    expect((await ask({ tools: [] }, 'server/discover')).error?.message).toContain('NOT_CONNECTED');
+  });
+
+  it('is listed the tools of the last editor as stale at once, so it asks again', async () => {
+    const tools = [{ name: 'unreal', description: 'the real one', inputSchema: { type: 'object' } }];
+    expect((await ask({ discover, tools }, 'tools/list')).result).toEqual({ resultType: 'complete', ttlMs: 0, cacheScope: 'private', tools });
+    expect((await ask({ discover, tools }, 'tools/call')).result).toMatchObject({ resultType: 'complete', isError: true });
+  });
+});
