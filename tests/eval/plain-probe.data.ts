@@ -1290,4 +1290,9 @@ export const PLAIN_PROBE: readonly PlainProbeCase[] = [
   // An actor holds an attribute set only once its Ability System Component is given it.
   { query: 'attribute set on actor', accepted: ['manage_gas.configure_asc'] },
   { query: 'give character attributes', accepted: ['manage_gas.configure_asc'] },
+  // The user has played and speaks of it.
+  { query: 'where did the user die', accepted: ['control_editor.get_last_play'] },
+  { query: 'what happened in the last play', accepted: ['control_editor.get_last_play'] },
+  { query: 'user just played the level', accepted: ['control_editor.get_last_play'] },
+  { query: 'what did the player see last', accepted: ['control_editor.get_last_play'] },
 ];

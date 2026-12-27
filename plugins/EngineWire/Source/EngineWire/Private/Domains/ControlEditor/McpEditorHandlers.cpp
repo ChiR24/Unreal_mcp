@@ -11,6 +11,7 @@
 #include "Domains/Play/McpFuzz.h"
 #include "Domains/Play/McpPlaytest.h"
 #include "Domains/Play/Through/McpPlayThrough.h"
+#include "Domains/Play/Trail/McpPlayTrail.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "Foundation/Viewport/McpPictureQuality.h"
 
@@ -43,6 +44,8 @@ bool UEngineWireSubsystem::HandleControlEditorAction(
     return McpExplore::Handle(*this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("play_through"))
     return McpPlayThrough::Handle(*this, RequestId, Payload, RequestingSocket);
+  if (LowerSub == TEXT("get_last_play"))
+    return McpPlayTrail::Handle(*this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("fuzz_blueprint"))
     return McpFuzz::Handle(*this, RequestId, Payload, RequestingSocket);
   if (LowerSub == TEXT("eject"))

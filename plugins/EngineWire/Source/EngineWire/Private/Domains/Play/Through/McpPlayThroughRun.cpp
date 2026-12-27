@@ -127,10 +127,10 @@ FString Step(FRun& Run)
         Row->SetNumberField(TEXT("atSeconds"), McpRoundTo(Run.Clock, 10.0));
         Run.Levels.Add(MakeShared<FJsonValueObject>(Row));
     }
-    const bool bAnother = bAnotherWorld || (Pawn && Run.Pawn.Get() != Pawn);
+    const bool bAnother = bAnotherWorld || (Pawn && Run.Pawn.Get() != Pawn && Run.Progress.IsAnother(Pawn->GetActorLocation()));
     Run.Pawn = Pawn;
     Run.Where = Pawn ? Pawn->GetActorLocation() : Run.Where;
-    if (Run.Progress.See(Run.Clock, bPaused ? ELook::Paused : Pawn ? ELook::Running : ELook::NoPawn, Level, Run.Where, bAnother))
+    if (Run.Progress.See(Run.Clock, bPaused ? ELook::Paused : Pawn ? ELook::Running : ELook::NoPawn, Level, Run.Where, bAnother, Pawn ? Pawn->GetVelocity().Size() : 0.0))
     {
         LookAround(Run);
         Run.LookedAt = Run.Clock;

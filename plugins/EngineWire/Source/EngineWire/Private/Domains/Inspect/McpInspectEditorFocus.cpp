@@ -3,6 +3,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Log/McpScriptErrors.h"
+#include "Domains/Play/Trail/McpPlayTrail.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
 
 #include "BlueprintEditor.h"
@@ -135,6 +136,10 @@ bool HandleInspectEditorFocusAction(UEngineWireSubsystem &Bridge, const FString 
     Result->SetArrayField(TEXT("recentWarnings"), Warnings);
     Result->SetArrayField(TEXT("scriptErrors"), FMcpScriptErrors::Get().ToJson());
     Result->SetNumberField(TEXT("scriptErrorsUnkept"), FMcpScriptErrors::Get().Unkept());
+    if (const TArray<const McpPlayTrail::FTrail *> Plays = McpPlayTrail::Known(); Plays.Num() > 0)
+    {
+        Result->SetObjectField(TEXT("lastPlay"), McpPlayTrail::Brief(*Plays[0], 1));
+    }
     // Every editor-state read carries the shader count, as the other variants of the family do.
     McpAddShaderCompileState(Result, nullptr);
     McpHandlerUtils::MarkNoAssetsChanged(Result);

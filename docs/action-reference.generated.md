@@ -4,9 +4,9 @@
 
 # Action reference
 
-Catalog revision: `98f65ef8521fb3c5`
+Catalog revision: `14cd1b81c4066171`
 
-The built-in catalog has 797 capabilities, 23 internal parent tools and 1986 declared tool/action pairs.
+The built-in catalog has 798 capabilities, 23 internal parent tools and 1987 declared tool/action pairs.
 Local clients use `unreal` for `search`, `describe`, `execute` and `configure`.
 Remote access also lists `unreal_look` for discovery and actions classified as `read`. Some reads change the editor view.
 Check `describe` for availability in your editor. Trusted extension plugins can add capabilities not listed here.
@@ -27,7 +27,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `animation_physics` | 87 | 28 | 56 | 3 | animation physics |
 | `build_environment` | 84 | 25 | 56 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
-| `control_editor` | 37 | 13 | 21 | 3 | editor |
+| `control_editor` | 38 | 14 | 21 | 3 | editor |
 | `inspect` | 39 | 31 | 7 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 77 | 24 | 48 | 5 | asset, datatable, enum, material, struct, texture |
@@ -465,6 +465,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `control_editor.explore_level` | `control_editor` | `explore_level` | write | write | none | `control_editor.explore_level` |
 | `control_editor.focus_actor` | `control_editor` | `focus_actor` | read | read | none | `control_editor.focus_actor` |
 | `control_editor.fuzz_blueprint` | `control_editor` | `fuzz_blueprint` | write | write | none | `control_editor.fuzz_blueprint` |
+| `control_editor.get_last_play` | `control_editor` | `get_last_play` | read | read | none | `control_editor.get_last_play` |
 | `control_editor.invoke_reflected_function` | `control_editor` | `invoke_reflected_function` | destructive | destructive | elevated | `control_editor.invoke_reflected_function` |
 | `control_editor.jump_to_bookmark` | `control_editor` | `jump_to_bookmark` | read | read | none | `control_editor.jump_to_bookmark` |
 | `control_editor.list_editor_toolsets` | `control_editor` | `list_editor_toolsets` | read | read | none | `control_editor.list_editor_toolsets` |

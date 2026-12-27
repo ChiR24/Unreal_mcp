@@ -2,6 +2,7 @@
 // player is shut in between four walls first and then has all the room there is.
 
 #include "Domains/Play/Through/McpPlayThroughProgress.h"
+#include "Domains/Play/Trail/McpPlayTrail.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 #include "Testing/McpIsolatedTest.h"
 
@@ -54,6 +55,13 @@ bool FMcpPlayThroughProgressTest::RunTest(const FString& Parameters)
     Play(8.0, [](double) { return FVector(6290.0, 0.0, 90.0); }, ELook::Paused);
     TestTrue(FString::Printf(TEXT("a menu that holds the game: %s"), *LastKind()), Way.Stops.Num() == 4 && LastKind() == TEXT("paused"));
 
+    FProgress Lap;
+    for (Clock = 0.1; Clock < 30.0; Clock += 0.1)
+    {
+        Lap.See(Clock, ELook::Running, TEXT("L_Track"), 9000.0 * FVector(FMath::Cos(Clock), FMath::Sin(Clock), 0.0), false, 9000.0);
+    }
+    TestEqual(TEXT("a car nine metres on at every look, lap after lap, is put back by nobody"), Lap.PutBack, 0);
+
     TSet<FString> Known;
     TestEqual(TEXT("at first every text is new, but a number says nothing"), NewTexts({TEXT("1:30 LEFT"), TEXT("WAIT FOR IT"), TEXT("42")}, Known).Num(), 2);
     TestEqual(TEXT("a clock that counts is not"), NewTexts({TEXT("1:28 LEFT"), TEXT("WAIT FOR IT"), TEXT("43")}, Known).Num(), 0);
@@ -86,7 +94,7 @@ bool FMcpDailyPlayThroughTest::RunTest(const FString& Parameters)
 (let nokey (try (control_editor.play_through :hold (list "Whatever") :seconds 3) "refused"))
 (control_editor.play :control "stop")
 (return (list shut.ended (len shut.stops) stop.kind (contains (try stop.against "") "DAILY") shut.gotOn free.ended free.gotOn (len free.stops) nokey (contains (str (try shut.textsTooShort "")) "BRIDGE"))))ew"));
-    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Popup = TWeakObjectPtr<ATextRenderActor>(), bCame = false, Until = FPlatformTime::Seconds() + 90.0]() mutable -> bool
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Theirs = McpPlayTrail::Known().Num(), Popup = TWeakObjectPtr<ATextRenderActor>(), bCame = false, Until = FPlatformTime::Seconds() + 90.0]() mutable -> bool
     {
         // A popup before the player's eyes for one second of the run shut in.
         UWorld* const World = McpHandlerUtils::GetPlayWorld();
@@ -113,6 +121,7 @@ bool FMcpDailyPlayThroughTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the script answers"), Daily->IsDone());
         const FString Read = Daily->Finish();
         TestEqual(TEXT("shut in, the player stands at a wall till the call gives up, and a popup of a second is told; with room, they get on"), Read, FString(Daily->bOff ? TEXT("") : TEXT("stuck 1 standing 1 0 seconds 1 0 refused 1")));
+        TestEqual(TEXT("a call's own Play is not told as the user's"), McpPlayTrail::Known().Num(), Theirs);
         return true;
     }));
     return true;

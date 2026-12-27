@@ -405,6 +405,8 @@ A Play session copies the level open in the editor, so the same rule holds for t
 | a session runs whose world is withheld from the caller | every action that acts on it through the engine, with `PATH_NOT_PERMITTED` and the withheld sentence alone: `stop`, `eject`, `possess`, `pause`, `resume`, `step_frame`, `set_game_speed`, `set_fixed_delta_time`, `set_camera_fov`, `set_view_mode`, `set_show_flags`, `simulate_input`, `sample_motion`, `measure_juice`, and a level load (which would end the session). `play` is refused too, never answered as already playing |
 | no session runs, and the level it would copy is withheld | `play`, `run_play_tests`, `settle_physics`, `record_sim_cache`, and `sample_motion` with `startPlay` |
 
+**The user's own Plays are remembered for `get_last_play`:** where the player was, where the game put them back, and what the camera saw last. It is the last 8 Plays, in the editor's memory until it closes, and never a key, button or pointer. A caller held to folders is told of a Play only when every level in it lies in them, and never that there were others.
+
 <details>
 <summary><b>Streaming, input and captures</b></summary>
 

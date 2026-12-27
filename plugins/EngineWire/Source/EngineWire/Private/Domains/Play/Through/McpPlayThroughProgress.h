@@ -44,9 +44,12 @@ struct FProgress
     int32 PutBack = 0;
     int32 Ground = 0;
 
-    /** Clock: seconds into the run. bAnother: he is not the pawn he was, or the level was opened anew. True when this look
-     *  makes a stop. */
-    bool See(double Clock, ELook Look, const FString& Level, const FVector& Where, bool bAnother);
+    /** Clock: seconds into the run. bAnother: the level was opened anew, or he is another pawn at another place (IsAnother). Speed:
+     *  his own, in cm a second. True when this look makes a stop. */
+    bool See(double Clock, ELook Look, const FString& Level, const FVector& Where, bool bAnother, double Speed = 0.0);
+
+    /** Whether a pawn that is not the one he was a look ago begins somewhere else: one close by is what he mounted. */
+    bool IsAnother(const FVector& Where) const { return FVector::Dist(Where, Last) > GroundCm; }
 
     /** Seconds since new ground was reached. */
     double Still() const { return Clock - LastNew; }

@@ -129,6 +129,7 @@ export const GLOBAL_RECORDS: readonly CapabilityRecordSource[] = [
       recentWarnings: { type: 'array', items: { type: 'string' }, description: 'The distinct warnings and errors logged in the last minute ("3x Category: message"), at most 10, a Blueprint runtime error first with the node that raised it.' },
       scriptErrors: { type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true }, description: 'The Blueprint runtime errors of the last play session, as runtime_report lists them (message, node, nodeId, graph, blueprintPath, count, and cause for an Accessed None).' },
       scriptErrorsUnkept: { type: 'integer', description: 'Distinct Blueprint runtime errors this session past the 64 described in scriptErrors.' },
+      lastPlay: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'The last Play the user played themselves, when there was one: {play, level, seconds, putBack, endedSecondsAgo (left out while it runs)}. control_editor get_last_play tells the rest: where the game put them back, where they got no further, what they saw last.' },
     },
   }),
   // An agent listed the level again every turn to learn what had moved, and never heard what the user did between calls.

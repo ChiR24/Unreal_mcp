@@ -1,9 +1,10 @@
 /**
  * PIE session lifecycle records: play, stop, stop_pie, pause, resume, eject,
- * possess.
+ * possess; get_last_play, what the user did in theirs (plugin Domains/Play/Trail).
  */
 import type { CapabilityRecordSource } from '../../model.js';
 import { ANY_EDITOR_STATE, buildCoreRecord } from '../core/builder.js';
+import { reflectedRows as ROWS } from '../shared/schema-props.js';
 import { P } from './properties.js';
 
 const F = 'session';
@@ -112,6 +113,39 @@ export const SESSION_RECORDS: readonly CapabilityRecordSource[] = [
     },
     costLatency: 'interactive',
     exampleInput: { action: 'possess', actorName: 'BP_PlayerCharacter' },
+  }),
+  buildCoreRecord({
+    parentTool: 'control_editor', action: 'get_last_play', domain: D, family: F,
+    editorStates: ANY_EDITOR_STATE,
+    topics: ['where the user died', 'what the user did in the game', 'last play of the user', 'where was the user when play ended', 'what the user saw last', 'user playtest report'],
+    summary: 'What happened in the last Play the user played themselves: each level with the time in it, every place the game put them back from (a death, a pit, a level begun again) with how often, where they had left the ground and what stands near, where they stood still and against what, and at the end where they were and what the camera saw. The place is found from how the player moves, so the game needs to log nothing. Only places are remembered, for the last 8 Plays and until the editor closes: never a key or a button. While their Play still runs it tells what there is so far. A Play a call started is not told, unless the user took it over.',
+    whenToUse: [
+      'The user has just played and speaks of it: "I died three times there", "look where I stopped", "the second jump is too hard".',
+      'Before changing a level the user has tried: where it threw them back most, and where they got no further.',
+    ],
+    whenNotToUse: [
+      'To try a level without the user: control_editor play_through plays it as somebody who does not know it.',
+    ],
+    inputProps: { play: { type: 'integer', minimum: 1, maximum: 8, description: 'Which of the user\'s Plays, counted back: 1 (default) is the running or last one. INVALID_ARGUMENT beyond those remembered (plays).' } },
+    outputProps: {
+      plays: { type: 'integer', description: 'How many Plays of the user are remembered, 0 to 8. With 0 nothing else is told.' },
+      running: { type: 'boolean', description: 'Whether this Play still runs.' },
+      startedUtc: { type: 'string', description: 'When it began (UTC, as the log counts).' },
+      seconds: { type: 'number', description: 'How long it lasted. All times are real seconds since it began.' },
+      endedSecondsAgo: { type: 'integer', description: 'How long ago it ended.' },
+      startedByCall: { type: 'boolean', description: 'True when a call had started it and the user took it over.' },
+      levels: ROWS('The levels in the order they were played, each {level (its path), atSeconds, seconds, putBack}. A level begun again after a death is still the same row.'),
+      putBacks: ROWS('The places the game put the player back from, the one with the most times first: {times, level, from [x, y, z] (where they ended up, below the level after a fall), leftGround [x, y, z] (where they had last stood, told when that is elsewhere), to [x, y, z], atSeconds, near}. near names up to three Blueprint actors, triggers, invisible walls and hurting volumes around it (after a fall, around the edge), the nearest first, when the level is the one open in the editor. A teleport back to a place they had been counts as well.'),
+      stops: ROWS('Where they reached nothing new for 15 seconds or longer: {kind (standing, going_round, put_back, paused, no_pawn), level, where [x, y, z], atSeconds, seconds, wentOn, putBack, against (what they stood against, and whether it draws nothing)}.'),
+      path: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'Where they were: [seconds, x, y, z], at most 40 over the whole Play.' },
+      end: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'Where it ended, or is now: {level, where [x, y, z], near, camera {location, rotation, fov}}. The camera is what the player saw last.' },
+      others: ROWS('The other Plays remembered, each {play, level, seconds, putBack, endedSecondsAgo}: pass its play for the rest.'),
+      nextCall: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true, description: 'A picture of what they saw last: it moves the viewport camera there. Told when that level is open and no Play runs.' },
+    },
+    outputRequired: ['plays'],
+    effect: 'read',
+    exampleInput: { action: 'get_last_play' },
+    exampleOutput: { success: true, message: 'The user played for 214 s, until 35 s ago, last in /Game/Maps/L_Harbor. The game put them back 4 time(s), 3 of them from about the same place, and 1 place(s) held them up for 15 s or longer.', plays: 1, running: false, startedUtc: '2026-12-27T08:11:21.000Z', seconds: 214.3, endedSecondsAgo: 35, levels: [{ level: '/Game/Maps/L_Harbor', atSeconds: 0, seconds: 214.3, putBack: 4 }], putBacks: [{ times: 3, level: '/Game/Maps/L_Harbor', from: [3090, 0, -2610], leftGround: [2950, 0, 90], to: [950, 0, 90], atSeconds: [31.2, 55, 71.9], near: ['BP_Crane2'] }], stops: [{ kind: 'standing', level: '/Game/Maps/L_Harbor', where: [12935, 0, 88], atSeconds: 120.4, seconds: 35.5, wentOn: true, against: 'CTop (Box, which draws nothing) on its +X side' }], path: [[0, 0, 0, 88], [6, 2950, 0, 88]], end: { level: '/Game/Maps/L_Harbor', where: [14020, 0, 88], camera: { location: { x: 14020, y: -900, z: 300 }, rotation: { pitch: -10, yaw: 90, roll: 0 }, fov: 90 } } },
   }),
   buildCoreRecord({
     parentTool: 'control_editor', action: 'restart_editor', domain: D, family: F,

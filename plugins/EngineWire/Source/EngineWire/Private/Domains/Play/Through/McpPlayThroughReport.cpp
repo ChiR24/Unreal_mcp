@@ -124,6 +124,20 @@ void LookAgain(FRun& Run)
     Run.Seen.Last()->SetArrayField(TEXT("saidMeanwhile"), McpHandlerUtils::ToJsonStringArray(Said));
 }
 
+void TellStop(const FStop& Stop, FJsonObject& Row)
+{
+    Row.SetStringField(TEXT("kind"), Stop.Kind());
+    Row.SetStringField(TEXT("level"), Stop.Level);
+    Row.SetArrayField(TEXT("where"), McpHandlerUtils::RoundedVectorToJsonArray(Stop.Where, 1.0));
+    Row.SetNumberField(TEXT("atSeconds"), McpRoundTo(Stop.At, 10.0));
+    Row.SetNumberField(TEXT("seconds"), McpRoundTo(Stop.Seconds, 10.0));
+    Row.SetBoolField(TEXT("wentOn"), Stop.bWentOn);
+    if (Stop.PutBack > 0)
+    {
+        Row.SetNumberField(TEXT("putBack"), Stop.PutBack);
+    }
+}
+
 TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessage, TArray<FString>& OutWarnings)
 {
     const TSharedPtr<FJsonObject> Data = McpHandlerUtils::CreateResultObject();
@@ -141,16 +155,7 @@ TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessag
     {
         const FStop& Stop = Run.Progress.Stops[Index];
         const TSharedRef<FJsonObject> Row = Run.Seen.IsValidIndex(Index) ? Run.Seen[Index] : MakeShared<FJsonObject>();
-        Row->SetStringField(TEXT("kind"), Stop.Kind());
-        Row->SetStringField(TEXT("level"), Stop.Level);
-        Row->SetArrayField(TEXT("where"), McpHandlerUtils::RoundedVectorToJsonArray(Stop.Where, 1.0));
-        Row->SetNumberField(TEXT("atSeconds"), McpRoundTo(Stop.At, 10.0));
-        Row->SetNumberField(TEXT("seconds"), McpRoundTo(Stop.Seconds, 10.0));
-        Row->SetBoolField(TEXT("wentOn"), Stop.bWentOn);
-        if (Stop.PutBack > 0)
-        {
-            Row->SetNumberField(TEXT("putBack"), Stop.PutBack);
-        }
+        TellStop(Stop, *Row);
         Rows.Add(MakeShared<FJsonValueObject>(Row));
     }
     TArray<FString> Unused;

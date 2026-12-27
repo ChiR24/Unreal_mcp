@@ -14,6 +14,7 @@
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
 #include "Domains/AudioAuthoring/MetaSound/McpMetaSoundRegister.h"
 #include "Domains/Play/McpPlaySession.h"
+#include "Domains/Play/Trail/McpPlayTrail.h"
 #include "Foundation/Diagnostics/McpWorldTickTimer.h"
 #include "Domains/ControlEditor/Checkpoint/McpEditorCheckpoint.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
@@ -51,6 +52,7 @@ void UEngineWireSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     FMcpLogHistory::Get().Register();
     FMcpScriptErrors::Get().Watch(true);
     McpPlaySession::WatchSessions(); // when each Play session began: what logged assertions read in the game
+    McpPlayTrail::Watch(true);
     McpChangeJournal::Start();
     McpSystemControlHandlers::McpWatchMaterialUsage(true);
     McpAudioAuthoring::WatchMetaSoundUndo(true);
@@ -194,6 +196,7 @@ void UEngineWireSubsystem::Deinitialize()
 
     FMcpDiagnosticsSnapshot::Get().PersistCurrent();
     McpPlaySession::UnwatchSessions();
+    McpPlayTrail::Watch(false);
     FMcpLogHistory::Get().Unregister();
     FMcpScriptErrors::Get().Watch(false);
     McpChangeJournal::Stop();

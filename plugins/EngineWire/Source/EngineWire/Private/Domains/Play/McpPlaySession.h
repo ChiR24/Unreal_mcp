@@ -78,9 +78,11 @@ ENGINEWIRE_API TArray<UWorld*> ClientWorlds();
 ENGINEWIRE_API void NoteStarted(UWorld* PlayWorld, const FString& RequestId = FString(), const TCHAR* What = nullptr);
 // Whether a Play runs that a call started (or is starting). Any thread.
 bool RunsForCall();
-// The warning for a call that held for Seconds a Play somebody plays: one no call started, or any while the editor is in
-// front and was just touched. To them a frame of a tenth of a second is a freeze. Empty for a shorter one and when no such
-// Play runs. Game thread.
+// Whether somebody plays the running Play: one no call started, or any while the editor is in front and was just touched (a
+// session started one at the level the user had asked for, and they took it over). Game thread.
+bool UserPlays();
+// The warning for a call that held such a Play for Seconds: to them a frame of a tenth of a second is a freeze. Empty for a
+// shorter one and when no such Play runs. Game thread.
 FString HeldThePlayer(double Seconds);
 // Whether the running Play was started by the request RequestId, or by a step of the script it runs ("<id>#stepN"). Any thread.
 bool StartedByRequest(const FString& RequestId);

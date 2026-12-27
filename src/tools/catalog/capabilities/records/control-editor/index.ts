@@ -6,8 +6,9 @@
  * ControlEditor domain dispatch.
  *
  * Authored families:
- * - session (8): PIE lifecycle play/stop/stop_pie/pause/resume/eject/possess,
- *   plus restart_editor (the editor process itself, not a PIE session)
+ * - session (9): PIE lifecycle play/stop/stop_pie/pause/resume/eject/possess,
+ *   get_last_play (what the user did in theirs), plus restart_editor (the editor
+ *   process itself, not a PIE session)
  * - timing (4): game speed, fixed delta, frame stepping + alias
  * - recording (2): demo recording start/stop
  * - camera (6): view target, camera position/fov + aliases

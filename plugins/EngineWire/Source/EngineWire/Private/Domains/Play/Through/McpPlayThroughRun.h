@@ -64,6 +64,9 @@ void LookAround(FRun& Run);
 /** A stop that lasts: the texts that have come up since. */
 void LookAgain(FRun& Run);
 
+/** What an answer says of Stop, into Row. */
+void TellStop(const FStop& Stop, FJsonObject& Row);
+
 /** The answer's data and message once the run ended for the reason Ended. */
 TSharedPtr<FJsonObject> Tell(FRun& Run, const FString& Ended, FString& OutMessage, TArray<FString>& OutWarnings);
 } // namespace McpPlayThrough
