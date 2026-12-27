@@ -49,7 +49,9 @@ bool FMcpHsShapesTest::RunTest(const FString& Parameters)
 {"name":"handle","shape":"tube","points":[[-30,0,3],[-34,0,20],[0,0,34],[34,0,20],[30,0,3]],"radius":3,"material":2},
 {"name":"foot","shape":"cylinder","radius":6,"height":10,"bevel":2,"location":{"x":-30,"y":-20,"z":-7}},
 {"name":"ring","shape":"tube","points":[[20,0,0],[0,20,0],[-20,0,0],[0,-20,0]],"radii":[2,3,2,3],"closed":true,"location":{"x":0,"y":0,"z":-4}},
-{"name":"horn","shape":"tube","points":[[0,0,20],[0,4,40],[0,14,52]],"radii":[5,3,0],"flatEnds":true,"material":1})"));
+{"name":"horn","shape":"tube","points":[[0,0,20],[0,4,40],[0,14,52]],"radii":[5,3,0],"flatEnds":true,"material":1},
+{"name":"guard","shape":"tube","points":[[42.5,9,0],[49.5,9,2],[50.5,9,10],[43,9,16]],"radius":1.2,"closed":true,"location":{"x":-8,"y":0,"z":0}},
+{"name":"hose","shape":"tube","points":[[-38,20,2],[-52,20,2],[-52,20,-14],[-44,20,-14],[-44,20,-30]],"radius":2.7,"material":2})"));
 	if (!TestEqual(TEXT("a panel of all of them is built"), Panel.Why, FString()))
 	{
 		return false;
@@ -76,6 +78,8 @@ bool FMcpHsShapesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("a chip rounded as far as it can be"), Chip.Why.IsEmpty() && McpSpatial::Analyze(Chip.Mesh, 1e-9, true).bManifold);
 
 	const auto Refused = [](const TCHAR* Part) { return HsMake(Part).Why; };
+	// Bent at right angles it takes the tightest bend it can; a corner of a few degrees is none.
+	TestTrue(TEXT("a rod round a sharp corner"), Refused(TEXT(R"({"shape":"tube","points":[[0,0,0],[20,0,0],[1,2,0]],"radius":1})")).Contains(TEXT("more of them round the bend")));
 	TestTrue(TEXT("a tube thicker than its bend"), Refused(TEXT(R"({"shape":"tube","points":[[0,0,0],[20,0,0],[20,4,0],[0,4,0]],"radius":5})")).Contains(TEXT("bends tighter than it is thick")));
 	TestTrue(TEXT("one with no radius"), Refused(TEXT(R"({"shape":"tube","points":[[0,0,0],[20,0,0]]})")).Contains(TEXT("radii with one for each point")));
 	TestTrue(TEXT("one with a radius too few"), Refused(TEXT(R"({"shape":"tube","points":[[0,0,0],[20,0,0]],"radii":[2]})")).Contains(TEXT("each of its 2 points")));

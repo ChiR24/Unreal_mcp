@@ -28,7 +28,7 @@ const PART: JsonObject = {
     height: { type: 'number', minimum: 0, description: 'cylinder, capsule, prism: length along local Z in cm (default 100).' },
     profile: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: 'prism: a simple polygon [[x, y], ...] in local XY (either winding), extruded along Z, so it lies flat. rotation {roll: -90} stands it up with its y pointing up (roll 90 points it down). lathe: a simple polygon of [distance from the axis, z] points: [[0, 0], [20, 0], [14, 30], [0, 30]] is a solid foot, one that keeps off the axis a ring.' },
     cornerRadius: { type: 'number', minimum: 0, description: 'prism, lathe: rounds the profile\'s corners by this radius in cm (default 0, sharp), less where two corners are too close.' },
-    points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, maxItems: 256, description: 'tube: [[x, y, z], ...] in cm, at least two; it runs in a smooth curve through them, straight between two.' },
+    points: { type: 'array', items: { type: 'array', items: { type: 'number' } }, maxItems: 256, description: 'tube: [[x, y, z], ...] in cm, at least two; it runs in a smooth curve through them, straight between two. A bend sharper than its thickness allows is eased by up to that thickness.' },
     radii: { type: 'array', items: { type: 'number' }, maxItems: 256, description: 'tube: a radius for each point instead of radius; 0 at an open end runs out to a tip.' },
     closed: { type: 'boolean', description: 'tube: joined to a ring, of three points or more (default false).' },
     flatEnds: { type: 'boolean', description: 'tube: cut straight at its ends (default false: rounded).' },

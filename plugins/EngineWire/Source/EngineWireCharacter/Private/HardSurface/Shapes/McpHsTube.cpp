@@ -17,6 +17,70 @@ struct FSample
 	FVector3d Across = FVector3d::UnitX(); // where its ring begins, at right angles to that
 };
 
+// The same line at even steps of at most Step; an open one keeps its ends.
+TArray<FSample> Even(const TArray<FSample>& Close, bool bClosed, double Step)
+{
+	const int32 Num = Close.Num(), Pieces = bClosed ? Num : Num - 1;
+	double Length = 0.0, Behind = 0.0;
+	for (int32 I = 0; I < Pieces; ++I) Length += (Close[(I + 1) % Num].At - Close[I].At).Size();
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(FMath::Min(Length / Step, 4096.0)), 3, 4096);
+	TArray<FSample> Out = {Close[0]};
+	for (int32 I = 0; I < Pieces; ++I)
+	{
+		const FSample &A = Close[I], &B = Close[(I + 1) % Num];
+		const double Piece = (B.At - A.At).Size();
+		while (Out.Num() < Steps && Length * Out.Num() / Steps <= Behind + Piece)
+		{
+			const double Share = (Length * Out.Num() / Steps - Behind) / FMath::Max(Piece, 1e-12);
+			FSample& Made = Out.AddDefaulted_GetRef();
+			Made.At = A.At + (B.At - A.At) * Share;
+			Made.Radius = FMath::Lerp(A.Radius, B.Radius, Share);
+		}
+		Behind += Piece;
+	}
+	if (!bClosed) Out.Add(Close.Last());
+	return Out;
+}
+
+// A rod lies in no tighter bend than its thickness allows. Where the curve asks for one it is eased until its own radius is a
+// quarter more than the tube's: each sample is let as far off the line between its neighbours as a circle of that radius bulges
+// there, and no farther. Even steps, or the samples of a sharp corner end up in one place.
+void Ease(TArray<FSample>& Close, bool bClosed)
+{
+	const auto Bulge = [&Close](int32 I, FVector3d& Line, FVector3d& Off) // how far it may be off that line
+	{
+		const FSample& Here = Close[I];
+		const FVector3d &A = Close[(I + Close.Num() - 1) % Close.Num()].At, &B = Close[(I + 1) % Close.Num()].At;
+		const double In = (Here.At - A).Size(), Out = (B - Here.At).Size();
+		Line = A + (B - A) * (In / FMath::Max(In + Out, 1e-12));
+		Off = Here.At - Line;
+		return Here.Radius > 0.0 ? In * Out / (2.5 * Here.Radius) : Off.Size();
+	};
+	FVector3d Line, Off;
+	double Step = 0.0;
+	for (int32 I = bClosed ? 0 : 1; I < Close.Num() - (bClosed ? 0 : 1); ++I)
+	{
+		if (Bulge(I, Line, Off) < 0.9 * Off.Size() - 1e-12) Step = Step > 0.0 ? FMath::Min(Step, Close[I].Radius / 6.0) : Close[I].Radius / 6.0;
+	}
+	bool bEased = Step > 0.0;
+	for (int32 Pass = 0; Pass < 150 && bEased; ++Pass)
+	{
+		Close = Even(Close, bClosed, Step);
+		bEased = false;
+		for (int32 Round = 0; Round < 8; ++Round)
+		{
+			for (int32 K = bClosed ? 0 : 1; K < Close.Num() - (bClosed ? 0 : 1); ++K)
+			{
+				const int32 I = Round % 2 == 0 ? K : Close.Num() - 1 - K;
+				const double Most = Bulge(I, Line, Off);
+				if (Off.Size() <= 1.02 * Most + 1e-12) continue;
+				Close[I].At = Line + Off * (Most / Off.Size());
+				bEased = true;
+			}
+		}
+	}
+}
+
 // The curve through the points, sampled closely: a centripetal Catmull-Rom, which makes no loop between two points however
 // unevenly they lie. The radius stays between the two of its stretch.
 TArray<FSample> Curve(const FPart& Part)
@@ -58,13 +122,20 @@ TArray<FSample> Curve(const FPart& Part)
 		}
 	}
 	if (!Part.bClosed) Out.Add(Given(Num - 1));
+	Ease(Out, Part.bClosed);
+	for (int32 I = 0; I < Out.Num(); ++I)
+	{
+		const int32 Before = I > 0 ? I - 1 : Part.bClosed ? Out.Num() - 1 : 0, After = I < Out.Num() - 1 ? I + 1 : Part.bClosed ? 0 : I;
+		Out[I].Along = (Out[After].At - Out[Before].At).GetSafeNormal();
+	}
 	return Out;
 }
 
 // Those of them the tube needs: none is left out where its curve or radius would be off by half the tolerance, or where it
-// would turn too far at once to shade round.
-TArray<FSample> Needed(const TArray<FSample>& Close, double Tolerance, double HardAngleDeg)
+// would turn too far at once to shade round. A closed one ends where it began, which is left out again.
+TArray<FSample> Needed(TArray<FSample> Close, bool bClosed, double Tolerance, double HardAngleDeg)
 {
+	if (bClosed) Close.Add(FSample(Close[0]));
 	const double Turn = FMath::Cos(FMath::DegreesToRadians(0.6 * HardAngleDeg));
 	const auto Way = [&Close](int32 I) { return (Close[I + 1].At - Close[I].At).GetSafeNormal(); };
 	const auto IsOnTheWay = [&](int32 From, int32 To)
@@ -87,6 +158,7 @@ TArray<FSample> Needed(const TArray<FSample>& Close, double Tolerance, double Ha
 		Out.Add(Close[Next]);
 		At = Next;
 	}
+	if (bClosed) Out.Pop();
 	return Out;
 }
 
@@ -110,7 +182,7 @@ bool IsRoundEnd(const FPart& Part, double Radius) { return !Part.bClosed && !Par
 FPlan Plan(const FPart& Part, double Tolerance, double HardAngleDeg)
 {
 	FPlan Out;
-	Out.Samples = Needed(Curve(Part), Tolerance, HardAngleDeg);
+	Out.Samples = Needed(Curve(Part), Part.bClosed, Tolerance, HardAngleDeg);
 	double Widest = 0.0;
 	for (const FSample& Each : Out.Samples) Widest = FMath::Max(Widest, Each.Radius);
 	Out.Sides = RoundSides(Widest, Tolerance, HardAngleDeg);
@@ -133,18 +205,25 @@ McpSpatial::FMesh MakeTube(const FPart& Part, double Tolerance, double HardAngle
 	FPlan Made = Plan(Part, Tolerance, HardAngleDeg);
 	TArray<FSample>& Samples = Made.Samples;
 	const int32 Num = Samples.Num(), Sides = Made.Sides;
-	for (int32 I = 0; I < Num; ++I)
-	{
-		const FVector3d In = I > 0 || Part.bClosed ? (Samples[I].At - Samples[(I + Num - 1) % Num].At).GetSafeNormal() : FVector3d::ZeroVector;
-		const FVector3d Out = I < Num - 1 || Part.bClosed ? (Samples[(I + 1) % Num].At - Samples[I].At).GetSafeNormal() : FVector3d::ZeroVector;
-		Samples[I].Along = (In + Out).GetSafeNormal();
-	}
 	const FVector3d Any = FMath::Abs(Samples[0].Along.Z) < 0.9 ? FVector3d::UnitZ() : FVector3d::UnitX();
 	Samples[0].Across = (Any - Samples[0].Along * (Any | Samples[0].Along)).GetSafeNormal();
 	for (int32 I = 1; I < Num; ++I) Samples[I].Across = Carry(Samples[I - 1].Across, Samples[I - 1], Samples[I]);
 	// A ring that closes comes back turned by some angle: every sample takes its share of that.
 	const FVector3d Back = Part.bClosed ? Carry(Samples.Last().Across, Samples.Last(), Samples[0]) : Samples[0].Across;
 	const double Twist = FMath::Atan2((Back ^ Samples[0].Across) | Samples[0].Along, Back | Samples[0].Across);
+	const auto Refuse = [&OutError](double Radius, const FVector3d& At)
+	{
+		OutError = FString::Printf(TEXT("the tube bends tighter than it is thick (%.1f) near (%.1f, %.1f, %.1f): a smaller radius there, its points farther apart, or more of them round the bend"), Radius, At.X, At.Y, At.Z);
+		return McpSpatial::FMesh();
+	};
+	// Eased by more than its own thickness it is no longer the tube that was asked for.
+	for (int32 P = 0; P < Part.Points.Num(); ++P)
+	{
+		const double Radius = Part.Radii.IsValidIndex(P) ? Part.Radii[P] : Part.Radius;
+		double Off = MAX_dbl;
+		for (int32 I = 0; I < (Part.bClosed ? Num : Num - 1); ++I) Off = FMath::Min(Off, static_cast<double>(FMath::PointDistToSegment(Part.Points[P], Samples[I].At, Samples[(I + 1) % Num].At)));
+		if (Off > 2.0 * Radius + Tolerance) return Refuse(Radius, Part.Points[P]);
+	}
 	const auto Point = [&](int32 I, int32 Side, double Radius)
 	{
 		const FSample& At = Samples[I];
@@ -157,10 +236,7 @@ McpSpatial::FMesh MakeTube(const FPart& Part, double Tolerance, double HardAngle
 		const FVector3d Along = Samples[I].Along + Samples[J].Along;
 		for (int32 Side = 0; Side < Sides; ++Side)
 		{
-			if (((Point(J, Side, Samples[J].Radius) - Point(I, Side, Samples[I].Radius)) | Along) > 0.0) continue;
-			OutError = FString::Printf(TEXT("the tube bends tighter than it is thick (%.1f) near (%.1f, %.1f, %.1f): a smaller radius there, or its points farther apart"),
-				Samples[I].Radius, Samples[I].At.X, Samples[I].At.Y, Samples[I].At.Z);
-			return McpSpatial::FMesh();
+			if (((Point(J, Side, Samples[J].Radius) - Point(I, Side, Samples[I].Radius)) | Along) <= 0.0) return Refuse(Samples[I].Radius, Samples[I].At);
 		}
 	}
 	FHsBuilder Build;
