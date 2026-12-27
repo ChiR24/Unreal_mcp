@@ -81,6 +81,8 @@ bool FMcpHsShapesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("one with a radius too few"), Refused(TEXT(R"({"shape":"tube","points":[[0,0,0],[20,0,0]],"radii":[2]})")).Contains(TEXT("each of its 2 points")));
 	TestTrue(TEXT("a profile past the axis it turns about"), Refused(TEXT(R"({"shape":"lathe","profile":[[-1,0],[10,0],[10,5]]})")).Contains(TEXT("below 0")));
 	TestTrue(TEXT("a profile that crosses itself"), Refused(TEXT(R"({"shape":"prism","profile":[[0,0],[10,10],[10,0],[0,10]]})")).Contains(TEXT("crosses itself")));
+	TestTrue(TEXT("a star drawn in one line, rounded"), Refused(TEXT(R"({"shape":"prism","profile":[[0,20],[12,-16],[-19,6],[19,6],[-12,-16]],"height":4,"cornerRadius":1})")).Contains(TEXT("crosses itself")));
+	TestTrue(TEXT("and a turned profile that does"), Refused(TEXT(R"({"shape":"lathe","profile":[[0,0],[10,10],[10,0],[0,12]]})")).Contains(TEXT("crosses itself")));
 	return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS

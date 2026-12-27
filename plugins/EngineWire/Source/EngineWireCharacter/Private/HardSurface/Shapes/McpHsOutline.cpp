@@ -20,6 +20,22 @@ double HsSignedArea(const TArray<FVector2d>& P)
 // Above zero where C lies to the left of the way from A to B.
 double HsSide(const FVector2d& A, const FVector2d& B, const FVector2d& C) { return (B - A) ^ (C - A); }
 
+// Whether two sides of a closed line cross. One that only touches another, or lies on it but for rounding, does not.
+bool CrossesItself(const TArray<FVector2d>& P)
+{
+	const auto Apart = [](double One, double Other) { return FMath::Min(One, Other) < -1e-9 && FMath::Max(One, Other) > 1e-9; };
+	for (int32 I = 0; I < P.Num(); ++I)
+	{
+		const FVector2d &A = P[I], &B = P[(I + 1) % P.Num()];
+		for (int32 J = I + 2; J < P.Num() - (I == 0 ? 1 : 0); ++J)
+		{
+			const FVector2d &C = P[J], &D = P[(J + 1) % P.Num()];
+			if (Apart(HsSide(A, B, C), HsSide(A, B, D)) && Apart(HsSide(C, D, A), HsSide(C, D, B))) return true;
+		}
+	}
+	return false;
+}
+
 } // namespace
 
 FOutline::FOutline(const TArray<FVector2d>& Polygon, double Radius, double Tolerance, double HardAngleDeg, double Deepest, bool bTurned)
@@ -93,17 +109,7 @@ bool FOutline::Fits(double Depth) const
 		const double Length = (B.Point + B.Miter * Depth - A.Point - A.Miter * Depth) | A.Out;
 		if (Length <= 1e-9 || Length < A.RadiusAt(Depth) * A.HalfTan + B.RadiusAt(Depth) * B.HalfTan - 1e-9) return false;
 	}
-	const TArray<FVector2d> P = At(Depth);
-	for (int32 I = 0; I < P.Num(); ++I)
-	{
-		const FVector2d &A = P[I], &B = P[(I + 1) % P.Num()];
-		for (int32 J = I + 2; J < P.Num() - (I == 0 ? 1 : 0); ++J)
-		{
-			const FVector2d &C = P[J], &D = P[(J + 1) % P.Num()];
-			if (HsSide(A, B, C) * HsSide(A, B, D) < 0.0 && HsSide(C, D, A) * HsSide(C, D, B) < 0.0) return false;
-		}
-	}
-	return true;
+	return !CrossesItself(At(Depth));
 }
 
 double FOutline::Room(double Want) const
@@ -120,6 +126,7 @@ double FOutline::Room(double Want) const
 
 bool FillPolygon(const TArray<FVector2d>& Polygon, TArray<FIntVector>& OutTriangles)
 {
+	if (CrossesItself(Polygon)) return false; // clipped all the same, a bow tie came out as two triangles, one of them face down
 	// Ear clipping of a simple polygon, counter-clockwise; a point given twice in a row counts once.
 	TArray<int32> Left;
 	for (int32 I = 0; I < Polygon.Num(); ++I)
