@@ -116,12 +116,7 @@ void FinalizeModifyScsResponse(const FBlueprintActionContext &Context,
   Touched.Remove(FString());
   TArray<TSharedPtr<FJsonValue>> PartWarnings;
   if (Touched.Num() > 0) {
-    const McpPartPlacement::FPartAudit Parts = McpPartPlacement::AuditBlueprintParts(LocalBP, Touched);
-    for (int32 Index = 0; Index < Parts.Issues.Num() && Index < 8; ++Index) {
-      PartWarnings.Add(MakeShared<FJsonValueObject>(McpPartPlacement::IssueToJson(Parts.Issues[Index])));
-      State.LocalWarnings.Add(Parts.Issues[Index].Issue);
-    }
-    State.LocalWarnings.Append(Parts.Notes);
+    McpPartPlacement::TellParts(McpPartPlacement::AuditBlueprintParts(LocalBP, Touched), PartWarnings, State.LocalWarnings);
   }
   TArray<TSharedPtr<FJsonValue>> WarningValues = McpHandlerUtils::ToJsonStringArray(State.LocalWarnings);
   TSharedPtr<FJsonObject> ResultPayload = McpHandlerUtils::CreateResultObject();

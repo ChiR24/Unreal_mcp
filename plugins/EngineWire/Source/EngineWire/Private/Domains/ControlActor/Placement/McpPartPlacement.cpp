@@ -184,6 +184,8 @@ void FindBuried(const TArray<FPart>& Parts, const TSet<FString>& Focus, double T
             Issue.Other = bAInB ? B.Name : A.Name;
             Issue.Depth = Depth;
             Issue.InsideShare = bAInB ? ShareAB : ShareBA;
+            const FVector SizeA = A.Box.GetSize(), SizeB = B.Box.GetSize();
+            Issue.Size = FMath::Min(SizeA.X + SizeA.Y + SizeA.Z - SizeA.GetMax() - SizeA.GetMin(), SizeB.X + SizeB.Y + SizeB.Z - SizeB.GetMax() - SizeB.GetMin());
             Issue.Issue = FString::Printf(
                 TEXT("'%s' is buried %.1f units inside '%s' (%.0f%% of its surface). Move it out until they only touch, or "
                      "tag it mcp.placement.ok if that is meant."),

@@ -89,6 +89,35 @@ void NoteParts(AActor* Actor, const TSet<FString>& Focus, TArray<FString>& OutNo
     }
 }
 
+int32 TellParts(const FPartAudit& Audit, TArray<TSharedPtr<FJsonValue>>& OutRows, TArray<FString>& OutWarnings)
+{
+    TArray<FString> Inside;
+    int32 Found = 0;
+    for (const FPartIssue& Issue : Audit.Issues)
+    {
+        if (Issue.IsSlight() || ++Found > MaxReported)
+        {
+            continue;
+        }
+        const TSharedPtr<FJsonObject> Row = IssueToJson(Issue);
+        Row->RemoveField(TEXT("issue")); // the sentence says it
+        OutRows.Add(MakeShared<FJsonValueObject>(Row));
+        if (Issue.Other.IsEmpty())
+        {
+            OutWarnings.Add(Issue.Issue);
+            continue;
+        }
+        Inside.Add(FString::Printf(TEXT("'%s' %.1f units into '%s' (%.0f%% of its surface)"), *Issue.Component, Issue.Depth, *Issue.Other, Issue.InsideShare * 100.0));
+    }
+    if (Inside.Num() > 0)
+    {
+        OutWarnings.Add(FString::Printf(TEXT("Parts that reach into another: %s%s. Move them out until they only touch, or tag them mcp.placement.ok if that is meant."),
+                                        *FString::Join(Inside, TEXT(", ")), Found > MaxReported ? *FString::Printf(TEXT(", and %d more"), Found - MaxReported) : TEXT("")));
+    }
+    OutWarnings.Append(Audit.Notes);
+    return Found;
+}
+
 int32 AppendPartWarnings(UBlueprint* Blueprint, const TSet<FString>& Focus, const TSharedPtr<FJsonObject>& Result)
 {
     if (!Blueprint || !Result.IsValid())
@@ -96,18 +125,9 @@ int32 AppendPartWarnings(UBlueprint* Blueprint, const TSet<FString>& Focus, cons
         return 0;
     }
     const FPartAudit Audit = AuditBlueprintParts(Blueprint, Focus, 0.5, true);
-    if (Audit.Issues.Num() == 0 && Audit.Notes.Num() == 0)
-    {
-        return 0;
-    }
     TArray<TSharedPtr<FJsonValue>> Entries;
     TArray<FString> Warnings;
-    for (int32 Index = 0; Index < Audit.Issues.Num() && Index < MaxReported; ++Index)
-    {
-        Entries.Add(MakeShared<FJsonValueObject>(IssueToJson(Audit.Issues[Index])));
-        Warnings.Add(Audit.Issues[Index].Issue);
-    }
-    Warnings.Append(Audit.Notes);
+    const int32 Found = TellParts(Audit, Entries, Warnings);
     if (Entries.Num() > 0)
     {
         Result->SetArrayField(TEXT("partWarnings"), Entries);
@@ -116,7 +136,7 @@ int32 AppendPartWarnings(UBlueprint* Blueprint, const TSet<FString>& Focus, cons
     {
         McpHandlerUtils::AppendWarning(Result, Warning);
     }
-    return Audit.Issues.Num();
+    return Found;
 }
 
 int32 AppendPartWarnings(const FString& BlueprintPath, const TSet<FString>& Focus, const TSharedPtr<FJsonObject>& Result)
@@ -155,7 +175,7 @@ int32 AppendMeshUserWarnings(UStaticMesh* Mesh, const TSharedPtr<FJsonObject>& R
         const FPartAudit Audit = AuditBlueprintPartsUsingMesh(Blueprint, Mesh);
         for (const FPartIssue& Issue : Audit.Issues)
         {
-            if (Found++ < MaxReported)
+            if (!Issue.IsSlight() && Found++ < MaxReported)
             {
                 TSharedPtr<FJsonObject> Entry = IssueToJson(Issue);
                 Entry->SetStringField(TEXT("blueprintPath"), PackageName);

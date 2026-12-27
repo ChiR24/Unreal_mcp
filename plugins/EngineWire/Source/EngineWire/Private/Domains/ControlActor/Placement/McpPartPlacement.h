@@ -23,7 +23,11 @@ struct FPartIssue
     double Depth = 0.0;
     // Share of the part's surface samples that lie inside Other (buried only).
     double InsideShare = 0.0;
+    // The middle measure of the thinner of the two (buried only): 12 cm are all of a leg, and nothing of a wheel.
+    double Size = 0.0;
     FString Issue;
+    // How things are built, a wheel in its arch or a rotor on its hub: for an audit somebody asked for, not for an edit's reply.
+    bool IsSlight() const { return !Other.IsEmpty() && InsideShare < 0.5 && Depth < 0.1 * Size; }
 };
 
 struct FPartAudit
@@ -75,8 +79,11 @@ TSharedPtr<FJsonObject> IssueToJson(const FPartIssue& Issue);
 // is built, which are not judged: a rider hidden by a construction script had its legs through its mount unseen.
 void NoteParts(AActor* Actor, const TSet<FString>& Focus, TArray<FString>& OutNotes);
 
-// For an edit's reply: partWarnings[] plus one warnings[] sentence per issue involving Focus.
-// Returns the number of issues found (the reply lists the worst eight).
+// What an edit's reply tells of an audit: a row for each of the worst eight findings that are not slight, one sentence for the parts
+// inside another, and one for each that sinks below the ground. Returns how many there are.
+int32 TellParts(const FPartAudit& Audit, TArray<TSharedPtr<FJsonValue>>& OutRows, TArray<FString>& OutWarnings);
+
+// For an edit's reply: TellParts's rows as partWarnings[], its sentences as warnings[], of the issues involving Focus.
 int32 AppendPartWarnings(UBlueprint* Blueprint, const TSet<FString>& Focus, const TSharedPtr<FJsonObject>& Result);
 int32 AppendPartWarnings(const FString& BlueprintPath, const TSet<FString>& Focus, const TSharedPtr<FJsonObject>& Result);
 
