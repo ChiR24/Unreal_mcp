@@ -32,6 +32,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Restarts**: settings read only as the editor starts carry `ConfigRestartRequired`.
 - **Remote access settings** can be set while remote access is off, so your own Public URL is in place before it is switched on.
 - **Unclosed forms** (`WhereUnclosed`): a script or graph code is told how many `)` are missing and before which line.
+- **Modular rigs** (`RestScore`): the instance a setting is tried on is marked as garbage once it is measured; a recompile constructs the modules of every instance left.
 - **Names**: Server Instructions is called Notes for your AI (`NativeMCPInstructions`), and the setting categories are new.
 
 ### Fixed

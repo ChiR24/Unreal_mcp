@@ -76,6 +76,9 @@ void FModularAssembly::Calibrate(FName Module, UClass* Class, const FChain& C, c
 			const FTransform Now = FH->GetGlobalTransform(Key), Was = FH->GetInitialGlobalTransform(Key);
 			Score += FVector3d::Dist(Now.GetLocation(), Was.GetLocation()) + FMath::RadiansToDegrees(Now.GetRotation().AngularDistance(Was.GetRotation())) / 10.0;
 		}
+		// Every recompile constructs the modules of each rig of this class that is still there: with the trials of all modules
+		// kept, the last fingers of a mannequin took seven seconds each.
+		Fresh->MarkAsGarbage();
 		return Score;
 	};
 	struct FSetting { FString Variable; FString Value; };
@@ -148,8 +151,8 @@ void FModularAssembly::Calibrate(FName Module, UClass* Class, const FChain& C, c
 			}
 			else if (bSet)
 			{
+				// The next trial's compile takes it back, or the next module's, or the assembly's last: so do the settings below.
 				Controller->ConnectConnectorToElement(ParentConnector, Kept, false, false, true);
-				BP->RecompileModularRig();
 			}
 		}
 		Row->SetStringField(TEXT("parentControl"), Kept.Name.ToString());
@@ -171,7 +174,6 @@ void FModularAssembly::Calibrate(FName Module, UClass* Class, const FChain& C, c
 		if (!bKeep)
 		{
 			for (const TPair<FString, FString>& Each : Defaults) SetConfig(Module, Class, Each.Key, FString(), Each.Value);
-			BP->RecompileModularRig();
 		}
 		TSharedPtr<FJsonObject> R = MakeShared<FJsonObject>();
 		R->SetStringField(TEXT("proposal"), Proposal.Key);

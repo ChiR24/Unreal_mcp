@@ -5,6 +5,7 @@
 #if MCP_HAS_MODULAR_RIG
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Misc/ScopeExit.h"
 
 namespace McpModularRig
 {
@@ -76,6 +77,7 @@ void FModularAssembly::WireParent(const FWireAt& W, const TArray<FRigElementKey>
 		Built->RequestConstruction();
 		Built->Evaluate_AnyThread();
 	}
+	ON_SCOPE_EXIT { if (Built) Built->MarkAsGarbage(); }; // as RestScore's
 	URigHierarchy* BuiltHierarchy = Built ? Built->GetHierarchy() : nullptr;
 	for (const FRigElementKey& Key : Secondary)
 	{

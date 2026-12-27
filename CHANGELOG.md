@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Groom and PlanarCut** now ship inside EngineWire on supported builds. Before upgrading a source install, remove the two old EngineWire bridge references and folders as described in the README. Search and describe flag pack actions that have only a fallback. Groom binding requires an exact actor match. Fracture refuses instanced meshes and meshes without editable triangles before replacing any actors.
 - **One settings page**: Project Settings lists EngineWire once, not three times. It opens with an on/off switch and two cards: **On this computer** copies the setup for Claude Code, Cursor and others, **In the cloud** lets ChatGPT and claude.ai in. Every other setting is under **Advanced**, and the editor says when one needs a restart. What a project has saved stays as it is; **Tools › Connect AI Apps** opens this page.
+- **Modular rigs** (`assemble_modular_rig`) take 15 seconds for a whole mannequin with its fingers, where they took 39.
 
 </details>
 
