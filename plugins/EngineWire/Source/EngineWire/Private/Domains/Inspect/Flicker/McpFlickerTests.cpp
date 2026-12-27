@@ -58,7 +58,8 @@ void Glow(AStaticMeshActor& Actor, const TCHAR* Code)
     Actor.GetStaticMeshComponent()->SetMaterial(0, Material);
 }
 
-const TCHAR* const Blinks = TEXT("return View.StateFrameIndexMod8 < 4 ? 0.9 : 0.05;");
+// Dark is black: alone in an empty world, a new project's exposure makes a twentieth as white as the rest.
+const TCHAR* const Blinks = TEXT("return View.StateFrameIndexMod8 < 4 ? 0.9 : 0.0;");
 
 FMcpCapturedResponse Find(const TSharedPtr<FJsonObject>& Ask)
 {
