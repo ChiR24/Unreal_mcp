@@ -105,9 +105,10 @@ private:
 
     // McpGraphCodeWriteNodes.cpp
     bool Fail(const FString& Message);
-    /** The Reusable node StatementTag names when it is of TypeId's kind, else null (McpGraphCodeWriteForm.cpp). */
+    /** The Reusable node StatementTag names when it is of TypeId's kind, else null (Edits/McpGraphCodeReuse.cpp). */
     UEdGraphNode* ReusableOf(const FString& TypeId) const;
-    /** ReusableOf(TypeId), kept: its links cut and its inputs reset to their defaults so the statement wires it afresh. */
+    /** ReusableOf(TypeId), or a Reusable formula of the same text: its links cut and its inputs reset to their defaults, so the statement
+     *  wires it afresh. */
     UEdGraphNode* Reuse(const FString& TypeId);
     /** bValue: the node gives a value, so a menu entry calling a function with a result goes first (FindMenuEntry). */
     // First: the pin the first positional argument comes from, when known; among menu entries sharing TypeId it picks the
@@ -262,7 +263,7 @@ struct FGraphPlan
     TArray<UEdGraphNode*> Old;
     // Each Old node's id as read_graph_as_code prints it, for the nodes a refused write would have removed; none for a greyed-out one.
     TMap<const UEdGraphNode*, FString> OldIds;
-    // Old-body nodes the code kept by their ids (BuildForms takes them out of Old).
+    // Old-body nodes the code kept, by their ids or as formulas of the same text (BuildForms takes them out of Old).
     int32 Kept = 0;
     bool bMade = false; // a function this write made
 };

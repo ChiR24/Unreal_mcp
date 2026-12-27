@@ -3,6 +3,7 @@
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Security/McpCodeRunningCalls.h"
 #include "Core/Security/McpPrequeueGate.h"
+#include "Domains/Blueprint/McpHoldCompiles.h"
 #include "Domains/BlueprintGraph/Behaviour/McpBPBehaviour.h"
 #include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "Domains/MaterialAuthoring/Properties/McpMatUsage.h"
@@ -225,16 +226,19 @@ bool HandleWriteGraphFromCode(const McpBlueprintGraphHandlers::FActionContext& C
     }
     int32 Removed = 0;
     int32 Kept = 0;
-    for (FGraphPlan& Plan : Plans)
     {
-        Kept += Plan.Kept;
-        for (UEdGraphNode* Node : Plan.Old)
+        const FMcpHoldMarks Hold(*Blueprint);
+        for (FGraphPlan& Plan : Plans)
         {
-            FBlueprintEditorUtils::RemoveNode(Blueprint, Node, /*bDontRecompile=*/true);
-            ++Removed;
+            Kept += Plan.Kept;
+            for (UEdGraphNode* Node : Plan.Old)
+            {
+                FBlueprintEditorUtils::RemoveNode(Blueprint, Node, /*bDontRecompile=*/true);
+                ++Removed;
+            }
         }
     }
-    // Taking the old bodies out marks the Blueprint changed (the schema's link break does), yet the compile above ran
+    // Taking the old bodies out marks the Blueprint changed (Hold does at its end), yet the compile above ran
     // without them, so its status still holds: an expectation "<Blueprint> compiles" read the mark and answered unknown.
     Blueprint->Status = CompiledStatus;
     if (Messages.Num() > 0)

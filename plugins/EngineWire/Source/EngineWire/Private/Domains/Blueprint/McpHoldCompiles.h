@@ -1,7 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/Blueprint.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 
 // Several variables, functions or components added one after the other need one compile, the last one's, as when you add
 // them all in the editor and press Compile once. Each compile takes every Blueprint that reads this one with it: two
@@ -21,4 +23,23 @@ struct FMcpHoldCompiles {
   FMcpHoldCompiles(const FMcpHoldCompiles &) = delete;
   FMcpHoldCompiles &operator=(const FMcpHoldCompiles &) = delete;
   const int32 Held;
+};
+
+// At each wire drawn or cut and each value set the engine marks the whole Blueprint changed: every node of every graph drops what it keeps, and the
+// class lists its changed properties anew. For each formula taken out it makes the skeleton anew. One line changed in an event of 700 nodes took four
+// seconds of that. While one of these lives the engine leaves it out, as for a Blueprint it is making, and does it once at the end. Not for what needs
+// the skeleton of now, such as a call to an event made a moment ago.
+struct FMcpHoldMarks {
+  explicit FMcpHoldMarks(UBlueprint &InBlueprint) : Blueprint(InBlueprint), Status(InBlueprint.Status) {
+    Blueprint.Modify(); // first: undo gives back the status it is recorded with
+    Blueprint.Status = BS_BeingCreated;
+  }
+  ~FMcpHoldMarks() {
+    Blueprint.Status = Status;
+    FBlueprintEditorUtils::MarkBlueprintAsModified(&Blueprint);
+  }
+  FMcpHoldMarks(const FMcpHoldMarks &) = delete;
+  FMcpHoldMarks &operator=(const FMcpHoldMarks &) = delete;
+  UBlueprint &Blueprint;
+  const TEnumAsByte<EBlueprintStatus> Status;
 };

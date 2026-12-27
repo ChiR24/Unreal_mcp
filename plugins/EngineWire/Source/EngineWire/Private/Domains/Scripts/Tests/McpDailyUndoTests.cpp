@@ -123,6 +123,7 @@ bool FMcpDailyUndoBlueprintsTest::RunTest(const FString& Parameters)
     {
         const FString Script = FString(Edit.Script).Replace(TEXT("$1"), *One).Replace(TEXT("$2"), *Two);
         McpDailyUndoEach(Daily, {{Edit.What, *Script, Edit.bAsks}}, State);
+        TestTrue(FString::Printf(TEXT("%s: undone, it is no Blueprint in the making, which the engine marks nothing on"), Edit.What), Blueprint->Status != BS_BeingCreated);
     }
     return true;
 }

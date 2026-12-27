@@ -18,13 +18,15 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectGlobals.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeFormulaOrderTest, "EngineWire.BlueprintGraph.Code.FormulaOrder",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // A formula's arguments go by position. A node whose formula was typed over keeps its old inputs first and puts new ones last, and its
 // code read them out in that order: written back, the node made for it took the falling speed for the running speed, and nothing said
-// so. Read and written again, each input of such a node still has its own value. The arguments of a Format Text are counted alike.
+// so. Read and written again, each input of such a node still has its own value. The arguments of a Format Text are counted alike. A
+// formula that stays as it is keeps its node, one changed anywhere does not; and a write marks the Blueprint changed once, not at each wire.
 bool FMcpGraphCodeFormulaOrderTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -43,6 +45,9 @@ bool FMcpGraphCodeFormulaOrderTest::RunTest(const FString& Parameters)
     Real.PinCategory = UEdGraphSchema_K2::PC_Real;
     Real.PinSubCategory = UEdGraphSchema_K2::PC_Double;
     FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("K"), Real);
+    FEdGraphPinType Bool;
+    Bool.PinCategory = UEdGraphSchema_K2::PC_Boolean;
+    FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Far"), Bool);
     McpSafeCompileBlueprint(Blueprint);
     FBlueprintActionDatabase::Get().RefreshAssetActions(Blueprint);
 
@@ -89,7 +94,34 @@ bool FMcpGraphCodeFormulaOrderTest::RunTest(const FString& Parameters)
                 TestEqual(FString::Printf(TEXT("%s keeps its value"), Each.Key), Pin ? FCString::Atod(*Pin->DefaultValue) : -1.0, Each.Value);
             }
         }
+        int32 Marks = 0;
+        const FDelegateHandle Heard = FCoreUObjectDelegates::OnObjectPropertyChanged.AddLambda([&Marks, Blueprint](UObject* Object, FPropertyChangedEvent&) { Marks += Object == Blueprint ? 1 : 0; });
+        TestEqual(TEXT("its own event is written as it stands"), WriteInto(Blueprint, Events, GetJsonStringField(Read, TEXT("code")), Taken), FString());
+        FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(Heard);
+        TestTrue(FString::Printf(TEXT("the Blueprint is marked changed at the end, not at every wire (%d times)"), Marks), Marks > 0 && Marks < 4);
+        TestTrue(TEXT("and has a status of its own again"), Blueprint->Status != BS_BeingCreated);
+        int32 Formulas = 0;
+        for (const UEdGraphNode* Node : Events->Nodes)
+        {
+            Formulas += Node->IsA<UK2Node_MathExpression>() ? 1 : 0;
+        }
+        TestEqual(TEXT("no formula is made for it"), Formulas, 2);
+        const UEdGraphPin* const Still = First->FindPin(TEXT("c"));
+        TestTrue(TEXT("its own stands where it stood, each input with its value"), Still && FCString::Atod(*Still->DefaultValue) == 3.0 && First->Pins.ContainsByPredicate([](const UEdGraphPin* Pin) { return Pin->Direction == EGPD_Output && Pin->LinkedTo.Num() == 1; }));
     }
+    // One read twice stands on a line of its own with its node's id. What came before its last || was not compared, and an edit there was lost.
+    const auto Third = [Blueprint, Events, &Entries]
+    {
+        const TSharedPtr<FJsonObject> Read = MakeShared<FJsonObject>();
+        ReadAsCode(Blueprint, {Events}, {TEXT("Custom|Third")}, true, *Read, Entries);
+        return GetJsonStringField(Read, TEXT("code"));
+    };
+    TestEqual(TEXT("a formula two nodes read"), WriteInto(Blueprint, Events, TEXT("(event Custom|Third\n  (bind far (|(a>0.5)||(b>2.0) 1.0 2.0))\n  (Variables|Default|SetFar far)\n  (Variables|Default|SetFar far))"), Taken), FString());
+    const FString Was = Third();
+    TestTrue(FString::Printf(TEXT("has a line of its own:\n%s"), *Was), Was.Contains(TEXT("(bind ")) && Was.Contains(TEXT("0.5")));
+    TestEqual(TEXT("changed before its ||"), WriteInto(Blueprint, Events, Was.Replace(TEXT("0.5"), TEXT("0.8")), Taken), FString());
+    const FString Now = Third();
+    TestTrue(FString::Printf(TEXT("it is the changed one:\n%s"), *Now), Now.Contains(TEXT("0.8")) && !Now.Contains(TEXT("0.5")));
     FGraphNodeCreator<UK2Node_FormatText> Creator(*Events);
     UK2Node_FormatText* const Format = Creator.CreateNode(false);
     Creator.Finalize();

@@ -103,9 +103,10 @@ void LoadBlueprintsNamedIn(const TArray<FSExpr>& Forms)
     }
 }
 
-// A node that changes the Blueprint's members (a formula's graph, a return's pins, a new event) makes its skeleton anew, and
-// the engine lists other spawners for it at once. An entry taken before names a member of a class that is gone: the write
-// was refused ("no CallFunction|PathZ; it offers CallFunction|PathZ"), or the editor died in the engine's spawner.
+// A new event makes the Blueprint's skeleton anew (as other nodes do, a formula's graph or a return's pins, but not while the
+// bodies are written: FMcpHoldMarks), and the engine lists other spawners for it at once. An entry taken before names a member
+// of a class that is gone: the write was refused ("no CallFunction|PathZ; it offers CallFunction|PathZ"), or the editor died in
+// the engine's spawner.
 void FTranspiler::FollowMenu()
 {
     UObject* const Owner = MenuOwner(Blueprint);
