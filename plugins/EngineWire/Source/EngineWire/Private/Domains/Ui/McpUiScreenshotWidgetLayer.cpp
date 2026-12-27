@@ -1,8 +1,10 @@
 #include "Domains/Ui/McpUiScreenshotSupport.h"
 
+#include "Blueprint/UserWidget.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
@@ -10,10 +12,30 @@
 #include "ImageUtils.h"
 #include "Layout/WidgetPath.h"
 #include "UnrealClient.h"
+#include "UObject/UObjectIterator.h"
 #include "Widgets/SViewport.h"
 #include "Widgets/SWindow.h"
 
 namespace McpUiHandlers {
+
+// FViewport::ReadPixels gives the 3D scene alone: every widget added to the viewport is a Slate widget the window lays over it.
+// Laying that layer into the same read is no way out: FSlateApplication::TakeScreenshot hands the renderer a raw pointer to the
+// caller's array and asks for a draw, and where none comes (a throttled editor) the next ordinary paint writes through it and
+// takes the editor down. includeUI reads the play viewport widget from its window after a forced redraw of that window.
+FString WidgetsLeftOutForMcp(const UWorld *World)
+{
+    static TWeakObjectPtr<const UWorld> Told; // once a Play: on every picture it was read by who wanted the scene alone
+    for (TObjectIterator<UUserWidget> It; It && World && Told.Get() != World; ++It)
+    {
+        if (It->GetWorld() == World && It->IsInViewport() && It->IsVisible())
+        {
+            Told = World;
+            return FString::Printf(TEXT("%s is on screen and not in this picture, which is the 3D scene alone; includeUI true takes widgets in."),
+                McpCapabilityPrincipal::ActiveRequestPermitsObject(It->GetClass()) ? *It->GetName() : TEXT("A widget"));
+        }
+    }
+    return FString();
+}
 
 bool RestoreGameViewForMcp(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<SWindow> &OutPutAway)
 {

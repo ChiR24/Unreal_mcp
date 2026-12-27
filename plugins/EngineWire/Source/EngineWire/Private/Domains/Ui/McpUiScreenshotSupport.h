@@ -32,4 +32,7 @@ bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<F
 // for it, without taking focus: take the picture a few frames later. OutPutAway is the window to minimize again after it.
 bool RestoreGameViewForMcp(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<SWindow> &OutPutAway);
 
+// What a picture without includeUI leaves out: a widget of World's that is on screen, told once a Play; empty for none.
+FString WidgetsLeftOutForMcp(const UWorld *World);
+
 }
