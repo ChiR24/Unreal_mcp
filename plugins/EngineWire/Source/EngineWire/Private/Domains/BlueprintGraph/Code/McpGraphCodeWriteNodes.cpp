@@ -227,16 +227,22 @@ UEdGraphPin* FTranspiler::Bound(const FString& Name, const FBindings& Bindings)
     {
         return *Pin;
     }
+    // The bare name of a variable, a component's too, in a value is its getter: that can mean nothing else. The menu shows a bool without its b.
+    const UClass* Class = Blueprint ? Blueprint->SkeletonGeneratedClass.Get() : nullptr;
+    if (const FProperty* Member = Class ? FindFProperty<FProperty>(Class, FName(*Name)) : nullptr)
+    {
+        FollowMenu();
+        FString Id = FiledElsewhere(Menu, TEXT("Variables|Get") + Member->GetName());
+        Id = Id.IsEmpty() ? FiledElsewhere(Menu, TEXT("Variables|Get") + FName::NameToDisplayString(Member->GetName(), Member->IsA<FBoolProperty>())) : Id;
+        UEdGraphNode* const Getter = Create(Id.IsEmpty() ? TEXT("Variables|Get") + Name : Id, true);
+        UEdGraphPin* const Read = Getter ? Getter->FindPin(Member->GetFName(), EGPD_Output) : nullptr;
+        if (Read) TakenAs.AddUnique(Name + TEXT(" is ") + (Id.IsEmpty() ? TEXT("Variables|Get") + Name : Id)); // with the category, which the node itself lacks
+        return Read; // without one, Create has said why
+    }
     TArray<FString> Names;
     Bindings.GetKeys(Names);
     Names.Sort();
-    // A variable of the Blueprint is no name the code binds: its getter and setter are menu entries.
-    const UClass* Class = Blueprint ? Blueprint->SkeletonGeneratedClass.Get() : nullptr;
-    const bool bMember = Class && FindFProperty<FProperty>(Class, FName(*Name)) != nullptr;
     Fail(Name.StartsWith(TEXT("/")) ? FString::Printf(TEXT("\"%s\" looks like a class path or asset reference: quote it, \"%s\"."), *Name, *Name)
-         : bMember ? FString::Printf(TEXT("\"%s\" is a variable of the Blueprint, not a name this code binds: read it with its getter and write "
-                                          "it with its setter, as read_graph_as_code prints them (Variables|Get%s and Variables|Set%s, with its "
-                                          "category between when it has one)."), *Name, *Name, *Name)
                    : FString::Printf(TEXT("Undefined variable \"%s\". Available: %s."), *Name, *FString::Join(Names, TEXT(", "))));
     return nullptr;
 }

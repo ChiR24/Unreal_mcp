@@ -70,6 +70,9 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Rider"), Object);
     Object.PinSubCategoryObject = APlayerController::StaticClass();
     FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Seat"), Object);
+    FEdGraphPinType Switch;
+    Switch.PinCategory = UEdGraphSchema_K2::PC_Boolean;
+    FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("bEngineOn"), Switch);
     McpSafeCompileBlueprint(Blueprint);
     FBlueprintActionDatabase::Get().RefreshAssetActions(Blueprint);
 
@@ -141,6 +144,16 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     }
     const bool bTold = McpSafeCompileBlueprint(Blueprint, &CompileError);
     TestTrue(FString::Printf(TEXT("and compile (%s)"), *CompileError), bTold);
+
+    // A variable by its bare name, and the Blueprint's own event with no category.
+    const FString Bare = WriteInto(Blueprint, Events, TEXT("(event Custom|Bare\n  (if bEngineOn (Variables|Default|SetK (Math|Float|Clamp K 0.0 1.0)))\n  (|Told))"), Taken);
+    TestEqual(TEXT("a variable is read by its bare name"), Bare, FString());
+    for (const TCHAR* Is : {TEXT("bEngineOn is Variables|Default|Get"), TEXT("K is Variables|Default|GetK"), TEXT("|Told is CallFunction|Told")})
+    {
+        TestTrue(FString::Printf(TEXT("the reply says %s (%s)"), Is, Taken.Num() > 0 ? *Taken[0] : TEXT("no row")), Taken.Num() == 1 && Taken[0].Contains(Is));
+    }
+    const bool bBare = McpSafeCompileBlueprint(Blueprint, &CompileError);
+    TestTrue(FString::Printf(TEXT("and it compiles (%s)"), *CompileError), bBare);
     const TCHAR* const Types[][2] = {{TEXT("Float[]"), TEXT("Array<Float>")}, {TEXT("TArray<Actor>"), TEXT("Array<Actor>")}, {TEXT("TMap<Name,int>"), TEXT("Map<Name,int>")}};
     for (const auto& Type : Types)
     {

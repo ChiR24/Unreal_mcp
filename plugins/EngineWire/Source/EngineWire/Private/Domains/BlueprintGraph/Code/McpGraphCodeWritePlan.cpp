@@ -98,11 +98,13 @@ bool IsParamList(const FSExpr& Item)
 
 void AddTitles(const FSExpr& Item, TSet<FString>& Titles)
 {
-    const TCHAR* Operator = Item.Type == FSExpr::EType::Symbol ? OperatorTypeId(Item.Text) : nullptr;
-    if (Operator || (Item.Type == FSExpr::EType::Symbol && Item.Text.Contains(TEXT("|"))))
+    if (Item.Type == FSExpr::EType::Symbol)
     {
-        Titles.Add(MenuTitleKey(Operator ? FString(Operator) : Item.Text));
-        for (const FString& Each : Respelt(Item.Text))
+        // A bare name can be a variable's, read by its getter (Bound).
+        const TCHAR* const Operator = OperatorTypeId(Item.Text);
+        const FString Id = Operator ? FString(Operator) : Item.Text.Contains(TEXT("|")) ? Item.Text : TEXT("Variables|Get") + Item.Text;
+        Titles.Add(MenuTitleKey(Id));
+        for (const FString& Each : Respelt(Id))
         {
             Titles.Add(MenuTitleKey(Each));
         }

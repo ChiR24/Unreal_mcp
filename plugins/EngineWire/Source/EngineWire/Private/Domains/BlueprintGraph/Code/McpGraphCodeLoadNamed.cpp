@@ -168,8 +168,8 @@ TArray<FString> Respelt(const FString& TypeId)
     return Ids;
 }
 
-// A category is guessed far more often than a name (Math|Interpolation|Lerp, which the menu has under Math|Float). A guess
-// stays within its kind; a member asked for as Class|PlayerController|SetViewTargetwithBlend may be filed under a category
+// A category is guessed far more often than a name (Math|Interpolation|Lerp, which the menu has under Math|Float), or left out
+// (|ApplyMove: CallFunction|ApplyMove). A guess stays within its kind; a member asked for as Class|PlayerController|SetViewTargetwithBlend may be filed under a category
 // (Game|Player) when it is that class's.
 FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId)
 {
@@ -181,7 +181,7 @@ FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId)
         }
     }
     const FString Kind = KindOf(TypeId);
-    const bool bClass = Kind == TEXT("Class|");
+    const bool bClass = Kind == TEXT("Class|"), bNone = TypeId.StartsWith(TEXT("|"));
     TArray<FString> Parts;
     TypeId.ParseIntoArray(Parts, TEXT("|"));
     const auto IsItsOwn = [&Parts](const FMenuEntry& Entry)
@@ -192,7 +192,7 @@ FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId)
     FString Only;
     for (const FMenuEntry& Entry : Menu)
     {
-        const bool bFits = MenuTitleKey(Entry.Id) == MenuTitleKey(TypeId) && (bClass ? KindOf(Entry.Id).IsEmpty() && IsItsOwn(Entry) : KindOf(Entry.Id) == Kind);
+        const bool bFits = MenuTitleKey(Entry.Id) == MenuTitleKey(TypeId) && (bClass ? KindOf(Entry.Id).IsEmpty() && IsItsOwn(Entry) : bNone ? KindOf(Entry.Id) != TEXT("AddEvent|") : KindOf(Entry.Id) == Kind);
         if (bFits && !Only.IsEmpty() && !Entry.Id.Equals(Only, ESearchCase::CaseSensitive))
         {
             return FString(); // two have that title: neither is taken for the other
