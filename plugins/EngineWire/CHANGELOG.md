@@ -41,6 +41,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Deleted assets** (`McpMoveDeletedAside`): one the undo history still holds makes room for a new or imported asset of its name.
 - **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name, so one of a loop's counter stands in the loop's body.
 - **Graph code edits** (`McpGraphCodeEdits.cpp`): a line's id is its first statement's, so `KeepLine` puts the statement an edit found on a line of its own.
+- **Inputs by position** (`McpBlueprintMathExpression::PinsInOrder`): the graph code's snapshot and `DataPins` list the inputs of a formula and of a Format Text in the order of their text, not of the node's pins.
 - **Steps of a batch** (`McpTakeStepFields`): the Blueprint and the material batch share the check of what a step's own handler reads, and take a neighbour of a name as a direct call does.
 - **Graph checks** (`McpBPDiag.h`): `McpNewFindings` holds back what the last compile found as well; it stays in `diagnostics`. `McpCastsTheSame` passes over a cast of one object in every run.
 - **What a call leaves** (`McpValidateDelta`): unsaved, not compiling or invalid assets are judged when it answers, over the turns before too; those past its time are a number, `assetsNotValidated`.

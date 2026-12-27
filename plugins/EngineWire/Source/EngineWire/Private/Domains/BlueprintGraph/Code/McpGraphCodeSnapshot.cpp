@@ -1,4 +1,5 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCode.h"
+#include "Domains/BlueprintGraph/Expression/McpBPGraphMathExpr.h"
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpStandardMacros.h"
 #include "Foundation/Diagnostics/McpSlowPhase.h"
@@ -171,7 +172,7 @@ FGraph Snapshot(UEdGraph* Graph)
         Row.bCast = Node->IsA<UK2Node_DynamicCast>();
         const UK2Node_CreateDelegate* CreateEvent = Cast<UK2Node_CreateDelegate>(Node);
         Row.Function = CreateEvent && !CreateEvent->GetFunctionName().IsNone() ? CreateEvent->GetFunctionName().ToString() : FString();
-        for (const UEdGraphPin* Pin : Node->Pins)
+        for (const UEdGraphPin* Pin : McpBlueprintMathExpression::PinsInOrder(*Node))
         {
             if (!Pin || Pin->bHidden)
             {

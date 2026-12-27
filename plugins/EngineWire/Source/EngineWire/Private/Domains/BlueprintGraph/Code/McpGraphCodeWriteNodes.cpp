@@ -56,7 +56,7 @@ TArray<UEdGraphPin*> DataPins(UEdGraphNode* Node, bool bInputs)
     {
         return Pins;
     }
-    for (UEdGraphPin* Pin : Node->Pins)
+    for (UEdGraphPin* Pin : McpBlueprintMathExpression::PinsInOrder(*Node))
     {
         if (Pin && !Pin->bHidden && (Pin->Direction == EGPD_Input) == bInputs && Pin->PinType.PinCategory != UEdGraphSchema_K2::PC_Exec &&
             !(Pin->Direction == EGPD_Output && Pin->PinName == TEXT("OutputDelegate")))

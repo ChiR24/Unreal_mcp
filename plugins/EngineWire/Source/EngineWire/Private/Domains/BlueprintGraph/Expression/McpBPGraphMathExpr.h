@@ -5,6 +5,7 @@
 
 class UBlueprint;
 class UEdGraphNode;
+class UEdGraphPin;
 
 // A Math Expression node reaches a library function by the name its own operator table files it under, and reads a
 // Blueprint variable wherever the expression names one. Both were invisible to a caller: FMax, FClamp and frac failed
@@ -52,6 +53,11 @@ FString AsNodeTakesIt(const FString& Expression);
 // Expression with each name the Blueprint has a variable of changed (K -> K_) when Arguments are as many as its names, else
 // as it is: the node reads such a name from the variable and makes no input for it, so the argument had nowhere to go.
 FString NamesAsInputs(const UBlueprint* Blueprint, const FString& Expression, int32 Arguments);
+
+// Node's pins as code counts them: the inputs of a formula, and of a Format Text, in the order its text names them. A node whose text
+// was changed keeps the pins it had and puts new ones last, while one made anew from the same text has them as the text does, so
+// arguments given by position went in at other inputs, without a word. The pins of any other node as they are.
+TArray<UEdGraphPin*> PinsInOrder(const UEdGraphNode& Node);
 
 // After a parse: inputPins, the pins the node made, and boundToMembers, the names it reads from the Blueprint's
 // own variables instead (no pin to wire).
