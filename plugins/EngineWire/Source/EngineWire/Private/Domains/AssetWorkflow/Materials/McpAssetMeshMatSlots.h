@@ -101,6 +101,9 @@ struct FAssignment
 // owners that took one come back unsaved.
 McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments);
 
+// The same usages for the materials the mesh holds, as an import leaves them. Nothing for what is no mesh.
+McpMaterialUsage::FEnsured GiveUsages(UObject* Mesh);
+
 // The usage flags ApplyAssignments set, saved when bSave, named on Out: skeletalUsageSet and skeletalUsageMissing of a skeletal mesh,
 // naniteUsageSet and naniteUsageMissing of a static one.
 void ReportUsage(const FMeshSlots& Slots, const McpMaterialUsage::FEnsured& Usage, bool bSave, FJsonObject& Out);

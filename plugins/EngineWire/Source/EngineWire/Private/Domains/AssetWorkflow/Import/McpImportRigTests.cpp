@@ -6,12 +6,15 @@
 #include "Domains/AssetWorkflow/Operations/McpAssetImportCollect.h"
 #include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceConstant.h"
 #include "Misc/Base64.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Testing/McpIsolatedTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportMovementsTest, "EngineWire.AssetWorkflow.ImportMovements", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportFigurePaintTest, "EngineWire.AssetWorkflow.ImportFigurePaint", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
 {
@@ -102,6 +105,43 @@ bool FMcpImportMovementsTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("the arm stands a metre up"), ArmAt(TEXT("Lift"), 0.0).GetLocation().Size(), 100.0, 1.0);
         TestEqual(TEXT("and is lifted to two"), ArmAt(TEXT("Lift"), 0.5).GetLocation().Size(), 200.0, 2.0);
         TestEqual(TEXT("or turned by a quarter"), FMath::RadiansToDegrees(ArmAt(TEXT("Turn"), 0.5).GetRotation().GetAngle()), 90.0, 2.0);
+        return true;
+    }));
+    return true;
+}
+
+// A figure that takes the project's paint. The engine drew it in the middle of its import, for its physics asset, and flagged the instance
+// it wore by itself: shaders of its own, and an asset left unsaved.
+bool FMcpImportFigurePaintTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    const FString File = FPaths::ProjectSavedDir() / TEXT("SK_") + Daily->Name + TEXT(".gltf");
+    const FString Strip = McpMovingStrip(false).Replace(TEXT("\"indices\":4"), TEXT("\"indices\":4,\"material\":0")).Replace(TEXT("\"skins\":"), TEXT("\"materials\":[{\"name\":\"Skin\"}],\"skins\":"));
+    TestTrue(TEXT("the file is written"), Strip.Contains(TEXT("\"material\":0")) && Strip.Contains(TEXT("\"Skin\"")) && FFileHelper::SaveStringToFile(Strip, *File));
+    Daily->Start(TEXT(R"((material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY")
+(material.create_material_instance :name "MI_Skin" :savePath "/Game/DAILY" :parentMaterial "/Game/DAILY/M_DAILY")
+(let body (asset.import :sourcePath "Saved/SK_DAILY.gltf" :destinationPath "/Game/DAILY/SK_DAILY.SK_DAILY" :importAnimations false :materialPrefix "/Game/DAILY/MI_"))
+(return (list body.mesh.materials.0.materialPath)))"));
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
+    {
+        if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 60.0)
+        {
+            return false;
+        }
+        TestTrue(TEXT("the import answers"), Daily->IsDone());
+        const FString Said = Daily->Finish();
+        IFileManager::Get().Delete(*File, false, true, true);
+        const UMaterial* const Paint = Daily->Asset<UMaterial>(TEXT("M_"));
+        const UMaterialInstanceConstant* const Skin = LoadObject<UMaterialInstanceConstant>(nullptr, *FString::Printf(TEXT("/Game/%s/MI_Skin.MI_Skin"), *Daily->Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+        if (Daily->bOff || !TestTrue(TEXT("the figure wears the project's paint: ") + Said, Said.EndsWith(TEXT("/MI_Skin.MI_Skin")) && Paint && Skin))
+        {
+            return true;
+        }
+        TestTrue(TEXT("the material holds the flag for skinned meshes"), Paint->GetUsageByFlag(MATUSAGE_SkeletalMesh));
+        TestFalse(TEXT("its instance has no shaders of its own"), Skin->bHasStaticPermutationResource);
+        TestFalse(TEXT("and both are saved"), Paint->GetOutermost()->IsDirty() || Skin->GetOutermost()->IsDirty());
         return true;
     }));
     return true;

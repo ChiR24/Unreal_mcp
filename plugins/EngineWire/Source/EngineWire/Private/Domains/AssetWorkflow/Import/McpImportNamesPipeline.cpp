@@ -7,6 +7,7 @@
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/AssetWorkflow/Materials/McpAssetMeshMatSlots.h"
 #include "Domains/AssetWorkflow/Operations/McpImportIntoFolder.h"
 #include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "EditorFramework/AssetImportData.h"
@@ -281,9 +282,8 @@ void UMcpImportNamesPipeline::ExecutePipeline(UInterchangeBaseNodeContainer* Bas
 }
 
 void UMcpImportNamesPipeline::ExecutePostFactoryPipeline(const UInterchangeBaseNodeContainer* BaseNodeContainer, const FString& NodeKey, UObject* CreatedAsset,
-                                                         bool bIsAReimport)
+                                                         bool /*bIsAReimport*/)
 {
-    (void)bIsAReimport;
     McpImportMaterials::Dress(CreatedAsset, MaterialPrefix); // before Nanite is judged by them
     // By the attribute's name: the mesh factory node's class lives in the Interchange plugin, which EngineWire does not link.
     UStaticMesh* Mesh = Cast<UStaticMesh>(CreatedAsset);
@@ -291,6 +291,7 @@ void UMcpImportNamesPipeline::ExecutePostFactoryPipeline(const UInterchangeBaseN
     {
         McpAssetNanite::Switch(CreatedAsset, Nanite != 0);
     }
+    McpMeshMaterials::GiveUsages(CreatedAsset); // before the importer draws a figure for its physics asset, and flags each instance by itself
     const UInterchangeBaseNode* Node = Mesh && BaseNodeContainer ? BaseNodeContainer->GetNode(NodeKey) : nullptr;
     bool bCompute = true;
     if (!Node || !Node->GetBooleanAttribute(TEXT("RecomputeNormals"), bCompute) || bCompute)

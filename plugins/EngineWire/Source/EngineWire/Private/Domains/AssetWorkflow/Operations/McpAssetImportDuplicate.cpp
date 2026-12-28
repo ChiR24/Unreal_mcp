@@ -18,6 +18,7 @@
 #include "Domains/AssetWorkflow/Upload/McpAssetImportUpload.h"
 #include "Domains/AssetWorkflow/Operations/McpImportLogCapture.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetCopyPrepare.h"
+#include "Domains/AssetWorkflow/Materials/McpAssetMeshMatSlots.h"
 #include "Domains/AssetWorkflow/Optimization/McpAssetMeshCollision.h"
 #include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
@@ -288,6 +289,10 @@ bool UEngineWireSubsystem::HandleImportAsset(
                                                                    *MaterialPrefix, *FString::Join(NoMaterial, TEXT(", "))));
             }
             const bool bSaved = Problem.IsEmpty() && bSave && McpSaveImports(ImportedAsset, Asset, ImportedAssets);
+            // The project's own materials on what came in were flagged for it (UMcpImportNamesPipeline), not saved.
+            for (UObject *Each : bSaved ? ImportedAssets : TArray<UObject *>()) {
+              McpAssetNanite::SaveUsage(McpMeshMaterials::GiveUsages(Each));
+            }
             Resp->SetBoolField(TEXT("saved"), bSaved);
             if (Problem.IsEmpty() && (!ImportedAsset || (bSave && !bSaved))) {
               Problem = TEXT("The import did not resolve or persist every requested asset. Inspect the imported assets before retrying.");

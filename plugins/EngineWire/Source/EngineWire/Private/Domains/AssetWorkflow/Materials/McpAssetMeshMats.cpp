@@ -54,9 +54,7 @@ void ApplyToSkeletalMesh(USkeletalMesh* Mesh, const TArray<FAssignment>& Assignm
 }
 } // namespace
 
-// The usages the mesh draws them with go to the materials before the edit: the editor gives each instance a missing one by itself as it
-// draws the mesh again, and saves none.
-McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments)
+static McpMaterialUsage::FEnsured UsagesFor(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments)
 {
     // A slot one of the mesh's morph targets moves needs the morph target usage too: with that morph playing, the engine
     // draws the default material where it is missing.
@@ -84,6 +82,27 @@ McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArra
         Need(GivenMorphed, MATUSAGE_MorphTargets);
     }
     Need(ByNanite, MATUSAGE_Nanite);
+    return Usage;
+}
+
+McpMaterialUsage::FEnsured GiveUsages(UObject* Mesh)
+{
+    FMeshSlots Slots;
+    Slots.Static = Cast<UStaticMesh>(Mesh);
+    Slots.Skeletal = Cast<USkeletalMesh>(Mesh);
+    TArray<FAssignment> Held;
+    for (int32 Index = 0; (Slots.Static || Slots.Skeletal) && Index < Slots.Num(); ++Index)
+    {
+        if (UMaterialInterface* const Material = Slots.Material(Index)) Held.Add({Index, Material});
+    }
+    return Held.Num() > 0 ? UsagesFor(Slots, Held) : McpMaterialUsage::FEnsured();
+}
+
+// The usages go to the materials before the edit: the editor gives each instance a missing one by itself as it draws the mesh again,
+// and saves none.
+McpMaterialUsage::FEnsured ApplyAssignments(const FMeshSlots& Slots, const TArray<FAssignment>& Assignments)
+{
+    const McpMaterialUsage::FEnsured Usage = UsagesFor(Slots, Assignments);
     if (Slots.Static) ApplyToStaticMesh(Slots.Static, Assignments);
     else ApplyToSkeletalMesh(Slots.Skeletal, Assignments);
     return Usage;
