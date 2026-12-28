@@ -21,6 +21,8 @@ namespace McpBlueprintBehaviour
 struct FSnapshot;
 }
 
+namespace McpTextEdits { struct FPiece; }
+
 namespace McpGraphCode
 {
 namespace Write
@@ -217,6 +219,8 @@ constexpr int32 MaxGrownPins = 64;
 UEdGraphPin* GrownExecPin(UEdGraphNode* Node, const FString& Name);
 
 // ---- Edits/McpGraphCodeEdits.cpp ----
+/** Edit (what is found, what replaces it) with the id behind a line kept by the statement it stands for (Edits/McpGraphCodeKeepIds.cpp). */
+void KeepIds(const TArray<McpTextEdits::FPiece>& Forms, TPair<FString, FString>& Edit);
 /** Text (as read_graph_as_code prints it) with each find of Edits, which must stand in one of its events and functions
  *  exactly once, replaced by its value, one after the other: OutCode is the forms that changed. False with OutError and
  *  OutErrorCode (EDIT_NOT_FOUND, EDIT_AMBIGUOUS). OutTaken: the numbered names of an older read, and what they are now. */

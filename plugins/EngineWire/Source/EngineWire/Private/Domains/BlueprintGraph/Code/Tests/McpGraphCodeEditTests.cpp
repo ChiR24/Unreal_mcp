@@ -85,6 +85,12 @@ bool FMcpGraphCodeEditTextTest::RunTest(const FString& Parameters)
              Code.Contains(TEXT("(SetLit true) \n(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))  ; n00f9b7\n")));
     TestTrue(TEXT("changed in the same go too"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0))"), TEXT("(SetLit true) (SetDir 1.0)")) && Code.Contains(TEXT("(SetLit true) \n(SetDir 1.0))  ; n00f9b7\n")));
     TestTrue(TEXT("one put behind it leaves it too"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0))"), TEXT("(SetDir 1.0) (SetLit true)")) && Code.Contains(TEXT("(SetDir 1.0) (SetLit true))  ; n00f9b7\n")));
+    TestTrue(TEXT("lines put behind it leave it on its own"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0))"), TEXT("(SetDir 1.0)\n  (bind lamp (Lamp))\n  (SetLit lamp)")) &&
+             Code.Contains(TEXT("(SetDir 1.0)  ; n00f9b7\n  (bind lamp (Lamp))\n  (SetLit lamp))\n")));
+    TestTrue(TEXT("in the middle of a body too"), Older(TEXT("(bind _x_1 (.x (RiderPlace)))"), TEXT("(bind _x_1 (.x (RiderPlace)))\n  (SetLit true)")) &&
+             Code.Contains(TEXT("(bind _x_1 (.x (RiderPlace)))  ; n86da42\n  (SetLit true)\n  (bind _returnvalue_7")));
+    TestTrue(TEXT("a find of two lines keeps the last one's where it is"), Older(TEXT("(bind _x_1 (.x (RiderPlace)))  ; n86da42\n  (bind _returnvalue_7 (- _x_1 _x))"),
+             TEXT("(bind _x_1 (.x (DoorPlace)))  ; n86da42\n  (bind _returnvalue_7 (- _x_1 _x))")) && Code.Contains(TEXT("(bind _returnvalue_7 (- _x_1 _x))  ; n4451b1\n")));
     TestTrue(TEXT("a value put before a value stays on the line"), Older(TEXT("(.x (RiderPlace))"), TEXT("(.y (DoorPlace)) (.x (RiderPlace))")) && Code.Contains(TEXT("(.y (DoorPlace)) (.x (RiderPlace)))  ; n86da42\n")));
     TestTrue(TEXT("nor do two for one"), Older(TEXT("(SetDir (select (>= _returnvalue_7 0) 1.0 -1.0)))  ; n00f9b7"), TEXT("(SetDir 1.0) (SetDir 2.0))")) && !Code.Contains(TEXT("n00f9b7")));
     // Worded as its author wrote it, not as it is read: the lines that hold what it names are shown.
