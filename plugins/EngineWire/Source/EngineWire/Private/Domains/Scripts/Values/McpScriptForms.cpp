@@ -60,7 +60,7 @@ FOver Over(const McpGraphCode::FSExpr& Form)
 
 bool IsScoped(const McpGraphCode::FSExpr& Let)
 {
-    for (int32 At = 3; At < Let.Items.Num() && !GivesNone(Let.Items[2]); ++At)
+    for (int32 At = 3; At < Let.Items.Num() && !GivesNone(Let.Items[2]) && Let.Tag != FileBlock; ++At)
     {
         if (ScriptFormParts::Mentions(Let.Items[At], Let.Items[1].Text)) return true;
     }

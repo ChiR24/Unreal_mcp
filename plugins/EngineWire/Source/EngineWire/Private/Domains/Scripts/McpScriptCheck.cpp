@@ -69,7 +69,7 @@ struct FChecker
     bool Let(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound, bool bValue)
     {
         const bool bScoped = IsScoped(Form);
-        if (Form.Items.Num() < 3 || !IsPlainName(Form.Items[1]) || (Form.Items.Num() > 3 && !bScoped && !GivesNone(Form.Items[2])))
+        if (Form.Items.Num() < 3 || !IsPlainName(Form.Items[1]) || (Form.Items.Num() > 3 && !bScoped && !GivesNone(Form.Items[2]) && Form.Tag != FileBlock))
         {
             return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(let name expr) binds one plain name (no dots) to one value; what that takes first goes before it, (let name (let a ...) ... value)."));
         }

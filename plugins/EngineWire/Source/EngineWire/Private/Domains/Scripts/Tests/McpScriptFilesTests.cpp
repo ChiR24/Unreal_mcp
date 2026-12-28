@@ -60,6 +60,14 @@ bool FMcpScriptFilesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a file reads the names before it and binds its own for what follows"), Picks(TEXT("(let a 5)\n(include \"HERE/twice.txt\")\n(return (+ a b c))")), 26.0);
     TestEqual(TEXT("in a loop for each item"), Picks(TEXT("(let xs (map a (list 1 2) (include \"HERE/twice.txt\") c))\n(return (+ (* 10 xs.0) xs.1))")), 35.0);
     TestEqual(TEXT("and one may include another"), Picks(TEXT("(let a 1)\n(include \"HERE/both.txt\")\n(return d)")), 5.0);
+    Holds(TEXT("gives.txt"), TEXT("(let b (+ a 1))\n(return (* b 10))"));
+    TestEqual(TEXT("what a file returns can be bound to a name, and its own names stay its own"), Picks(TEXT("(let a 1)\n(let b 100)\n(let d (include \"HERE/gives.txt\"))\n(return (+ d b))")), 120.0);
+    Holds(TEXT("again.txt"), TEXT("(+ d 1)\n(let e (* d 2))\n(return (+ e d))"));
+    TestEqual(TEXT("it may read what the name held before"), Picks(TEXT("(let d 3)\n(let d (include \"HERE/again.txt\"))\n(return d)")), 9.0);
+    TestEqual(TEXT("in a loop too"), Picks(TEXT("(let xs (map a (list 1 2) (let d (include \"HERE/gives.txt\")) d))\n(return (+ xs.0 xs.1))")), 50.0);
+    TestTrue(TEXT("so none of them is there afterwards: ") + Error, Picks(TEXT("(let a 1)\n(let d (include \"HERE/gives.txt\"))\n(return b)")) == -1.0 && Code == TEXT("SCRIPT_UNBOUND_NAME"));
+    TestEqual(TEXT("or returned"), Picks(TEXT("(let a 1)\n(return (include \"HERE/gives.txt\"))")), 20.0);
+    TestTrue(TEXT("one that returns nothing says so: ") + Error, Picks(TEXT("(let a 1)\n(let d (include \"HERE/twice.txt\"))\n(return d)")) == -1.0 && Error.Contains(TEXT("gives no value")));
     {
         FMcpCapabilityPrincipal Caller;
         Caller.Scopes = {EMcpCapabilityScope::Destructive};

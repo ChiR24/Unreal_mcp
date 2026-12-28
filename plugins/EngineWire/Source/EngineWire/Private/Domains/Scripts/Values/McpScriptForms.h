@@ -20,6 +20,8 @@ struct FOver
     int32 From = 0;
 };
 FOver Over(const McpGraphCode::FSExpr& Form);
+/** The tag of a (let name step ... value) made of a file's statements (McpScriptFiles.cpp): a block, whatever they are and use. */
+inline const TCHAR* const FileBlock = TEXT("include");
 /** (let name value form ...) whose forms use the name, which holds for them. Two values for one name, (let n (list 1) (list 2)), are none. */
 bool IsScoped(const McpGraphCode::FSExpr& Let);
 /** The field a script means by Name where Object has it under a neighbouring one: component_name, or path of a row with an assetPath. */
