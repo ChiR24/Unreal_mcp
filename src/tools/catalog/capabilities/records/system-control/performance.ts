@@ -74,12 +74,12 @@ export const PERFORMANCE_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     ...PERFORMANCE_GROUP,
     action: 'run_benchmark',
-    summary: 'Measure the editor as it runs now, over duration seconds (default 10), sampling every frame: frames, averageFps, and with type cpu or all (the default) averageFrameMs, worstFrameMs, bestFrameMs, gameThreadMs and renderThreadMs, with gpu or all gpuMs. A minimized or unfocused editor is throttled and measures slow: focus it, or run during Play to measure the game. A call longer than the client allows answers as a task to poll.',
-    whenToUse: ['A timed benchmark must be executed and its metrics collected.', 'The running game is slow and the Blueprints whose Event Tick costs the most must be found: run it during Play and read tickCosts.'],
+    summary: 'Measure the editor as it runs now, over duration seconds (default 10), sampling every frame: frames, averageFps, and with type cpu or all (the default) averageFrameMs, worstFrameMs, bestFrameMs, gameThreadMs and renderThreadMs, with gpu or all gpuMs, and with gpu alone what each pass of a frame costs (gpuPasses). A minimized or unfocused editor is throttled and measures slow: focus it, or run during Play to measure the game. A call longer than the client allows answers as a task to poll.',
+    whenToUse: ['A timed benchmark must be executed and its metrics collected.', 'The graphics card is the brake and the passes that cost the most must be found: type gpu, during Play, and read gpuPasses.', 'The running game is slow and the Blueprints whose Event Tick costs the most must be found: run it during Play and read tickCosts.'],
     whenNotToUse: ['A continuous profiling capture is needed (use start_profiling).'],
     inputProps: {
       duration: { type: 'number', description: 'Seconds to sample (default 10, 0.5 to 600).' },
-      type: { type: 'string', description: 'What to report: cpu (frame and thread times, and in Play what the Event Ticks cost), gpu (GPU frame time) or all (default); another value is refused.' },
+      type: { type: 'string', description: 'What to report: cpu (frame and thread times, and in Play what the Event Ticks cost), gpu (GPU frame time, and gpuPasses: what each pass of one frame cost) or all (default); another value is refused.' },
     },
     outputProps: {
       duration: { type: 'number', description: 'Seconds sampled.' },
@@ -91,6 +91,7 @@ export const PERFORMANCE_RECORDS: readonly CapabilityRecordSource[] = [
       gameThreadMs: { type: 'number', description: 'Mean game thread time; during Play it holds the editor\'s own work too.' },
       renderThreadMs: { type: 'number', description: 'Mean render thread time.' },
       gpuMs: { type: 'number', description: 'Mean GPU time.' },
+      gpuPasses: { type: 'array', items: BOUNDARY_ROW, description: 'With type gpu: what each pass of one frame cost the graphics card, the 40 costliest in the order the frame runs them: pass, ms (the passes inside it included), percent of the frame, and depth (a deeper row is inside the one above it). Shadows, Lumen, translucency and post processing have theirs. Not for a caller held to content paths.' },
       worldTickMs: { type: 'number', description: 'During Play: the running game\'s own tick (actors, components, physics), averaged over the last 30 frames or so.' },
       blueprintTickMs: { type: 'number', description: 'During Play: what the Event Ticks of all its Blueprints took of a frame, the functions they call included.' },
       tickingClasses: { type: 'number', description: 'During Play: how many Blueprint classes ticked; tickCosts lists the 12 costliest. A caller held to content paths is told of its own Blueprints alone, in these three fields.' },

@@ -24,6 +24,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **The user's own Plays** (`Domains/Play/Trail`): one look a frame at where the player and the camera are; a put-back is `FProgress`'s, which now also knows a player set down beside their way, and takes neither a mount nor a fast car's own way for one. In memory only.
 - **What a compile tells** (`McpTellCompiled`): one place for `compiled`, `compileErrors` and the warning of an effect that reads the G-buffer after TSR or TAA.
 - **Flicker** (`Domains/Inspect/Flicker`): `FMap` counts how often a pixel turns back over the drawings of one tick; `Along` reads what a line meets off the drawn triangles, so scenery without collision is named too.
+- **GPU passes** (`Domains/Performance/Gpu`): `FMcpGpuPasses` asks the engine for one `ProfileGPU` and reads its lines out of the log, in the form of UE 5.6 and later and in the one before.
 - **Own tasks** (`FMcpNativeTransport::DescribeTask`): without an id it lists the principal's, as `tasks/list` does.
 
 ### Changed

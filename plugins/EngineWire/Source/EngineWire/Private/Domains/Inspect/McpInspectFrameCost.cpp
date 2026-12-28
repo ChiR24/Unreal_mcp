@@ -182,7 +182,7 @@ FString FrameCostVerdict(const FString& Thread, double Ms, const FFrameCostTimes
     }
     const bool bGame = Thread == TEXT("game");
     const TCHAR* Bound = Thread == TEXT("gpu") ? TEXT("GPU") : Thread == TEXT("rhi") ? TEXT("RHI-thread") : bGame ? TEXT("Game-thread") : TEXT("Render-thread");
-    FString Hint = Thread == TEXT("gpu") ? TEXT(": look at movableShadowLights, heaviestMeshes and translucentPrimitives.")
+    FString Hint = Thread == TEXT("gpu") ? TEXT(": look at movableShadowLights, heaviestMeshes and translucentPrimitives; system_control run_benchmark with type gpu says what each pass costs.")
         : Thread == TEXT("rhi") ? TEXT(": it hands the render thread's draw calls to the graphics driver, so look at primitivesInView and heaviestMeshes.")
         : !bGame ? TEXT(": look at primitivesInView, heaviestMeshes and translucentPrimitives.")
         : !T.bPie ? TEXT(": look at tickingActorsByClass; outside Play the game thread also runs the editor.")

@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Shorter ways to say it**: `get_property` and `set_property` take a `componentName` beside the property, `raycast_world` the `start` and `end` of one line, `create_material` a full `materialPath`. The asset list takes `classNames`, as a search does. An edit of a Custom node's code (`edits`) finds its node by the text it looks for.
 - **Screen effects that shake**: compiling a post process material that reads depth, normals or stencil after the anti-aliasing warns of it, and names the place where it does not.
 - **What flickers**: `inspect` `find_flicker` draws one moment of the running game, or of the level viewport, again and again and says what does not stand still, which no screenshot shows: where, what stands there, and what helps (two surfaces in one plane, a screen effect after the anti-aliasing, an anti-aliasing without its flicker protection).
+- **What costs the graphics card**: a benchmark of it alone (`profile_performance` `benchmark`, `type` `gpu`) lists what each pass of a frame takes: shadows, Lumen, translucency, post processing. That stood in the editor's log only, as a table hundreds of lines long.
 - **Your running calls**: `get_task_result` without `taskId` lists them, for a session that has lost an id. `cancel_task` says that what a stopped script had read by then is kept.
 
 </details>
