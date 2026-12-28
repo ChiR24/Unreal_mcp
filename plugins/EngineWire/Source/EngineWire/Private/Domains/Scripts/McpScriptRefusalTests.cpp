@@ -77,6 +77,11 @@ bool FMcpScriptCodeFirstTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("a function it has needs none"), CodeOf(FString(), TEXT("(fn RefreshMaterial (P))")), FString(TEXT("ok")));
     TestEqual(TEXT("nor one an earlier step names"),
               CodeOf(FString::Printf(TEXT("(blueprint.add_function :blueprintPath \"%s\" :functionName \"McpNobodys\")\n"), Sky), TEXT("(fn McpNobodys (P))")), FString(TEXT("ok")));
+
+    TArray<McpGraphCode::FSExpr> Forms;
+    FString Error, Why;
+    TestFalse(TEXT("a word that lacks an argument"), McpGraphCode::ParseScript(TEXT("(return (contains \"ab\"))"), Forms, Error) && McpScript::Check(Forms, TSet<FString>(), Error, Why));
+    TestEqual(TEXT("is told as it is written, not every word there is"), Error, FString(TEXT("Line 1: (contains ...) was given 1 argument(s); it is written (contains text part).")));
     return true;
 }
 #endif

@@ -17,6 +17,18 @@ const TCHAR* const Expressions = TEXT("a call (capability.id :param value ...), 
                                       "a comparison (== a b) or (< a b), arithmetic (+ a b) (+ joins text and lists too), (range n), (list ...), (nth list i), (nth list i instead), (nth row \"a field\"), (len list), (contains text part), (split text by), (join list by), (round n), abs, floor, ceil, sqrt, min, max and sum, (map item list stmt ... value), (filter item list stmt ... cond), (try value instead), "
                                       "(obj :key value ...), (value).field.0, a literal or a name");
 
+// How that list writes one word, "(contains text part)"; empty for one it lacks.
+FString WrittenAs(const FString& Head)
+{
+    const FString All = Expressions;
+    FString Own;
+    for (int32 At = 0; (At = All.Find(TEXT("(") + Head + TEXT(" "), ESearchCase::CaseSensitive, ESearchDir::FromStart, At)) != INDEX_NONE; ++At)
+    {
+        Own += (Own.IsEmpty() ? TEXT("") : TEXT(" or ")) + All.Mid(At, All.Find(TEXT(")"), ESearchCase::CaseSensitive, ESearchDir::FromStart, At) - At + 1);
+    }
+    return Own;
+}
+
 bool IsKey(const McpGraphCode::FSExpr& Item)
 {
     return Item.Type == McpGraphCode::FSExpr::EType::Symbol && Item.Text.StartsWith(TEXT(":")) && Item.Text.Len() > 1;
@@ -200,6 +212,7 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
         const FString Head = Form.Items.Num() > 0 && Form.Items[0].Type == FSExpr::EType::Symbol ? Form.Items[0].Text : FString(TEXT("()"));
         return Fail(Form.Line, TEXT("SCRIPT_INVALID"), GivesNone(Form)
             ? FString::Printf(TEXT("(%s ...) is a statement and gives no value. Write it before the value and the value after it, as in (filter a list (let r (try (some.call) (obj :value 0))) r.value), or read the field straight off the call: (some.call).value."), *Head)
+            : !WrittenAs(Head).IsEmpty() ? FString::Printf(TEXT("(%s ...) was given %d argument(s); it is written %s."), *Head, Args, *WrittenAs(Head))
             : FString::Printf(TEXT("(%s ...) is not an expression with %d argument(s); an expression is %s."), *Head, Args, Expressions));
     }
     for (int32 At = 1; At < Form.Items.Num(); ++At)
