@@ -64,8 +64,10 @@ bool HandleBenchmarkAction(const FPerformanceActionContext& Context)
             {
                 return true;
             }
-            // The first tick closes the frame the request arrived in; it is not counted.
-            if (Samples->Elapsed > 0.0 && !Samples->Passes.IsValid())
+            // The first tick closes the frame the request arrived in; neither it nor its time is counted (a slow one was longer than a
+            // short benchmark, which then ended with no frame).
+            const bool bArrival = Samples->Elapsed == 0.0;
+            if (!bArrival && !Samples->Passes.IsValid())
             {
                 const double Ms = DeltaSeconds * 1000.0;
                 ++Samples->Frames;
@@ -76,7 +78,7 @@ bool HandleBenchmarkAction(const FPerformanceActionContext& Context)
                 Samples->RenderMs += FPlatformTime::ToMilliseconds(GRenderThreadTime);
                 Samples->GpuMs += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
             }
-            Samples->Elapsed += Samples->Passes.IsValid() ? 0.0f : FMath::Max(DeltaSeconds, 1e-4f);
+            Samples->Elapsed += Samples->Passes.IsValid() ? 0.0f : bArrival ? 1e-4f : FMath::Max(DeltaSeconds, 1e-4f);
             if (Samples->Elapsed < BenchmarkDuration)
             {
                 return true;
