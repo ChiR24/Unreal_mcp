@@ -26,8 +26,10 @@ inline TSharedPtr<FJsonObject> GatewayError(const FString& Operation, const FStr
 /** Edit-distance for closest-match suggestions. */
 int32 GatewayLevenshtein(const FString& A, const FString& B);
 
-/** Ranked closest candidates to Target by substring boost, shared prefix, then name. */
+/** Ranked closest candidates to Target by words in common, letters with a substring boost, shared prefix, then name. */
 TArray<FString> GatewayClosestMatches(const FString& Target, const TArray<FString>& Candidates, int32 Limit = 3);
+/** How many words of three letters or more two names have in common. */
+int32 GatewaySharedWords(const FString& A, const FString& B);
 
 /** Build a directly-invokable gateway request payload (omitted parts stay absent). */
 TSharedPtr<FJsonObject> GatewayBuildNextCall(const FString& Operation, const FString& Tool, const FString& Action, const FString& Param);

@@ -69,6 +69,18 @@ bool FMcpDescribeFamilyTest::RunTest(const FString& Parameters)
 	One.Param = TEXT(",");
 	const TSharedPtr<FJsonObject> None = McpGatewayDescribeCapability(One, Store, [](const FString&) { return true; });
 	TestTrue(TEXT("a comma alone is told the names there are"), None.IsValid() && None->HasField(TEXT("availableParameters")));
+	const auto NearestTo = [&One, &Store](const TCHAR* Tool, const TCHAR* Action, const TCHAR* Param)
+	{
+		One.Tool = Tool;
+		One.Action = Action;
+		One.Param = Param;
+		const TSharedPtr<FJsonObject>* Near = nullptr;
+		const TSharedPtr<FJsonObject> Said = McpGatewayDescribeCapability(One, Store, [](const FString&) { return true; });
+		return Said->TryGetObjectField(TEXT("nearest"), Near) && (*Near)->HasField(TEXT("schema")) ? (*Near)->GetStringField(TEXT("param")) : FString();
+	};
+	TestEqual(TEXT("a name that is none comes with the contract of the one it shares a word with"), NearestTo(TEXT("manage_blueprint"), TEXT("add_variable"), TEXT("type")), FString(TEXT("variableType")));
+	TestEqual(TEXT("with more letters to change than another"), NearestTo(TEXT("manage_blueprint"), TEXT("compile"), TEXT("save")), FString(TEXT("saveAfterCompile")));
+	TestEqual(TEXT("one that shares none with nothing"), NearestTo(TEXT("control_editor"), TEXT("screenshot"), TEXT("hideActors")), FString());
 	int32 Indexed = 0;
 	int32 KeptWhole = 0; // over the limit, and whole all the same: an index of it is no shorter
 	int32 Before = 0;

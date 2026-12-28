@@ -266,6 +266,13 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 			Next->SetStringField(TEXT("capability"), Record->Id);
 			Error->SetObjectField(TEXT("nextCall"), Next);
 			Error->SetArrayField(TEXT("suggestions"), McpHandlerUtils::ToJsonStringArray(Suggestions));
+			if (Suggestions.Num() > 0 && GatewaySharedWords(Input.Param, Suggestions[0]) > 0) // as good as asked for: its contract comes along
+			{
+				const TSharedRef<FJsonObject> Near = MakeShared<FJsonObject>();
+				Near->SetStringField(TEXT("param"), Suggestions[0]);
+				Near->SetObjectField(TEXT("schema"), ParameterSchema(Record->InputSchema, Suggestions[0]));
+				Error->SetObjectField(TEXT("nearest"), Near);
+			}
 			return Error;
 		}
 		auto Out = MakeShared<FJsonObject>();

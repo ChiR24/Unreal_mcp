@@ -299,7 +299,7 @@ About a third of the records are **families**, and they hold most of the callabl
 
 ### A name that does not exist
 
-An unknown tool, action or capability returns a guided error with a `nextCall`. An unknown action or capability can also get up to three closest-match `suggestions` (`Private/MCP/Gateway/McpNativeGatewayGuidance.cpp`). A selector value outside the family's list is a schema refusal (`INVALID_PARAMETER_VALUE`): its message names the allowed values, and its `nextCall` describes the parameter.
+An unknown tool, action or capability returns a guided error with a `nextCall`. An unknown action or capability can also get up to three closest-match `suggestions` (`Private/MCP/Gateway/McpNativeGatewayGuidance.cpp`), those that share a word with it first. A `describe` of a parameter by a name that is none lists `availableParameters`, and `nearest` holds the contract of the one that shares a word with it (`type`: `variableType`). A selector value outside the family's list is a schema refusal (`INVALID_PARAMETER_VALUE`): its message names the allowed values, and its `nextCall` describes the parameter.
 
 ## The two execute request forms
 

@@ -48,18 +48,20 @@ int32 GatewayLevenshtein(const FString& A, const FString& B)
 	return Prev[N];
 }
 
+int32 GatewaySharedWords(const FString& A, const FString& B)
+{
+	TArray<FString> Of[2]; // variableType and variable_type alike
+	FName::NameToDisplayString(A, false).ToLower().ParseIntoArrayWS(Of[0]);
+	FName::NameToDisplayString(B, false).ToLower().ParseIntoArrayWS(Of[1]);
+	return Of[0].FilterByPredicate([&Of](const FString& Word) { return Word.Len() > 2 && Of[1].Contains(Word); }).Num();
+}
+
 TArray<FString> GatewayClosestMatches(const FString& Target, const TArray<FString>& Candidates, int32 Limit)
 {
 	if (Limit <= 0) return {};
 	const FString T = Target.TrimStartAndEnd().ToLower();
-	if (T.IsEmpty())
-	{
-		TArray<FString> Out;
-		const int32 Count = FMath::Min(Candidates.Num(), Limit);
-		for (int32 i = 0; i < Count; ++i) Out.Add(Candidates[i]);
-		return Out;
-	}
-	struct FScored { FString Name; int32 Score; int32 Prefix; };
+	if (T.IsEmpty()) return TArray<FString>(Candidates.GetData(), FMath::Min(Candidates.Num(), Limit));
+	struct FScored { FString Name; int32 Shared; int32 Score; int32 Prefix; };
 	TArray<FScored> Scored;
 	Scored.Reserve(Candidates.Num());
 	for (const FString& C : Candidates)
@@ -67,14 +69,16 @@ TArray<FString> GatewayClosestMatches(const FString& Target, const TArray<FStrin
 		const FString Lower = C.ToLower();
 		int32 Score = GatewayLevenshtein(Lower, T);
 		if (Lower.Contains(T, ESearchCase::CaseSensitive) || T.Contains(Lower, ESearchCase::CaseSensitive)) Score -= 4;
-		Scored.Add({ C, Score, CommonPrefixLength(Lower, T) });
+		Scored.Add({ C, GatewaySharedWords(Target, C), Score, CommonPrefixLength(Lower, T) });
 	}
+	// A whole word in common goes before letters: type is variableType, where edit has fewer to change.
 	// Edit distance alone ties candidates a caller would never confuse, and the
 	// shared prefix a typo keeps is the better discriminator. The trailing
 	// ordinal comparison makes the order total, so the result never depends on
 	// TArray::Sort being an unstable introsort or on catalog order.
 	Scored.Sort([](const FScored& L, const FScored& R)
 	{
+		if (L.Shared != R.Shared) return L.Shared > R.Shared;
 		if (L.Score != R.Score) return L.Score < R.Score;
 		if (L.Prefix != R.Prefix) return L.Prefix > R.Prefix;
 		return L.Name.Compare(R.Name, ESearchCase::CaseSensitive) < 0;
