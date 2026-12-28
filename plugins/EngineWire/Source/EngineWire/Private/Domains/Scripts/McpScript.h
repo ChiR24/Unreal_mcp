@@ -59,7 +59,7 @@ UObject* RunningGame();
 
 struct FRunLimits
 {
-    int32 MaxSteps = 200;
+    int32 MaxSteps = 1000;
     double DeadlineSeconds = 0.0; // FPlatformTime::Seconds() past which no further step starts
     double HoldSeconds = StretchSeconds;
 };
