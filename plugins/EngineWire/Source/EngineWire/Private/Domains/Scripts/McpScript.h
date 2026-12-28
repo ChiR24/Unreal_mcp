@@ -248,7 +248,7 @@ private:
 
 // McpScriptLists.cpp
 /** One row per call of the script, in the order first run, with how often it ran ("line 3 control_actor.list ok x25"), and
- *  the failure that stopped it. */
+ *  the failure that stopped it. More than three good ones in a row are one ("line 2 to line 66: 65 calls ok"). */
 TArray<FString> StepRows(const TArray<FStep>& Steps);
 /** What Names hold in numbers: each number, true or false and list of up to four numbers, and of an object its fields of
  *  those kinds; null when there is none. No text: a step's reply is masked only as it leaves, so one may be a credential. */

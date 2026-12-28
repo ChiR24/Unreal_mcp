@@ -212,6 +212,13 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     Failed.Message = TEXT("gone");
     TestEqual(TEXT("a loop of two calls is two rows, and its failure one"), FString::Join(StepRows({Moved, Looked, Moved, Looked, Moved, Failed}), TEXT("; ")),
               FString(TEXT("line 3 a.move ok x3; line 6 a.move ok x2; line 6 a.move NOT_FOUND: gone")));
+    TArray<FStep> InARow;
+    for (int32 Line = 1; Line < 6; ++Line)
+    {
+        InARow.Add_GetRef(Moved).Line = Line;
+    }
+    InARow.Append({Failed, Moved});
+    TestEqual(TEXT("many good ones in a row are one, line 3 of which ran twice"), FString::Join(StepRows(InARow), TEXT("; ")), FString(TEXT("line 1 to line 5: 6 calls ok; line 6 a.move NOT_FOUND: gone")));
     return true;
 }
 

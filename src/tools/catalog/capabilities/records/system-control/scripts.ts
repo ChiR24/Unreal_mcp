@@ -36,7 +36,7 @@ export const SCRIPT_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['script'],
     outputProps: {
-      steps: { type: 'array', items: { type: 'string' }, description: 'One line per call of the script, in the order first run: "line N capability ok" ("ok x25" when a loop ran it that often), or "line N capability CODE: message" for the call that stopped the script and for one that failed inside a (try ...). A script that returned a value lists only calls that failed; its message says how many ran.' },
+      steps: { type: 'array', items: { type: 'string' }, description: 'One line per call of the script, in the order first run: "line N capability ok" ("ok x25" when a loop ran it that often), or "line N capability CODE: message" for the call that stopped the script and for one that failed inside a (try ...). More than three good ones in a row are one line ("line 2 to line 66: 65 calls ok"). A script that returned a value lists only calls that failed; its message says how many ran.' },
       returned: { type: ['string', 'number', 'boolean', 'array', 'object', 'null'], description: 'The value of (return ...), when the script returned one.' },
       imageBase64: { type: 'string', description: 'The picture in what the script returned (a screenshot, a sheet of those it took), sent as an image.' },
       mimeType: { type: 'string', description: 'Of that picture.' },

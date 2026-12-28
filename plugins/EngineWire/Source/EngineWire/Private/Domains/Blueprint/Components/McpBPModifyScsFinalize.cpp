@@ -21,6 +21,7 @@ void FinalizeModifyScsResponse(const FBlueprintActionContext &Context,
   // operation(s).", and no warnings. Name every failure at the top, and fail
   // outright when nothing in the batch applied.
   int32 Failed = 0;
+  FString Why;
   for (const TSharedPtr<FJsonValue> &Summary : State.FinalSummaries) {
     const TSharedPtr<FJsonObject> *Op = nullptr;
     bool bSucceeded = true;
@@ -30,6 +31,7 @@ void FinalizeModifyScsResponse(const FBlueprintActionContext &Context,
     }
     ++Failed;
     const FString Reason = GetJsonStringField(*Op, TEXT("warning"));
+    Why = Why.IsEmpty() ? Reason : Why;
     State.LocalWarnings.Add(FString::Printf(
         TEXT("operation %d (%s) failed: %s"),
         static_cast<int32>((*Op)->GetNumberField(TEXT("index"))),
@@ -144,9 +146,10 @@ void FinalizeModifyScsResponse(const FBlueprintActionContext &Context,
   if (WarningValues.Num() > 0) {
     ResultPayload->SetArrayField(TEXT("warnings"), WarningValues);
   }
+  // The first reason stands in the message: a script hands on its step's message, and "see warnings" sent the writer searching.
+  Why.RemoveFromEnd(TEXT("."));
   const FString Message = Failed > 0
-      ? FString::Printf(TEXT("Processed %d SCS operation(s); %d failed (see warnings)."),
-                        State.FinalSummaries.Num(), Failed)
+      ? FString::Printf(TEXT("Processed %d SCS operation(s); %d failed%s."), State.FinalSummaries.Num(), Failed, Why.IsEmpty() ? TEXT(" (see warnings)") : *(TEXT(": ") + Why))
       : FString::Printf(TEXT("Processed %d SCS operation(s)."), State.FinalSummaries.Num());
   Bridge.SendAutomationResponse(RequestingSocket, RequestId, State.bOk, Message,
       ResultPayload, State.bOk ? FString() : FString(TEXT("SCS_OPERATION_FAILED")));

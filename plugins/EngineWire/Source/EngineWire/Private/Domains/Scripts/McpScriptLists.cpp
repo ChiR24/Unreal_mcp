@@ -56,8 +56,21 @@ TArray<FString> StepRows(const TArray<FStep>& Steps)
         Found.Emplace(&Step, 1);
     }
     TArray<FString> Rows;
-    for (const TPair<const FStep*, int32>& Row : Found)
+    for (int32 At = 0; At < Found.Num(); ++At)
     {
+        // Good ones in a row are told together: a script stopped at its 240th call listed the others first, 13,000 characters.
+        int32 End = At, Calls = 0;
+        for (; End < Found.Num() && Found[End].Key->bSuccess; ++End)
+        {
+            Calls += Found[End].Value;
+        }
+        if (End - At > 3)
+        {
+            Rows.Add(FString::Printf(TEXT("line %s to line %s: %d calls ok"), *LineOf(Found[At].Key->Line), *LineOf(Found[End - 1].Key->Line), Calls));
+            At = End - 1;
+            continue;
+        }
+        const TPair<const FStep*, int32>& Row = Found[At];
         const FStep& Step = *Row.Key;
         Rows.Add(FString::Printf(TEXT("line %s %s "), *LineOf(Step.Line), *Step.Capability) +
                  (Step.bSuccess ? FString(TEXT("ok")) : Step.ErrorCode + TEXT(": ") + Step.Message) + (Row.Value > 1 ? FString::Printf(TEXT(" x%d"), Row.Value) : FString()));
