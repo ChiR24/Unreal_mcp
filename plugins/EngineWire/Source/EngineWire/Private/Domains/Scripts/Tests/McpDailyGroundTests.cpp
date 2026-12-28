@@ -56,15 +56,18 @@ bool FMcpDailyHolesTest::RunTest(const FString& Parameters)
   (obj :edit "connect_nodes" :from "$cut" :to "Main.OpacityMask")))
 (build_environment.edit_landscape :edit "configure_landscape_material" :landscapeName "DAILY_A" :materialPath made.assetPath)
 (let open (build_environment.edit_landscape :edit "paint_landscape_layer" :landscapeName "DAILY_A" :layerName hole :region (obj :minX 2 :minY 2 :maxX 5 :maxY 5)))
-(return (list solid open.layerInfoPath))
+(let down (inspect.raycast_world :rays (map at (list 50 350) (obj :start (list at at 200500) :end (list at at 199500)))))
+(return (list solid open.layerInfoPath down.hits.0.hit down.hits.1.hit))
 )ew"), {TEXT("material.create_material"), TEXT("material.add_material_node")});
     ALandscape* const Ground = Daily.Actor<ALandscape>(TEXT("_A"));
     if (Daily.bOff || !TestNotNull(TEXT("a landscape"), Ground))
     {
         return Daily.bOff;
     }
-    TestEqual(TEXT("refused over a solid material, then the engine's own layer"), Read, TEXT("refused ") + GetPathNameSafe(ALandscapeProxy::VisibilityLayer));
-    if (FApp::CanEverRender()) // the layers are merged by the renderer
+    // The layers are merged by the renderer: without one the ground stays closed.
+    TestEqual(TEXT("refused over a solid material, then the engine's own layer, the ground beside the hole and none in it"), Read,
+              TEXT("refused ") + GetPathNameSafe(ALandscapeProxy::VisibilityLayer) + (FApp::CanEverRender() ? TEXT(" 1 0") : TEXT(" 1 1")));
+    if (FApp::CanEverRender())
     {
         // As a pawn: for Visibility the editor has a body of its own under every landscape, without holes, to paint on.
         const FVector Corner = Ground->GetActorLocation();

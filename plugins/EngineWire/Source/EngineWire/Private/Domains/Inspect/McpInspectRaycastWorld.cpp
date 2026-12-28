@@ -70,6 +70,10 @@ bool HandleInspectRaycastWorldAction(
     bool bComplex = false;
     Payload->TryGetBoolField(TEXT("traceComplex"), bComplex);
     FCollisionQueryParams Params(FName(TEXT("McpRaycastWorld")), bComplex);
+    // As the game has it: to paint on, the editor keeps a second body under each landscape, of the type Visibility and without its holes, so
+    // a line down through a cave's mouth ended in the air.
+    FCollisionResponseParams Meets;
+    Meets.CollisionResponse.SetResponse(ECC_Visibility, ECR_Ignore);
     const TArray<TSharedPtr<FJsonValue>> *Ignore = nullptr;
     if (Payload->TryGetArrayField(TEXT("ignoreActors"), Ignore) && Ignore)
     {
@@ -109,7 +113,7 @@ bool HandleInspectRaycastWorldAction(
         const FVector Start = bRay ? ExtractVectorField(*Ray, TEXT("start"), FVector::ZeroVector) : FVector::ZeroVector;
         const FVector End = bRay ? ExtractVectorField(*Ray, TEXT("end"), FVector::ZeroVector) : FVector::ZeroVector;
         FHitResult Result;
-        const bool bHit = !Start.Equals(End) && World->LineTraceSingleByChannel(Result, Start, End, Channel, Params);
+        const bool bHit = !Start.Equals(End) && World->LineTraceSingleByChannel(Result, Start, End, Channel, Params, Meets);
         const TSharedPtr<FJsonObject> Hit = MakeShared<FJsonObject>();
         Hit->SetBoolField(TEXT("hit"), bHit);
         if (bHit)
