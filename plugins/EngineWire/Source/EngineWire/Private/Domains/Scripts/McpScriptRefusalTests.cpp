@@ -82,6 +82,20 @@ bool FMcpScriptCodeFirstTest::RunTest(const FString& Parameters)
     FString Error, Why;
     TestFalse(TEXT("a word that lacks an argument"), McpGraphCode::ParseScript(TEXT("(return (contains \"ab\"))"), Forms, Error) && McpScript::Check(Forms, TSet<FString>(), Error, Why));
     TestEqual(TEXT("is told as it is written, not every word there is"), Error, FString(TEXT("Line 1: (contains ...) was given 1 argument(s); it is written (contains text part).")));
+
+    // Eighteen keys were mapped by (if (== (len i) 3) (map it with a modifier) (map it without)): five came out, each mapped twice,
+    // the second time without. As a value the same words pick one.
+    const auto After = [&Error](const TCHAR* Statements)
+    {
+        TArray<McpGraphCode::FSExpr> Script;
+        FString Code;
+        return McpGraphCode::ParseScript(FString::Printf(TEXT("(let n 1)\n(if (== n 1) %s)"), Statements), Script, Error) && McpScript::Check(Script, TSet<FString>(), Error, Code) ? FString(TEXT("ok")) : Code;
+    };
+    TestEqual(TEXT("two calls after a condition do not say whether the second is the other choice"), After(TEXT("(manage_level.get_summary) (try (control_actor.list))")), FString(TEXT("SCRIPT_INVALID")));
+    TestTrue(TEXT("and are told both ways to say it"), Error.Contains(TEXT("(if cond a (else b))")) && Error.Contains(TEXT("(if cond a b (else))")));
+    TestEqual(TEXT("one of them"), After(TEXT("(manage_level.get_summary) (else (control_actor.list))")), FString(TEXT("ok")));
+    TestEqual(TEXT("both"), After(TEXT("(manage_level.get_summary) (control_actor.list) (else)")), FString(TEXT("ok")));
+    TestEqual(TEXT("a step the next one reads is no choice"), After(TEXT("(let l (control_actor.list)) (expect (> l.count 0))")), FString(TEXT("ok")));
     return true;
 }
 #endif

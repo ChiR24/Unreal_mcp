@@ -229,20 +229,18 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
 bool FChecker::Stmt(const McpGraphCode::FSExpr& Form, TSet<FString>& Bound)
 {
     using McpGraphCode::FSExpr;
-    if (HeadIs(Form, TEXT("let")))
-    {
-        return Let(Form, Bound, false);
-    }
-    if (HeadIs(Form, TEXT("for")))
-    {
-        return Goes(Form, Bound, false);
-    }
+    if (HeadIs(Form, TEXT("let")) || HeadIs(Form, TEXT("for"))) return HeadIs(Form, TEXT("let")) ? Let(Form, Bound, false) : Goes(Form, Bound, false);
     if (HeadIs(Form, TEXT("if")))
     {
         const bool bElse = Form.Items.Num() > 3 && HeadIs(Form.Items.Last(), TEXT("else"));
-        if (Form.Items.Num() < 3 || HeadIs(Form.Items[2], TEXT("else")))
+        // Two calls and no (else ...) are one or the other in every Lisp, and here in a value's place; run as statements it is both or
+        // none, which a script that meant the first is not told: it goes on with half its work undone.
+        const auto Acts = [](const FSExpr& Each) { return IsCall(Each) || HeadIs(Each, TEXT("try")); };
+        const bool bEither = Form.Items.Num() == 4 && Acts(Form.Items[2]) && Acts(Form.Items[3]);
+        if (bEither || Form.Items.Num() < 3 || HeadIs(Form.Items[2], TEXT("else")))
         {
-            return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(if cond stmt ... (else stmt ...)) needs a condition and a statement."));
+            return Fail(Form.Line, TEXT("SCRIPT_INVALID"), bEither ? TEXT("(if cond a b) with two calls does not say whether b is the other choice. Write (if cond a (else b)) to run one of them, or (if cond a b (else)) to run both when cond is true.")
+                                                                   : TEXT("(if cond stmt ... (else stmt ...)) needs a condition and a statement."));
         }
         const TArray<FSExpr>& Other = Form.Items.Last().Items;
         return Expr(Form.Items[1], Bound) && Stmts(Form.Items, 2, Form.Items.Num() - (bElse ? 1 : 0), Bound) && (!bElse || Stmts(Other, 1, Other.Num(), Bound));
