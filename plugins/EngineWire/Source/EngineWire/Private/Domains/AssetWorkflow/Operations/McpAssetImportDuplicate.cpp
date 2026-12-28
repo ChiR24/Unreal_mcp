@@ -22,6 +22,7 @@
 #include "Domains/AssetWorkflow/Optimization/McpAssetNanite.h"
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "Domains/Texture/McpTextureShared.h"
+#include "Foundation/BridgeHelpers/Assets/McpMeshBuild.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 #include "EditorAssetLibrary.h"
 #include "IAssetTools.h"
@@ -172,6 +173,7 @@ bool UEngineWireSubsystem::HandleImportAsset(
             return;
           }
 
+          const FMcpMeshBuild Building; // of a mesh written over
           IAssetTools &AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools").Get();
           UAutomatedAssetImportData *ImportData = NewObject<UAutomatedAssetImportData>();
           // The importer writes over an asset only with overwrite: on every engine it otherwise keeps what stands at a

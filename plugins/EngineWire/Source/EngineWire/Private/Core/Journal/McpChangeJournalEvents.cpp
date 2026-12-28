@@ -9,8 +9,11 @@
 #include "Core/Journal/McpChangeJournalState.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
+#include "Components/StaticMeshComponent.h"
 #include "Editor.h"
+#include "Engine/Blueprint.h"
 #include "Engine/World.h"
+#include "Foundation/BridgeHelpers/Assets/McpMeshBuild.h"
 #include "GameFramework/Actor.h"
 #include "Misc/ITransaction.h"
 #include "Misc/PackageName.h"
@@ -19,6 +22,7 @@
 #include "UObject/ObjectSaveContext.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
+#include "UObject/UObjectHash.h"
 
 #include <atomic>
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
@@ -104,17 +108,37 @@ void OnSaved(const FString& Filename, UPackage* Package, FObjectPostSaveContext 
     NoteClean(Package->GetFName());
 }
 
+// A Blueprint whose parts only wear a mesh. One with data of its own for the mesh's LODs, painted colours above all, is fitted to
+// the mesh when that is built again: a change.
+bool OnlyWearsTheMesh(const UPackage& Package)
+{
+    bool bBlueprint = false, bFitted = false;
+    ForEachObjectWithPackage(&Package, [&bBlueprint, &bFitted](UObject* Object)
+    {
+        const UStaticMeshComponent* Part = Cast<UStaticMeshComponent>(Object);
+        bBlueprint |= Object->IsA<UBlueprint>();
+        bFitted |= Part && Part->LODData.Num() > 0;
+        return !bFitted;
+    });
+    return bBlueprint && !bFitted;
+}
+
 // A handler that edits an asset without Modify() (the material graph edits, until they recorded an undo step) still
 // marks its package dirty, and the journal heard of that nowhere: the call's reply named no changed package and so
 // said nothing about undo, while the next undo took back the call before it. Inside a request of this server an asset
 // package marked dirty is one the call changed. Levels and the actors' own packages are left to the rows their actors
 // already get; undo and redo set dirty flags their own way, as for Modify.
-void OnMarkedDirty(UPackage* Package, bool /*bWasDirty*/)
+void OnMarkedDirty(UPackage* Package, bool bWasDirty)
 {
     InvalidateTemplate(Package);
     if (!IsInGameThread() || !Package || CurrentBy() != JournalByMcp || GIsTransacting ||
         Package->HasAnyPackageFlags(PKG_PlayInEditor | PKG_ContainsMap))
     {
+        return;
+    }
+    if (!bWasDirty && FMcpMeshBuild::Living > 0 && OnlyWearsTheMesh(*Package))
+    {
+        Package->SetDirtyFlag(false);
         return;
     }
     const FString Name = Package->GetName();

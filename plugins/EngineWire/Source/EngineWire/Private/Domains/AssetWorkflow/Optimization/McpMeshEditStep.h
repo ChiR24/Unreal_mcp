@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Engine/StaticMesh.h"
+#include "Foundation/BridgeHelpers/Assets/McpMeshBuild.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "PhysicsEngine/BodySetup.h"
 
@@ -26,4 +27,5 @@ struct FMcpMeshHandOver : FMcpOwnTransaction::FHandOver
         }))
     {
     }
+    const FMcpMeshBuild Building;
 };

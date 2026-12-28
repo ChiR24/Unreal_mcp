@@ -39,6 +39,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 ### Fixed
 - **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay` refuses `play` in a Play that is not the caller's; `PlayHolds` (`McpPlayAfter`) keeps `options.afterPlay` waiting for 15 s after one no call started; `FRunner::IntoTheirs` keeps a script to the game it began in or started, and one that reads in another gives that its frames (`FrameShare`).
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
+- **Change journal** (`FMcpMeshBuild`): the mark a mesh built again leaves on the Blueprints that wear it is taken back in `OnMarkedDirty`, but for one with LOD data of its own.
 - **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.
 - **Script check**: `Lacking` asks for what the contract and the chosen variant require; a plain value is held to its parameter's choices by the validator of a direct call (`WrongChoice`), and a write's code to what its text and the loaded Blueprint show (`RefusedAsWritten`).
 - **Restore points** (`McpEditorCheckpointPoints.cpp`): `OnAssetAdded` comes for an import over an asset as well; `WasThere` tells one that had a file before the point opened.

@@ -13,6 +13,7 @@
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 #include "EditorReimportHandler.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Assets/McpMeshBuild.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/BridgeHelpers/Security/McpProjectPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
@@ -116,6 +117,7 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
 		// Automated: no dialog and no toast; another file only through sourceFile, never a file picker. No Message Log
 		// window either: an FBX reimport opens one for its messages otherwise.
 		const FMcpNoMessageLogWindow NoLogWindow;
+		const FMcpMeshBuild Building;
 		McpHandlerUtils::TrimMeshSources(); // what the meshes before it left loaded
 		McpMendImportNotes(Plan.Asset);
 		// An import that makes nothing, with an error or without a word, is a success to Reimport: what was imported again is told of here.

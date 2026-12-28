@@ -1,20 +1,31 @@
 #include "Core/Journal/McpChangeJournal.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/StaticMeshComponent.h"
 #include "Core/Journal/McpChangeJournalState.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Blueprint.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/BridgeHelpers/Assets/McpMeshBuild.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpNewBlueprint.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "GameFramework/Actor.h"
+#include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "Safety/McpSafeOperationsUnsavedLevels.h"
 #include "Testing/McpIsolatedTest.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "ScopedTransaction.h"
+#include "StaticMeshCompiler.h"
 #include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalDirtyTest, "EngineWire.Core.ChangeJournal.MarkedDirty",
@@ -154,6 +165,59 @@ bool FMcpChangeJournalValidatedTest::RunTest(const FString& Parameters)
         Material->GetPackage()->SetDirtyFlag(false);
         Material->GetPackage()->MarkAsGarbage();
         Material->MarkAsGarbage();
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpChangeJournalMeshTest, "EngineWire.Core.ChangeJournal.MeshBuiltAgain",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// A car's body imported again left the car's Blueprint "with unsaved changes": of fourteen such calls eight were followed by one that
+// saved it, though nothing of it had changed.
+bool FMcpChangeJournalMeshTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    using namespace McpChangeJournal;
+    FJournalState& State = JournalState();
+    const TGuardValue<int32> Depth(State.RequestDepth, 0);
+    const TGuardValue<FString> Id(State.RequestId, FString()), Action(State.Action, FString());
+    const FString Folder = TEXT("/Game/_McpScratch/McpJournalMesh_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    UStaticMesh* const Mesh = DuplicateObject<UStaticMesh>(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")), CreatePackage(*(Folder + TEXT("/SM_Body"))), TEXT("SM_Body"));
+    UPackage* const Package = CreatePackage(*(Folder + TEXT("/BP_Car")));
+    UBlueprint* const Car = FKismetEditorUtilities::CreateBlueprint(AActor::StaticClass(), Package, TEXT("BP_Car"), BPTYPE_Normal, UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+    USCS_Node* const Node = Car->SimpleConstructionScript->CreateNode(UStaticMeshComponent::StaticClass(), TEXT("Body"));
+    Car->SimpleConstructionScript->AddNode(Node);
+    UStaticMeshComponent* const Body = CastChecked<UStaticMeshComponent>(Node->ComponentTemplate);
+    Body->SetStaticMesh(Mesh);
+    const auto IsLeftChanged = [&](bool bTold)
+    {
+        Package->SetDirtyFlag(false);
+        BeginRequest(TEXT("journal-mesh-test"), TEXT("asset journal_mesh_test"));
+        {
+            const TUniquePtr<FMcpMeshBuild> Building = bTold ? MakeUnique<FMcpMeshBuild>() : nullptr;
+            Mesh->GetSourceModel(0).BuildSettings.BuildScale3D.X += 0.5; // built the same as before, it changes nothing and no part is told
+            Mesh->Build(true);
+            FStaticMeshCompilingManager::Get().FinishCompilation({Mesh});
+        }
+        TArray<FString> Changed;
+        AssetsChangedBy(TEXT("journal-mesh-test"), Changed);
+        EndRequest();
+        TestEqual(TEXT("it is named as changed just when it is left so"), Changed.Contains(Package->GetName()), Package->IsDirty());
+        return Package->IsDirty();
+    };
+    TestFalse(TEXT("a call that builds a mesh again leaves a Blueprint with it as it was"), IsLeftChanged(true));
+    TestTrue(TEXT("which the engine by itself does not"), IsLeftChanged(false));
+    Body->SetLODDataCount(1, 1);
+    TestTrue(TEXT("a part with colours painted on its mesh is fitted to the new one"), IsLeftChanged(true));
+
+    State.Entries.RemoveAll([&Folder](const FJournalEntry& Kept) { return Kept.Path.StartsWith(Folder); });
+    Reindex(State);
+    McpLetGoBlueprint(Car);
+    for (UObject* Made : TArray<UObject*>{Mesh, Mesh->GetPackage(), Package})
+    {
+        Made->GetPackage()->SetDirtyFlag(false);
+        Made->MarkAsGarbage();
     }
     return true;
 }
