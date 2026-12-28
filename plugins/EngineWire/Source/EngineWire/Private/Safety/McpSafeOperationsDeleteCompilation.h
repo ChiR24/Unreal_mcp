@@ -111,31 +111,17 @@ inline void McpQuiesceAllState()
     UE_LOG(LogMcpSafeOperations, Log, TEXT("McpQuiesceAllState: Editor quiesce completed"));
 }
 
-inline void McpFinishCompilationForBatch(TArray<UObject*>& BatchObjects, const TCHAR* Context)
+// Whatever still compiles is finished, the objects of the batch with it, as the engine's own delete does. Asked for these objects alone the
+// engine raised an alarm (an ensure) over a texture that counts as compiling though nothing of it is registered.
+inline void McpFinishCompilationForBatch(const TArray<UObject*>& BatchObjects, const TCHAR* Context)
 {
     FAssetCompilingManager& CompilingManager = FAssetCompilingManager::Get();
-
-    int32 GlobalRemaining = CompilingManager.GetNumRemainingAssets();
-    UE_LOG(LogMcpSafeOperations, Log,
-        TEXT("McpFinishCompilationForBatch: [%s] %d global compiling assets, %d objects in batch"),
-        Context, GlobalRemaining, BatchObjects.Num());
-
-    if (BatchObjects.Num() > 0)
+    const int32 Remaining = CompilingManager.GetNumRemainingAssets();
+    UE_LOG(LogMcpSafeOperations, Log, TEXT("McpFinishCompilationForBatch: [%s] %d compiling assets, %d objects in batch"), Context, Remaining, BatchObjects.Num());
+    if (Remaining > 0)
     {
-        MCP_FINISH_COMPILATION_FOR_OBJECTS(CompilingManager, BatchObjects);
-    }
-
-    GlobalRemaining = CompilingManager.GetNumRemainingAssets();
-    if (GlobalRemaining > 0)
-    {
-        UE_LOG(LogMcpSafeOperations, Log,
-            TEXT("McpFinishCompilationForBatch: [%s] Finishing remaining %d global assets"),
-            Context, GlobalRemaining);
         CompilingManager.FinishAllCompilation();
     }
-
-    UE_LOG(LogMcpSafeOperations, Log,
-        TEXT("McpFinishCompilationForBatch: [%s] Compilation barriers complete"), Context);
 }
 
 inline bool UnloadLoadedPackagesForAssets(const TArray<FAssetData>& Assets, const TCHAR* LogContext)
