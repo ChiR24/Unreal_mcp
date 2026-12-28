@@ -2,7 +2,7 @@
 //
 // What a script (McpScript.h) does where something does not hold: (expect ...), a condition the script holds or an assertion
 // in execute's expect language, stops it; (try value instead) goes on with another value. What a field reads as that its
-// holder can have and has not. And (map ...) and (filter ...), whose finished turns are kept when a later one stops the run.
+// holder can have and has not. And (map ...) and (filter ...), whose finished turns are kept when a later one stops the run. And (nth list i).
 
 #include "Domains/Scripts/McpScript.h"
 #include "Domains/Scripts/Values/McpScriptForms.h"
@@ -243,6 +243,33 @@ bool FRunner::Caught()
     StepDetail.Reset();
     Bound.Reset();
     Gathered.Reset();
+    return true;
+}
+
+// The item at i, counted from 0: a path into a name (spots.0) takes only a written number. A written -1 is the last one, as elsewhere;
+// one worked out is a slip, and is told.
+bool FRunner::Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
+{
+    // Of a row the field of that name: one with a blank ("Scale Alpha"), or worked out as the script runs.
+    if (Args[0]->Type == EJson::Object && Args[1]->Type == EJson::String)
+    {
+        FString Why;
+        FNames Row;
+        Row.Add(TEXT("row"), Args[0]);
+        Out = ReadPath(TEXT("row.") + Args[1]->AsString(), Row, Why);
+        Out = Out.IsValid() || Args.Num() < 3 ? Out : Args[2];
+        return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), Why);
+    }
+    double At = 0.0;
+    const bool bList = Args[0]->Type == EJson::Array && Args[1]->Type == EJson::Number && Args[1]->TryGetNumber(At);
+    if (bList && At < 0.0 && Expr.Items[2].Type == McpGraphCode::FSExpr::EType::Int && -At <= Args[0]->AsArray().Num()) At += Args[0]->AsArray().Num();
+    if (!bList || At != FMath::FloorToDouble(At) || At < 0.0 || At >= Args[0]->AsArray().Num())
+    {
+        Out = Args.Num() > 2 ? Args[2] : nullptr; // (nth list i instead)
+        return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), bList ? FString::Printf(TEXT("(nth list i): i is %g, and the list holds %d items, the first at 0."), At, Args[0]->AsArray().Num())
+                                                           : FString(TEXT("(nth list i) takes a list and a whole number, or a row and the name of a field.")));
+    }
+    Out = Args[0]->AsArray()[static_cast<int32>(At)];
     return true;
 }
 } // namespace McpScript

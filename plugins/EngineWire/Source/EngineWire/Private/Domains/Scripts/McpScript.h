@@ -226,7 +226,7 @@ private:
     bool PathOff(const McpGraphCode::FSExpr& Expr, const FNames& Names, TSharedPtr<FJsonValue>& Out); // (value).field.path
     bool bReturning = false; // a (return ...) is evaluated, and neither a call nor a statement inside it
     bool bOnlyRead = false;  // the failure under way was met there
-    // McpScriptLists.cpp: an operator, (range ...) and (nth list i), their arguments evaluated.
+    // McpScriptLists.cpp: an operator, (range ...) and (in McpScriptExpect.cpp) (nth list i), their arguments evaluated.
     bool Fold(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);
     bool Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out);

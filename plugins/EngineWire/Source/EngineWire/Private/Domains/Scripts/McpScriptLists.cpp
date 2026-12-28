@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What a script (McpScript.h) reads of a value, and makes of several: a path into one, an operator over all its operands,
-// (range n), (range from to), (nth list i), (len list) and (split text by); and of a run, for its reply: the calls it made and what its names held where it stopped.
+// (range n), (range from to), (len list) and (split text by); and of a run, for its reply: the calls it made and what its names held where it stopped.
 
 #include "Domains/Scripts/McpScript.h"
 #include "Domains/Scripts/Values/McpScriptForms.h"
@@ -239,23 +239,6 @@ bool FRunner::Range(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJ
         Items.Add(MakeShared<FJsonValueNumber>(Start + Index * Step));
     }
     Out = MakeShared<FJsonValueArray>(Items);
-    return true;
-}
-
-// The item at i, counted from 0: a path into a name (spots.0) takes only a written number. A written -1 is the last one, as elsewhere;
-// one worked out is a slip, and is told.
-bool FRunner::Nth(const McpGraphCode::FSExpr& Expr, const TArray<TSharedPtr<FJsonValue>>& Args, TSharedPtr<FJsonValue>& Out)
-{
-    double At = 0.0;
-    const bool bList = Args[0]->Type == EJson::Array && Args[1]->Type == EJson::Number && Args[1]->TryGetNumber(At);
-    if (bList && At < 0.0 && Expr.Items[2].Type == McpGraphCode::FSExpr::EType::Int && -At <= Args[0]->AsArray().Num()) At += Args[0]->AsArray().Num();
-    if (!bList || At != FMath::FloorToDouble(At) || At < 0.0 || At >= Args[0]->AsArray().Num())
-    {
-        Out = Args.Num() > 2 ? Args[2] : nullptr; // (nth list i instead)
-        return Out.IsValid() || Fail(Expr.Line, TEXT("SCRIPT_VALUE"), bList ? FString::Printf(TEXT("(nth list i): i is %g, and the list holds %d items, the first at 0."), At, Args[0]->AsArray().Num())
-                                                           : FString(TEXT("(nth list i) takes a list and a whole number.")));
-    }
-    Out = Args[0]->AsArray()[static_cast<int32>(At)];
     return true;
 }
 

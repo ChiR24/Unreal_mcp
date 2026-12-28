@@ -242,7 +242,7 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
         return true;
     }
     using FPick = bool (FRunner::*)(const FSExpr&, const TArray<TSharedPtr<FJsonValue>>&, TSharedPtr<FJsonValue>&);
-    static const TPair<const TCHAR*, FPick> Picks[] = {{TEXT("range"), &FRunner::Range}, {TEXT("nth"), &FRunner::Nth}, {TEXT("len"), &FRunner::Len},
+    static const TPair<const TCHAR*, FPick> Picks[] = {{TEXT("range"), &FRunner::Range}, {TEXT("nth"), &FRunner::Nth}, {TEXT("get"), &FRunner::Nth}, {TEXT("len"), &FRunner::Len},
                                                        {TEXT("contains"), &FRunner::Contains}, {TEXT("split"), &FRunner::Split}};
     for (const TPair<const TCHAR*, FPick>& Pick : Picks)
     {

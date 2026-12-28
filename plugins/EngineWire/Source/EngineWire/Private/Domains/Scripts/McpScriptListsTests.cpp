@@ -112,6 +112,8 @@ bool FMcpScriptListsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("(range a b step) up and down, a written -1 for the last item, none and nil"),
               Picks(TEXT("(let xs (range 0 10 4))\n(let gone (list none nil null))\n(return (+ (sum xs) (* 100 (nth (range 5 0 -2) -1)) (* 1000 (len (range 1 1.3 0.1))) (* 10000 (len (filter g gone (== g null))))))")), 33112.0);
     TestEqual(TEXT("a name the script gave comes before that"), Picks(TEXT("(let none 4)\n(return none)")), 4.0);
+    TestEqual(TEXT("(nth row name): a name with a blank and a point, one worked out, and one the row lacks with something instead"),
+              Picks(TEXT("(let o (obj :a 1))\n(let r (obj :b 5 :c (obj :d 30)))\n(let k \"c\")\n(return (+ (nth o \"a\") (nth (nth r k) \"d\") (get r (+ \"c\" \".d\")) (nth o \"no such\" 100)))")), 161.0);
     TestEqual(TEXT("a -1 worked out is a slip"), Picks(TEXT("(let i 0)\n(let n (nth (list 5 6 7) (- i 1)))\n(return n)")), -1.0);
     TestEqual(TEXT("and a step of 0 none"), Picks(TEXT("(let xs (range 0 10 0))\n(return 1)")), -1.0);
     TestEqual(TEXT("(concat a b), (append a b) and (length list)"),
