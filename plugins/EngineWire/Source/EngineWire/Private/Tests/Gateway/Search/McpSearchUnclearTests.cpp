@@ -77,6 +77,13 @@ bool FMcpSearchUnclearTest::RunTest(const FString& Parameters)
 	const TSharedPtr<FJsonObject> OneFits = McpGatewaySearchCapabilities(Small, Store, [](const FString&) { return true; });
 	TestTrue(TEXT("a small page has the first row, by its first sentence"), OneFits->TryGetArrayField(TEXT("results"), Rows) && Rows->Num() > 0 &&
 		(*Rows)[0]->AsObject()->GetStringField(TEXT("capability")) == TEXT("blueprint.read_graph_as_code") && !(*Rows)[0]->AsObject()->HasField(TEXT("signature")));
+	// The engines a row names for the whole job are up to 1,600 more: a page that small ended before it.
+	Small.Query = TEXT("spawn actor");
+	Small.MaxBytes = 1000;
+	Rows = nullptr;
+	const TSharedPtr<FJsonObject> Unplanned = McpGatewaySearchCapabilities(Small, Store, [](const FString&) { return true; });
+	TestTrue(TEXT("nor does it end before a row that names engines"), Unplanned->TryGetArrayField(TEXT("results"), Rows) && Rows->Num() > 0 &&
+		(*Rows)[0]->AsObject()->GetStringField(TEXT("capability")) == TEXT("control_actor.spawn") && !(*Rows)[0]->AsObject()->HasField(TEXT("planners")));
 	return true;
 }
 

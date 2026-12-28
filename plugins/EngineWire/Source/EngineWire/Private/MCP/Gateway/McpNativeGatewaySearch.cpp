@@ -202,9 +202,7 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 	int32 Bytes = 0;
 	bool bTruncated = false;
 	bool bBudgetExceeded = false;
-	bool bSigned = false;
-	bool bRelevance = false;
-	bool bPlanners = false;
+	bool bSigned = false, bRelevance = false, bPlanners = false;
 	TSet<FString> Shown;
 	TArray<const FMcpCapabilityRecord*> Ranked;
 	TArray<int32> Scores;
@@ -220,7 +218,7 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		const FString Member = McpRequestedMember(Record, ContentWords, &McpSearchGenericWords(Store)); // the one member of a family the request names
 		McpPointRowAtMember(*View, Record, Member);
 		// A step an engine plans as part of a whole job names that engine, unless the page already listed it.
-		bPlanners = (!Query.IsEmpty() && McpSearchPlanners::AddToRow(*View, Record, Store, Query, Ranked, Shown)) || bPlanners;
+		if (!Query.IsEmpty()) McpSearchPlanners::AddToRow(*View, Record, Store, Query, Ranked, Shown);
 		if (Index == 0 && bConfident)
 		{
 			View->SetStringField(TEXT("summary"), Record.Summary); // the row a model may execute from keeps its whole summary
@@ -235,10 +233,11 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		}
 		int32 Size = 0;
 		bool bRendered = McpSearchSupport::RenderedLength(View, Size);
-		// The first row gives up its signature and the rest of its summary before the page is empty; one no row fits says so.
-		if (bRendered && Results.Num() == 0 && Size > Budget && View->HasField(TEXT("signature")))
+		// A row gives up the engines it names, its signature and the rest of its summary before the page ends without it; one no row
+		// fits says so.
+		if (bRendered && Bytes + Size > Budget)
 		{
-			for (const TCHAR* Spare : {TEXT("signature"), TEXT("executeCall")}) View->RemoveField(Spare);
+			for (const TCHAR* Spare : {TEXT("planners"), TEXT("morePlanners"), TEXT("signature"), TEXT("executeCall")}) View->RemoveField(Spare);
 			View->SetStringField(TEXT("summary"), McpOneLineSummary(Record.Summary));
 			bRendered = McpSearchSupport::RenderedLength(View, Size);
 		}
@@ -255,6 +254,7 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		}
 		Bytes += Size;
 		bSigned = bSigned || View->HasField(TEXT("signature"));
+		bPlanners = bPlanners || View->HasField(TEXT("planners"));
 		Shown.Add(Record.Id);
 		Results.Add(MakeShared<FJsonValueObject>(View));
 	}
