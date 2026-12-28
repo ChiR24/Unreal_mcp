@@ -1,6 +1,7 @@
 // McpDailyGroundTests.cpp — the calls that shape a terrain, give things bodies and paint a texture, sent as a client sends them:
 // a file of another size is refused, a body nothing can move is told, and an edge that is to meet the other does.
 
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
 
@@ -10,9 +11,13 @@
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMeshActor.h"
 #include "Engine/Texture2D.h"
+#include "Landscape.h"
+#include MCP_HIT_RESULT_HEADER
+#include "Misc/App.h"
 #include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyHeightsTest, "EngineWire.Daily.Heights", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyHolesTest, "EngineWire.Daily.Holes", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyBodiesTest, "EngineWire.Daily.Bodies", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailySeamsTest, "EngineWire.Daily.Seams", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -32,6 +37,45 @@ bool FMcpDailyHeightsTest::RunTest(const FString& Parameters)
     if (!Daily.bOff)
     {
         TestEqual(TEXT("8 by 8 heights out, too many for half of it, and in again"), Read, FString(TEXT("64 refused 64")));
+    }
+    return true;
+}
+
+// A hole is the engine's own layer, by which the collision opens too, and a material without a mask cuts none: that is said.
+bool FMcpDailyHolesTest::RunTest(const FString& Parameters)
+{
+    if (!McpRequireIsolatedTest(*this)) return false;
+    FMcpDaily Daily(*this);
+    const FString Read = Daily.Run(TEXT(R"ew(
+(let hole "__LANDSCAPE_VISIBILITY__")
+(build_environment.create_landscape :kind "landscape" :name "DAILY_A" :componentCount (obj :x 1 :y 1 :z 1) :quadsPerSection 7 :sectionsPerComponent 1 :location (obj :x 0 :y 0 :z 200000))
+(let solid (try (build_environment.edit_landscape :edit "paint_landscape_layer" :landscapeName "DAILY_A" :layerName hole) "refused"))
+(let made (material.create_material :kind "material" :name "M_DAILY" :path "/Game/DAILY" :blendMode "Masked"))
+(material.add_material_node :nodeKind "batch" :materialPath made.assetPath :operations (list
+  (obj :edit "add_material_node" :id "cut" :nodeType "LandscapeVisibilityMask")
+  (obj :edit "connect_nodes" :from "$cut" :to "Main.OpacityMask")))
+(build_environment.edit_landscape :edit "configure_landscape_material" :landscapeName "DAILY_A" :materialPath made.assetPath)
+(let open (build_environment.edit_landscape :edit "paint_landscape_layer" :landscapeName "DAILY_A" :layerName hole :region (obj :minX 2 :minY 2 :maxX 5 :maxY 5)))
+(return (list solid open.layerInfoPath))
+)ew"), {TEXT("material.create_material"), TEXT("material.add_material_node")});
+    ALandscape* const Ground = Daily.Actor<ALandscape>(TEXT("_A"));
+    if (Daily.bOff || !TestNotNull(TEXT("a landscape"), Ground))
+    {
+        return Daily.bOff;
+    }
+    TestEqual(TEXT("refused over a solid material, then the engine's own layer"), Read, TEXT("refused ") + GetPathNameSafe(ALandscapeProxy::VisibilityLayer));
+    if (FApp::CanEverRender()) // the layers are merged by the renderer
+    {
+        // As a pawn: for Visibility the editor has a body of its own under every landscape, without holes, to paint on.
+        const FVector Corner = Ground->GetActorLocation();
+        const auto Stands = [&](double X, double Y)
+        {
+            FHitResult Hit;
+            const FVector Place = Corner + FVector(X, Y, 0.0);
+            return Ground->GetWorld()->LineTraceSingleByChannel(Hit, Place + FVector(0.0, 0.0, 500.0), Place - FVector(0.0, 0.0, 500.0), ECC_Pawn);
+        };
+        TestTrue(TEXT("one can walk beside it"), Stands(50.0, 50.0));
+        TestFalse(TEXT("and falls through it"), Stands(350.0, 350.0));
     }
     return true;
 }

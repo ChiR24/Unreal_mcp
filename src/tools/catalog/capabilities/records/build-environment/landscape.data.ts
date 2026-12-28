@@ -25,6 +25,7 @@ const LANDSCAPE_SPLINE_POINTS = {
   },
 };
 const PAINT = { region: P.region, strength: P.strength, skipFlush: P.skipFlush };
+const PAINTED_LAYER = { ...P.layerName, description: 'The layer to paint, as the landscape\'s material names it. __LANDSCAPE_VISIBILITY__ cuts holes (a cave or tunnel entrance), in what is drawn and in the collision, and strength 0 closes them: the material needs blend mode Masked and a LandscapeVisibilityMask node on its Opacity Mask (INVALID_MATERIAL without).' };
 
 export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
   buildRecord({
@@ -115,7 +116,7 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'paint_landscape', family: F,
     summary: 'Paint a landscape layer (layerName) at strength over a brush disc (location + radius), a vertex region, or the whole landscape. The edit goes into the landscape\'s edit layer (the one being edited in Landscape mode, else the first; other layers still add on top), is one undo step (undo), and in an editor that renders the layers are merged before the reply, so the drawn landscape and its collision show it. Without a renderer (-nullrhi) they are not merged: terrainMerged is false and a warning says how to merge them later.',
     whenToUse: WU, whenNotToUse: ['The landscape layer weight should be set via raw data.'],
-    inputProps: { ...LANDSCAPE, layerName: P.layerName,
+    inputProps: { ...LANDSCAPE, layerName: PAINTED_LAYER,
       location: { ...P.location, description: 'Brush centre in world space; paints the disc of radius around it (radius required).' },
       radius: { ...P.radius, description: 'Brush radius in world units (with location).' }, ...PAINT },
     effect: 'write', latency: 'interactive',
@@ -125,7 +126,7 @@ export const LANDSCAPE_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'paint_landscape_layer', family: F,
     summary: 'Paint a landscape layer (layerName) at one weight (strength) over a vertex region, or the whole landscape. The edit goes into the landscape\'s edit layer (the one being edited in Landscape mode, else the first; other layers still add on top), is one undo step (undo), and in an editor that renders the layers are merged before the reply, so the drawn landscape and its collision show it. Without a renderer (-nullrhi) they are not merged: terrainMerged is false and a warning says how to merge them later.',
     whenToUse: WU, whenNotToUse: ['The landscape should be painted interactively.'],
-    inputProps: { ...LANDSCAPE, layerName: P.layerName,
+    inputProps: { ...LANDSCAPE, layerName: PAINTED_LAYER,
       layerInfoPath: { ...P.layerInfoPath, description: 'Layer info asset to use when the landscape has no layer of that name yet (else one lives only inside the landscape).' },
       ...PAINT },
     effect: 'write', latency: 'interactive',

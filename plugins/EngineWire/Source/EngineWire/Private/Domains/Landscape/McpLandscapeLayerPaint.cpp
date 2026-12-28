@@ -4,6 +4,7 @@
 
 #include "Dom/JsonObject.h"
 #include "Landscape.h"
+#include "LandscapeComponent.h"
 #include "LandscapeEdit.h"
 #include "LandscapeInfo.h"
 #include "LandscapeLayerInfoObject.h"
@@ -52,6 +53,28 @@ bool UEngineWireSubsystem::HandlePaintLandscapeLayer(
     if (Layer.LayerName == FName(*LayerName)) {
       LayerInfo = Layer.LayerInfoObj;
       break;
+    }
+  }
+  // Holes are a layer of the engine's own: what is drawn finds it by its name, the collision by its object alone. A layer info made here
+  // under that name (for a landscape not loaded from a file yet) cut a hole one could look through and not go through. And over a material
+  // without the mask the engine paints none, and says nothing.
+  const FLandscapeInfoLayerSettings Holes(ALandscapeProxy::VisibilityLayer, Landscape);
+  if (ALandscapeProxy::VisibilityLayer && Holes.LayerName == FName(*LayerName)) {
+    bool bCuts = false;
+    for (const auto &Each : LandscapeInfo->XYtoComponentMap) { // every part of it that is loaded
+      bCuts = bCuts || (Each.Value && Each.Value->IsLandscapeHoleMaterialValid());
+    }
+    if (!bCuts) {
+      SendAutomationError(RequestingSocket, RequestId,
+                          FString::Printf(TEXT("The material of %s cuts no holes, so none was painted: it needs blend mode Masked and a LandscapeVisibilityMask node "
+                                               "wired to Opacity Mask (material.add_material_node, material.set_material_property)."), *Landscape->GetActorLabel()),
+                          TEXT("INVALID_MATERIAL"));
+      return true;
+    }
+    if (LayerInfo != ALandscapeProxy::VisibilityLayer) {
+      LandscapeInfo->Layers.RemoveAll([&Holes](const FLandscapeInfoLayerSettings &Layer) { return Layer.LayerName == Holes.LayerName; });
+      LandscapeInfo->Layers.Add(Holes);
+      LayerInfo = ALandscapeProxy::VisibilityLayer;
     }
   }
   // A layer the landscape lacks takes the layer info asset at layerInfoPath when given,
