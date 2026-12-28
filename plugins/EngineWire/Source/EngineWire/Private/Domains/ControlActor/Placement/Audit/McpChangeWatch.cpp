@@ -118,6 +118,7 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     }
     const bool bPlacement = Found.Num() > 0;
     Found.Append(Content);
+    TellTogether(Found);
     if (Found.Num() == 0 && Skipped == 0)
     {
         return;
@@ -145,6 +146,29 @@ void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result
     {
         McpHandlerUtils::AppendWarning(Result, TEXT("A placement made on purpose drops out of these checks with the actor tag "
             "mcp.placement.ok; faces in one plane flicker whatever the intent."));
+    }
+}
+
+void TellTogether(TArray<FString>& Lines)
+{
+    TArray<TPair<FString, TArray<FString>>> Said; // the words, and the names in front of them
+    for (const FString& Line : Lines)
+    {
+        const int32 End = Line.StartsWith(TEXT("'")) ? Line.Find(TEXT("': ")) : INDEX_NONE;
+        const FString Words = Line.Mid(End + 1);
+        TPair<FString, TArray<FString>>* Known = Said.FindByPredicate([&Words](const TPair<FString, TArray<FString>>& Each) { return Each.Key == Words; });
+        TArray<FString>& Names = Known ? Known->Value : Said.Emplace_GetRef(Words, TArray<FString>()).Value;
+        if (End != INDEX_NONE)
+        {
+            Names.Add(Line.Left(End + 1));
+        }
+    }
+    Lines.Reset();
+    for (TPair<FString, TArray<FString>>& Each : Said)
+    {
+        const int32 More = Each.Value.Num() - 8;
+        Each.Value.SetNum(FMath::Min(Each.Value.Num(), 8));
+        Lines.Add(FString::Join(Each.Value, TEXT(", ")) + (More > 0 ? FString::Printf(TEXT(" and %d more"), More) : FString()) + Each.Key);
     }
 }
 } // namespace McpChangeWatch

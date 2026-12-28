@@ -26,4 +26,7 @@ void Forget(const FString& RequestId);
 void AddWarnings(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 /** This actor's reply already reports its placement (spawn, set_transform): only what it shows is checked. */
 void NotePlacementReported(const AActor* Actor);
+/** What several actors have in common ("'Shop3': no mesh", "'Shop6': no mesh") as one line, "'Shop3', 'Shop6': no mesh": five shops of one
+ *  Blueprint took half the list. */
+void TellTogether(TArray<FString>& Lines);
 } // namespace McpChangeWatch

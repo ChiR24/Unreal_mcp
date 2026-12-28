@@ -125,6 +125,10 @@ bool FMcpChangeWatchTest::RunTest(const FString& Parameters)
     McpChangeWatch::Forget(Script);
     TestFalse(TEXT("a script that failed says nothing of it"), Replied());
 
+    TArray<FString> Lines = {TEXT("'A': no mesh"), TEXT("'B' is sunk"), TEXT("'C': no mesh"), TEXT("'C': dark")};
+    McpChangeWatch::TellTogether(Lines);
+    TestEqual(TEXT("one trouble of two actors is one line"), FString::Join(Lines, TEXT("|")), FString(TEXT("'A', 'C': no mesh|'B' is sunk|'C': dark")));
+
     // A compile makes a Blueprint's placed copies anew: the one moved before it is judged all the same.
     UBlueprint* Blueprint = FKismetEditorUtilities::CreateBlueprint(AStaticMeshActor::StaticClass(), GetTransientPackage(),
         MakeUniqueObjectName(GetTransientPackage(), UBlueprint::StaticClass(), TEXT("BP_McpChangeWatch")), BPTYPE_Normal,
