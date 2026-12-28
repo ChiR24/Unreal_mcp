@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An input action held** as its level changes (`simulate_input`) ends there, as a key does. It went on in the next one, for as long as the first had run.
 - **`resume`** also lifts the game's own pause (a title screen, a pause menu) in a Play a call started, where it failed with `GAME_PAUSED`. In a Play of your own it still asks for `unpauseGame`.
 - **A level the open one streams in** can be opened by itself; `open_level` answered `LOAD_FAILED`. That refusal gives the reason now.
+- **A copied level** is found by `get_summary` before it has been opened and saved once; until then its file holds the name of the level it was copied from.
 - **Moves in a running game** (`set_transform`) that the game answers at once (a checkpoint, a push) are a success that says where the actor is, not `TRANSFORM_MISMATCH`.
 - **Texts in scripts**: a list or an object joined to a text (`(+ "" row)`) was empty, and a filter that looked in it kept the wrong rows; it is its JSON.
 - **`(try ...)` in scripts** also takes a value that cannot be counted or gone over, such as `(len row.code)` of a row without code.

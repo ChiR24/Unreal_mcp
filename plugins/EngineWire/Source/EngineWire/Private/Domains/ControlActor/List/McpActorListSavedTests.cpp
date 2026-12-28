@@ -60,6 +60,12 @@ bool FMcpSavedLevelTest::RunTest(const FString& Parameters)
         return false;
     }
 
+    // A file copy can still have the source world's export name until opened and saved.
+    TestEqual(TEXT("a copied map is found by package before its first load"), Daily.Run(TEXT(R"ew(
+(manage_level.duplicate_level :sourcePath "/Game/DAILY/L_DAILY" :destinationPath "/Game/DAILY/Copy_DAILY")
+(let copy (manage_level.get_summary :levelPath "/Game/DAILY/Copy_DAILY"))
+(return (list copy.packageName (if copy.loaded "loaded" "saved")))
+)ew")), FString::Printf(TEXT("/Game/%s/Copy_%s saved"), *Daily.Name, *Daily.Name));
     Daily.Run(TEXT(R"((control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.TargetPoint" :actorName "DAILY_A"))"));
     const int32 Steps = GEditor->Trans->GetQueueLength();
     TestTrue(TEXT("there is something to undo"), Steps > 0);

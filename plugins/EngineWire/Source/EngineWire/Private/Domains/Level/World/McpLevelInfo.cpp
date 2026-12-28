@@ -23,6 +23,16 @@ FAssetData FindLevelAssetData(const FString& Path) {
     if (MapData.IsValid()) {
       return MapData;
     }
+    // A copied .umap can still carry the original world's export name until the first save.
+    // Look in this package only, without loading the world or guessing the old name.
+    TArray<FAssetData> Assets;
+    AssetRegistry.GetAssetsByPackageName(FName(*Path), Assets);
+    for (const FAssetData& Asset : Assets) {
+      const FString ClassPath = MCP_ASSET_DATA_GET_CLASS_PATH(Asset);
+      if (ClassPath == TEXT("/Script/Engine.World") || ClassPath == TEXT("World")) {
+        return Asset;
+      }
+    }
   }
   return AssetRegistry.GetAssetByObjectPath(MCP_ASSET_REGISTRY_OBJECT_PATH(Path));
 }

@@ -59,6 +59,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Part placement** (`McpPartPlacement::TellParts`): one place for what an edit's reply tells of a part audit; `FPartIssue::IsSlight` leaves out how things are built.
 - **Ground under an actor** (`McpGroundUnder`): a finding is traced again on the triangles, and the nearer surface counts.
 - **Opening a sublevel** (`McpSafeLoadMap`): a blank map takes the open level's place first when that one streams the target in.
+- **A copied map** (`FindLevelAssetData`): its package is asked for its world where none has the file's name.
 - **Mobility** (`McpApplyComponentProperties`): a part is made `Static` only under a static parent, the engine attaches it to no other; a bare root made on the instance follows it.
 - **An actor by name** (`McpUniqueActor`): compared as the engine keeps names. Each lookup wrote out the path and the name of every actor in the level.
 - **Users of an asset** (`McpGatherReferencers`): the engine turns `Editor.UseLegacyGetReferencersForDeletion` on by itself for the rest of a session; each lookup turns it off again, as the old search knows no user of a Blueprint's class.
