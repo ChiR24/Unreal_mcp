@@ -25,7 +25,10 @@ bool Take(const TSharedPtr<FJsonObject>& Payload, FPicture& Out, FString& OutErr
 
 /** The view as it is drawn in play, for as long as this lives: a level viewport that is not realtime is smoothed another way, and
  *  in a paused game the smoothing stands still with everything else, so nothing would seem to flicker. What moves in the game has
- *  no speed meanwhile: with that of its last frame the smoothing would look for it in a wrong place at every drawing. */
+ *  no speed meanwhile: with that of its last frame the smoothing would look for it in a wrong place at every drawing. And each
+ *  drawing is told that a sixtieth of a second has passed: the slower the last frame was, the longer the smoothing holds on to
+ *  what goes on and off (r.TSR.ShadingRejection.Flickering.AdjustToFrameRate), and a blinking lamp was a steady one on a busy
+ *  machine. */
 class FAsPlayed
 {
 public:
@@ -42,7 +45,8 @@ private:
     void Put(const FVector& Aside);
     FPicture Of;
     bool bMoveable, bEditorView;
-    float LastStep; // of the world's time
+    float LastStep, LastRealStep; // of the world's time
+    double LastFrame;             // of the editor's, which a level viewport goes by
     APlayerCameraManager* Manager = nullptr;
     FMinimalViewInfo Eye;
     int32 Step = 0;

@@ -8,6 +8,7 @@
 #include "Foundation/McpCapabilityAuthorization.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/App.h"
 #include "RenderingThread.h"
 #include "SceneInterface.h"
 #include "UObject/UObjectIterator.h"
@@ -17,10 +18,13 @@ namespace McpFlicker
 static FText Why() { return NSLOCTEXT("EngineWire", "McpFlicker", "EngineWire looks for flicker"); }
 
 FAsPlayed::FAsPlayed(const FPicture& In)
-    : Of(In), bMoveable(In.World->bIsCameraMoveableWhenPaused), bEditorView(In.Editor && !In.Editor->IsInGameView()), LastStep(In.World->DeltaTimeSeconds)
+    : Of(In), bMoveable(In.World->bIsCameraMoveableWhenPaused), bEditorView(In.Editor && !In.Editor->IsInGameView()), LastStep(In.World->DeltaTimeSeconds),
+      LastRealStep(In.World->DeltaRealTimeSeconds), LastFrame(FApp::GetDeltaTime())
 {
     Of.World->bIsCameraMoveableWhenPaused = true;
     Of.World->DeltaTimeSeconds = 0.0f; // materials that move what they draw take its speed from it
+    Of.World->DeltaRealTimeSeconds = 1.0f / 60.0f;
+    FApp::SetDeltaTime(1.0 / 60.0);
     for (TObjectIterator<USkinnedMeshComponent> It; It; ++It)
     {
         if (It->GetWorld() == Of.World)
@@ -50,6 +54,8 @@ FAsPlayed::~FAsPlayed()
     Put(FVector::ZeroVector);
     Of.World->bIsCameraMoveableWhenPaused = bMoveable;
     Of.World->DeltaTimeSeconds = LastStep;
+    Of.World->DeltaRealTimeSeconds = LastRealStep;
+    FApp::SetDeltaTime(LastFrame);
     if (Of.Editor)
     {
         Of.Editor->RemoveRealtimeOverride(Why(), false);

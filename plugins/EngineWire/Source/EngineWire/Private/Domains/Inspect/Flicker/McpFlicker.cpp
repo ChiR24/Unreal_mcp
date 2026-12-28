@@ -17,7 +17,7 @@ namespace HandleParts
 {
 constexpr int32 Settle = 8;        // drawings after which the smoothing has let go of what moved before
 constexpr int32 MostDrawings = 40; // it shifts its samples over 8 drawings, over 32 at half the resolution
-constexpr int32 Enough = 16;
+constexpr int32 Enough = 24;       // three rounds of those 8: a lamp on for half of each turns back four times in them, the least that counts
 constexpr double DrawFor = 6.0, NameFor = 3.0; // seconds the editor is held at most, on a machine that draws slowly
 
 // What stands at Spot, the sight of it from its points; what lies in one plane there goes to OutReasons, each pair once.
