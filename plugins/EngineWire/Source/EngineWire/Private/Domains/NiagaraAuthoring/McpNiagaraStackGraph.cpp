@@ -167,9 +167,7 @@ static FString StaticSwitchDefault(const UEdGraphPin& Pin, const TSharedPtr<FJso
     return bNumber || bDigits ? LexToString(bNumber ? static_cast<int32>(Number) : FCString::Atoi(*Text)) : FString();
 }
 
-// Gathers the call nodes that can carry the switch: the named emitter's graph, or with no emitter the system
-// stack's graph and every emitter's.
-static TArray<UNiagaraGraph*> GatherStackGraphs(UNiagaraSystem* System, const FString& EmitterName)
+TArray<UNiagaraGraph*> GatherStackGraphs(UNiagaraSystem* System, const FString& EmitterName)
 {
     TArray<UNiagaraGraph*> Graphs;
     UNiagaraScript* SystemScript = EmitterName.IsEmpty() ? System->GetSystemSpawnScript() : nullptr;

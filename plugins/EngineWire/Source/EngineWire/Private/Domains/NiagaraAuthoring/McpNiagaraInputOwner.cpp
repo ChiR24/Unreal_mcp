@@ -16,7 +16,8 @@ static FString RapidIterationOwner(UNiagaraSystem* System, const FString& Name)
     return FString();
 }
 
-// Whether Graph calls ModuleName with a static switch named SwitchName: the match SetModuleStaticSwitch writes.
+// Whether Graph calls ModuleName with a static switch, or a curve behind an input, named SwitchName: the match SetModuleStaticSwitch
+// or SetInputCurve writes.
 static bool GraphHasStaticSwitch(UNiagaraGraph* Graph, const FString& ModuleName, const FString& SwitchName)
 {
     if (!Graph)
@@ -38,11 +39,15 @@ static bool GraphHasStaticSwitch(UNiagaraGraph* Graph, const FString& ModuleName
             }
         }
     }
+#if MCP_HAS_NIAGARA_INPUT_OVERRIDES
+    return GraphHasInputCurve(Graph, ModuleName, SwitchName);
+#else
     return false;
+#endif
 }
 
 // Where ParamName is found, as SetModuleInputValue and SetModuleStaticSwitch match it: the module inputs first,
-// else the static switches. Each emitter's name, and an empty name for the system stage.
+// else the static switches and curves. Each emitter's name, and an empty name for the system stage.
 static TArray<FString> FindInputOwners(UNiagaraSystem* System, const FString& ParamName)
 {
     TArray<FString> Owners;

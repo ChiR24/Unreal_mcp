@@ -211,6 +211,9 @@ inline FName PinStructName(const UEdGraphPin& Pin)
     const UObject* Struct = Pin.PinType.PinSubCategoryObject.Get();
     return Struct ? Struct->GetFName() : NAME_None;
 }
+// The graphs whose call nodes can carry an input (McpNiagaraStackGraph.cpp): the named emitter's, or with no emitter the system
+// stack's and every emitter's.
+TArray<UNiagaraGraph*> GatherStackGraphs(UNiagaraSystem* System, const FString& EmitterName);
 // In McpNiagaraStackGraph.cpp: writes Value (an enum entry by display name, name or value; a bool; an int) to the
 // switch ParamName ("InitializeParticle.Ribbon Width Mode") on every match in the named emitter, or in the system
 // and every emitter, and returns the count written; OutError names what the switch takes when Value fits none.
@@ -223,6 +226,8 @@ void CollectNiagaraSystemStackIssues(
 // In McpNiagaraModuleInfo.cpp: EmitterObj's modules and moduleCount, and in its moduleInputs each input wired to a
 // parameter or a dynamic input as {linkedTo}, which the literal stored for the input does not show.
 void AddEmitterModuleInfo(TSharedPtr<FJsonObject>& EmitterObj, const FNiagaraEmitterHandle& Handle);
+// What a linked input reads: a parameter (User.Tint) or "dynamic input <name>".
+FString DescribeInputSource(const UEdGraphPin& Source);
 #endif
 // In McpNiagaraEmitterCopy.cpp: add_emitter with sourceSystemPath + sourceEmitterName copies that system's emitter
 // (modules, values, renderers, bindings) and the user parameters it reads, as the editor's paste does.
@@ -247,6 +252,14 @@ UNiagaraNodeFunctionCall* ResolveDynamicInputTargetNode(
     const FString& InputName,
     FString& OutError,
     FString& OutErrorCode);
+// The curve behind an input of Function (McpNiagaraCurves.cpp), its own or that of the dynamic input feeding it, as its keys:
+// [time, value], or [time, r, g, b, a] and the like for a curve of several. Empty when there is none.
+TArray<TSharedPtr<FJsonValue>> InputCurveKeys(UNiagaraNodeFunctionCall& Function, const FString& InputName);
+bool GraphHasInputCurve(UNiagaraGraph* Graph, const FString& FunctionName, const FString& InputName);
+// Writes such keys to the curve ParamName ("ScaleColor.Scale Alpha", "FloatFromCurve.FloatCurve") wherever it is in the named emitter,
+// or in the system and every emitter; returns how many took them. 0 without OutError when Value is no list of keys and the input has a value
+// of its own (one that reads something else is told: a number stored for it is read by nobody), or nothing has that name.
+int32 SetInputCurve(UNiagaraSystem* System, const FString& EmitterName, const FString& ParamName, const TSharedPtr<FJsonValue>& Value, FString& OutError);
 #endif
 
 bool HandleSystemEmitterAction(FActionContext& Context, const FString& SubAction);

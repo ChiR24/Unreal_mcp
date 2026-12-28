@@ -100,6 +100,16 @@ static FParameterWrite WriteParameter(UNiagaraSystem* System, const FString& Emi
         }
         return Write;
     }
+#if MCP_HAS_NIAGARA_INPUT_OVERRIDES
+    // A list of keys goes to the curve behind an input, whose stored number nothing reads meanwhile.
+    Write.InputCopies = SetInputCurve(System, EmitterName, ParamName, Entry->TryGetField(TEXT("parameterValue")), Write.Error);
+    if (Write.InputCopies > 0 || !Write.Error.IsEmpty())
+    {
+        Write.bApplied = Write.InputCopies > 0;
+        Write.ErrorCode = Write.bApplied ? FString() : FString(TEXT("PARAM_TYPE_MISMATCH"));
+        return Write;
+    }
+#endif
     // Not a user parameter: try the module inputs, which is what tuning a template emitter needs.
     TArray<FString> Candidates;
     FString MatchedType;

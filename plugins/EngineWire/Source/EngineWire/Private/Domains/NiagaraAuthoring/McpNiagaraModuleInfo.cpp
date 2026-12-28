@@ -13,7 +13,7 @@ static bool IsNodeOfClass(const UEdGraphNode* Node, const TCHAR* ClassName)
 
 // What a linked input reads: the parameter a parameter-map get hands it (User.Tint), or the dynamic input script
 // that computes it.
-static FString DescribeInputSource(const UEdGraphPin& Source)
+FString DescribeInputSource(const UEdGraphPin& Source)
 {
     const UEdGraphNode* Node = Source.GetOwningNode();
     if (IsNodeOfClass(Node, TEXT("NiagaraNodeParameterMapGet")))
@@ -73,6 +73,10 @@ void AddEmitterModuleInfo(TSharedPtr<FJsonObject>& EmitterObj, const FNiagaraEmi
                 {
                     TSharedPtr<FJsonObject> Link = MakeShared<FJsonObject>();
                     Link->SetStringField(TEXT("linkedTo"), DescribeInputSource(*Pin->LinkedTo[0]));
+#if MCP_HAS_NIAGARA_INPUT_OVERRIDES
+                    const TArray<TSharedPtr<FJsonValue>> Curve = InputCurveKeys(*Module, Key.Mid(Prefix.Len()));
+                    if (Curve.Num() > 0) Link->SetArrayField(TEXT("curve"), Curve);
+#endif
                     Inputs->SetObjectField(Key, Link);
                 }
             }
