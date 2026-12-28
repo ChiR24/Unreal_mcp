@@ -130,7 +130,8 @@ inline bool McpSafeLoadMap(const FString& MapPath, bool bForceCleanup = true)
             UWorld* ExistingWorld = FindObject<UWorld>(ExistingPackage, *FPaths::GetBaseFilename(NormalizedMapPath));
             if (ExistingWorld != CurrentWorld)
             {
-                UE_LOG(LogMcpSafeOperations, Warning,
+                // Log: it names nothing a caller can act on, and a level just saved as another is always in memory.
+                UE_LOG(LogMcpSafeOperations, Log,
                     TEXT("McpSafeLoadMap: Target package '%s' already exists in memory; unloading before load"),
                     *NormalizedMapPath);
 

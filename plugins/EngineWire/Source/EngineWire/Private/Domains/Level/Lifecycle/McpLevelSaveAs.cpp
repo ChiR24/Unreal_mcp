@@ -1,3 +1,4 @@
+#include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Domains/Level/McpLevelActions.h"
 #include "Domains/Level/Lifecycle/McpLevelPathSafety.h"
 
@@ -6,6 +7,7 @@
 #include "RenderingThread.h"
 
 #include "Safety/McpSafeOperationsLevelSave.h"
+#include "Safety/McpSafeOperationsMapLoad.h"
 
 namespace McpLevelHandlers {
 bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> RequestingSocket) {
@@ -70,13 +72,33 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
     }
 
     bool bSaved = false;
-    FString SaveFailure;
+    FString SaveFailure, From;
     if (UWorld *World = McpHandlerUtils::GetEditorWorld()) {
       if (McpSafeOperations::McpIsUnsavedWorldPartitionTemplate(World)) {
         Subsystem.SendAutomationError(RequestingSocket, RequestId,
                                TEXT("save_level_as cannot save an unsaved World Partition template level; create_level or load a level first"),
                                TEXT("UNSAVED_TEMPLATE_LEVEL"));
         return true;
+      }
+      // The new level is opened once it is saved, as the editor's own Save As does (SaveCurrentAs). Left open, the old one took what
+      // was meant for the new: a session emptied it and saved it. What that would lose is asked first: a sublevel's changes, since
+      // this level's go into the new file. One never saved becomes the new one in the save itself.
+      if (!McpSafeOperations::McpIsUnsavedLevelPath(World->GetOutermost()->GetName()) && !IsCurrentEditorWorldPackage(SavePath)) {
+        From = World->GetOutermost()->GetName();
+        if (McpHandlerUtils::IsPlaySessionRunning()) { // loading a level ends a Play, whoever's it is
+          Subsystem.SendAutomationError(RequestingSocket, RequestId,
+              TEXT("Saved under another path the new level is opened, which waits until Play has ended: call again then, or send it with options.afterPlay true. Nothing was saved."),
+              TEXT("PIE_ACTIVE"));
+          return true;
+        }
+        TSharedPtr<FJsonObject> LossDetails;
+        const FString Loss = McpSafeOperations::McpRefuseLoadOverUnsavedLevels(
+            SavePath, TEXT("The new level is opened in place of this one, as after the editor's Save As: save them first (control_editor save_all). Nothing was saved."),
+            LossDetails, false, World->GetOutermost());
+        if (!Loss.IsEmpty()) {
+          Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false, Loss, LossDetails, TEXT("DIRTY_PACKAGES"));
+          return true;
+        }
       }
       // Use McpSafeLevelSave to prevent Intel GPU driver crashes
       // Explicitly use 5 retries for Intel GPU resilience (max 7.75s total retry time)
@@ -91,10 +113,22 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
       // savedAssetPath gives the receipt the new level's handle and change, as save answers it.
       Resp->SetStringField(TEXT("savedAssetPath"), SavePath);
-      Subsystem.SendAutomationResponse(
-          RequestingSocket, RequestId, true,
-          FString::Printf(TEXT("Level saved as %s"), *SavePath), Resp,
-          FString());
+      const FString Said = FString::Printf(TEXT("Level saved as %s"), *SavePath);
+      if (From.IsEmpty()) {
+        Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true, Said, Resp, FString());
+        return true;
+      }
+      const FEditorViewportClient* View = GetActiveEditorViewportClientForMcp();
+      const bool bWasGameView = View && View->IsInGameView();
+      if (McpSafeOperations::McpSafeLoadMap(SavePath)) {
+        McpReplyWhenLevelSettles(TWeakObjectPtr<UEngineWireSubsystem>(&Subsystem), RequestingSocket, RequestId,
+            Said + FString::Printf(TEXT(", which is the open level now; %s is as it was last saved"), *From), Resp, bWasGameView);
+        return true;
+      }
+      const UWorld* Open = McpHandlerUtils::GetEditorWorld();
+      Subsystem.SendAutomationResponse(RequestingSocket, RequestId, false,
+          Said + FString::Printf(TEXT(", but it could not be opened (open now: %s)"), Open ? *Open->GetOutermost()->GetName() : TEXT("no level")),
+          Resp, TEXT("LOAD_FAILED"));
     } else {
       // A failed save is answered (it used to send nothing, so the caller hung)
       TSharedPtr<FJsonObject> ErrorDetail = McpHandlerUtils::CreateResultObject();

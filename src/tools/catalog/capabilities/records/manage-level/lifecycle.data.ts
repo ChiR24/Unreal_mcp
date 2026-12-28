@@ -57,15 +57,15 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['A new path is required; use save_as instead.'],
     // levelName used to sit here and was never read; the save always acts on
     // the open level, which levelPath can pin and savePath can redirect.
-    inputProps: { levelPath: P.openLevelPath, savePath: { ...P.savePath, description: 'Save the open level to this /Game path instead of in place (a save-as).' } },
+    inputProps: { levelPath: P.openLevelPath, savePath: { ...P.savePath, description: 'Save the open level under this /Game path instead of in place (a save-as): the new level is open afterwards, and the old one stays as it was last saved. For a copy beside the level you go on working in, use export_level with destinationPath.' } },
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     exampleInput: { action: 'save', levelPath: '/Game/Maps/Demo' },
   }),
   buildCoreRecord({
     parentTool: 'manage_level', action: 'save_as', dispatchAction: 'save_level_as', domain: D, family: F,
-    summary: 'Save the current level to a new path.',
+    summary: 'Save the current level to a new path and open it there.',
     whenToUse: ['The current level must be saved to a new asset path.'],
-    whenNotToUse: ['No destination path is available.'],
+    whenNotToUse: ['No destination path is available.', 'A copy is wanted beside the level you go on working in: export_level with destinationPath.'],
     inputProps: { savePath: P.savePath, levelPath: P.openLevelPath },
     required: ['savePath'],
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',

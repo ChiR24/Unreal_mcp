@@ -8,7 +8,7 @@ export const MANAGE_LEVEL_FOLDS: readonly FoldSpec[] = [
   },
   {
     primary: 'save', selector: 'saveMode',
-    summary: 'Save the open level in place (saveMode save, the default; a levelPath naming another level is refused with LEVEL_NOT_LOADED, an unsaved new level with TRANSIENT_LEVEL) or under a new /Game path (as: savePath, refused with ASSET_ALREADY_EXISTS where something already is). It writes the level\'s own package: sublevels and changed assets are separate packages it leaves unsaved (control_editor save_all writes everything dirty). Not undoable.',
+    summary: 'Save the open level in place (saveMode save, the default; a levelPath naming another level is refused with LEVEL_NOT_LOADED, an unsaved new level with TRANSIENT_LEVEL) or under a new /Game path (as: savePath, refused with ASSET_ALREADY_EXISTS where something already is), which is then the open level, as after the editor\'s Save As, while the old one stays as it was last saved. It writes the level\'s own package: sublevels and changed assets are separate packages it leaves unsaved (control_editor save_all writes everything dirty). Not undoable.',
     topics: [],
     members: { save: 'save', as: 'save_as' },
     // save_level_as is save_as's twin, not the default's: pinned, so its lines and example are that variant's.

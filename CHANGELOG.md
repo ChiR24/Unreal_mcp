@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One settings page**: Project Settings lists EngineWire once, not three times. It opens with an on/off switch and two cards: **On this computer** copies the setup for Claude Code, Cursor and others, **In the cloud** lets ChatGPT and claude.ai in. Every other setting is under **Advanced**, and the editor says when one needs a restart. What a project has saved stays as it is; **Tools › Connect AI Apps** opens this page.
 - **Colours of one material** on Nanite, skeletal or instanced meshes go on sharing its shaders (UE 5.8 on). Nineteen instances put on two meshes compiled nineteen sets, and were left unsaved. An imported figure's materials are flagged before the engine draws it, for its morph targets too, and saved with it.
 - **Modular rigs** (`assemble_modular_rig`) take 15 seconds for a whole mannequin with its fingers, where they took 39.
+- **Saving a level under another name** (`manage_level` `save` with `savePath`) opens the new one, as the editor's Save As does. The old one stayed open, and what was meant for the new level went into it. `export_level` makes a copy beside the level you go on working in.
 
 </details>
 

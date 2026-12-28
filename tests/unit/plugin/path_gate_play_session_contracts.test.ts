@@ -88,6 +88,7 @@ const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: strin
     calls: ['loadMap'], actions: ['manage_level load', 'manage_level load_level', 'control_editor open_level'],
   },
   [`${EW}Domains/Level/Lifecycle/McpLevelCreate.cpp`]: { calls: ['loadMap'], actions: ['manage_level create_level'] },
+  [`${EW}Domains/Level/Lifecycle/McpLevelSaveAs.cpp`]: { calls: ['loadMap'], why: 'refuses PIE_ACTIVE while Play runs' },
   [`${EW}Domains/LevelStructure/McpLevelStructureLevelCreation.cpp`]: {
     calls: ['loadMap'], actions: ['manage_level_structure create_level'],
   },

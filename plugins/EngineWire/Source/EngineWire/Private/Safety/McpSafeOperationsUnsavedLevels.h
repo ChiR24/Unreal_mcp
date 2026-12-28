@@ -50,9 +50,10 @@ inline bool McpUntitledLevelHasEdits(const UPackage* Package)
 // Loading another map over levels with unsaved changes drops that work without a word: FEditorFileUtils::LoadMap never
 // asks (only the editor's Open Level dialog does), so one session's load threw away another's edits. Empty when the
 // load loses nothing; otherwise the refusal text ending in WayOut, with the packages in OutDetails. bDiscardUnsaved is the
-// caller's word that its own may go (discardUnsaved): a caller held to paths still never drops another team's.
+// caller's word that its own may go (discardUnsaved): a caller held to paths still never drops another team's. Kept is a level
+// whose changes are in the one loaded (save_as): it loses nothing.
 inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHAR* WayOut, TSharedPtr<FJsonObject>& OutDetails,
-                                              bool bDiscardUnsaved = false)
+                                              bool bDiscardUnsaved = false, const UPackage* Kept = nullptr)
 {
     UWorld* OpenWorld = McpHandlerUtils::GetEditorWorldUnheld();
     FString Target;
@@ -71,7 +72,7 @@ inline FString McpRefuseLoadOverUnsavedLevels(const FString& MapPath, const TCHA
     {
         // An untitled level (/Temp) with edits is work too: LoadMap asks about none of them, so a level built in the
         // editor's startup map was dropped by the first load. Transient packages hold nothing anyone made.
-        if (!Package || Package->HasAnyFlags(RF_Transient) || Package->GetName().StartsWith(TEXT("/Transient/")) ||
+        if (!Package || Package == Kept || Package->HasAnyFlags(RF_Transient) || Package->GetName().StartsWith(TEXT("/Transient/")) ||
             Package->GetName().StartsWith(TEXT("/Engine/Transient")) ||
             (Package->GetName().StartsWith(TEXT("/Temp/")) && !McpUntitledLevelHasEdits(Package)))
         {
