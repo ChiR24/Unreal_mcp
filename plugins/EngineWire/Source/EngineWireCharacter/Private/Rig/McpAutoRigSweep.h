@@ -43,7 +43,11 @@ struct FSweepRest
 	TArray<FVector3d> RestNormal;
 	TArray<int32> Dominant;
 };
-FSweepRest ReadSweepRest(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, bool bSelfIntersections);
+FSweepRest ReadSweepRest(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, bool bSelfIntersections, const std::atomic<bool>* Stop);
+
+/** What a pose of a bone (Carried: itself and its subtree) does to each triangle: 1 carried as one piece, 2 left where it was,
+ *  0 when its corners follow both. */
+TArray<uint8> SidesOf(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, const TArray<bool>& Carried);
 
 /** Bone B posed to the ends of its anatomical range (Anatomy given) or bent and twisted uniformly; Carried marks the
  *  bones it carries. */

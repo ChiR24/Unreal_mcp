@@ -63,6 +63,25 @@ double PatchVolume(const TArray<FVector3d>& P, const TArray<int32>& Tris, const 
 }
 } // namespace
 
+TArray<uint8> SidesOf(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, const TArray<bool>& Carried)
+{
+	bool bOnePiece = true; // an uneven scale shears what turns under it
+	for (int32 I = 0; I < Carried.Num(); ++I) bOnePiece &= !Carried[I] || Skeleton.Bones[I].Component.GetScale3D().AllComponentsEqual(1e-6);
+	TArray<uint8> Of, Out;
+	for (const TArray<FInfluence>& W : Weights)
+	{
+		bool bIn = false, bOut = false;
+		for (const FInfluence& I : W) (Carried[I.Bone] ? bIn : bOut) |= I.Weight != 0.0f;
+		Of.Add(static_cast<uint8>(!bIn ? 2 : (bOut || !bOnePiece ? 0 : 1)));
+	}
+	for (int32 T = 0; T + 2 < Surface.Triangles.Num(); T += 3)
+	{
+		const uint8 A = Of[Surface.Triangles[T]];
+		Out.Add(A == Of[Surface.Triangles[T + 1]] && A == Of[Surface.Triangles[T + 2]] ? A : uint8(0));
+	}
+	return Out;
+}
+
 void SweepBone(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, const FSweepOptions& Options, const FSweepRest& Rest,
 	const FAnatomy* Anatomy, const TArray<bool>& Carried, const FSweepLimit& Limit, int32 B, FSweepRow& Row)
 {
@@ -131,10 +150,14 @@ void SweepBone(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<
 	for (int32 T : Region) NormalSum += 0.5 * Rest.RestNormal[T];
 	const double Scale = FMath::Pow(FMath::Max(RestArea, 1e-12), 1.5);
 	Row.bVolumeChecked = NormalSum.Size() < 0.25 * RestArea && FMath::Abs(RestVolume) > 0.01 * Scale;
+	McpSpatial::FMesh Posed;
+	Posed.Indices = Surface.Triangles;
+	TArray<FVector3d>& P = Posed.Positions;
+	const TArray<uint8> Sides = Options.bSelfIntersections ? SidesOf(Surface, Skeleton, Weights, Carried) : TArray<uint8>();
 	for (const TPair<FString, FQuat>& Pose : Poses)
 	{
+		if (Options.Stop && Options.Stop->load(std::memory_order_relaxed)) return;
 		const TArray<FTransform> Comp = PoseWith(Skeleton, B, Pose.Value);
-		TArray<FVector3d> P;
 		Skin(Surface, Skeleton, Weights, Comp, P);
 		double Score = 0.0;
 		if (Row.bVolumeChecked)
@@ -177,11 +200,8 @@ void SweepBone(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<
 		Score = FMath::Max(Score, FoldShare / FMath::Max(Limit.Folds, 1e-9));
 		if (Options.bSelfIntersections)
 		{
-			McpSpatial::FMesh Posed;
-			Posed.Positions = P;
-			Posed.Indices = Surface.Triangles;
 			int32 Added = 0, Closing = 0;
-			for (const TPair<int32, int32>& X : McpSpatial::CrossingTriangles(Posed, Rest.Weld))
+			for (const TPair<int32, int32>& X : McpSpatial::CrossingTriangles(Posed, Rest.Weld, 100000, Options.Stop, Sides))
 			{
 				if (Rest.RestPairs.Contains((uint64(FMath::Min(X.Key, X.Value)) << 32) | uint64(FMath::Max(X.Key, X.Value)))) continue;
 				if (Options.bSkipRestOverlap && (Rest.RestOverlap.Contains(X.Key) || Rest.RestOverlap.Contains(X.Value))) continue;

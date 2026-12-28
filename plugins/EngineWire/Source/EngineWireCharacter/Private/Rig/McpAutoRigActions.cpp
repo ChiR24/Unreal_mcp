@@ -1,7 +1,7 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
-// animation_physics solve_skin_weights and audit_skin_weights (fit_skeleton is McpAutoRigFitActions): the
-// auto-rigging solvers on a skeletal mesh's source data (McpSkinSource), written back through a rebuild and proved on
+// animation_physics solve_skin_weights (fit_skeleton is McpAutoRigFitActions, audit_skin_weights McpAutoRigAuditActions):
+// the auto-rigging solvers on a skeletal mesh's source data (McpSkinSource), written back through a rebuild and proved on
 // what the mesh then holds.
 
 #include "Rig/McpAutoRigActions.h"
@@ -21,8 +21,6 @@
 
 #include "Animation/Skeleton.h"
 #include "Engine/SkeletalMesh.h"
-#include "Core/Compatibility/McpVersionCompatibility.h"
-#include MCP_SKIN_WEIGHT_PROFILE_HEADER
 #include "ReferenceSkeleton.h"
 
 namespace McpAutoRig
@@ -257,31 +255,6 @@ bool HandleSolveSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId
 		FString::Printf(TEXT("Bounded biharmonic weights for %d bones over %d cells of %s%s"), R.Handles.Num(), R.Unknowns + R.ConstrainedCells, *T.Mesh->GetName(),
 			Result->HasField(TEXT("verdict")) ? *FString::Printf(TEXT(": %s"), *Result->GetStringField(TEXT("verdict"))) : TEXT("")),
 		Result);
-	return true;
-}
-
-bool HandleAuditSkinWeights(UEngineWireSubsystem& Self, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
-{
-	FTarget T;
-	FString Why, Code;
-	if (!LoadTarget(Payload, false, T, Why, Code))
-	{
-		Self.SendAutomationError(Socket, RequestId, Why, Code);
-		return true;
-	}
-	// A profile the mesh lacks would read as the default weights (a write starts it from them): an audit refuses it.
-	FString Profile;
-	Payload->TryGetStringField(TEXT("profile"), Profile);
-	if (!Profile.IsEmpty() && !T.Mesh->GetSkinWeightProfiles().ContainsByPredicate([&Profile](const FSkinWeightProfileInfo& P) { return P.Name.ToString() == Profile; }))
-	{
-		Self.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("%s has no skin weight profile %s"), *T.Mesh->GetName(), *Profile), TEXT("PROFILE_NOT_FOUND"));
-		return true;
-	}
-	const TSharedPtr<FJsonObject> Proof = AuditSkin(T.Surface, T.Skeleton, WeightsOf(T), ReadAudit(Payload));
-	Proof->SetStringField(TEXT("skeletalMeshPath"), T.Mesh->GetPathName());
-	Self.SendAutomationResponse(Socket, RequestId, true,
-		FString::Printf(TEXT("Skin audit of %s: %s (%d rules broken)"), *T.Mesh->GetName(), *Proof->GetStringField(TEXT("verdict")), static_cast<int32>(Proof->GetNumberField(TEXT("failedRules")))),
-		Proof);
 	return true;
 }
 } // namespace McpAutoRig

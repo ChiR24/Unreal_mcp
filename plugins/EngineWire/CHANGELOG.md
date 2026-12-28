@@ -78,6 +78,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
 - **Missing values** (`McpMaskSecretsDeep`): an empty pointer in a reply, or a number without end, becomes null before the JSON writer gets it.
 - **Reimport** (`McpAssetReimport.cpp`): what `OnPostReimport` tells of is reimported; `FReimportManager::Reimport` is true for an import that made nothing.
+- **Skin audit** (`McpAutoRigAuditActions.cpp`): the proof runs on a worker (`McpCharWork::Then`). `CrossingTriangles` takes the two sides a joint parts a mesh into (`SidesOf`) and leaves out the pairs within one, which no pose makes cross anew.
 - **Instances of an edited material** (`McpHoldInstances`): a property written on a material, and the undo of one, recompile the instances that have shaders of their own, as Apply does. The engine tells the material alone, and draws the others with a set that lacks what it asks for.
 - **Undone Blueprints** (`Safety/Undo`): after each undo every loaded Blueprint is put back on the list of those it uses (`CachedDependents`), which the engine undoes with the Blueprint; a compile repairs the code of those on it alone.
 - **Bones of a mesh** (`get_skeleton_info`): its own, not those its skeleton keeps from meshes merged into it before.

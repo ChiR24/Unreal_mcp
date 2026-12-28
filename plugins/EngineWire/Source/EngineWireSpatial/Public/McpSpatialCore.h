@@ -108,9 +108,11 @@ ENGINEWIRESPATIAL_API FTopology Analyze(const FMesh& Mesh, double WeldTolerance,
  * welded), by the mesh's own triangle indices, at most MaxPairs. The same BVH sweep and exact test Analyze counts with. Once Stop is
  * set the weld and the sweep end where they are and nothing is returned: a caller that passes Stop checks it before
  * taking an empty answer for "nothing crosses".
+ * Sides (none, or one a triangle: 1 or 2 for a side that moves as one piece, 0 for what is of neither) leaves out the pairs
+ * within a side: posing a mesh about one joint cannot make them cross anew, and they are nearly all there is to test.
  */
 ENGINEWIRESPATIAL_API TArray<TPair<int32, int32>> CrossingTriangles(const FMesh& Mesh, double WeldTolerance, int32 MaxPairs = 100000,
-    const std::atomic<bool>* Stop = nullptr);
+    const std::atomic<bool>* Stop = nullptr, TArrayView<const uint8> Sides = TArrayView<const uint8>());
 
 /** Whether Manifold accepts the mesh as it is (coincident open edges merged). */
 ENGINEWIRESPATIAL_API FResult Validate(const FMesh& Mesh);

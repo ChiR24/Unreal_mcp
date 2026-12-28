@@ -39,7 +39,7 @@ TSharedPtr<FJsonObject> AuditSkin(const FSurface& Surface, const FSkeleton& Skel
 	// Leak: a vertex whose dominant bone it cannot see through the solid (a hand's weight on the thigh it rests by).
 	{
 		McpSpatial::FWindingNumber Winding;
-		Winding.Build(Surface.Positions, Surface.Triangles);
+		Winding.Build(Surface.Positions, Surface.Triangles, 2.0, 2, Options.Sweep.Stop);
 		TArray<FVector3d> Joints;
 		for (const FBone& B : Skeleton.Bones) Joints.Add(B.Component.GetLocation());
 		// Each bone as points along its segments to its children (its joint alone for a leaf), only those inside.
@@ -76,7 +76,10 @@ TSharedPtr<FJsonObject> AuditSkin(const FSurface& Surface, const FSkeleton& Skel
 		const int32 Samples = 6;
 		TArray<FVector3d> Probe;
 		TArray<int32> ProbeVertex;
-		for (int32 V = 0; V < NV; ++V)
+		// Each sample is a winding number, a fifth of a millisecond among the plates of a suit: a large mesh is judged by every
+		// so many of its vertices, so many that 200 of them leak where the allowed share does.
+		const int32 Every = FMath::Max(1, FMath::FloorToInt32(NV * Options.LeakShare / 200.0));
+		for (int32 V = 0; V < NV; V += Every)
 		{
 			if (Weights[V].Num() == 0) continue;
 			int32 Best = Weights[V][0].Bone;
@@ -114,8 +117,8 @@ TSharedPtr<FJsonObject> AuditSkin(const FSurface& Surface, const FSkeleton& Skel
 			if (FMath::Abs(W[I]) < 0.5) Leaking.Add(ProbeVertex[I]);
 		}
 		const double Share = Checked.Num() ? double(Leaking.Num()) / Checked.Num() : 0.0;
-		Rules->SetObjectField(TEXT("leak"), McpCharJson::Rule(Checked.Num(), Share > Options.LeakShare ? Leaking.Num() : 0, FString::Printf(TEXT("%d vertices (%.2f%%) cannot see their dominant bone through the solid (allowed %.2f%%)"),
-			Leaking.Num(), 100.0 * Share, 100.0 * Options.LeakShare)));
+		Rules->SetObjectField(TEXT("leak"), McpCharJson::Rule(Checked.Num(), Share > Options.LeakShare ? Leaking.Num() : 0, FString::Printf(TEXT("%d vertices (%.2f%%) cannot see their dominant bone through the solid (allowed %.2f%%)%s"),
+			Leaking.Num(), 100.0 * Share, 100.0 * Options.LeakShare, Every > 1 ? *FString::Printf(TEXT(", judged by one vertex in %d"), Every) : TEXT(""))));
 		Out->SetNumberField(TEXT("leakShare"), Share);
 	}
 	// Symmetry, where the mesh is symmetric.

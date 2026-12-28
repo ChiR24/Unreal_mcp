@@ -18,6 +18,11 @@ namespace ewspatial
 {
 namespace
 {
+bool Apart(const Box& a, const Box& b)
+{
+    return a.min.x > b.max.x || a.max.x < b.min.x || a.min.y > b.max.y || a.max.y < b.min.y || a.min.z > b.max.z || a.max.z < b.min.z;
+}
+
 /** A bounding volume tree over triangle boxes, for the pair sweep. Its build checks stop at every node of 4096 or more
  *  boxes and every 1024 nodes, and a query every 1024 nodes it visits and every 1024 boxes of a leaf (a node whose boxes
  *  all have one centre stays a leaf, however many it holds) (see CheckStop). */
@@ -80,15 +85,13 @@ struct BoxTree
         {
             if ((visited & 1023) == 0) CheckStop(stop);
             const Node& n = nodes[stack[--top]];
-            if (n.box.min.x > query.max.x || n.box.max.x < query.min.x || n.box.min.y > query.max.y ||
-                n.box.max.y < query.min.y || n.box.min.z > query.max.z || n.box.max.z < query.min.z)
-                continue;
+            if (Apart(n.box, query)) continue;
             if (n.left < 0)
             {
                 for (int i = n.first; i < n.first + n.count; ++i)
                 {
                     if (((i - n.first) & 1023) == 1023) CheckStop(stop);
-                    fn(order[i]);
+                    if (!Apart((*boxes)[order[i]], query)) fn(order[i]);
                 }
                 continue;
             }
@@ -124,7 +127,8 @@ bool CrossBeyond(const Mesh& mesh, size_t a, size_t b, double epsilon)
 }
 } // namespace
 
-std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs, const ParallelForFn& parallelFor, StopFlag stop, double depth)
+std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh, size_t maxPairs, const ParallelForFn& parallelFor, StopFlag stop, double depth,
+                                                               const std::vector<uint8_t>& side)
 {
     CheckStop(stop);
     const size_t n = mesh.NumTris();
@@ -150,7 +154,7 @@ std::vector<std::pair<int32_t, int32_t>> FindSelfIntersections(const Mesh& mesh,
         CheckStop(stop);
         if (found.load(std::memory_order_relaxed) >= maxPairs) return;
         tree.Overlapping(boxes[t], [&](int32_t o) {
-            if (static_cast<size_t>(o) <= t) return;
+            if (static_cast<size_t>(o) <= t || (!side.empty() && side[t] != 0 && side[t] == side[o])) return;
             // A shared corner is not proof of adjacency: their interiors can still cross.
             // CrossBeyond erodes both faces, excluding a mere shared edge or point.
             if (TrianglesIntersect(mesh.V(t, 0), mesh.V(t, 1), mesh.V(t, 2), mesh.V(o, 0), mesh.V(o, 1), mesh.V(o, 2)) &&

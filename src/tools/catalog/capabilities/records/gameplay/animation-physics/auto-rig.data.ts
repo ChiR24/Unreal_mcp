@@ -26,7 +26,7 @@ const SWEEP_INPUT: Record<string, JsonObject> = {
   maxNewIntersections: { type: 'integer', minimum: 0, description: 'Triangle crossings a pose may add over the reference pose within one side of the bent joint (default 0). Crossings between the side the bone carries and the rest are the bend closing (skin pressing on skin) and are reported as contactCrossings, not counted.' },
   selfIntersections: { type: 'boolean', description: 'Test every pose for faces pushed through each other (BVH triangle tests; default true).' },
   sweepBones: NAMES('Bones to sweep (default every bone weighting at least 0.2% of the vertices).'),
-  maxLeakShare: { type: 'number', minimum: 0, maximum: 1, description: 'Share of vertices allowed to have a dominant bone they cannot see through the solid (default 0.01).' },
+  maxLeakShare: { type: 'number', minimum: 0, maximum: 1, description: 'Share of vertices allowed to have a dominant bone they cannot see through the solid (default 0.01). A mesh of over 400 / maxLeakShare vertices (40,000 by default) is judged by one vertex in so many.' },
   symmetryTolerance: { type: 'number', minimum: 0, maximum: 1, description: 'Mean weight difference allowed between mirror vertices on mirror bones, where the mesh is symmetric (default 0.02).' },
 };
 
@@ -150,7 +150,7 @@ export const AUTO_RIG_RECORDS: readonly CapabilityRecordSource[] = [
     required: ['skeletalMeshPath'],
     outputProps: { skeletalMeshPath: STR('The mesh audited.'), ...PROOF },
     outputRequired: ['skeletalMeshPath', 'verdict', 'rules'],
-    effect: 'read', latency: 'interactive', resources: 'medium',
+    effect: 'read', behavior: { longRunning: true }, latency: 'long-running', resources: 'medium',
     exampleInput: { action: 'audit_skin_weights', skeletalMeshPath: '/Game/Characters/SKM_Hero', bendDeg: 90 },
     exampleOutput: { success: true, message: 'Skin audit of SKM_Hero: fail (1 rules failed)', skeletalMeshPath: '/Game/Characters/SKM_Hero.SKM_Hero', verdict: 'fail', failedRules: 1, rules: { partition: { checked: 9102, failed: 0 }, rom_volume: { checked: 18, failed: 1 } }, rom: [{ bone: 'lowerarm_l', volumeChange: 0.31, failsAt: 'twist +' }] },
   }),

@@ -8,7 +8,7 @@
 
 namespace McpAutoRig
 {
-FSweepRest ReadSweepRest(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, bool bSelfIntersections)
+FSweepRest ReadSweepRest(const FSurface& Surface, const FSkeleton& Skeleton, const TArray<TArray<FInfluence>>& Weights, bool bSelfIntersections, const std::atomic<bool>* Stop)
 {
 	const int32 NB = Skeleton.Bones.Num();
 	const int32 NT = Surface.Triangles.Num() / 3;
@@ -60,7 +60,9 @@ FSweepRest ReadSweepRest(const FSurface& Surface, const FSkeleton& Skeleton, con
 	Out.Weld = 1e-6 * FMath::Max(Bounds.GetSize().Size(), 1e-3);
 	if (bSelfIntersections)
 	{
-		for (const TPair<int32, int32>& X : McpSpatial::CrossingTriangles(Rest, Out.Weld))
+		// Every one of them: a pair left out here would be told as new in each pose. A suit of overlapping plates has as many
+		// as it has triangles; the ceiling is for a mesh laid over itself.
+		for (const TPair<int32, int32>& X : McpSpatial::CrossingTriangles(Rest, Out.Weld, 4000000, Stop))
 		{
 			Out.RestPairs.Add((uint64(FMath::Min(X.Key, X.Value)) << 32) | uint64(FMath::Max(X.Key, X.Value)));
 			Out.RestOverlap.Add(X.Key);
@@ -149,7 +151,7 @@ TSharedPtr<FJsonObject> SweepDeformation(const FSurface& Surface, const FSkeleto
 	FAnatomy Anatomy;
 	FString AnatomyWhy;
 	const bool bAnatomy = Options.bAnatomical && ClassifyAnatomy(Surface, Skeleton, Anatomy, AnatomyWhy);
-	const FSweepRest Rest = ReadSweepRest(Surface, Skeleton, Weights, Options.bSelfIntersections);
+	const FSweepRest Rest = ReadSweepRest(Surface, Skeleton, Weights, Options.bSelfIntersections, Options.Stop);
 	const int32 RestCrossings = Rest.RestPairs.Num();
 	// The bones each bone carries (itself and its subtree), for telling the bend closing from the surface tearing.
 	TArray<TArray<bool>> Carried;

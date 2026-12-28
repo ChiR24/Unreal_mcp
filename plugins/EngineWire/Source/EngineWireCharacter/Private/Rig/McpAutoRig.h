@@ -184,6 +184,7 @@ struct FSweepOptions
 	// out of the count: the pose moving an overlap about is not the rig pushing clean surface through itself.
 	bool bSkipRestOverlap = false;
 	TArray<FName> Bones;               // empty: every weighted bone
+	const std::atomic<bool>* Stop = nullptr; // set: the sweep ends where it is, and what it answers is thrown away
 };
 
 /** Poses the surface by linear blend skinning through each bone's range and measures every pose. */
