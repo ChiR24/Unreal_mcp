@@ -21,8 +21,6 @@ bool HandleAnimationCreateBlendTreeAction(FActionContext &Context,
                const TSharedPtr<FJsonObject> &Payload);
 bool HandleAnimationCreateProceduralAnimAction(FActionContext &Context,
                const TSharedPtr<FJsonObject> &Payload);
-bool HandleAnimationCreateStateMachineAction(FActionContext &Context,
-               const TSharedPtr<FJsonObject> &Payload);
 bool HandleAnimationSetupIKAction(FActionContext &Context,
                const TSharedPtr<FJsonObject> &Payload);
 bool HandleAnimationConfigureVehicleAction(FActionContext &Context,

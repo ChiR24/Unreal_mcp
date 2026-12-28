@@ -64,7 +64,6 @@ bool UEngineWireSubsystem::HandleAnimationPhysicsAction(
       {TEXT("cleanup"), McpAnimationHandlers::HandleAnimationCleanupAction},
       {TEXT("create_blend_tree"), McpAnimationHandlers::HandleAnimationCreateBlendTreeAction},
       {TEXT("create_procedural_anim"), McpAnimationHandlers::HandleAnimationCreateProceduralAnimAction},
-      {TEXT("create_state_machine"), McpAnimationHandlers::HandleAnimationCreateStateMachineAction},
       {TEXT("setup_ik"), McpAnimationHandlers::HandleAnimationSetupIKAction},
       {TEXT("configure_vehicle"), McpAnimationHandlers::HandleAnimationConfigureVehicleAction},
       {TEXT("setup_physics_simulation"), McpAnimationHandlers::HandleSetupPhysicsSimulation},

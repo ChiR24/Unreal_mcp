@@ -2,7 +2,6 @@
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "K2Node_CallFunction.h"
-#include "K2Node_VariableGet.h"
 #include "Kismet/KismetMathLibrary.h"
 
 namespace McpAnimationAuthoring {
@@ -22,76 +21,53 @@ UEdGraphPin *FindCanEnterPin(UEdGraph *RuleGraph) {
   return nullptr;
 }
 
-// Deliberately does NOT allocate pins: a VariableGet names its output pin
-// after the variable and a CallFunction builds its pins from the function, so
-// both have to be pointed at their target first. Allocating here and again
-// after that setup duplicates every pin.
-template <typename TNode> TNode *AddRuleNode(UEdGraph *RuleGraph) {
-  TNode *Node = NewObject<TNode>(RuleGraph, NAME_None, RF_Transactional);
-  Node->CreateNewGuid();
-  Node->PostPlacedNewNode();
-  RuleGraph->AddNode(Node, false, false);
-  return Node;
-}
-
-// The float comparisons live on UKismetMathLibrary under names that do not
-// match the operator spelling, so map the words a caller would use.
-FName ComparisonFunctionName(const FString &Comparison) {
-  if (Comparison == TEXT("less")) { return TEXT("Less_DoubleDouble"); }
-  if (Comparison == TEXT("greater_equal")) { return TEXT("GreaterEqual_DoubleDouble"); }
-  if (Comparison == TEXT("less_equal")) { return TEXT("LessEqual_DoubleDouble"); }
-  return TEXT("Greater_DoubleDouble");
-}
-
-bool BuildTransitionRule(UEdGraph *RuleGraph, UAnimBlueprint *AnimBP,
-                         const FString &VariableName, const FString &Comparison,
-                         double Value, FString &OutError) {
-  UEdGraphPin *CanEnter = FindCanEnterPin(RuleGraph);
+// The rule of a transition: Variable itself when it is a bool, else Variable against Value by the comparison named, whose words a
+// caller would use are not the names of the engine's functions. Comparison comes back as it was taken.
+bool BuildTransitionRule(UEdGraph &Rule, const UAnimBlueprint &AnimBP, const FString &Variable, FString &Comparison, double Value, FString &OutError) {
+  UEdGraphPin *const CanEnter = FindCanEnterPin(&Rule);
   if (CanEnter == nullptr) {
     OutError = TEXT("Transition rule graph has no result node");
     return false;
   }
-  CanEnter->BreakAllPinLinks();
-
-  UK2Node_VariableGet *Get = AddRuleNode<UK2Node_VariableGet>(RuleGraph);
-  Get->VariableReference.SetSelfMember(FName(*VariableName));
-  Get->AllocateDefaultPins();
-  UEdGraphPin *ValuePin = Get->FindPin(FName(*VariableName));
-  if (ValuePin == nullptr) {
-    OutError = FString::Printf(
-        TEXT("'%s' is not a variable on this Animation Blueprint"), *VariableName);
+  UEdGraphPin *Read = AddVariableRead(Rule, Variable, -450, 0);
+  if (Read == nullptr) {
+    OutError = FString::Printf(TEXT("'%s' is not a variable on this Animation Blueprint; it has %s."), *Variable,
+        AnimBP.NewVariables.Num() == 0 ? TEXT("none (manage_blueprint add_variable makes one)")
+            : *FString::JoinBy(AnimBP.NewVariables, TEXT(", "), [](const FBPVariableDescription &Each) { return Each.VarName.ToString(); }));
     return false;
   }
-
-  // A bool variable drives the pin directly; anything numeric needs a compare.
-  if (Comparison == TEXT("true") || Comparison == TEXT("false")) {
-    if (Comparison == TEXT("false")) {
-      UK2Node_CallFunction *Not = AddRuleNode<UK2Node_CallFunction>(RuleGraph);
-      Not->SetFromFunction(UKismetMathLibrary::StaticClass()->FindFunctionByName(
-          TEXT("Not_PreBool")));
-      Not->AllocateDefaultPins();
-      ValuePin->MakeLinkTo(Not->FindPin(TEXT("A")));
-      ValuePin = Not->GetReturnValuePin();
+  static const TMap<FString, FName> Compares = {{TEXT("greater"), TEXT("Greater_DoubleDouble")}, {TEXT("less"), TEXT("Less_DoubleDouble")},
+      {TEXT("greater_equal"), TEXT("GreaterEqual_DoubleDouble")}, {TEXT("less_equal"), TEXT("LessEqual_DoubleDouble")}};
+  const bool bFlag = Read->PinType.PinCategory == UEdGraphSchema_K2::PC_Boolean;
+  Comparison = Comparison.IsEmpty() ? FString(bFlag ? TEXT("true") : TEXT("greater")) : Comparison;
+  const FName *const Compare = Compares.Find(Comparison);
+  if (bFlag == (Compare != nullptr)) {
+    OutError = FString::Printf(TEXT("'%s' is %s: its conditionComparison is %s, not %s."), *Variable, bFlag ? TEXT("a bool") : TEXT("no bool"),
+        bFlag ? TEXT("true or false") : TEXT("greater, less, greater_equal or less_equal"), *Comparison);
+    return false;
+  }
+  const UEdGraphSchema *const Schema = Rule.GetSchema();
+  if (Compare != nullptr || Comparison == TEXT("false")) {
+    UK2Node_CallFunction *const Call = NewObject<UK2Node_CallFunction>(&Rule, NAME_None, RF_Transactional);
+    Call->CreateNewGuid();
+    Call->PostPlacedNewNode();
+    Call->NodePosX = -230;
+    Rule.AddNode(Call, false, false);
+    Call->SetFromFunction(UKismetMathLibrary::StaticClass()->FindFunctionByName(Compare != nullptr ? *Compare : FName(TEXT("Not_PreBool"))));
+    Call->AllocateDefaultPins();
+    if (Compare != nullptr) {
+      Schema->TrySetDefaultValue(*Call->FindPinChecked(TEXT("B")), FString::SanitizeFloat(Value));
     }
-    ValuePin->MakeLinkTo(CanEnter);
-  } else {
-    UK2Node_CallFunction *Compare = AddRuleNode<UK2Node_CallFunction>(RuleGraph);
-    Compare->SetFromFunction(
-        UKismetMathLibrary::StaticClass()->FindFunctionByName(
-            ComparisonFunctionName(Comparison)));
-    Compare->AllocateDefaultPins();
-    UEdGraphPin *APin = Compare->FindPin(TEXT("A"));
-    UEdGraphPin *BPin = Compare->FindPin(TEXT("B"));
-    if (APin == nullptr || BPin == nullptr) {
-      OutError = TEXT("Comparison node did not expose its operands");
+    // Through the schema: a whole number is converted on the way in, and a variable that holds no number is told here.
+    if (!Schema->TryCreateConnection(Read, Call->FindPin(TEXT("A")))) {
+      OutError = FString::Printf(TEXT("'%s' holds no number, so it cannot be compared with one."), *Variable);
       return false;
     }
-    ValuePin->MakeLinkTo(APin);
-    BPin->DefaultValue = FString::SanitizeFloat(Value);
-    Compare->GetReturnValuePin()->MakeLinkTo(CanEnter);
+    Read = Call->GetReturnValuePin();
   }
-  FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(AnimBP);
-  return true;
+  CanEnter->BreakAllPinLinks();
+  OutError = Schema->TryCreateConnection(Read, CanEnter) ? FString() : FString::Printf(TEXT("The rule on '%s' could not be wired to the transition."), *Variable);
+  return OutError.IsEmpty();
 }
 } // namespace
 
@@ -156,20 +132,28 @@ bool ApplyTransitionSettings(UAnimStateTransitionNode* TransNode, UAnimBlueprint
     Response->SetNumberField(TEXT("priorityOrder"), TransNode->PriorityOrder);
 
     const FString ConditionVariable = GetJsonStringField(Params, TEXT("conditionVariable"), TEXT(""));
-    if (ConditionVariable.IsEmpty()) { return true; }
-    const FString Comparison = GetJsonStringField(Params, TEXT("conditionComparison"), TEXT("greater")).ToLower();
+    if (ConditionVariable.IsEmpty())
+    {
+        const UEdGraphPin* const CanEnter = FindCanEnterPin(TransNode->GetBoundGraph());
+        if (CanEnter && CanEnter->LinkedTo.Num() == 0 && !CanEnter->DefaultValue.ToBool() && !TransNode->bAutomaticRuleBasedOnSequencePlayerInState)
+        {
+            McpHandlerUtils::AppendWarning(Response, FString::Printf(TEXT("Nothing lets the transition from '%s' to '%s' through yet, so it is never taken: set conditionVariable "
+                "(a variable of the Animation Blueprint) with set_transition_rules, or automaticRule true to go on when the animation ends."),
+                *TransNode->GetPreviousState()->GetStateName(), *TransNode->GetNextState()->GetStateName()));
+        }
+        return true;
+    }
+    FString Comparison = GetJsonStringField(Params, TEXT("conditionComparison"), TEXT("")).ToLower();
     const double ConditionValue = GetJsonNumberField(Params, TEXT("conditionValue"), 0.0);
-    if (!BuildTransitionRule(TransNode->GetBoundGraph(), AnimBP, ConditionVariable,
-                             Comparison, ConditionValue, OutError))
+    if (!BuildTransitionRule(*TransNode->GetBoundGraph(), *AnimBP, ConditionVariable, Comparison, ConditionValue, OutError))
     {
         // Refused, the call leaves nothing: not the settings, the rule's broken links, nor a transition it had just made.
         FMcpOwnTransaction::TakeBackHanded();
         OutErrorCode = TEXT("TRANSITION_RULE_FAILED");
         return false;
     }
-    Response->SetStringField(TEXT("condition"),
-        FString::Printf(TEXT("%s %s %s"), *ConditionVariable, *Comparison,
-                        *FString::SanitizeFloat(ConditionValue)));
+    const bool bFlag = Comparison == TEXT("true") || Comparison == TEXT("false");
+    Response->SetStringField(TEXT("condition"), ConditionVariable + TEXT(" ") + Comparison + (bFlag ? FString() : TEXT(" ") + FString::SanitizeFloat(ConditionValue)));
     bOutChanged = true;
     return true;
 }

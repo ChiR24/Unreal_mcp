@@ -12,6 +12,8 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Saved levels** (`Domains/Level/World/McpLevelFile.cpp`): a level read from its file, never made a world; `control_actor list` and `get_level_details` share it.
 - **Figures out of a glTF** (`McpImportRig.h`): what an import asks of skeleton, takes, physics asset and morph targets goes into the switches of the file's own Interchange pipelines (`McpImportSwitches::Ask`); the FBX factory is for an FBX alone.
 - **Nanite on a moving mesh** (`McpAssetNanite`): static and skeletal meshes go one way (`SettingsOf`, null where the engine has none), and `HasData` is asked after each build. An import's `KeepingArea` sets what keeps the area of leaves before its one build.
+- **State machines in one call** (`McpAnimBPStateMachines.cpp`): `PutState` and `PutTransition` do for each row what `add_state` and `add_transition` do for one; `create_state_machine` is `add_state_machine` under another name. `WireToOutputPose` puts a node in under the slots there are, and a slot on top.
+- **Bodies in their capsule** (`StandMeshInCapsule`): the lowest point of the imported bounds goes on the capsule's bottom; the front is told by the bones that have a twin on the other side (`McpSkinSource::MirroredBoneName`).
 - **Materials of the project on an import** (`McpImportIntoFolder.cpp`): with `materialPrefix` the file's are not made, nor a texture only they read.
 - **Unload and reload** (`McpAssetUnload.cpp`): assets with a class, a level, unsaved changes or an open editor stay without being tried; `WhoHolds` names what holds the others.
 - **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value, also from `Saved/Imports`.
@@ -46,6 +48,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
 - **Change journal** (`FMcpMeshBuild`): the mark a mesh built again leaves on the Blueprints that wear it is taken back in `OnMarkedDirty`, but for one with LOD data of its own.
 - **Class defaults** (`ListWrittenDefaults`): as a Blueprint's package is saved, its class lists the changed native defaults anew, which are all a new copy takes. Nine handlers write some after the last compile.
+- **Transition rules** (`BuildTransitionRule`) are wired through the schema: a whole number is converted, a bool asked itself, and a variable that holds no number is told.
 - **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.
 - **Script check**: `Lacking` asks for what the contract and the chosen variant require; a plain value is held to its parameter's choices by the validator of a direct call (`WrongChoice`), and a write's code to what its text and the loaded Blueprint show (`RefusedAsWritten`). Two calls after an `(if cond ...)` need an `(else ...)`.
 - **Restore points** (`McpEditorCheckpointPoints.cpp`): `OnAssetAdded` comes for an import over an asset as well; `WasThere` tells one that had a file before the point opened.

@@ -20,7 +20,7 @@ inline const TArray<FString>& AnimationAuthoring()
 		TEXT("set_axis_settings"), TEXT("set_interpolation_settings"),
 		TEXT("create_aim_offset"), TEXT("add_aim_offset_sample"),
 		TEXT("create_anim_blueprint"), TEXT("create_animation_bp"),
-		TEXT("create_animation_blueprint"), TEXT("add_state_machine"),
+		TEXT("create_animation_blueprint"), TEXT("add_state_machine"), TEXT("create_state_machine"),
 		TEXT("add_state"), TEXT("add_transition"),
 		TEXT("set_transition_rules"), TEXT("delete_transition"),
 		TEXT("add_blend_node"),

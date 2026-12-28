@@ -127,6 +127,18 @@ bool HandleAnimationCreateBlendTreeAction(FActionContext &Context,
     PlayerJson->SetBoolField(TEXT("connected"), bLinked);
     Players.Add(MakeShared<FJsonValueObject>(PlayerJson));
   }
+  // Which of them plays is the index of the node: a whole number of the Blueprint's.
+  const FString IndexVariable = GetJsonStringField(Payload, TEXT("indexVariable"));
+  if (!IndexVariable.IsEmpty()) {
+    UEdGraphPin *Read = McpAnimationAuthoring::AddVariableRead(*AnimGraph, IndexVariable, -560, -120);
+    if (Read) Made.Add(Read->GetOwningNode()->NodeGuid);
+    UEdGraphPin *Chooses = BlendNode->FindPin(TEXT("ActiveChildIndex"), EGPD_Input);
+    if (!Read || !Chooses || !Schema || !Schema->TryCreateConnection(Read, Chooses)) {
+      return Abort(FString::Printf(TEXT("'%s' is no whole-number variable of this Animation Blueprint, so it cannot choose the animation."), *IndexVariable), TEXT("INVALID_ARGUMENT"));
+    }
+  } else if (Players.Num() > 1) {
+    McpHandlerUtils::AppendWarning(Resp, TEXT("Nothing chooses between the animations, so the first always plays: send indexVariable with an integer variable of the Animation Blueprint (0 is the first)."));
+  }
   bool bConnectedToOutput = false;
   if (bConnectToOutput) {
     for (UEdGraphNode *GraphNode : AnimGraph->Nodes) {

@@ -10,7 +10,7 @@ TSharedPtr<FJsonObject> HandleBlueprintSlotLayerActions(const FString& SubAction
         FString BlueprintPath = NormalizeAnimPath(GetJsonStringField(Params, TEXT("blueprintPath"), TEXT("")));
         FString SlotName = GetJsonStringField(Params, TEXT("slotName"), TEXT(""));
         FString GroupName = GetJsonStringField(Params, TEXT("groupName"), TEXT(""));
-        int32 NodePosX = static_cast<int32>(GetJsonNumberField(Params, TEXT("positionX"), 0));
+        int32 NodePosX = static_cast<int32>(GetJsonNumberField(Params, TEXT("positionX"), -300));
         int32 NodePosY = static_cast<int32>(GetJsonNumberField(Params, TEXT("positionY"), 0));
         bool bSave = GetJsonBoolField(Params, TEXT("save"), true);
 
@@ -44,6 +44,7 @@ TSharedPtr<FJsonObject> HandleBlueprintSlotLayerActions(const FString& SubAction
         SlotNode->NodePosY = NodePosY;
         SlotNode->Node.SlotName = Slot;
         NodeCreator.Finalize();
+        WireToOutputPose(*AnimGraph, *SlotNode, Params, Response);
 
         // Compiling registers a new slot in DefaultGroup; another group must be on the skeleton, and saved, first.
         if (Skeleton && KnownGroup.IsNone() && Group != FAnimSlotGroup::DefaultGroupName)

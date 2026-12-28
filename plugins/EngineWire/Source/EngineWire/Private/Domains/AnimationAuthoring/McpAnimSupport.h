@@ -190,6 +190,7 @@ inline void McpSetRetargetTargetRig(UIKRetargeterController* Controller, UIKRigD
     Response->SetBoolField(TEXT("success"), true); \
     Response->SetStringField(TEXT("message"), Msg);
 
+class UAnimGraphNode_AssetPlayerBase;
 class UAnimGraphNode_SequencePlayer;
 
 namespace McpAnimationAuthoring {
@@ -314,15 +315,30 @@ UAnimGraphNode_StateMachine* FindStateMachineNode(UEdGraph* Graph, const FString
 TArray<UAnimGraphNode_StateMachine*> FindStateMachineNodes(UEdGraph* Graph, const FString& Name);
 UAnimStateNode* FindStateNode(UAnimationStateMachineGraph* SMGraph, const FString& Name);
 UAnimStateTransitionNode* FindTransitionNode(UAnimationStateMachineGraph* SMGraph, const FString& FromState, const FString& ToState);
-// Fills a state's BoundGraph with sequence players and wires the first to the
-// state Result, writing animationsApplied / animationsFailed into Response.
-void ApplyStateAnimations(UAnimStateNode* StateNode, const TArray<FString>& AnimPaths, TSharedPtr<FJsonObject> Response);
+// Fields' animation and animations (sequences or blend spaces) as players in the state's graph, the first on its Result, written to
+// Response as animationsApplied; xVariable and yVariable drive a blend space's axes, written back as wired. False with why, before any
+// node is made for a path that holds none; a refusal after that leaves nodes the caller takes back.
+bool ApplyStateAnimations(UAnimStateNode& State, const TSharedPtr<FJsonObject>& Fields, const TSharedPtr<FJsonObject>& Response, FString& OutError, FString& OutCode);
+// The state of that name with what Fields says it plays, made when the machine has none (Blueprints/McpAnimBPStateTransitions.cpp), and
+// the transition between two states with the settings Fields gives it. Null, false: why, and the handed step is taken back.
+UAnimStateNode* PutState(UAnimationStateMachineGraph& Graph, const FString& Name, const TSharedPtr<FJsonObject>& Fields, const TSharedPtr<FJsonObject>& Response, FString& OutError, FString& OutCode);
+bool PutTransition(UAnimationStateMachineGraph& Graph, UAnimBlueprint& AnimBP, const FString& From, const FString& To, const TSharedPtr<FJsonObject>& Fields,
+                   const TSharedPtr<FJsonObject>& Response, FString& OutError, FString& OutCode, bool& bOutChanged);
 // A state machine node at X, Y in AnimGraph with its inner graph (a subgraph of AnimGraph) named Name and that graph's
 // entry node; null with OutError and OutCode when the node made no graph (Blueprints/McpAnimGraphNodeMake.cpp).
 UAnimGraphNode_StateMachine* CreateStateMachineNode(UEdGraph& AnimGraph, const FString& Name, int32 X, int32 Y,
                                                     FString& OutError, FString& OutCode);
-// A sequence player node at X, Y in Graph playing Sequence (Blueprints/McpAnimGraphNodeMake.cpp).
+// A node at X, Y in Graph that plays Sequence, or BlendSpace; a state named Name in a machine's graph; a transition there, which has no
+// rule yet; the output pin of a node that reads Variable of the graph's Blueprint, null with nothing made where it has none of that name.
 UAnimGraphNode_SequencePlayer* CreateSequencePlayer(UEdGraph& Graph, UAnimSequenceBase* Sequence, int32 X, int32 Y);
+UAnimGraphNode_AssetPlayerBase* CreateBlendSpacePlayer(UEdGraph& Graph, UBlendSpace* BlendSpace, int32 X, int32 Y);
+UAnimStateNode* AddStateNode(UAnimationStateMachineGraph& Graph, const FString& Name, int32 X, int32 Y);
+UAnimStateTransitionNode* AddTransitionNode(UAnimationStateMachineGraph& Graph, UAnimStateNode& From, UAnimStateNode& To);
+UEdGraphPin* AddVariableRead(UEdGraph& Graph, const FString& Variable, int32 X, int32 Y);
+// Puts Node's Pose on the AnimGraph's Output Pose, under the slots there are, when nothing else is there or Params' connectToOutput asks
+// for it in place of what is; a slot goes between the Output Pose and what it shows. connectedToOutput in Response says whether Node is
+// shown now, a warning what is there instead. True when this call wired it.
+bool WireToOutputPose(UEdGraph& AnimGraph, UEdGraphNode& Node, const TSharedPtr<FJsonObject>& Params, const TSharedPtr<FJsonObject>& Response);
 // set_anim_graph_node_value (Blueprints/McpAnimGraphNodeLookup.cpp). FindAnimGraphNode looks in the
 // AnimGraph and every graph under it for a node by object name or GUID, else by a custom name or title; a name several nodes
 // share comes back in OutAmbiguous with a null node. ResolveAnimNodeProperty gives the property a dotted path names AND the
@@ -359,8 +375,6 @@ void AddStateInventory(UEdGraph* AnimGraph, const FString& MachineName, TSharedP
 bool ApplyTransitionSettings(UAnimStateTransitionNode* TransNode, UAnimBlueprint* AnimBP,
                              const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject> Response,
                              FString& OutError, FString& OutErrorCode, bool& bOutChanged);
-// The `animations` array as add_state receives it; empty when none was sent.
-TArray<FString> ReadStateAnimationPaths(const TSharedPtr<FJsonObject>& Params);
 
 TSharedPtr<FJsonObject> HandleSequenceAssetActions(const FString& SubAction, const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject> Response);
 TSharedPtr<FJsonObject> HandleSequenceTrackActions(const FString& SubAction, const TSharedPtr<FJsonObject>& Params, TSharedPtr<FJsonObject> Response);
