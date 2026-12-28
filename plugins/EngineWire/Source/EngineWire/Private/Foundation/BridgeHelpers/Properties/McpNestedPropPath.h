@@ -232,17 +232,29 @@ static inline FProperty *McpResolvePropertyPath(UObject *RootObject, const FStri
                                                 FString &OutError) {
   OutResolvedPath = PropertyPath;
   FProperty *Property = ResolveNestedPropertyPath(RootObject, PropertyPath, OutContainerPtr, OutError);
-  if (Property || !RootObject || PropertyPath.IsEmpty() || PropertyPath.Contains(TEXT("."))) {
+  if (Property || !RootObject || PropertyPath.IsEmpty()) {
     return Property;
   }
+  // Behind a part it is looked for in that part: StaticMeshComponent.CollisionProfileName.
+  const UObject *Holder = RootObject;
+  FString Part, Name = PropertyPath;
+  if (PropertyPath.Split(TEXT("."), &Part, &Name, ESearchCase::CaseSensitive, ESearchDir::FromEnd)) {
+    void *PartContainer = nullptr;
+    FString Unsaid;
+    const FObjectPropertyBase *Held = CastField<FObjectPropertyBase>(ResolveNestedPropertyPath(RootObject, Part, PartContainer, Unsaid));
+    Holder = Held && PartContainer ? Held->GetObjectPropertyValue_InContainer(PartContainer) : nullptr;
+    Part += TEXT(".");
+  }
   TArray<FString> Candidates;
-  McpCollectNestedMemberPaths(RootObject->GetClass(), FName(*PropertyPath), FString(), Candidates);
-  if (Candidates.IsEmpty()) {
-    McpCollectNestedMemberPaths(RootObject->GetClass(), FName(*(TEXT("b") + PropertyPath)), FString(), Candidates);
+  if (Holder) {
+    McpCollectNestedMemberPaths(Holder->GetClass(), FName(*Name), FString(), Candidates);
+    if (Candidates.IsEmpty()) {
+      McpCollectNestedMemberPaths(Holder->GetClass(), FName(*(TEXT("b") + Name)), FString(), Candidates);
+    }
   }
   if (Candidates.Num() == 1) {
-    OutResolvedPath = Candidates[0];
-    return ResolveNestedPropertyPath(RootObject, Candidates[0], OutContainerPtr, OutError);
+    OutResolvedPath = Part + Candidates[0];
+    return ResolveNestedPropertyPath(RootObject, OutResolvedPath, OutContainerPtr, OutError);
   }
   if (Candidates.Num() > 1) {
     OutError = FString::Printf(TEXT("'%s' matches several nested properties; name the full path, one of: %s"),

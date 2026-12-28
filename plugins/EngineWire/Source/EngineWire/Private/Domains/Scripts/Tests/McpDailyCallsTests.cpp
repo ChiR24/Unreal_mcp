@@ -42,6 +42,7 @@ bool FMcpDailyActorsTest::RunTest(const FString& Parameters)
 (inspect.set_property :actorName "DAILY_A" :propertyName "StaticMeshComponent.CastShadow" :value false)
 (control_actor.call_actor_function :actorName "DAILY_A" :functionName "SetActorHiddenInGame" :arguments (obj :bNewHidden true))
 (control_actor.duplicate :actorName "DAILY_A" :newName "DAILY_B" :offset (list 0 500 0))
+(inspect.set_property :actorName "DAILY_B" :propertyName "StaticMeshComponent.CollisionProfileName" :value "NoCollision")
 (let filed (control_actor.set_folder :actorNames (list "DAILY_A" "DAILY_B" "DAILY_None") :folder "DAILY"))
 (let at (control_actor.get_transform :actorName "DAILY_B"))
 (let below (inspect.raycast_world :rays (list (obj :start (obj :x 100 :y 50 :z 301000) :end (obj :x 100 :y 50 :z 299000)))))
@@ -63,6 +64,8 @@ bool FMcpDailyActorsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the copy stands beside it, turned and sized alike"), Stands(Two, FVector(100.0, 550.0, 300000.0)));
     TestTrue(TEXT("with its mesh, its properties and its state"), Two->GetStaticMeshComponent()->GetStaticMesh() && Two->GetStaticMeshComponent()->GetStaticMesh() == One->GetStaticMeshComponent()->GetStaticMesh() &&
              Two->InitialLifeSpan == 7.0f && !Two->GetStaticMeshComponent()->CastShadow && Two->IsHidden());
+    TestTrue(TEXT("a collision preset is written by its bare name behind the part, and holds"), Two->GetStaticMeshComponent()->GetCollisionProfileName() == FName(TEXT("NoCollision")) &&
+             Two->GetStaticMeshComponent()->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
     TestTrue(TEXT("both are in the folder"), One->GetFolderPath() == FName(*Daily.Name) && Two->GetFolderPath() == FName(*Daily.Name));
 
     Daily.Run(TEXT(R"((control_actor.delete :actorName "DAILY_A"))"), {TEXT("control_actor.delete")});
