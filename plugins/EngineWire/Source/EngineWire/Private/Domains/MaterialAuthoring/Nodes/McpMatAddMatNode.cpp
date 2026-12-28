@@ -30,13 +30,19 @@ bool ApplyNodeProperties(UMaterialExpression* Expr, const TSharedPtr<FJsonObject
           Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none"));
       return false;
     }
+    // A list or an object is written as any property is: the types of a grass node were asked for in the editor's own text form.
+    if (Entry.Value->Type == EJson::Array || Entry.Value->Type == EJson::Object) {
+      FString Why;
+      if (!ApplyJsonValueToProperty(Expr, Prop, Entry.Value, Why)) { OutError = FString::Printf(TEXT("properties.%s: %s"), *Entry.Key, *Why); return false; }
+      continue;
+    }
     FString Text;
     bool bBool = false;
     double Number = 0.0;
     if (Entry.Value->TryGetString(Text)) {}
     else if (Entry.Value->TryGetBool(bBool)) { Text = bBool ? TEXT("True") : TEXT("False"); }
     else if (Entry.Value->TryGetNumber(Number)) { Text = FString::SanitizeFloat(Number); }
-    else { OutError = FString::Printf(TEXT("properties.%s takes a string, number or boolean."), *Entry.Key); return false; }
+    else { OutError = FString::Printf(TEXT("properties.%s has no value."), *Entry.Key); return false; }
     if (!MCP_PROPERTY_IMPORT_TEXT_IN_CONTAINER(Prop, *Text, Expr, Expr, PPF_None)) {
       OutError = FString::Printf(TEXT("properties.%s: '%s' is not a value of %s."), *Entry.Key, *Text, *Prop->GetCPPType());
       return false;

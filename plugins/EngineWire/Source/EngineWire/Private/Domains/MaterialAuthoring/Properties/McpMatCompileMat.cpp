@@ -30,6 +30,7 @@ static TArray<FString> FinishedCompileErrors(UMaterial* Material)
   // UE 5.9 looks in a Custom node's code for the pictures it reads, and in SceneTextureLookup(UV + At[i] * Px, 14, false) takes
   // the i, a name set to a whole number, for the picture: 0 is SceneColor, which its author never asked for.
   for (FString& Error : Errors) {
+    Error = McpErrorFirst(Error);
     if (Error.Contains(TEXT("(Node Custom) SceneColor lookups"))) {
       Error += TEXT(" If the code asks for no SceneColor: UE 5.9 takes the first whole-number name in a SceneTextureLookup call, such as the i of a "
                     "loop in UV + At[i] * Px, for the picture to read. Work the place out before the call (float2 P = UV + At[i] * Px;) and pass P.");
@@ -99,6 +100,29 @@ void McpRecompileEdited(UObject* Host)
   Host->PreEditChange(nullptr);
   McpRecompileMaterialHost(Host);
   Host->MarkPackageDirty();
+}
+
+FString McpErrorFirst(const FString& Error)
+{
+  TArray<FString> Lines;
+  Error.ParseIntoArrayLines(Lines);
+  const int32 At = Lines.IndexOfByPredicate([](const FString& Line) { return Line.Contains(TEXT(": error")); });
+  if (At == INDEX_NONE) {
+    return Error; // the translator's own, one sentence
+  }
+  // The folder of a dump and the paths of two generated files stood before it, where a reply's message is cut. A Custom node written in
+  // one line came whole after it, and the mark under it a thousand blanks to the right.
+  Lines.RemoveAt(0, At);
+  Lines[0] = Lines[0].Mid(Lines[0].Find(TEXT(": error")) + 2);
+  for (int32 Line = 1; Line < Lines.Num(); ++Line) {
+    const int32 Mark = Lines[Line].Find(TEXT("^"));
+    if (Mark != INDEX_NONE && Lines[Line].Left(Mark).TrimStartAndEnd().IsEmpty() && Lines[Line - 1].Len() > 200) {
+      const int32 From = FMath::Max(0, Mark - 80);
+      Lines[Line - 1] = (From > 0 ? TEXT("...") : TEXT("")) + Lines[Line - 1].Mid(From, 160);
+      Lines[Line] = FString::ChrN(Mark - From + (From > 0 ? 3 : 0), TEXT(' ')) + TEXT("^");
+    }
+  }
+  return FString::Join(Lines, TEXT("\n"));
 }
 
 FString McpDoesNotCompile(const TArray<FString>& Errors)

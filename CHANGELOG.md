@@ -72,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A level the open one streams in** can be opened by itself; `open_level` answered `LOAD_FAILED`. That refusal gives the reason now.
 - **A copied level** is found by `get_summary` before it has been opened and saved once; until then its file holds the name of the level it was copied from.
 - **Moves in a running game** (`set_transform`) that the game answers at once (a checkpoint, a push) are a success that says where the actor is, not `TRANSFORM_MISMATCH`.
+- **Material nodes** (`add_material_node`) take lists and objects in `properties`, such as the grass types of a landscape's grass node. A shader error begins with what the compiler said, which stood behind the paths of its files, where an answer was cut off.
 - **Texts in scripts**: a list or an object joined to a text (`(+ "" row)`) was empty, and a filter that looked in it kept the wrong rows; it is its JSON.
 - **`(try ...)` in scripts** also takes a value that cannot be counted or gone over, such as `(len row.code)` of a row without code.
 - **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone, and an asset the script had made stayed without its values, unsaid. Undone components leave their names free: the next `A` became `A_1`. `edit_scs` warns when it gives another name.

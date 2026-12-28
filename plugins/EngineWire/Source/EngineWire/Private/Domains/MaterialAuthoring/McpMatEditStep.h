@@ -30,11 +30,13 @@ namespace McpMaterialAuthoringHandlers
 // After an edit of Host (a material, or a function, which compiles nothing of its own): compiles every shader of it and runs
 // Then with what does not compile, translation errors included. At once when nothing is left to compile or the reply is
 // captured (a step), else from a later tick as RequestId's latent reply, the editor free for other calls meanwhile.
-// In McpMatCompileMat.cpp, like the four below.
+// In McpMatCompileMat.cpp, like the five below.
 void McpWhenMaterialCompiled(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FMcpBridgeWebSocket>& Socket, UObject* Host,
                              TFunction<void(UEngineWireSubsystem&, UObject&, const TArray<FString>&)> Then);
 // Applies an edited material or function as the material editor's Apply does, and marks it unsaved.
 void McpRecompileEdited(UObject* Host);
+// A shader compiler's text with what it said in front, and of a long line of code the part it points at.
+FString McpErrorFirst(const FString& Error);
 // The sentence for a material with compile errors.
 FString McpDoesNotCompile(const TArray<FString>& Errors);
 // Why a screen effect drawn at Place (its BlendableLocation) shakes under the smoothing in use, and what helps; empty when it does not.

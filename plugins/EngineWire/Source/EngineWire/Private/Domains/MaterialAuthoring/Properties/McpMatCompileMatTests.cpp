@@ -15,11 +15,34 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatCompileLaterTest, "EngineWire.MaterialAuthoring.CompileLater",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatErrorFirstTest, "EngineWire.MaterialAuthoring.ErrorFirst",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatShakesTest, "EngineWire.MaterialAuthoring.ShakingEffect",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMatLoopLookupTest, "EngineWire.MaterialAuthoring.LoopLookup",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// What the shader compiler said is what a reply begins with, and of a Custom node written in one line the part it points at.
+bool FMcpMatErrorFirstTest::RunTest(const FString& Parameters)
+{
+  (void)Parameters;
+  using namespace McpMaterialAuthoringHandlers;
+  for (const int32 Ahead : {300, 3}) { // far into the line, and near its beginning
+    const FString Before = TEXT("float2 g1 = u / 200; ") + FString::ChrN(Ahead, TEXT('a')) + TEXT("; ");
+    const FString Told = McpErrorFirst(TEXT("Shader debug info dumped to: \"C:\\Project\\Saved\\ShaderDebugInfo\\M_Ground\"\n\nC:\\Engine\\Shaders\\Private\\MaterialTemplate.ush(3742,88): Shader FLumenCardCS, Permutation 0:\n"
+        "\t/Engine/Generated/Material.ush:3742:88: error: redefinition of 'an' with a different type: 'float3' vs 'float'\n") +
+        Before + TEXT("float3 an = 1; ") + FString::ChrN(300, TEXT('b')) + TEXT("\n") + FString::ChrN(Before.Len() + 7, TEXT(' ')) + TEXT("^"));
+    TArray<FString> Lines;
+    Told.ParseIntoArrayLines(Lines);
+    TestTrue(TEXT("the error, its place and the mark: ") + Told, Lines.Num() == 3 && Lines[0] == TEXT("error: redefinition of 'an' with a different type: 'float3' vs 'float'"));
+    TestTrue(TEXT("the mark points at the name still"), Lines.Num() == 3 && Lines[1].Len() < 200 && Lines[1].Mid(Lines[2].Find(TEXT("^"))).StartsWith(TEXT("an = 1;")));
+  }
+  const FString Own = TEXT("(Node Custom) Custom material Ground missing input 18 (Wet)");
+  TestEqual(TEXT("one of the translator stays"), McpErrorFirst(Own), Own);
+  return true;
+}
 
 // A blur that reads its neighbours in a loop compiles, or is told the way round what UE 5.9 makes of the loop's i; and that way compiles.
 bool FMcpMatLoopLookupTest::RunTest(const FString& Parameters)

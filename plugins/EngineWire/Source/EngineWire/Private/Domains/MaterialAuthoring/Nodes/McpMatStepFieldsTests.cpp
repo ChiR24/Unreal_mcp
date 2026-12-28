@@ -6,7 +6,9 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
+#include "LandscapeGrassType.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
+#include "Materials/MaterialExpressionLandscapeGrassOutput.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
@@ -26,6 +28,7 @@ bool FMcpMatStepFieldsTest::RunTest(const FString& Parameters)
     UMaterial* Material = NewObject<UMaterial>(CreatePackage(*(Folder / TEXT("M_Step"))), TEXT("M_Step"), RF_Public | RF_Standalone | RF_Transactional);
     UMaterialParameterCollection* Power = NewObject<UMaterialParameterCollection>(CreatePackage(*(Folder / TEXT("MPC_Power"))), TEXT("MPC_Power"), RF_Public | RF_Standalone);
     Power->ScalarParameters.AddDefaulted_GetRef().ParameterName = TEXT("Mains");
+    ULandscapeGrassType* Grass = NewObject<ULandscapeGrassType>(CreatePackage(*(Folder / TEXT("GT_Moor"))), TEXT("GT_Moor"), RF_Public | RF_Standalone);
     const auto Batch = [&Folder](const FString& Steps)
     {
         const FString Id = TEXT("mat-step-fields");
@@ -64,7 +67,12 @@ bool FMcpMatStepFieldsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("an edit finds the Custom node that holds its text: ") + Edited.Message + TEXT(" ") + Nodes(), Nodes().EndsWith(TEXT("return 1.5;, return 3.5;")));
     const FMcpCapturedResponse Which = Batch(TEXT(R"({"edit": "update_custom_expression", "edits": [{"find": "return", "replaceWith": "give"}]})"));
     TestTrue(TEXT("one that two of them hold is not guessed: ") + Which.Message, !Which.bSuccess && Which.Message.Contains(TEXT("2 of them hold")) && Nodes().EndsWith(TEXT("return 3.5;")));
-    for (UObject* Each : {static_cast<UObject*>(Material), static_cast<UObject*>(Power)})
+    // The list of a node is JSON, each row an object, and what it names is loaded: a grass node took it as the editor's text alone.
+    const FMcpCapturedResponse Grown = Batch(FString::Printf(TEXT(R"({"edit": "add_material_node", "nodeType": "LandscapeGrassOutput", "properties": {"GrassTypes": [{"Name": "Grass", "GrassType": "%s/GT_Moor"}, {"Name": "Heath"}]}})"), *Folder));
+    const auto& All = MCP_GET_MATERIAL_EXPRESSIONS(Material);
+    const UMaterialExpressionLandscapeGrassOutput* const Grows = All.Num() > 0 ? Cast<UMaterialExpressionLandscapeGrassOutput>(All.Last()) : nullptr;
+    TestTrue(TEXT("a list of objects is written on a node: ") + Grown.Message, Grows && Grows->GrassTypes.Num() == 2 && Grows->GrassTypes[0].GrassType == Grass && Grows->GrassTypes[1].Name == TEXT("Heath"));
+    for (UObject* Each : {static_cast<UObject*>(Material), static_cast<UObject*>(Power), static_cast<UObject*>(Grass)})
     {
         Each->ClearFlags(RF_Public | RF_Standalone);
         Each->GetPackage()->SetDirtyFlag(false);
