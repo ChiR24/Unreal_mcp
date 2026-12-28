@@ -3,6 +3,7 @@
 // every object a reference leads into checked; a bracket after a name then picks one element of that list, map or set.
 
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropElements.h"
+#include "Foundation/BridgeHelpers/Assets/McpMaterialRecompile.h"
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropElementsPick.h"
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropPath.h"
 
@@ -124,6 +125,7 @@ void McpNotifyElementWrite(const FMcpElementPath& Path)
     FPropertyChangedEvent Event(Path.Chain.Last(), EPropertyChangeType::ValueSet);
     Event.SetActiveMemberProperty(Path.Chain[0]);
     FPropertyChangedChainEvent ChainEvent(Chain, Event);
+    const FMcpHoldInstances Instances(Path.Owner);
     Path.Owner->PostEditChangeChainProperty(ChainEvent);
 }
 
@@ -160,6 +162,7 @@ void McpNotifyPathWrite(UObject* Owner, const FString& ResolvedPath, FProperty* 
     {
         Changed.MemberProperty = Member;
     }
+    const FMcpHoldInstances Instances(Owner);
     Owner->PostEditChangeProperty(Changed);
 }
 
