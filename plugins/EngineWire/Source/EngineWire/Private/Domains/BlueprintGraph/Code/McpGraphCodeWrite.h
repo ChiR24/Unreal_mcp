@@ -133,10 +133,14 @@ private:
     bool WireExec(UEdGraphNode* Node, FFlow& Flow);
     bool WireArg(const FSExpr& Value, UEdGraphPin* Pin, const FBindings& Bindings, FFlow& Flow);
     bool WireWithPre(const FSExpr& Value, UEdGraphPin* Pin, UEdGraphPin* Pre, const FBindings& Bindings, FFlow& Flow);
+    // Menu/McpGraphCodeOffered.cpp: a bound name's pin or the getter of an own variable, and that variable; null for neither.
     UEdGraphPin* Bound(const FString& Name, const FBindings& Bindings);
+    const FProperty* OwnMember(const FString& Name) const;
+    /** The type an operand brings: the pin it comes from (Pre, or the name it binds), an own variable's, else its literal's kind. */
+    FEdGraphPinType OperandType(const FSExpr& Value, const UEdGraphPin* Pre, const FBindings& Bindings) const;
 
-    // McpGraphCodeWriteExpr.cpp and McpGraphCodeWriteOps.cpp; Select and what feeds an input's type or signature in
-    // McpGraphCodeWriteFedValues.cpp
+    // McpGraphCodeWriteExpr.cpp, McpGraphCodeWriteOps.cpp and Values/McpGraphCodeParts.cpp; Select and what feeds an input's type or
+    // signature in McpGraphCodeWriteFedValues.cpp
     bool Expr(const FSExpr& Value, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
     UEdGraphNode* CallNode(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, const TArray<FString>& BindNames, bool bValue = false);
     bool BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out);
@@ -184,6 +188,8 @@ const UFunction* MathFunctionOf(const FString& TypeId);
 UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId);
 /** The other ways an id may stand on the menu that mean the same node; none for a formula (Menu/McpGraphCodeOffered.cpp). */
 TArray<FString> Respelt(const FString& TypeId);
+/** The class of the object a pin gives, the Blueprint's own for self; null when it gives none (Menu/McpGraphCodeOffered.cpp). */
+const UClass* GivenClass(const UEdGraphPin* Pin);
 /** The id of the only node of Menu a TypeId that names none can mean: told another way (Respelt), a member of that title of the object
  *  First gives, or that title under another category; empty when no node or more than one has it (Menu/McpGraphCodeOffered.cpp). */
 FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId, const UEdGraphPin* First = nullptr);
@@ -204,8 +210,6 @@ const TCHAR* OperatorTypeId(const FString& Symbol);
 // ---- McpGraphCodeWriteValues.cpp ----
 /** Epic's _format_literal: a pin default as Blueprint stores it. */
 FString LiteralText(const FSExpr& Value);
-/** The pin category an operand brings: the pin it comes from (Pre, or the name it binds), else its literal's kind. */
-FName OperandCategory(const FSExpr& Value, UEdGraphPin* Pre, const FBindings& Bindings);
 /** The node an operator makes for operands of these pin categories: % is the modulo of their type (no promotable modulo
  *  exists), == and != on text the string compare (the promotable Equal takes no string); others OperatorTypeId. */
 FString TypedOperator(const FString& Op, FName A, FName B);

@@ -200,9 +200,19 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
     }
     // The object a call acts on picks among entries sharing its id: the first positional argument, or the one named
     // :self (Widget|GetText of a text box and of a text block are one id; the named target chose the text block's).
-    const FArg* Lead = Args.Num() > 0 && Args[0].Pin.IsEmpty()
+    FArg* Lead = Args.Num() > 0 && Args[0].Pin.IsEmpty()
                          ? &Args[0]
                          : Args.FindByPredicate([](const FArg& Arg) { return Arg.Pin.Equals(TEXT("self"), ESearchCase::IgnoreCase); });
+    // An object of the Blueprint's own by its bare name picks as well: a sound's FadeOut was the synthesizer's, whose entry has the same id.
+    const bool bOwn = Lead && Lead->Value->Type == FSExpr::EType::Symbol && !Bindings.Contains(Lead->Value->Text) && CastField<FObjectPropertyBase>(OwnMember(Lead->Value->Text));
+    if (bOwn)
+    {
+        Lead->Pre = Bound(Lead->Value->Text, Bindings);
+        if (!Lead->Pre)
+        {
+            return nullptr;
+        }
+    }
     // Arguments for every name of a formula make each an input, one the Blueprint has a variable of too.
     const int32 Given = Args.FilterByPredicate([](const FArg& Each) { return Each.Pin.IsEmpty(); }).Num();
     // A local player's subsystem of a player controller ((LocalPlayerSubsystems|GetEnhancedInputLocalPlayerSubsystem Controller)) is the

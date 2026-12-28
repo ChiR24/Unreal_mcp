@@ -99,8 +99,10 @@ UEdGraphPin* ExecPin(UEdGraphNode* Node, bool bInput, const FString& Name)
 bool FTranspiler::Fail(const FString& Message)
 {
     Error = Line > 0 ? FString::Printf(TEXT("Line %d: %s"), Line, *Message) : Message;
-    // What was guessed on the way: a refusal the guess brought about says so.
-    Error += TakenAs.Num() > 0 ? FString::Printf(TEXT(" (Taken: %s.)"), *FString::Join(TakenAs, TEXT(", "))) : FString();
+    // What was guessed on the way: a refusal the guess brought about says so. A variable by its bare name is no guess: twelve of them
+    // stood behind the one that mattered.
+    const TArray<FString> Guessed = TakenAs.FilterByPredicate([](const FString& Each) { return Each.Left(Each.Find(TEXT(" is "))).Contains(TEXT("|")); });
+    Error += Guessed.Num() > 0 ? FString::Printf(TEXT(" (Taken: %s.)"), *FString::Join(Guessed, TEXT(", "))) : FString();
     return false;
 }
 
@@ -221,32 +223,6 @@ bool FTranspiler::WireExec(UEdGraphNode* Node, FFlow& Flow)
     return true;
 }
 
-UEdGraphPin* FTranspiler::Bound(const FString& Name, const FBindings& Bindings)
-{
-    if (UEdGraphPin* const* Pin = Bindings.Find(Name))
-    {
-        return *Pin;
-    }
-    // The bare name of a variable, a component's too, in a value is its getter: that can mean nothing else. The menu shows a bool without its b.
-    const UClass* Class = Blueprint ? Blueprint->SkeletonGeneratedClass.Get() : nullptr;
-    if (const FProperty* Member = Class ? FindFProperty<FProperty>(Class, FName(*Name)) : nullptr)
-    {
-        FollowMenu();
-        FString Id = FiledElsewhere(Menu, TEXT("Variables|Get") + Member->GetName());
-        Id = Id.IsEmpty() ? FiledElsewhere(Menu, TEXT("Variables|Get") + FName::NameToDisplayString(Member->GetName(), Member->IsA<FBoolProperty>())) : Id;
-        UEdGraphNode* const Getter = Create(Id.IsEmpty() ? TEXT("Variables|Get") + Name : Id, true);
-        UEdGraphPin* const Read = Getter ? Getter->FindPin(Member->GetFName(), EGPD_Output) : nullptr;
-        if (Read) TakenAs.AddUnique(Name + TEXT(" is ") + (Id.IsEmpty() ? TEXT("Variables|Get") + Name : Id)); // with the category, which the node itself lacks
-        return Read; // without one, Create has said why
-    }
-    TArray<FString> Names;
-    Bindings.GetKeys(Names);
-    Names.Sort();
-    Fail(Name.StartsWith(TEXT("/")) ? FString::Printf(TEXT("\"%s\" looks like a class path or asset reference: quote it, \"%s\"."), *Name, *Name)
-                   : FString::Printf(TEXT("Undefined variable \"%s\"."), *Name) + (Names.Num() > 0 ? TEXT(" Available: ") + FString::Join(Names, TEXT(", ")) + TEXT(".") : FString()));
-    return nullptr;
-}
-
 bool FTranspiler::WireArg(const FSExpr& Value, UEdGraphPin* Pin, const FBindings& Bindings, FFlow& Flow)
 {
     if (Value.Type == FSExpr::EType::Symbol)
@@ -287,7 +263,7 @@ bool FTranspiler::WireArg(const FSExpr& Value, UEdGraphPin* Pin, const FBindings
 
 bool FTranspiler::WireWithPre(const FSExpr& Value, UEdGraphPin* Pin, UEdGraphPin* Pre, const FBindings& Bindings, FFlow& Flow)
 {
-    if (Value.Type == FSExpr::EType::List)
+    if (Pre || Value.Type == FSExpr::EType::List)
     {
         return !Pre || Connect(Pre, Pin);
     }

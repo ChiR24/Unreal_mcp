@@ -129,8 +129,7 @@ void FTranspiler::FollowMenu()
 // controller's, and the controller's (first by owner path) left a pawn's node with a Target no one could wire.
 const FMenuEntry* ByFirstArgument(const TArray<FMenuEntry>& Menu, const FMenuEntry* Found, const UEdGraphPin* First, const UClass* Self)
 {
-    const UClass* Given = First && First->PinType.PinCategory == UEdGraphSchema_K2::PC_Object
-                              ? Cast<UClass>(First->PinType.PinSubCategoryObject.Get()) : nullptr;
+    const UClass* Given = GivenClass(First);
     const auto MemberOf = [](const FMenuEntry& Entry) -> const UClass*
     {
         const UFunction* Function = FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction();

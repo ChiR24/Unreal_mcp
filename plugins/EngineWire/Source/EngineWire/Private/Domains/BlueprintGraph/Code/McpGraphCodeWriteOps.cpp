@@ -8,6 +8,7 @@
 #include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/BridgeHelpers/Reflection/McpEnumName.h"
 #include "K2Node_PromotableOperator.h"
+#include "Kismet/KismetMathLibrary.h"
 
 namespace McpGraphCode
 {
@@ -15,15 +16,6 @@ namespace Write
 {
 namespace WriteOpsParts
 {
-// Epic's _COMPONENT_ACCESS: (.attr value) reads one output of a Break node.
-const TCHAR* const Components[][3] = {
-    {TEXT("x"), TEXT("Math|Vector|BreakVector"), TEXT("X")}, {TEXT("y"), TEXT("Math|Vector|BreakVector"), TEXT("Y")},
-    {TEXT("z"), TEXT("Math|Vector|BreakVector"), TEXT("Z")}, {TEXT("pitch"), TEXT("Math|Rotator|BreakRotator"), TEXT("Pitch")},
-    {TEXT("yaw"), TEXT("Math|Rotator|BreakRotator"), TEXT("Yaw")}, {TEXT("roll"), TEXT("Math|Rotator|BreakRotator"), TEXT("Roll")},
-    {TEXT("location"), TEXT("Math|Transform|BreakTransform"), TEXT("Location")},
-    {TEXT("rotation"), TEXT("Math|Transform|BreakTransform"), TEXT("Rotation")},
-    {TEXT("scale"), TEXT("Math|Transform|BreakTransform"), TEXT("Scale")}};
-
 bool IsQuoted(const FSExpr& Value)
 {
     return Value.Type == FSExpr::EType::String;
@@ -36,6 +28,19 @@ bool IsTuple(const FString& Text)
     const auto IsDigit = [](TCHAR C) { return FChar::IsDigit(C); };
     return Text.Contains(TEXT(",")) && Algo::AnyOf(Text, IsDigit) && ((Text.StartsWith(TEXT("(")) && Text.Contains(TEXT("="))) ||
         Algo::AllOf(Text, [&IsDigit](TCHAR C) { return IsDigit(C) || FCString::Strchr(TEXT("+-.,eE "), C) != nullptr; }));
+}
+
+bool IsNumber(FName Category)
+{
+    return Category == UEdGraphSchema_K2::PC_Byte || Category == UEdGraphSchema_K2::PC_Int || Category == UEdGraphSchema_K2::PC_Int64 || Category == UEdGraphSchema_K2::PC_Real;
+}
+
+// The library's own function of a struct and a number (Multiply_VectorFloat), by the id the reader prints; empty when it has none.
+FString BesideNumber(const FString& Op, const UObject* Struct)
+{
+    const TCHAR* const Verb = Op == TEXT("+") ? TEXT("Add") : Op == TEXT("-") ? TEXT("Subtract") : Op == TEXT("*") ? TEXT("Multiply") : Op == TEXT("/") ? TEXT("Divide") : nullptr;
+    const UFunction* const Function = Verb && Struct ? UKismetMathLibrary::StaticClass()->FindFunctionByName(*FString::Printf(TEXT("%s_%sFloat"), Verb, *Struct->GetName())) : nullptr;
+    return Function ? (MemberCategory(Function, nullptr) + TEXT("|") + Function->GetMetaData(TEXT("DisplayName"))).Replace(TEXT(" "), TEXT("")) : FString();
 }
 
 // How far a type is from being lifted to another by an operator: a byte to a whole number, that to a decimal one, that to a vector.
@@ -135,9 +140,12 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     // Beside a vector, a rotator or a colour a quoted tuple is one as well: (+ Where "0,0,100") was joined as text, and
     // (== Where "1,2,3") compared as text, which never matched. Other words beside one are text: (+ "at " Where).
     TArray<FName> Kinds;
+    const UObject* Struct = nullptr;
     for (int32 At = 0; At < Pre.Num(); ++At)
     {
-        Kinds.Add(OperandCategory(Call.Items[At + 1], Pre[At], Bindings));
+        const FEdGraphPinType Type = OperandType(Call.Items[At + 1], Pre[At], Bindings);
+        Kinds.Add(Type.PinCategory);
+        Struct = !Struct && Type.PinCategory == UEdGraphSchema_K2::PC_Struct ? Type.PinSubCategoryObject.Get() : Struct;
     }
     const bool bStruct = Kinds.Contains(UEdGraphSchema_K2::PC_Struct);
     bool bText = false;
@@ -148,6 +156,40 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
         bText |= IsQuoted(Call.Items[At + 1]) && !bTuple;
     }
     const bool bAppend = Op == TEXT("+") && !Call.Items[0].bTyped && bText;
+    // Beside a number a vector goes by the library's own function: the operator takes its type from what is wired first, so it refused a
+    // vector that another operator made ((* (* Speed Flat) Left)), and so what the reader had printed of such a node. Of more than two, two at
+    // a time; a number first trades places where it may.
+    const FString Own = bStruct && !bText && Algo::AnyOf(Kinds, &IsNumber) ? BesideNumber(Op, Struct) : FString();
+    const bool bNumberFirst = IsNumber(Kinds[0]);
+    if (!Own.IsEmpty() && (Given > 2 || !bNumberFirst || Emit::TakesMany(*Op)))
+    {
+        FBindings Named = Bindings;
+        FSExpr Twos = Call;
+        for (int32 At = 0; At < Pre.Num(); ++At)
+        {
+            if (Pre[At]) // made already: it goes by a name, which no code can hold
+            {
+                Twos.Items[At + 1].Type = FSExpr::EType::Symbol;
+                Twos.Items[At + 1].Text = FString::Printf(TEXT(" %d"), Named.Num());
+                Named.Add(Twos.Items[At + 1].Text, Pre[At]);
+            }
+        }
+        if (Given > 2)
+        {
+            const FSExpr Last = Twos.Items.Pop();
+            const FSExpr Before = Twos;
+            Twos.Items = {Call.Items[0], Before, Last};
+            return BinOp(Twos, Named, Flow, Out);
+        }
+        if (bNumberFirst)
+        {
+            Twos.Items.Swap(1, 2);
+        }
+        Twos.Items[0].Text = Own;
+        const TArray<UEdGraphPin*> Results = DataPins(CallNode(Twos, Named, Flow, {}, true), false);
+        Out = Results.Num() > 0 ? Results[0] : nullptr;
+        return Out != nullptr;
+    }
     const FString TypeId = bNot ? FString(TEXT("Math|Boolean|NOTBoolean")) : bAppend ? FString(TEXT("Utilities|String|Append"))
         : TypedOperator(Op, Kinds[0], Kinds[1]);
     UEdGraphNode* Node = Create(TypeId, true);
@@ -195,97 +237,6 @@ bool FTranspiler::BinOp(const FSExpr& Call, const FBindings& Bindings, FFlow& Fl
     const TArray<UEdGraphPin*> Outs = DataPins(Node, false);
     Out = Outs.Num() > 0 ? Outs[0] : nullptr;
     return Node != nullptr;
-}
-
-bool FTranspiler::Component(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out)
-{
-    using namespace WriteOpsParts;
-    const FString Attr = Call.Items[0].Text.Mid(1);
-    const TCHAR* const* Found = nullptr;
-    for (const auto& Entry : Components)
-    {
-        if (Attr.Equals(Entry[0], ESearchCase::CaseSensitive))
-        {
-            Found = Entry;
-            break;
-        }
-    }
-    UEdGraphPin* Source = nullptr;
-    if (Call.Items.Num() > 1 && !Expr(Call.Items[1], Bindings, Flow, Source))
-    {
-        return false;
-    }
-    // An event's delegate, as it was printed for a while: the event itself stands for it.
-    if (Source && Source->PinName == TEXT("OutputDelegate") && Attr.Equals(TEXT("outputdelegate"), ESearchCase::IgnoreCase))
-    {
-        Out = Source;
-        return true;
-    }
-    // Or another output of the call it is asked of, by the pin's name: (.impactnormal (Collision|BreakHitResult hit)).
-    const TArray<UEdGraphPin*> Beside = Source ? DataPins(Source->GetOwningNode(), false) : TArray<UEdGraphPin*>();
-    FString Outputs;
-    for (UEdGraphPin* Pin : Beside)
-    {
-        const FString Name = Emit::SanitizePinName(Pin->PinName.ToString());
-        if (Beside.Num() > 1 && Name == Emit::SanitizePinName(Attr) && (!Found || Call.Items[1].Type == FSExpr::EType::List))
-        {
-            Out = Pin;
-            return true;
-        }
-        Outputs += TEXT(" .") + Name;
-    }
-    if (!Found)
-    {
-        return Fail(FString::Printf(TEXT("No component .%s; there are .x .y .z .pitch .yaw .roll .location .rotation .scale, and the outputs of the call it is asked of:%s."), *Attr, *Outputs));
-    }
-    UEdGraphNode* Node = Create(Found[1]);
-    const TArray<UEdGraphPin*> Ins = DataPins(Node, true);
-    if (!Node || (Source && Ins.Num() > 0 && !Connect(Source, Ins[0])))
-    {
-        return false;
-    }
-    Out = DataPin(Node, false, Found[2]);
-    return true;
-}
-
-// Epic's _eval_neg: 0 - value, the value wired into B first so the wildcard takes its type.
-bool FTranspiler::Negate(const FSExpr& Call, const FBindings& Bindings, FFlow& Flow, UEdGraphPin*& Out)
-{
-    if (Call.Items.Num() != 2)
-    {
-        return Fail(TEXT("(- value) negates one value; (- a b) subtracts."));
-    }
-    UEdGraphPin* Pre = nullptr;
-    if (Call.Items[1].Type == FSExpr::EType::List && !Expr(Call.Items[1], Bindings, Flow, Pre))
-    {
-        return false;
-    }
-    UEdGraphNode* Node = Create(TEXT("Utilities|Operators|Subtract"));
-    const TArray<UEdGraphPin*> Ins = DataPins(Node, true);
-    if (!Node)
-    {
-        return false;
-    }
-    if (Ins.Num() < 2)
-    {
-        return Fail(TEXT("Subtract has no second input."));
-    }
-    if (!WireWithPre(Call.Items[1], Ins[1], Pre, Bindings, Flow))
-    {
-        return false;
-    }
-    // In whole numbers beside a byte, as BinOp reckons: a byte holds no negative number.
-    FSExpr Zero;
-    Zero.Type = FSExpr::EType::Int;
-    Zero.Text = TEXT("0");
-    UEdGraphPin* Whole = Ins[0]->PinType.PinCategory == UEdGraphSchema_K2::PC_Byte ? MakeLiteral(Zero) : nullptr;
-    if (Whole ? !Connect(Whole, Ins[0]) : !SetValue(Ins[0], Zero.Text))
-    {
-        return false;
-    }
-    const TArray<UEdGraphPin*> Outs = DataPins(Node, false);
-    Out = Outs.Num() > 0 ? Outs[0] : nullptr;
-    return true;
 }
 } // namespace Write
 } // namespace McpGraphCode

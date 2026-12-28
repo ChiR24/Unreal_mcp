@@ -1,5 +1,5 @@
 // McpGraphCodeOffered.cpp — a node id the menu does not have as it is written: the node it means when only one can be meant, and what
-// the menu offers when none or several can.
+// the menu offers when none or several can; and a bare name, which is a bound one or a variable of the Blueprint.
 
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
@@ -9,6 +9,7 @@
 #include "EdGraph/EdGraph.h"
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 #include "UObject/UnrealType.h"
 
 namespace McpGraphCode
@@ -41,6 +42,16 @@ const UClass* MemberOwner(const FMenuEntry& Entry)
     return Owner ? Owner->GetAuthoritativeClass() : nullptr;
 }
 } // namespace OfferedParts
+
+const UClass* GivenClass(const UEdGraphPin* Pin)
+{
+    if (!Pin || Pin->PinType.PinCategory != UEdGraphSchema_K2::PC_Object)
+    {
+        return nullptr;
+    }
+    const UBlueprint* const Own = Pin->PinType.PinSubCategory == UEdGraphSchema_K2::PSC_Self ? FBlueprintEditorUtils::FindBlueprintForNode(Pin->GetOwningNodeUnchecked()) : nullptr;
+    return Own ? (Own->SkeletonGeneratedClass ? Own->SkeletonGeneratedClass.Get() : Own->GeneratedClass.Get()) : Cast<UClass>(Pin->PinType.PinSubCategoryObject.Get());
+}
 
 // A native bool goes by its title on the menu, not by its own name (SetEnableCameraLag, not SetbEnableCameraLag); another
 // class's member is Class|Character|GetMesh there, the Blueprint's own Variables|Character|GetMesh; and a library title may
@@ -103,7 +114,7 @@ FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId, co
         const UFunction* Function = FBlueprintActionInfo(Entry.Owner, Entry.Spawner).GetAssociatedFunction();
         return Function && Parts.Num() == 3 && McpPlainKey(Function->GetOwnerClass()->GetName()) == McpPlainKey(Parts[1]);
     };
-    const UClass* const Given = First && First->PinType.PinCategory == UEdGraphSchema_K2::PC_Object ? Cast<UClass>(First->PinType.PinSubCategoryObject.Get()) : nullptr;
+    const UClass* const Given = GivenClass(First);
     FString Only[2]; // of the kind it was asked for as, and of the object's
     bool bSeveral[2] = {false, false};
     for (const FMenuEntry& Entry : Menu)
@@ -150,6 +161,37 @@ UEdGraphNode* MakeOffered(UBlueprint* Blueprint, UEdGraph* Graph, const TArray<F
     // The finder reads what the engine's own menu search does, a function's keywords too: Sqrt is found by square root.
     OutWhy += Offered.Num() > 0 || TypeId.StartsWith(TEXT("AddEvent|")) || TypeId.StartsWith(TEXT("Variables|")) ? FString()
         : FString::Printf(TEXT(" Find a function by what it does: manage_blueprint inspect_graph with info functions and words \"%s\"."), *FName::NameToDisplayString(TypeId.RightChop(TypeId.Find(TEXT("|"), ESearchCase::CaseSensitive, ESearchDir::FromEnd) + 1), false));
+    return nullptr;
+}
+const FProperty* FTranspiler::OwnMember(const FString& Name) const
+{
+    const UClass* const Class = Blueprint ? Blueprint->SkeletonGeneratedClass.Get() : nullptr;
+    return Class ? FindFProperty<FProperty>(Class, FName(*Name)) : nullptr;
+}
+
+UEdGraphPin* FTranspiler::Bound(const FString& Name, const FBindings& Bindings)
+{
+    if (UEdGraphPin* const* Pin = Bindings.Find(Name))
+    {
+        return *Pin;
+    }
+    // The bare name of a variable, a component's too, in a value is its getter: that can mean nothing else. The menu shows a bool without its b.
+    if (const FProperty* Member = OwnMember(Name))
+    {
+        FollowMenu();
+        FString Id = FiledElsewhere(Menu, TEXT("Variables|Get") + Member->GetName());
+        Id = Id.IsEmpty() ? FiledElsewhere(Menu, TEXT("Variables|Get") + FName::NameToDisplayString(Member->GetName(), Member->IsA<FBoolProperty>())) : Id;
+        UEdGraphNode* const Getter = Create(Id.IsEmpty() ? TEXT("Variables|Get") + Name : Id, true);
+        UEdGraphPin* const Read = Getter ? Getter->FindPin(Member->GetFName(), EGPD_Output) : nullptr;
+        if (Read) TakenAs.AddUnique(Name + TEXT(" is ") + (Id.IsEmpty() ? TEXT("Variables|Get") + Name : Id)); // with the category, which the node itself lacks
+        return Read; // without one, Create has said why
+    }
+    TArray<FString> Names;
+    Bindings.GetKeys(Names);
+    Names.RemoveAll([](const FString& Each) { return Each.StartsWith(TEXT(" ")); }); // values an operator named for itself
+    Names.Sort();
+    Fail(Name.StartsWith(TEXT("/")) ? FString::Printf(TEXT("\"%s\" looks like a class path or asset reference: quote it, \"%s\"."), *Name, *Name)
+                   : FString::Printf(TEXT("Undefined variable \"%s\"."), *Name) + (Names.Num() > 0 ? TEXT(" Available: ") + FString::Join(Names, TEXT(", ")) + TEXT(".") : FString()));
     return nullptr;
 }
 } // namespace Write

@@ -49,18 +49,19 @@ FString LiteralText(const FSExpr& Value)
     return Value.Type == FSExpr::EType::Bool ? FString(Value.bTrue ? TEXT("true") : TEXT("false")) : Value.Text;
 }
 
-FName OperandCategory(const FSExpr& Value, UEdGraphPin* Pre, const FBindings& Bindings)
+FEdGraphPinType FTranspiler::OperandType(const FSExpr& Value, const UEdGraphPin* Pre, const FBindings& Bindings) const
 {
-    UEdGraphPin* const* Named = Value.Type == FSExpr::EType::Symbol ? Bindings.Find(Value.Text) : nullptr;
-    const UEdGraphPin* From = Pre ? Pre : Named ? *Named : nullptr;
-    if (From)
+    const bool bName = Value.Type == FSExpr::EType::Symbol;
+    const UEdGraphPin* const From = Pre ? Pre : bName ? Bindings.FindRef(Value.Text) : nullptr;
+    FEdGraphPinType Type;
+    if (const FProperty* const Own = !From && bName ? OwnMember(Value.Text) : nullptr)
     {
-        return From->PinType.PinCategory;
+        GetDefault<UEdGraphSchema_K2>()->ConvertPropertyToPinType(Own, Type);
+        return Type;
     }
-    return Value.Type == FSExpr::EType::String ? UEdGraphSchema_K2::PC_String
-         : Value.Type == FSExpr::EType::Float  ? UEdGraphSchema_K2::PC_Real
-         : Value.Type == FSExpr::EType::Int    ? UEdGraphSchema_K2::PC_Int
-                                               : NAME_None;
+    Type.PinCategory = Value.Type == FSExpr::EType::String ? UEdGraphSchema_K2::PC_String : Value.Type == FSExpr::EType::Float ? UEdGraphSchema_K2::PC_Real
+                     : Value.Type == FSExpr::EType::Int ? UEdGraphSchema_K2::PC_Int : NAME_None;
+    return From ? From->PinType : Type;
 }
 
 FString TypedOperator(const FString& Op, FName A, FName B)
@@ -97,6 +98,13 @@ void OperatorHeadsToForms(TArray<FSExpr>& Exprs)
     };
     for (FSExpr& Each : Exprs)
     {
+        // Nothing, as other languages write it, is what the reader prints for an object input left empty.
+        const bool bNull = Each.Type == FSExpr::EType::Symbol && (Each.Text == TEXT("null") || Each.Text == TEXT("nullptr") || Each.Text == TEXT("nil"));
+        if (&Each != &Exprs[0] && (bNull || (Each.Type == FSExpr::EType::Symbol && Each.Text == TEXT("None"))))
+        {
+            Each.Type = FSExpr::EType::String;
+            Each.Text = bNull ? FString() : Each.Text;
+        }
         if (Each.Type != FSExpr::EType::List)
         {
             continue;
@@ -162,6 +170,7 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
             Flow.Pending[Each.Key] = Member->FindPin(Each.Value, EGPD_Output);
         }
     }
+    const auto NamesOf = [](const TArray<UEdGraphPin*>& Pins) { return FString::JoinBy(Pins, TEXT(", "), [](const UEdGraphPin* Each) { return Each->PinName.ToString(); }); };
     const TArray<UEdGraphPin*> First = DataPins(Node, true);
     // A target written first with trailing defaults left out ((Transformation|SetActorLocation Rider Where)) is known by its
     // type: the target takes it and the first input does not.
@@ -195,13 +204,7 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
             }
             if (!Pin && Arg.Pin.IsEmpty())
             {
-                TArray<FString> Names;
-                for (const UEdGraphPin* Each : Ins)
-                {
-                    Names.Add(Each->PinName.ToString());
-                }
-                return Fail(FString::Printf(TEXT("%s took %d positional argument(s) but has %d data input(s): %s."), *TypeId, Positional, Ins.Num(),
-                                            *FString::Join(Names, TEXT(", "))));
+                return Fail(FString::Printf(TEXT("%s took %d positional argument(s) but has %d data input(s): %s."), *TypeId, Positional, Ins.Num(), *NamesOf(Ins)));
             }
             if (!Pin && Pass == 0)
             {
@@ -211,21 +214,18 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
             if (!Pin)
             {
                 // The names it does take, so a near miss (HideCursorDuringCapture for bHideCursorDuringCapture) is fixed in one go.
-                TArray<FString> Names;
-                for (const UEdGraphPin* Each : Ins)
-                {
-                    Names.Add(Each->PinName.ToString());
-                }
-                return Fail(FString::Printf(TEXT("%s has no input pin %s; its inputs are %s."), *TypeId, *Arg.Pin,
-                                            Names.Num() > 0 ? *FString::Join(Names, TEXT(", ")) : TEXT("none")));
+                return Fail(FString::Printf(TEXT("%s has no input pin %s; its inputs are %s."), *TypeId, *Arg.Pin, Ins.Num() > 0 ? *NamesOf(Ins) : TEXT("none")));
             }
             Next += Arg.Pin.IsEmpty() ? 1 : 0;
             if (!WireWithPre(*Arg.Value, Pin, Arg.Pre, Bindings, Flow))
             {
-                // Code written with a target first and trailing defaults left out lands here: say why the target was skipped.
-                Error += Skipped && Arg.Pin.IsEmpty() && Next == 2 ? TEXT(" The call's Target (self) was left unwired, the Blueprint itself: a Target "
-                                                                          "takes the first argument only when every input has one, else :self names it.")
-                                                                   : TEXT("");
+                // Code written with a target first and trailing defaults left out lands here: say why the target was skipped. Else an input was
+                // passed over, a sound's Rotation before its volume: the names in their order mend it in one go.
+                const TArray<UEdGraphPin*> Now = DataPins(Node, true); // the try may have made them anew
+                const bool bOrder = Arg.Pin.IsEmpty() && Now.Num() > 2 && !Error.Contains(TEXT("Undefined variable"));
+                Error += Skipped && Arg.Pin.IsEmpty() && Next == 2 ? FString(TEXT(" The call's Target (self) was left unwired, the Blueprint itself: a Target "
+                                                                                  "takes the first argument only when every input has one, else :self names it."))
+                         : bOrder ? FString::Printf(TEXT(" Its inputs in order: %s. By name (:%s value) one goes past those before it."), *NamesOf(Now), *Now.Last()->PinName.ToString()) : FString();
                 return false;
             }
             Args.RemoveAt(At);
