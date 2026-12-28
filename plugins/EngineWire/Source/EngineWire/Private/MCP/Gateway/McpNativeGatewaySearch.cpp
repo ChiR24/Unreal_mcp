@@ -235,11 +235,11 @@ TSharedPtr<FJsonObject> McpGatewaySearchCapabilities(
 		}
 		int32 Size = 0;
 		bool bRendered = McpSearchSupport::RenderedLength(View, Size);
-		// The first row's signature goes before the row does; a page no row fits says so.
+		// The first row gives up its signature and the rest of its summary before the page is empty; one no row fits says so.
 		if (bRendered && Results.Num() == 0 && Size > Budget && View->HasField(TEXT("signature")))
 		{
-			View->RemoveField(TEXT("signature"));
-			View->RemoveField(TEXT("executeCall"));
+			for (const TCHAR* Spare : {TEXT("signature"), TEXT("executeCall")}) View->RemoveField(Spare);
+			View->SetStringField(TEXT("summary"), McpOneLineSummary(Record.Summary));
 			bRendered = McpSearchSupport::RenderedLength(View, Size);
 		}
 		if (!bRendered)

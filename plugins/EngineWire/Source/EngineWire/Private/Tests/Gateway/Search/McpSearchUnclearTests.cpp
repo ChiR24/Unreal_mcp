@@ -71,6 +71,12 @@ bool FMcpSearchUnclearTest::RunTest(const FString& Parameters)
 	McpSearchUnclear::Judge(NoneFits, Small, Store, true);
 	FFileHelper::LoadFileToString(After, *Log);
 	TestEqual(TEXT("which is no gap"), After, Before);
+	// Asked with 1,300 the page was empty as well: the first row kept its whole summary, 1,800 characters of it.
+	Small.MaxBytes = 1300;
+	Rows = nullptr;
+	const TSharedPtr<FJsonObject> OneFits = McpGatewaySearchCapabilities(Small, Store, [](const FString&) { return true; });
+	TestTrue(TEXT("a small page has the first row, by its first sentence"), OneFits->TryGetArrayField(TEXT("results"), Rows) && Rows->Num() > 0 &&
+		(*Rows)[0]->AsObject()->GetStringField(TEXT("capability")) == TEXT("blueprint.read_graph_as_code") && !(*Rows)[0]->AsObject()->HasField(TEXT("signature")));
 	return true;
 }
 
