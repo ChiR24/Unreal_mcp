@@ -5,6 +5,7 @@
 #include "MCP/Execute/Guidance/McpWrongChoiceGuidance.h"
 #include "MCP/Gateway/Describe/McpNativeGatewayDescribeMember.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
+#include "MCP/Gateway/Search/McpSearchWordCache.h"
 
 namespace
 {
@@ -134,9 +135,12 @@ FMcpUnknownActionGuide GatewayGuideUnknownCapability(const FString& Capability, 
 	FString Action = Id;
 	Id.Split(TEXT("."), nullptr, &Action, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
 	const auto ActionOf = [](const FString& Each) { FString Tail = Each; Each.Split(TEXT("."), nullptr, &Tail, ESearchCase::CaseSensitive, ESearchDir::FromEnd); return Tail.ToLower(); };
+	// As a search reads them: inspect.get_properties is inspect.get_property, not the action of that very name in another space.
+	const auto Read = [&ActionOf](const FString& Each) { return FString::Join(McpSearchWordsOf(ActionOf(Each)).Words, TEXT(" ")); };
+	const FString Wanted = Read(Id);
 	for (const FString& Each : Ids)
 	{
-		if (ActionOf(Each) == Action.ToLower()) Guide.Suggestions.Add(Each);
+		if (Read(Each) == Wanted) Guide.Suggestions.Add(Each);
 	}
 	// The nearest spelling first among them (blueprint.create beats material.create for blueprints.create), three at most.
 	Guide.Suggestions = Guide.Suggestions.Num() > 0 ? GatewayClosestMatches(Id, Guide.Suggestions, 3) : GatewayClosestMatches(Id, Ids, 3);
@@ -148,7 +152,7 @@ FMcpUnknownActionGuide GatewayGuideUnknownCapability(const FString& Capability, 
 	const bool bOther = bOfThings && !Action.Contains(TEXT("_")) && Ids.ContainsByPredicate([&Space](const FString& Each) { return Each.StartsWith(Space + TEXT(".")); }) &&
 		!Guide.Suggestions.ContainsByPredicate([&Space](const FString& Each) { return Each.StartsWith(Space + TEXT(".")); });
 	Noun.RemoveFromStart(TEXT("control_"));
-	if (!bOther && Guide.Suggestions.Num() > 0 && GatewayLevenshtein(ActionOf(Guide.Suggestions[0]), Action.ToLower()) <= 2)
+	if (!bOther && Guide.Suggestions.Num() > 0 && GatewayLevenshtein(Read(Guide.Suggestions[0]), Wanted) <= 2)
 	{
 		Guide.NextCall = GatewayBuildNextCall(TEXT("describe"), FString(), FString(), FString());
 		Guide.NextCall->SetStringField(TEXT("capability"), Guide.Suggestions[0]);

@@ -75,6 +75,8 @@ bool FMcpNativeAliasPairTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a verb another space has does something else there: it is searched for with its noun"), Asked(TEXT("asset.save")), FString(TEXT("save asset")));
 	TestEqual(TEXT("a space that names no thing is answered with the verb's own"), Asked(TEXT("control_editor.spawn")), FString(TEXT("control_actor.spawn")));
 	TestEqual(TEXT("and a slip of a space with the nearest"), Asked(TEXT("blueprints.create")), FString(TEXT("blueprint.create")));
+	TestEqual(TEXT("a plural is the action of its own space, not another's of that name"), Asked(TEXT("inspect.get_properties")), FString(TEXT("inspect.get_property")));
+	TestEqual(TEXT("and another word for it too"), Asked(TEXT("control_actor.remove")), FString(TEXT("control_actor.delete")));
 	return true;
 }
 
