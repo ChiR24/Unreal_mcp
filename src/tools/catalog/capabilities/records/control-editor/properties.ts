@@ -47,7 +47,7 @@ export const P = {
   id: int('Bookmark slot number, 0 to 9 on a default level (the slots Ctrl+0..9 set). Unreal bookmarks are numbered slots, not names; a number outside the level\'s range is refused.'),
   assetPath: str('Asset path (e.g. /Game/Path/Asset).'),
   levelPath: str('Level asset path.'),
-  category: str('Preferences category.'),
+  category: str('The settings class the preferences are of, its Settings ending left out or not: EditorPerformance, LevelEditorPlay, LevelEditorViewport. LevelEditor takes RealtimeAudio. A console variable needs none.'),
   preferences: {
     type: 'object',
     description: 'Editor preferences key-value pairs.',

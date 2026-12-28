@@ -117,7 +117,7 @@ export const P = {
   pointType: str('Spline point type (Linear, Curve, Constant, etc.).'),
   index: int('Insert the point before this index; appended when omitted or out of range.'),
   arriveTangent: vec3('Arrive tangent.'), leaveTangent: vec3('Leave tangent.'),
-  splineType: str('Spline point type.'),
+  splineType: str('Linear, Curve (the default), Constant, CurveClamped or CurveCustomTangent, in any case.'),
   bClosedLoop: bool('Whether the spline is a closed loop.'),
   forwardAxis: str('Mesh axis laid along the spline: X (the default), Y or Z, any case; another name is refused.'),
   componentName: str('Component name.'),

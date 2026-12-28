@@ -54,7 +54,7 @@ export const IP: PropertyMap = {
   requiredStation: str('Crafting station the recipe needs, stored as given (a station type such as Forge). Only the requirement fields sent are written.'),
   ingredientItemPath: str('Ingredient item asset; one that names no asset is refused (ASSET_NOT_FOUND).'),
   quantity: num('How many of the ingredient one craft consumes, 1 or more (default 1).'),
-  stationType: str('Crafting station type.'),
+  stationType: str('What kind of station it is (Forge, Alchemy): any word, kept in the Blueprint\'s StationType variable (default Basic).'),
   recipePaths: P.arrayOfStrings,
   iconPath: str('Texture or material asset used as the item icon; it must exist (ASSET_NOT_FOUND). An empty string clears the icon.'),
   stackable: bool('Whether the item stacks. Only the stacking fields sent are written.'),

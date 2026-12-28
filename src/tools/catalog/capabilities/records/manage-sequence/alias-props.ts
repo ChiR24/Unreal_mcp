@@ -100,7 +100,7 @@ export const A = {
   /** HandleAddPropertyTrack PropertyTrack.cpp:93. */
   propertyPath: str('Nested property path to animate.'),
   /** HandleAddPropertyTrack PropertyTrack.cpp:112. */
-  propertyType: str('Property value type hint.'),
+  propertyType: str('What the property is expected to be: float, double, bool or integer; another one is refused. Left out, the property decides.'),
   /** ReadBindingGuid Cinematics.cpp:113. */
   bindingGuid: str('Sequencer binding GUID.'),
 
