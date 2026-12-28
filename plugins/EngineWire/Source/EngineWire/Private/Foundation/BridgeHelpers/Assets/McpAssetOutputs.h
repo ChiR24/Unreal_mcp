@@ -162,7 +162,7 @@ static inline bool McpMoveStagedToOutput(UObject *Staged, const FString &Package
   if (Old) {
     bool bReferenced = false, bByUndo = false;
     FReferencerInformationList Info;
-    ObjectTools::GatherObjectReferencersForDeletion(Old, bReferenced, bByUndo, &Info);
+    McpGatherReferencers(Old, bReferenced, bByUndo, Info);
     if (!bReferenced && !bByUndo) Keep.Reset(Old);
     if (bReferenced || bByUndo || !Old->Rename(*MakeUniqueObjectName(GetTransientPackage(), Old->GetClass()).ToString(), GetTransientPackage(), Flags)) {
       OutCode = TEXT("REPLACE_FAILED"); OutError = TEXT("The previous output is in use or could not be moved aside."); return false;

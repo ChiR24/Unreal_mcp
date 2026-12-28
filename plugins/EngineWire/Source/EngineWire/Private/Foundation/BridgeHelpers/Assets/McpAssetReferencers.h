@@ -10,6 +10,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Solvers/McpStrongComponents.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "ObjectTools.h"
 #include "UObject/Package.h"
 #include "UObject/ReferencerFinder.h"
@@ -55,6 +56,16 @@ ENGINEWIRE_API bool McpUsedOutsideCaller(const TArray<FString>& Users);
 inline constexpr const TCHAR* McpUsedOutsideCallerNote = TEXT("An asset that content outside the paths this caller may use "
     "still uses is never deleted by this caller, force or not: the delete would break that content.");
 
+// Who uses Asset in memory. A delete that meets an object the loader still holds sends the engine back to its old search for the rest
+// of the session ("Detected inconsistencies between reference gathering algorithms"): slow, and blind to a level whose placed copies
+// name a Blueprint by its class alone. Every search here goes the new way, unless somebody chose the old one at the console.
+inline void McpGatherReferencers(UObject* Asset, bool& bOutReferenced, bool& bOutByUndo, FReferencerInformationList& OutUsers)
+{
+    IConsoleVariable* const OldWay = IConsoleManager::Get().FindConsoleVariable(TEXT("Editor.UseLegacyGetReferencersForDeletion"));
+    if (OldWay && OldWay->GetBool() && (OldWay->GetFlags() & ECVF_SetByMask) == ECVF_SetByCode) OldWay->Set(0, ECVF_SetByCode);
+    ObjectTools::GatherObjectReferencersForDeletion(Asset, bOutReferenced, bOutByUndo, &OutUsers);
+}
+
 // The packages that reference PackageName and are not themselves being deleted, as the caller may be told of them
 // (McpTellUsers): DeleteSet holds the package names of the delete, and a folder in it covers everything under it.
 // Deleting an asset these still use breaks them, so delete keeps it (unless force, and always when McpUsedOutsideCaller)
@@ -80,7 +91,7 @@ inline TArray<FString> McpOutsideReferencers(const FString& PackageName, const T
     {
         bool bReferenced = false, bReferencedByUndo = false;
         FReferencerInformationList Memory;
-        ObjectTools::GatherObjectReferencersForDeletion(Asset, bReferenced, bReferencedByUndo, &Memory);
+        McpGatherReferencers(Asset, bReferenced, bReferencedByUndo, Memory);
         for (const FReferencerInformation& Info : Memory.ExternalReferences)
         {
             // A referencer already deleted and waiting for garbage collection breaks nothing.

@@ -100,7 +100,9 @@ bool FMcpPathGateScsBatchTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Team B's copy has the added component, with no mesh written to it"), TheirBody && !TheirBody->GetStaticMesh());
 
 	// The copy in Team B's level, never saved, names the Blueprint by its class alone.
+	// A delete before may have sent the engine back to its old search for users, which sees no copy of a class.
 	const FString TheirLevel = FMcpPathGateFixture::PathOf(Theirs);
+	if (IConsoleVariable* OldWay = IConsoleManager::Get().FindConsoleVariable(TEXT("Editor.UseLegacyGetReferencersForDeletion"))) { OldWay->Set(1, ECVF_SetByCode); }
 	TestTrue(TEXT("the placed copy's level uses the Blueprint"), McpOutsideReferencers(Path, {Path}).Contains(TheirLevel));
 	{
 		const McpCapabilityPrincipal::FActiveRequestScope Scope(&Fixture.A);

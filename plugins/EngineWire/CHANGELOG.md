@@ -61,6 +61,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Opening a sublevel** (`McpSafeLoadMap`): a blank map takes the open level's place first when that one streams the target in.
 - **Mobility** (`McpApplyComponentProperties`): a part is made `Static` only under a static parent, the engine attaches it to no other; a bare root made on the instance follows it.
 - **An actor by name** (`McpUniqueActor`): compared as the engine keeps names. Each lookup wrote out the path and the name of every actor in the level.
+- **Users of an asset** (`McpGatherReferencers`): the engine turns `Editor.UseLegacyGetReferencersForDeletion` on by itself for the rest of a session; each lookup turns it off again, as the old search knows no user of a Blueprint's class.
 - **Near names** (`McpAssetNotFoundGuidance::NearNames`): one ranking for missing assets, missing actors and `control_actor find`, a number's leading zeros aside.
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
 - **Missing values** (`McpMaskSecretsDeep`): an empty pointer in a reply, or a number without end, becomes null before the JSON writer gets it.
