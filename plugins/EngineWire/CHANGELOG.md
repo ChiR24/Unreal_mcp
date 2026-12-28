@@ -60,6 +60,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **What a call leaves** (`McpValidateDelta`): unsaved, not compiling or invalid assets are judged when it answers, over the turns before too; those past its time are a number, `assetsNotValidated`.
 - **Coplanar planner** (`McpCoplanarPlan.cpp`): each move is checked against a piece's neighbours and the faces that reach into each other, not every face of every piece; `SettleCoplanar` takes a `FMcpCoplanarLimit`.
 - **Part placement** (`McpPartPlacement::TellParts`): one place for what an edit's reply tells of a part audit; `FPartIssue::IsSlight` leaves out how things are built.
+- **Instanced parts** (`McpPlacementShapes.cpp`): `McpApartFromInstances` asks the engine for each instance (UE 5.2 on), and `McpShellDepth` measures against the instance deepest in.
 - **Ground under an actor** (`McpGroundUnder`): a finding is traced again on the triangles, and the nearer surface counts.
 - **Opening a sublevel** (`McpSafeLoadMap`): a blank map takes the open level's place first when that one streams the target in.
 - **A copied map** (`FindLevelAssetData`): its package is asked for its world where none has the file's name.

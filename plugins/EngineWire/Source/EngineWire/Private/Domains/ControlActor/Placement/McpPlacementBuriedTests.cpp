@@ -2,9 +2,11 @@
 
 #include "Domains/ControlActor/Placement/McpPlacementBuried.h"
 
+#include "Domains/ControlActor/Placement/McpPlacementShapes.h"
 #include "Domains/Geometry/McpGeometryHandlers.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && MCP_HAS_FULL_GEOMETRY_SCRIPT
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -48,6 +50,44 @@ bool FMcpPlacementBuriedTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("a mirrored rock encloses it too"), Share(FVector::ZeroVector) > 0.99);
     Rock->GetStaticMeshComponent()->SetVisibility(false);
     TestEqual(TEXT("one that is not drawn does not"), Share(FVector::ZeroVector), -1.0);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPlacementInstancesTest, "EngineWire.ControlActor.AmongInstances",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Stones scattered as the instances of one part: a car between two of them touches none, and one it stands in says how deep.
+bool FMcpPlacementInstancesTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    using namespace McpPlacement;
+    FPreviewScene Preview;
+    UStaticMesh* const Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    const auto Scatter = [&](const TArray<FVector>& Places)
+    {
+        AActor* const Actor = Preview.GetWorld()->SpawnActor<AActor>();
+        UInstancedStaticMeshComponent* const Many = NewObject<UInstancedStaticMeshComponent>(Actor);
+        Many->SetStaticMesh(Cube);
+        Actor->SetRootComponent(Many);
+        Many->RegisterComponent();
+        for (const FVector& Place : Places) Many->AddInstance(FTransform(Place));
+        return Actor;
+    };
+    AActor* const Stones = Scatter({FVector::ZeroVector, FVector(2000, 0, 0), FVector(1000, 900, 0)});
+    AStaticMeshActor* const Car = Preview.GetWorld()->SpawnActor<AStaticMeshActor>();
+    Car->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+    Car->GetStaticMeshComponent()->SetStaticMesh(Cube);
+    const auto Depth = [&](AActor* One, AActor* Other) { return McpShellDepth(One, Other, One->GetComponentsBoundingBox(true), Other->GetComponentsBoundingBox(true)); };
+    Car->SetActorLocation(FVector(1000, 0, 0));
+    TestEqual(TEXT("between them nothing is deep in anything"), Depth(Car, Stones), 0.0);
+    TestTrue(TEXT("nor touched"), McpShapesApart(Car, Stones) && McpShapesApart(Stones, Car));
+    Car->SetActorLocation(FVector(1960, 0, 0));
+    TestEqual(TEXT("in one of them it is as deep as in that one"), Depth(Car, Stones), 60.0, 0.5);
+    TestEqual(TEXT("whichever of the two is asked"), Depth(Stones, Car), 60.0, 0.5);
+    TestFalse(TEXT("and touches it"), McpShapesApart(Car, Stones));
+    AActor* const Tiles = Scatter({FVector(500, 0, 0), FVector(1500, 0, 0)});
+    TestTrue(TEXT("two scattered parts are compared as well"), McpShapesApart(Tiles, Stones));
+    TestFalse(TEXT("and found where they meet"), McpShapesApart(Scatter({FVector(1000, 850, 0)}), Stones));
     return true;
 }
 

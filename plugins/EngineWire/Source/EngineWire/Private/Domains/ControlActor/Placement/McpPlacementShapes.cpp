@@ -16,6 +16,15 @@
 
 namespace McpPlacement {
 
+double McpPenetrationDepth(const FBox &A, const FBox &B) {
+  const FBox Shared = A.Overlap(B);
+  if (!Shared.IsValid) {
+    return 0.0;
+  }
+  const FVector Size = Shared.GetSize();
+  return FMath::Min3(Size.X, Size.Y, Size.Z);
+}
+
 // A trigger or pickup volume overlaps what enters it and blocks nothing, so it
 // cannot interpenetrate anything: a pawn standing in a trigger box read as
 // intersecting the trigger's actor.
@@ -80,9 +89,8 @@ bool McpCanBeStruck(const UPrimitiveComponent *Comp) {
 
 // The mesh's own box, turned and scaled with it: centred on the mesh bounds' origin, which a corner-pivoted kit piece
 // keeps off its pivot. It holds every triangle, so what it misses the mesh misses too.
-void McpMeshBox(const UStaticMeshComponent *Mesh, FCollisionShape &OutShape, FVector &OutCenter, FQuat &OutRotation) {
-  const FBoxSphereBounds Local = Mesh->GetStaticMesh()->GetBounds();
-  const FTransform &Xf = Mesh->GetComponentTransform();
+void McpMeshBox(const UStaticMesh &Mesh, const FTransform &Xf, FCollisionShape &OutShape, FVector &OutCenter, FQuat &OutRotation) {
+  const FBoxSphereBounds Local = Mesh.GetBounds();
   OutShape = FCollisionShape::MakeBox(Local.BoxExtent * Xf.GetScale3D().GetAbs());
   OutCenter = Xf.TransformPosition(Local.Origin);
   OutRotation = Xf.GetRotation();
@@ -98,7 +106,7 @@ bool McpBoxApartFrom(const UPrimitiveComponent *BoxOf, const UPrimitiveComponent
   FCollisionShape Box;
   FVector Center;
   FQuat Rotation;
-  McpMeshBox(Mesh, Box, Center, Rotation);
+  McpMeshBox(*Mesh->GetStaticMesh(), Mesh->GetComponentTransform(), Box, Center, Rotation);
   return !Struck->GetBodyInstance()->OverlapTest(Center, Rotation, Box);
 }
 
@@ -115,7 +123,7 @@ bool McpQueryShape(const UPrimitiveComponent *Comp, FCollisionShape &OutShape, F
   if (!Mesh || Mesh->IsA<UInstancedStaticMeshComponent>() || Mesh->IsA<USplineMeshComponent>() || !Mesh->GetStaticMesh()) {
     return false;
   }
-  McpMeshBox(Mesh, OutShape, OutCenter, OutRotation);
+  McpMeshBox(*Mesh->GetStaticMesh(), Mesh->GetComponentTransform(), OutShape, OutCenter, OutRotation);
   return true;
 }
 
@@ -136,9 +144,37 @@ bool McpShapePush(const UPrimitiveComponent *ShapeOf, UPrimitiveComponent *Struc
   return true;
 }
 
+// Whether One touches no instance of Many, which has a body for each: by its convex shapes, or by its mesh's box where it has none.
+// Judged by the box round them all, a tent beside far tiles of land and a car among scattered stones "intersected" them.
+bool McpApartFromInstances(UPrimitiveComponent *One, UInstancedStaticMeshComponent *Many, const FCollisionQueryParams &Params) {
+#if MCP_HAS_INSTANCED_MESH_OVERLAP
+  FCollisionShape Shape;
+  FVector Center;
+  FQuat Rotation;
+  // Two instanced parts the engine does not compare: the box of each instance of one then. More than so many pairs take seconds.
+  if (const UInstancedStaticMeshComponent *Others = Cast<UInstancedStaticMeshComponent>(One)) {
+    const int32 Count = Others->GetInstanceCount();
+    if (!Others->GetStaticMesh() || int64(Count) * Many->GetInstanceCount() > 200000) return false;
+    FTransform Xf;
+    for (int32 At = 0; At < Count; ++At) {
+      if (!Others->GetInstanceTransform(At, Xf, true)) continue;
+      McpMeshBox(*Others->GetStaticMesh(), Xf, Shape, Center, Rotation);
+      if (Many->OverlapComponent(Center, Rotation, Shape)) return false;
+    }
+    return true;
+  }
+  if (McpCanQuery(One)) return !Many->ComponentOverlapComponent(One, One->GetComponentLocation(), One->GetComponentQuat(), Params);
+  return McpQueryShape(One, Shape, Center, Rotation) && !Many->OverlapComponent(Center, Rotation, Shape);
+#else
+  return false;
+#endif
+}
+
 // ponytail: a triangle mesh is a surface, so a part wholly inside its solid,
 // touching no triangle, reads apart; add an inside test if buried parts matter.
 bool McpPairApart(UPrimitiveComponent *A, UPrimitiveComponent *B, const FCollisionQueryParams &Params) {
+  if (UInstancedStaticMeshComponent *Many = Cast<UInstancedStaticMeshComponent>(B)) return McpApartFromInstances(A, Many, Params);
+  if (UInstancedStaticMeshComponent *Many = Cast<UInstancedStaticMeshComponent>(A)) return McpApartFromInstances(B, Many, Params);
   if (McpCanQuery(A) && McpCanBeStruck(B)) {
     return !B->ComponentOverlapComponent(A, A->GetComponentLocation(), A->GetComponentQuat(), Params);
   }
@@ -159,6 +195,20 @@ TArray<UPrimitiveComponent *> McpJudgedBodies(AActor *Actor) {
     }
   }
   return Standing.Num() > 0 ? Standing : Hidden;
+}
+
+// The box of each instance of an actor that is nothing but instanced parts; false for any other, and for one of very many.
+bool McpInstanceBoxes(AActor *Actor, TArray<FBox> &Out) {
+  for (UPrimitiveComponent *Part : McpJudgedBodies(Actor)) {
+    const UInstancedStaticMeshComponent *Many = Cast<UInstancedStaticMeshComponent>(Part);
+    if (!Many || !Many->GetStaticMesh() || Out.Num() + Many->GetInstanceCount() > 20000) return false;
+    const FBox Local = Many->GetStaticMesh()->GetBoundingBox();
+    FTransform Xf;
+    for (int32 At = 0; At < Many->GetInstanceCount(); ++At) {
+      if (Many->GetInstanceTransform(At, Xf, true)) Out.Add(Local.TransformBy(Xf));
+    }
+  }
+  return Out.Num() > 0;
 }
 
 } // namespace
@@ -211,8 +261,15 @@ bool McpMeasurePush(AActor *Actor, AActor *Other, const FVector &Offset, FVector
 // A room built as one mesh holds every prop inside its box, so the boxes overlap by the prop's own size, and its
 // triangles strike a prop that only stands on its floor: a desk, a tool chest and a gas bottle each read "intersects
 // the room by 21-66", and the room "intersects the chair by 76". Where one box holds the other, only what the shapes
-// push each other by is a depth.
+// push each other by is a depth. The box round scattered instances is mostly air as well: the one deepest in says how deep.
 double McpShellDepth(AActor *Actor, AActor *Other, const FBox &SelfBox, const FBox &OtherBox) {
+  TArray<FBox> Each;
+  const bool bOther = McpInstanceBoxes(Other, Each);
+  if (bOther || (Each.Reset(), McpInstanceBoxes(Actor, Each))) {
+    double Depth = 0.0;
+    for (const FBox &Box : Each) Depth = FMath::Max(Depth, McpPenetrationDepth(Box, bOther ? SelfBox : OtherBox));
+    return Depth;
+  }
   FVector Push;
   int32 Calls = 0;
   if ((!OtherBox.IsInside(SelfBox) && !SelfBox.IsInside(OtherBox)) ||

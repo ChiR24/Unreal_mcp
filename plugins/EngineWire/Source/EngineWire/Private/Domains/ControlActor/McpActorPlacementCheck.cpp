@@ -35,16 +35,6 @@ bool McpHasUsableBounds(const FVector &Extent) {
   return Extent.X > 1.0 && Extent.Y > 1.0 && Extent.Z > 1.0;
 }
 
-/** Overlap along the shallowest axis -- how far the boxes actually interpenetrate. */
-double McpPenetrationDepth(const FBox &A, const FBox &B) {
-  const FBox Shared = A.Overlap(B);
-  if (!Shared.IsValid) {
-    return 0.0;
-  }
-  const FVector Size = Shared.GetSize();
-  return FMath::Min3(Size.X, Size.Y, Size.Z);
-}
-
 // A water body is a surface, not a solid: a buoy, a hull or a wading pawn sits partly under it on purpose, and
 // "intersects the ocean by 47; sunk 47 below the surface; z=-3 would rest it" lifted a buoy on top of the sea.
 // Matched by class name so the plugin needs no link to the Water module.

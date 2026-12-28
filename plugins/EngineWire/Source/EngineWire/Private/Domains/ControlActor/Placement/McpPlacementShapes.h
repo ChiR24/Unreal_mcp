@@ -8,6 +8,9 @@ class AActor;
 class UPrimitiveComponent;
 
 namespace McpPlacement {
+/** Overlap along the shallowest axis -- how far the boxes actually interpenetrate. */
+double McpPenetrationDepth(const FBox &A, const FBox &B);
+
 /** Blocks world static, world dynamic or pawns: a trigger or pickup volume cannot interpenetrate anything. */
 bool McpBlocksSolids(const UPrimitiveComponent *Comp);
 
@@ -33,7 +36,8 @@ bool McpShapesApart(AActor *Actor, AActor *Other);
 bool McpMeasurePush(AActor *Actor, AActor *Other, const FVector &Offset, FVector &OutPush, int32 &InOutCalls);
 /**
  * When one box holds the other whole (a room built as one mesh around a prop), how deep the two actors' shapes
- * really interpenetrate, measured as McpMeasurePush does; -1 otherwise, or when no pair could be measured.
+ * really interpenetrate, measured as McpMeasurePush does; -1 otherwise, or when no pair could be measured. Of an actor
+ * that is nothing but instanced parts always, by the box of the instance deepest in.
  */
 double McpShellDepth(AActor *Actor, AActor *Other, const FBox &SelfBox, const FBox &OtherBox);
 } // namespace McpPlacement
