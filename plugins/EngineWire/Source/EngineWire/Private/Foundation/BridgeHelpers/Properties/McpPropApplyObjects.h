@@ -8,11 +8,14 @@
 #include "Dom/JsonObject.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/Actor.h"
 #include "JsonObjectConverter.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Reflection/McpPropertyReflectionPrivate.h"
+#include "Misc/PackageName.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "UObject/SoftObjectPtr.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropImportText.h"
 
 /**
@@ -56,6 +59,18 @@ static inline USkinnedMeshComponent *McpLeaderPoseOwner(const FProperty *Propert
              : nullptr;
 }
 
+// What a soft reference keeps of a text: the path of an object, with its name where only the package was given (nobody who asks for the
+// object found it by that) and with the _C of a Blueprint's class for a class. Null where the text is no path at all.
+static inline FSoftObjectPath McpSoftPath(const FString &Text, bool bClass) {
+  const FSoftObjectPath Path(Text);
+  const FString Package = Path.GetLongPackageName();
+  if (Path.IsNull() || Path.IsSubobject() || Package.StartsWith(TEXT("/Script/"))) {
+    return Path;
+  }
+  const FString Name = Path.GetAssetName().IsEmpty() ? FPackageName::GetShortName(Package) : Path.GetAssetName();
+  return FSoftObjectPath(Package + TEXT(".") + Name + (bClass && !Name.EndsWith(TEXT("_C")) ? TEXT("_C") : TEXT("")));
+}
+
 static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProperty *Property,
                                                   const TSharedPtr<FJsonValue> &ValueField,
                                                   FString &OutError) {
@@ -69,6 +84,10 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
   // Object reference (a class reference is one too), held strongly, weakly (a skinned mesh's LeaderPoseComponent) or
   // lazily; a soft reference is the branch below.
   FObjectPropertyBase *OP = CastField<FObjectPropertyBase>(Property);
+  // An actor goes by its name, which the caller's side has made a path (McpPropertyTarget::ActorNamesToPaths): one left is nobody's.
+  const bool bNobody = OP && OP->PropertyClass && OP->PropertyClass->IsChildOf(AActor::StaticClass()) &&
+                       ValueField->Type == EJson::String && !ValueField->AsString().Contains(TEXT("/"));
+  const FString Nobody = bNobody ? FString::Printf(TEXT("No actor of the level is named '%s'"), *ValueField->AsString()) : FString();
   if (OP && !Property->IsA<FSoftObjectProperty>()) {
     UStaticMeshComponent *MeshOwner = McpStaticMeshOwner(OP, TargetContainer);
     USkeletalMeshComponent *SkeletalOwner = McpSkeletalMeshOwner(OP, TargetContainer);
@@ -109,8 +128,7 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
         Res = StaticLoadObject(UObject::StaticClass(), nullptr, *Path);
       }
       if (!Res) {
-        OutError =
-            FString::Printf(TEXT("Failed to load object at path: %s"), *Path);
+        OutError = bNobody ? Nobody : FString::Printf(TEXT("Failed to load object at path: %s"), *Path);
         return false;
       }
       // A path decoded from a JSON-encoded array value never met the gate's scan: a path-restricted caller
@@ -145,7 +163,12 @@ static inline bool ApplyJsonObjectValueToProperty(void *TargetContainer, FProper
       return true;
     }
     if (ValueField->Type == EJson::String) {
-      *SoftPtr = FSoftObjectPath(ValueField->AsString());
+      const FSoftObjectPath Path = McpSoftPath(ValueField->AsString(), Property->IsA<FSoftClassProperty>());
+      if (Path.IsNull()) { // the engine keeps None then
+        OutError = bNobody ? Nobody : FString::Printf(TEXT("'%s' is not a path, which a soft reference takes (/Game/Folder/Asset)"), *ValueField->AsString());
+        return false;
+      }
+      *SoftPtr = Path;
       return true;
     }
     OutError = TEXT("Soft reference property requires a path string, or null / \"None\" to clear it");

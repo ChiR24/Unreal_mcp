@@ -1,5 +1,6 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/Property/McpPropActorRefs.h"
 #include "Domains/Property/McpPropWriteDiff.h"
 #include "Foundation/BridgeHelpers/Properties/McpComponentLookup.h"
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropPath.h"
@@ -137,7 +138,7 @@ void McpApplyComponentProperties(UActorComponent *Component, const TSharedPtr<FJ
       OutWarnings.Add(FString::Printf(TEXT("Property not found: %s (%s)"), *PropertyName, *ApplyError));
       continue;
     }
-    if (ApplyJsonValueToProperty(Container, Property, Pair.Value, ApplyError)) {
+    if (ApplyJsonValueToProperty(Container, Property, McpPropertyTarget::ActorNamesToPaths(Component, Property, Pair.Value), ApplyError)) {
       OutApplied.Add(PropertyName);
       // A raw write into BodyInstance never reaches the physics scene on its own.
       bPhysicsChanged |= ResolvedPath.StartsWith(TEXT("BodyInstance."));

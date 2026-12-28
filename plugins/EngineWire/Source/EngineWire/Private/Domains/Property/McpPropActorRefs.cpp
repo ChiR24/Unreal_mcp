@@ -11,11 +11,11 @@ namespace McpPropertyTarget
 {
 namespace
 {
+// Softly too: a camera's ActorToTrack given a name was written as None, and the write said success.
 bool HoldsActors(const FProperty* Property)
 {
     const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Property);
-    return Object && !Property->IsA<FSoftObjectProperty>() && !Property->IsA<FClassProperty>() && Object->PropertyClass &&
-           Object->PropertyClass->IsChildOf(AActor::StaticClass());
+    return Object && Object->PropertyClass && Object->PropertyClass->IsChildOf(AActor::StaticClass());
 }
 
 TSharedPtr<FJsonValue> ToPath(UWorld* World, const TSharedPtr<FJsonValue>& Value)
@@ -35,29 +35,41 @@ TSharedPtr<FJsonValue> ToPath(UWorld* World, const TSharedPtr<FJsonValue>& Value
     const AActor* Actor = FindActorByNameInWorldForMcp(World, Name, true);
     return Actor ? MakeShared<FJsonValueString>(Actor->GetPathName()) : Value;
 }
-}
 
-TSharedPtr<FJsonValue> ActorNamesToPaths(UObject* Root, FProperty* Property, const TSharedPtr<FJsonValue>& Value)
+TSharedPtr<FJsonValue> Named(UWorld* World, const FProperty* Property, const TSharedPtr<FJsonValue>& Value)
 {
-    UWorld* World = Root ? Root->GetWorld() : nullptr;
-    if (!World || !Value.IsValid())
-    {
-        return Value;
-    }
+    const FArrayProperty* Array = CastField<FArrayProperty>(Property);
+    const FStructProperty* Struct = CastField<FStructProperty>(Property);
     if (HoldsActors(Property))
     {
         return ToPath(World, Value);
     }
-    const FArrayProperty* Array = CastField<FArrayProperty>(Property);
-    if (!Array || !HoldsActors(Array->Inner) || Value->Type != EJson::Array)
+    if (Array && Value.IsValid() && Value->Type == EJson::Array)
     {
-        return Value;
+        TArray<TSharedPtr<FJsonValue>> Items;
+        for (const TSharedPtr<FJsonValue>& Item : Value->AsArray())
+        {
+            Items.Add(Named(World, Array->Inner, Item));
+        }
+        return MakeShared<FJsonValueArray>(Items);
     }
-    TArray<TSharedPtr<FJsonValue>> Items;
-    for (const TSharedPtr<FJsonValue>& Item : Value->AsArray())
+    if (Struct && Struct->Struct && Value.IsValid() && Value->Type == EJson::Object)
     {
-        Items.Add(ToPath(World, Item));
+        const TSharedRef<FJsonObject> Fields = MakeShared<FJsonObject>();
+        for (const auto& Field : Value->AsObject()->Values)
+        {
+            const FString Name(*Field.Key);
+            Fields->SetField(Name, Named(World, FindFProperty<FProperty>(Struct->Struct, FName(*Name)), Field.Value));
+        }
+        return MakeShared<FJsonValueObject>(Fields);
     }
-    return MakeShared<FJsonValueArray>(Items);
+    return Value;
+}
+}
+
+TSharedPtr<FJsonValue> ActorNamesToPaths(const UObject* Root, const FProperty* Property, const TSharedPtr<FJsonValue>& Value)
+{
+    UWorld* World = Root ? Root->GetWorld() : nullptr;
+    return World ? Named(World, Property, Value) : Value;
 }
 }

@@ -1,4 +1,5 @@
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/Property/McpPropActorRefs.h"
 
 #include "Foundation/Reflection/McpReflectedInvoke.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
@@ -150,10 +151,8 @@ bool UEngineWireSubsystem::HandleControlActorSetBlueprintVariables(
     if (!Property)
       continue;
 
-    const TSharedPtr<FJsonValue> Value =
-        McpActorRefsToPaths(Pair.Value, Property, [this](const FString &Name) { return FindActorByName(Name); });
     FString ApplyError;
-    if (ApplyJsonValueToProperty(Found, Property, Value, ApplyError))
+    if (ApplyJsonValueToProperty(Found, Property, McpPropertyTarget::ActorNamesToPaths(Found, Property, Pair.Value), ApplyError))
       Applied.Add(VariableName);
     else
       Warnings.Add(FString::Printf(TEXT("Failed to set %s: %s"), *VariableName, *ApplyError));

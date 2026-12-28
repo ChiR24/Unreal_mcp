@@ -1,4 +1,5 @@
 #include "Domains/ControlActor/McpActorSupport.h"
+#include "Domains/Property/McpPropActorRefs.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Misc/PackageName.h"
 
@@ -197,9 +198,7 @@ bool UEngineWireSubsystem::HandleControlActorSpawn(
       FString Unapplied; // reported by the batch's own pass
       // An actor reference by name resolves here too: it was set only by the batch's pass, after BeginPlay.
       if (FProperty *Property = Spawned->GetClass()->FindPropertyByName(*PairKey)) {
-        ApplyJsonValueToProperty(Spawned, Property,
-            McpActorRefsToPaths(Pair.Value, Property, [this](const FString &Name) { return FindActorByName(Name); }),
-            Unapplied);
+        ApplyJsonValueToProperty(Spawned, Property, McpPropertyTarget::ActorNamesToPaths(Spawned, Property, Pair.Value), Unapplied);
       }
     }
     Spawned->FinishSpawning(FTransform(Rotation, Location));
