@@ -145,10 +145,10 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     const bool bTold = McpSafeCompileBlueprint(Blueprint, &CompileError);
     TestTrue(FString::Printf(TEXT("and compile (%s)"), *CompileError), bTold);
 
-    // A variable by its bare name, and the Blueprint's own event with no category.
-    const FString Bare = WriteInto(Blueprint, Events, TEXT("(event Custom|Bare\n  (if bEngineOn (Variables|Default|SetK (Math|Float|Clamp K 0.0 1.0)))\n  (|Told))"), Taken);
+    // A variable by its bare name, and the Blueprint's own event with no category, or by its name alone, as its setter.
+    const FString Bare = WriteInto(Blueprint, Events, TEXT("(event Custom|Bare\n  (if bEngineOn (Variables|Default|SetK (Math|Float|Clamp K 0.0 1.0)))\n  (|Told)\n  (SetK 2.0)\n  (Told))"), Taken);
     TestEqual(TEXT("a variable is read by its bare name"), Bare, FString());
-    for (const TCHAR* Is : {TEXT("bEngineOn is Variables|Default|Get"), TEXT("K is Variables|Default|GetK"), TEXT("|Told is CallFunction|Told")})
+    for (const TCHAR* Is : {TEXT("bEngineOn is Variables|Default|Get"), TEXT("K is Variables|Default|GetK"), TEXT("|Told is CallFunction|Told"), TEXT("SetK is Variables|Default|SetK")})
     {
         TestTrue(FString::Printf(TEXT("the reply says %s (%s)"), Is, Taken.Num() > 0 ? *Taken[0] : TEXT("no row")), Taken.Num() == 1 && Taken[0].Contains(Is));
     }

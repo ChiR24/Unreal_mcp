@@ -95,6 +95,7 @@ TArray<FString> Respelt(const FString& TypeId)
 // (|ApplyMove: CallFunction|ApplyMove). A guess stays within its kind; a member asked for as Class|PlayerController|SetViewTargetwithBlend may be filed under a category
 // (Game|Player) when it is that class's. With none of that kind it is what the first argument, an object, has by that name: a function of its
 // parent (Class|CharacterMovementComponent|StopMovementImmediately: Components|Movement), a variable of its class (Variables|Vehicle|GetMesh: Class|Truck).
+// A name alone (AssignGate) is a library's, else the Blueprint's own function or variable.
 FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId, const UEdGraphPin* First)
 {
     using namespace OfferedParts;
@@ -106,7 +107,7 @@ FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId, co
         }
     }
     const FString Kind = KindOf(TypeId);
-    const bool bClass = Kind == TEXT("Class|"), bNone = TypeId.StartsWith(TEXT("|"));
+    const bool bClass = Kind == TEXT("Class|"), bNone = TypeId.StartsWith(TEXT("|")), bAlone = !TypeId.Contains(TEXT("|"));
     TArray<FString> Parts;
     TypeId.ParseIntoArray(Parts, TEXT("|"));
     const auto IsItsOwn = [&Parts](const FMenuEntry& Entry)
@@ -125,7 +126,7 @@ FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId, co
         }
         const UClass* const Owner = Given && KindOf(Entry.Id) != TEXT("AddEvent|") ? MemberOwner(Entry) : nullptr;
         const bool bFits[2] = {bClass ? KindOf(Entry.Id).IsEmpty() && IsItsOwn(Entry) : bNone ? KindOf(Entry.Id) != TEXT("AddEvent|") : KindOf(Entry.Id) == Kind,
-                               Owner && Given->GetAuthoritativeClass()->IsChildOf(Owner)};
+                               (Owner && Given->GetAuthoritativeClass()->IsChildOf(Owner)) || (bAlone && (KindOf(Entry.Id) == TEXT("CallFunction|") || KindOf(Entry.Id) == TEXT("Variables|")))};
         for (int32 At = 0; At < 2; ++At)
         {
             bSeveral[At] |= bFits[At] && !Only[At].IsEmpty() && !Entry.Id.Equals(Only[At], ESearchCase::CaseSensitive);
