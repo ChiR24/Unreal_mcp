@@ -22,8 +22,9 @@ static inline FName McpComponentPropertyName(const AActor *Actor, const UActorCo
 }
 
 // The component Name names exactly: its object name or path (or a path ending in ".Name" / ":Name"), the actor's
-// property that holds it (McpFindActorComponent), or its class when the actor has one component of that class. Null
-// when none does.
+// property that holds it (McpFindActorComponent), or its class when the actor has one component of that class, with
+// the number the engine gives most parts or without (a fog's HeightFogComponent0 is an ExponentialHeightFogComponent,
+// so ExponentialHeightFogComponent0 is meant for it). Null when none does.
 static inline UActorComponent *McpFindComponentExactly(AActor *Actor, const FString &Name) {
   if (!Actor || Name.IsEmpty()) {
     return nullptr;
@@ -31,6 +32,10 @@ static inline UActorComponent *McpFindComponentExactly(AActor *Actor, const FStr
   const ESearchCase::Type Ci = ESearchCase::IgnoreCase;
   TArray<UActorComponent *> Components;
   Actor->GetComponents(Components);
+  FString Unnumbered = Name;
+  while (Unnumbered.Len() > 1 && (FChar::IsDigit(Unnumbered[Unnumbered.Len() - 1]) || Unnumbered.EndsWith(TEXT("_")))) {
+    Unnumbered.LeftChopInline(1);
+  }
   UActorComponent *OfClass = nullptr;
   int32 OfClassCount = 0;
   for (UActorComponent *Component : Components) {
@@ -40,7 +45,7 @@ static inline UActorComponent *McpFindComponentExactly(AActor *Actor, const FStr
                       (Sep >= 0 && Path.EndsWith(Name, Ci) && (Path[Sep] == TEXT('.') || Path[Sep] == TEXT(':'))))) {
       return Component;
     }
-    if (Component && Component->GetClass()->GetName().Equals(Name, Ci)) {
+    if (Component && (Component->GetClass()->GetName().Equals(Name, Ci) || Component->GetClass()->GetName().Equals(Unnumbered, Ci))) {
       OfClass = Component;
       ++OfClassCount;
     }
@@ -66,6 +71,12 @@ static inline FString McpListComponents(const AActor *Actor) {
     const bool bOwnName = Held.IsNone() || Held.ToString().Equals(Component->GetName(), ESearchCase::IgnoreCase);
     Rows.Add(FString::Printf(TEXT("%s (%s%s%s)"), *Component->GetName(), *Component->GetClass()->GetName(),
                              bOwnName ? TEXT("") : TEXT(", property "), bOwnName ? TEXT("") : *Held.ToString()));
+  }
+  constexpr int32 Most = 20;
+  const int32 More = Rows.Num() - Most;
+  if (More > 0) {
+    Rows.SetNum(Most);
+    Rows.Add(FString::Printf(TEXT("and %d more"), More));
   }
   return Rows.Num() > 0 ? FString::Join(Rows, TEXT(", ")) : FString(TEXT("no components"));
 }

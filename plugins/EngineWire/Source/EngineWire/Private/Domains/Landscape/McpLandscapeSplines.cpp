@@ -14,12 +14,9 @@ namespace McpLandscapeHandlers {
 bool McpConfigureLandscapeSplines(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp,
                                          FString &OutMessage, FString &OutErrorCode)
 {
-    FString Ambiguous;
-    ALandscape *Landscape = McpFindLandscape(Payload, &Ambiguous);
+    ALandscape *Landscape = McpFindLandscape(Payload, OutMessage, OutErrorCode);
     if (!Landscape)
     {
-        OutMessage = Ambiguous.IsEmpty() ? FString(TEXT("Landscape not found for spline configuration")) : Ambiguous;
-        OutErrorCode = Ambiguous.IsEmpty() ? TEXT("LANDSCAPE_NOT_FOUND") : TEXT("LANDSCAPE_AMBIGUOUS");
         return false;
     }
 
@@ -192,12 +189,9 @@ bool McpConfigureLandscapeSplines(const TSharedPtr<FJsonObject> &Payload, TShare
 bool McpCreateLandscapeStreamingProxy(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp,
                                             FString &OutMessage, FString &OutErrorCode)
 {
-    FString Ambiguous;
-    ALandscape *Landscape = McpFindLandscape(Payload, &Ambiguous);
+    ALandscape *Landscape = McpFindLandscape(Payload, OutMessage, OutErrorCode);
     if (!Landscape)
     {
-        OutMessage = Ambiguous.IsEmpty() ? FString(TEXT("Landscape not found for streaming proxy creation")) : Ambiguous;
-        OutErrorCode = Ambiguous.IsEmpty() ? TEXT("LANDSCAPE_NOT_FOUND") : TEXT("LANDSCAPE_AMBIGUOUS");
         return false;
     }
 

@@ -23,9 +23,9 @@ ENGINEWIRE_API ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
 
 // The landscape a build_environment action names: by label (landscapeName) or by package or object path
 // (landscapePath, landscapeActorPath), else the only landscape in the level the caller may touch.
-// Null when nothing matches; unlike ResolveLandscapeOrReply it sends no reply. With no selector and more than one
-// landscape the caller may touch, OutAmbiguous (when given) says so and names them.
-ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload, FString *OutAmbiguous = nullptr);
+// Null when none is meant, with the refusal, which names the landscapes there are; unlike ResolveLandscapeOrReply it
+// sends no reply.
+ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload, FString &OutError, FString &OutCode);
 
 // A height or paint edit made through FLandscapeEditDataInterface, done as the editor's own tools do it. With edit
 // layers (every landscape from 5.6, most before) heights and paint live in a layer that a merge turns into what renders

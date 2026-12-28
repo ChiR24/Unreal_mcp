@@ -90,46 +90,38 @@ void FMcpLandscapeEditScope::DescribeInto(const TSharedPtr<FJsonObject> &Result)
 }
 
 // The editor world's landscape labelled Name, or whose package or object path is Path; with neither, the only one the
-// caller may touch (more than one: null, and OutAmbiguous names them). A label names a landscape in any level: a
+// caller may touch; else null, and the refusal names those there are. A label names a landscape in any level: a
 // path-restricted caller's stays in a level inside its prefixes, whatever path it also sent. A level that is not open
 // is never loaded to look.
-static ALandscape *FindLandscapeBy(const FString &Name, const FString &Path, FString *OutAmbiguous = nullptr) {
-  UWorld *World = McpHandlerUtils::GetEditorWorld();
-  if (!World) {
-    return nullptr;
-  }
-  if (Name.IsEmpty() && Path.IsEmpty()) {
-    TArray<ALandscape *> Permitted;
+static ALandscape *FindLandscapeBy(const FString &Name, const FString &Path, FString &OutError, FString &OutCode) {
+  const FString Asked = Name.IsEmpty() ? Path : Name;
+  ALandscape *Last = nullptr;
+  TArray<FString> Labels;
+  if (UWorld *World = McpHandlerUtils::GetEditorWorld()) {
     for (TActorIterator<ALandscape> It(World); It; ++It) {
-      if (*It && McpCapabilityPrincipal::ActiveRequestPermitsObject(*It)) {
-        Permitted.Add(*It);
+      ALandscape *Landscape = *It;
+      if (!Landscape || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Landscape)) {
+        continue;
       }
-    }
-    if (Permitted.Num() > 1) {
-      if (OutAmbiguous) {
-        TArray<FString> Labels;
-        for (const ALandscape *Landscape : Permitted) {
-          Labels.Add(Landscape->GetActorLabel());
-        }
-        *OutAmbiguous = FString::Printf(TEXT("The level has %d landscapes (%s); name one with landscapeName, landscapePath or "
-                                             "landscapeActorPath. Nothing was changed."),
-                                        Permitted.Num(), *FString::Join(Labels, TEXT(", ")));
+      if ((!Name.IsEmpty() && Landscape->GetActorLabel().Equals(Name, ESearchCase::IgnoreCase)) ||
+          (!Path.IsEmpty() && ((Landscape->GetPackage() && Landscape->GetPackage()->GetPathName().Equals(Path, ESearchCase::IgnoreCase)) ||
+                               Landscape->GetPathName().Equals(Path, ESearchCase::IgnoreCase)))) {
+        return Landscape;
       }
-      return nullptr;
-    }
-    return Permitted.IsEmpty() ? nullptr : Permitted[0];
-  }
-  for (TActorIterator<ALandscape> It(World); It; ++It) {
-    ALandscape *Landscape = *It;
-    if (!Landscape || !McpCapabilityPrincipal::ActiveRequestPermitsObject(Landscape)) {
-      continue;
-    }
-    if ((!Name.IsEmpty() && Landscape->GetActorLabel().Equals(Name, ESearchCase::IgnoreCase)) ||
-        (!Path.IsEmpty() && ((Landscape->GetPackage() && Landscape->GetPackage()->GetPathName().Equals(Path, ESearchCase::IgnoreCase)) ||
-                             Landscape->GetPathName().Equals(Path, ESearchCase::IgnoreCase)))) {
-      return Landscape;
+      Last = Landscape;
+      Labels.Add(Landscape->GetActorLabel());
     }
   }
+  if (Asked.IsEmpty() && Labels.Num() == 1) {
+    return Last;
+  }
+  const FString There = FString::Join(Labels, TEXT(", "));
+  const bool bWhich = Asked.IsEmpty() && Labels.Num() > 1;
+  OutCode = bWhich ? TEXT("LANDSCAPE_AMBIGUOUS") : TEXT("LANDSCAPE_NOT_FOUND");
+  OutError = bWhich ? FString::Printf(TEXT("The level has %d landscapes (%s); name one with landscapeName, landscapePath or "
+                                           "landscapeActorPath. Nothing was changed."), Labels.Num(), *There)
+      : Labels.Num() > 0 ? FString::Printf(TEXT("The open level has no landscape '%s'; it has %s."), *Asked, *There)
+      : FString(TEXT("The open level has no landscape to work on: build_environment create_landscape makes one."));
   return nullptr;
 }
 
@@ -154,19 +146,10 @@ ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
     }
     LandscapePath = SafePath;
   }
-  FString Ambiguous;
-  ALandscape *Landscape = FindLandscapeBy(LandscapeName, LandscapePath.IsEmpty() ? ActorPath : LandscapePath, &Ambiguous);
-  if (!Landscape && !Ambiguous.IsEmpty()) {
-    Bridge.SendAutomationError(RequestingSocket, RequestId, Ambiguous, TEXT("LANDSCAPE_AMBIGUOUS"));
-    return nullptr;
-  }
+  FString Error, Code;
+  ALandscape *Landscape = FindLandscapeBy(LandscapeName, LandscapePath.IsEmpty() ? ActorPath : LandscapePath, Error, Code);
   if (!Landscape) {
-    Bridge.SendAutomationError(
-        RequestingSocket, RequestId,
-        LandscapeName.IsEmpty()
-            ? FString::Printf(TEXT("Landscape not found at path: %s"), *(LandscapePath.IsEmpty() ? ActorPath : LandscapePath))
-            : FString::Printf(TEXT("Landscape '%s' not found (path: %s)"), *LandscapeName, *LandscapePath),
-        TEXT("LANDSCAPE_NOT_FOUND"));
+    Bridge.SendAutomationError(RequestingSocket, RequestId, Error, Code);
     return nullptr;
   }
   if (OutInfo) {
@@ -181,16 +164,16 @@ ALandscape *ResolveLandscapeOrReply(UEngineWireSubsystem &Bridge,
   return Landscape;
 }
 
-ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload, FString *OutAmbiguous) {
+ALandscape *McpFindLandscape(const TSharedPtr<FJsonObject> &Payload, FString &OutError, FString &OutCode) {
   const FString LandscapeName = GetJsonStringField(Payload, TEXT("landscapeName"));
   FString LandscapePath = McpGetFirstStringField(Payload, {TEXT("landscapePath"), TEXT("landscapeActorPath")});
   LandscapePath.TrimStartAndEndInline();
-  if (!LandscapePath.IsEmpty()) {
-    LandscapePath = McpRootedContentPath(LandscapePath);
-    if (LandscapePath.IsEmpty()) {
-      return nullptr; // a relative path outside the caller's paths names no landscape it may reach, not one by name
-    }
+  const FString Rooted = LandscapePath.IsEmpty() ? FString() : McpRootedContentPath(LandscapePath);
+  if (Rooted.IsEmpty() && !LandscapePath.IsEmpty()) {
+    OutError = FString::Printf(TEXT("There is no landscape at %s."), *LandscapePath);
+    OutCode = TEXT("LANDSCAPE_NOT_FOUND");
+    return nullptr; // a relative path outside the caller's paths names no landscape it may reach, not one by name
   }
-  return FindLandscapeBy(LandscapeName, LandscapePath, OutAmbiguous);
+  return FindLandscapeBy(LandscapeName, Rooted, OutError, OutCode);
 }
 }

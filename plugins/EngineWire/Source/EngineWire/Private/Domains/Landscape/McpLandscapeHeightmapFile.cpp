@@ -55,12 +55,9 @@ void McpApplyHeightmapRegionFromPayload(const TSharedPtr<FJsonObject> &Payload,
 bool McpExportLandscapeHeightmap(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp,
                                         FString &OutMessage, FString &OutErrorCode)
 {
-    FString Ambiguous;
-    ALandscape *Landscape = McpFindLandscape(Payload, &Ambiguous);
+    ALandscape *Landscape = McpFindLandscape(Payload, OutMessage, OutErrorCode);
     if (!Landscape)
     {
-        OutMessage = Ambiguous.IsEmpty() ? FString(TEXT("Landscape not found for export_heightmap")) : Ambiguous;
-        OutErrorCode = Ambiguous.IsEmpty() ? TEXT("LANDSCAPE_NOT_FOUND") : TEXT("LANDSCAPE_AMBIGUOUS");
         return false;
     }
 
@@ -140,12 +137,9 @@ bool McpExportLandscapeHeightmap(const TSharedPtr<FJsonObject> &Payload, TShared
 bool McpImportLandscapeHeightmap(const TSharedPtr<FJsonObject> &Payload, TSharedPtr<FJsonObject> Resp,
                                         FString &OutMessage, FString &OutErrorCode)
 {
-    FString Ambiguous;
-    ALandscape *Landscape = McpFindLandscape(Payload, &Ambiguous);
+    ALandscape *Landscape = McpFindLandscape(Payload, OutMessage, OutErrorCode);
     if (!Landscape)
     {
-        OutMessage = Ambiguous.IsEmpty() ? FString(TEXT("Landscape not found for import_heightmap")) : Ambiguous;
-        OutErrorCode = Ambiguous.IsEmpty() ? TEXT("LANDSCAPE_NOT_FOUND") : TEXT("LANDSCAPE_AMBIGUOUS");
         return false;
     }
 

@@ -9,13 +9,10 @@ namespace {
 
 bool ConfigureLandscapeActor(const FString &LowerSub, FEnvironmentBuildContext &Context)
 {
-    FString Ambiguous;
-    ALandscape *Landscape = McpLandscapeHandlers::McpFindLandscape(Context.Payload, &Ambiguous);
+    ALandscape *Landscape = McpLandscapeHandlers::McpFindLandscape(Context.Payload, Context.Message, Context.ErrorCode);
     if (!Landscape)
     {
         Context.bSuccess = false;
-        Context.Message = Ambiguous.IsEmpty() ? FString::Printf(TEXT("Landscape not found for %s"), *LowerSub) : Ambiguous;
-        Context.ErrorCode = Ambiguous.IsEmpty() ? TEXT("LANDSCAPE_NOT_FOUND") : TEXT("LANDSCAPE_AMBIGUOUS");
         return true;
     }
 

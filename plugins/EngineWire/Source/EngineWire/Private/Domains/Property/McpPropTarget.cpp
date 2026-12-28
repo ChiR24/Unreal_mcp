@@ -217,7 +217,7 @@ UActorComponent* PathComponent(UObject* Root, const FString& Path, FString& OutR
   if (!Actor || !Path.Split(TEXT("."), &Head, &OutRest)) {
     return nullptr;
   }
-  return McpFindActorComponent(Actor, Head, UActorComponent::StaticClass());
+  return McpFindComponentExactly(Actor, Head);
 }
 }
 

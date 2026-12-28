@@ -148,6 +148,19 @@ bool FMcpDailyRefusedTest::RunTest(const FString& Parameters)
     const FString Whose = Daily.Run(TEXT(R"((inspect.get_property :actorName "DAILY_B" :propertyName "CastShadow"))"));
     TestTrue(TEXT("a property the actor has not got is told with the part that has it: ") + Whose, Whose.Contains(TEXT("a property of its StaticMeshComponent0: send that as componentName")));
     Daily.bStops = false;
+    // The engine calls this part HeightFogComponent0, unlike nearly every other.
+    TestEqual(TEXT("a part goes by its class and the number most of them have"), Daily.Run(TEXT(R"ew(
+(control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.ExponentialHeightFog" :actorName "DAILY_F" :location (list 0 0 300000))
+(inspect.set_property :actorName "DAILY_F" :propertyName "ExponentialHeightFogComponent0.FogDensity" :value 0.25)
+(let dense (inspect.get_property :actorName "DAILY_F" :propertyName "HeightFogComponent0.FogDensity"))
+(return (list dense.value))
+)ew")), FString(TEXT("0.25")));
+    Daily.bStops = true;
+    const FString Parts = Daily.Run(TEXT(R"((inspect.get_property :actorName "DAILY_F" :propertyName "NoSuchPart.FogDensity"))"));
+    TestTrue(TEXT("a part the actor has not got is refused with those it has: ") + Parts, Parts.Contains(TEXT("its components: ")) && Parts.Contains(TEXT("HeightFogComponent0 (")));
+    const FString Ground = Daily.Run(TEXT(R"((build_environment.edit_landscape :edit "configure_landscape_material" :landscapeName "DAILY_None" :materialPath "/Engine/BasicShapes/BasicShapeMaterial"))"));
+    TestTrue(TEXT("so is a landscape: ") + Ground, Daily.ErrorCode == TEXT("LANDSCAPE_NOT_FOUND") && Ground.Contains(TEXT("The open level has no landscape")));
+    Daily.bStops = false;
     const TSharedPtr<FJsonObject> Press = MakeShared<FJsonObject>();
     Press->SetStringField(TEXT("type"), TEXT("key_press"));
     TestEqual(TEXT("a key press is a tap"), NormalizeSimulatedInputTypeForMcp(Press), FString(TEXT("key_tap")));

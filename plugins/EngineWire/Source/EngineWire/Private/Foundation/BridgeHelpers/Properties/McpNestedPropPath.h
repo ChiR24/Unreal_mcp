@@ -117,19 +117,13 @@ static inline FProperty *ResolveNestedPropertyPath(UObject *RootObject,
       return nullptr;
     }
     // An actor's instance components (placed in the level, or added by AddInstanceComponent) have no property
-    // behind them, so a middle segment may name one exactly: the component name a create call reported.
+    // behind them, so a middle segment may name one: by the name a create call reported, or by its class.
     AActor *Actor = !CurrentProperty && !bIsLastSegment ? Cast<AActor>(CurrentObject) : nullptr;
-    if (Actor) {
-      TArray<UActorComponent *> Components;
-      Actor->GetComponents(Components);
-      if (UActorComponent *const *Named = Components.FindByPredicate([&Segment](const UActorComponent *Component) {
-            return Component && Component->GetName().Equals(Segment, ESearchCase::IgnoreCase);
-          })) {
-        CurrentObject = *Named;
-        CurrentContainer = *Named;
-        CurrentTypeScope = (*Named)->GetClass();
-        continue;
-      }
+    if (UActorComponent *Part = McpFindComponentExactly(Actor, Segment)) {
+      CurrentObject = Part;
+      CurrentContainer = Part;
+      CurrentTypeScope = Part->GetClass();
+      continue;
     }
     // A path from the actor ("PointLightComponent.Intensity") given to one of its components: a first segment naming
     // that component itself is dropped; one naming another of the actor's components is refused by name.
@@ -150,9 +144,10 @@ static inline FProperty *ResolveNestedPropertyPath(UObject *RootObject,
     if (!CurrentProperty) {
       const FString Similar = McpSimilarPropertyNames(CurrentTypeScope, Segment);
       OutError = FString::Printf(
-          TEXT("Property '%s' not found in scope '%s' (segment %d of %d)%s"),
+          TEXT("Property '%s' not found in scope '%s' (segment %d of %d)%s%s"),
           *Segment, *CurrentTypeScope->GetName(), Index + 1,
-          PathSegments.Num(), Similar.IsEmpty() ? TEXT("") : *(TEXT("; similar: ") + Similar));
+          PathSegments.Num(), Similar.IsEmpty() ? TEXT("") : *(TEXT("; similar: ") + Similar),
+          Actor && !Actor->IsTemplate() ? *(TEXT("; its components: ") + McpListComponents(Actor)) : TEXT(""));
       return nullptr;
     }
 
@@ -242,7 +237,7 @@ static inline FProperty *McpResolvePropertyPath(UObject *RootObject, const FStri
     void *PartContainer = nullptr;
     FString Unsaid;
     const FObjectPropertyBase *Held = CastField<FObjectPropertyBase>(ResolveNestedPropertyPath(RootObject, Part, PartContainer, Unsaid));
-    Holder = Held && PartContainer ? Held->GetObjectPropertyValue_InContainer(PartContainer) : nullptr;
+    Holder = Held && PartContainer ? Held->GetObjectPropertyValue_InContainer(PartContainer) : McpFindComponentExactly(Cast<AActor>(RootObject), Part);
     Part += TEXT(".");
   }
   TArray<FString> Candidates;
