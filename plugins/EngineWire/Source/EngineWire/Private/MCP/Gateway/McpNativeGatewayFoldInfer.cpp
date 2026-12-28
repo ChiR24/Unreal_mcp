@@ -65,13 +65,13 @@ TArray<FString> McpFoldSelectorCandidates(const FMcpCapabilityRecord& Record, co
 // widgetName for widget, property for propertyName, one className for the list classNames, and path for the savePath of what makes
 // an asset: a neighbour of a declared name that can mean nothing else. A name that merely holds the other is none: excludeFilter is
 // no filter. Nor is action one: it says what runs, and no parameter sets that. Where no such neighbour is, mesh is a meshPath, the
-// words to look for go by eight names, and a path by those of what may lie there, of which the action, or the variant asked for,
+// words to look for go by eight names, a class to keep by two more, and a path by those of what may lie there, of which the action, or the variant asked for,
 // reads one; a widget is a Blueprint.
 // What deletes takes its own names alone.
 FString McpDeclaredName(const FMcpCapabilityRecord& Record, const FString& Name, const FString& Variant)
 {
 	static const TCHAR* const Same[][2] = {{TEXT(" query search searchText text nameContains nameFilter words filter "), TEXT("query searchText nameFilter words filter")},
-		{TEXT(" assetPath blueprintPath classPath meshPath materialPath texturePath "), TEXT("objectPath")}, {TEXT(" assetPath blueprintPath "), TEXT("widgetPath")},
+		{TEXT(" classFilter assetClass "), TEXT("classNames className")}, {TEXT(" assetPath blueprintPath classPath meshPath materialPath texturePath "), TEXT("objectPath")}, {TEXT(" assetPath blueprintPath "), TEXT("widgetPath")},
 		{TEXT(" meshPath materialPath texturePath soundPath "), TEXT("assetPath")}};
 	const TSharedPtr<FJsonObject> Declared = McpHandlerUtils::GetObjectFieldOrNull(Record.InputSchema, TEXT("properties"));
 	if (!Declared.IsValid() || Declared->HasField(Name))

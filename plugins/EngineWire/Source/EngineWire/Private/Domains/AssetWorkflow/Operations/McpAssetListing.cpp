@@ -12,6 +12,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetResolve.h"
+#include "Domains/AssetQuery/McpAssetQueryPrivate.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetListCursor.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
@@ -110,6 +111,11 @@ bool UEngineWireSubsystem::HandleListAssets(
   FARFilter Filter;
   Filter.bRecursivePaths = bRecursive;
   Filter.PackagePaths.Add(FName(*PathFilter));
+  FString Unknown;
+  if (!McpAssetQueryHandlers::FilterByClassNames(Payload, Filter, Unknown)) {
+    SendAutomationError(Socket, RequestId, Unknown, TEXT("UNKNOWN_CLASS_NAME"));
+    return true;
+  }
 
   // NOTE: ScanPathsSynchronous() was removed to prevent GameThread blocking.
   // Asset listing uses cached AssetRegistry data exclusively.
@@ -209,8 +215,8 @@ bool UEngineWireSubsystem::HandleListAssets(
     }
   }
   const int32 FolderCount = FoldersJson.Num();
-  // Counted on every page (a later page read 0 folders, as if there were none), listed on the first.
-  FoldersJson.SetNum(Offset == 0 ? FMath::Min(FolderCount, Limit) : 0);
+  // Counted on every page (a later page read 0 folders, as if there were none), listed on the first; no folder is of a class.
+  FoldersJson.SetNum(Offset == 0 && !Payload->HasField(TEXT("classNames")) ? FMath::Min(FolderCount, Limit) : 0);
 
   const bool bHasMore = (Offset + Page.Num()) < TotalCount;
   const int32 NextOffset = Offset + Page.Num();

@@ -92,9 +92,10 @@ export const ASSET_LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
       limit: { type: 'number', minimum: 1, maximum: 500, description: 'Page size (1-500, default 50).' },
       offset: num('Zero-based offset into the full result set.'),
       pagination: boundedPagination(500, 50),
-      cursor: str('The nextCursor of a previous list, sent as it came to go on after that page. It carries the folder and the place in the list only: send the same filter, recursive, depth and limit with it.'),
+      cursor: str('The nextCursor of a previous list, sent as it came to go on after that page. It carries the folder and the place in the list only: send the same filter, classNames, recursive, depth and limit with it.'),
       recursive: bool('Include the assets of every subfolder (default true); false lists only this folder\'s own assets, its subfolders still named under folders.'),
       depth: num('Maximum recursion depth.'),
+      classNames: arr('Only assets of these classes: a short class name (Texture2D, StaticMesh, Blueprint) or a class path. Folders are left out then.'),
       includeTags: bool('When true, include asset tags in the listing response.'),
       includeMetadata: bool('When true, include the file size and modification date of each asset (diskSizeBytes, modifiedAt).'),
       filter: str('Substring filter. Listing assets: a case-insensitive match on the asset name, and on the own name of each folder listed. Listing content sources: a case-insensitive match on the source id, which for an engine plugin begins with the folder it lies in (Animation/, Runtime/).')

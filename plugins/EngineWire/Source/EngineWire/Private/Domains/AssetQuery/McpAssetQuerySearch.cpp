@@ -104,6 +104,19 @@ bool AddClassFilter(const FString& ClassName, FARFilter& Filter)
 }
 }
 
+bool FilterByClassNames(const TSharedPtr<FJsonObject>& Payload, FARFilter& Filter, FString& OutError)
+{
+    for (const FString& ClassName : McpHandlerUtils::GetStringArrayField(Payload, TEXT("classNames")))
+    {
+        if (!ClassName.IsEmpty() && !AddClassFilter(ClassName, Filter))
+        {
+            OutError = FString::Printf(TEXT("Unknown short class name '%s'. Use full path (e.g. /Script/Engine.AnimSequence) or one of: %s."), *ClassName, *GetSupportedClassNames());
+            return false;
+        }
+    }
+    return true;
+}
+
 bool HandleSearchAssets(
     UEngineWireSubsystem* Bridge,
     const FString& RequestId,
@@ -112,21 +125,11 @@ bool HandleSearchAssets(
 {
     FARFilter Filter;
 
-    const TArray<TSharedPtr<FJsonValue>>* ClassNamesPtr;
-    if (Payload->TryGetArrayField(TEXT("classNames"), ClassNamesPtr) && ClassNamesPtr)
+    FString Unknown;
+    if (!FilterByClassNames(Payload, Filter, Unknown))
     {
-        for (const TSharedPtr<FJsonValue>& Val : *ClassNamesPtr)
-        {
-            const FString ClassName = Val->AsString();
-            if (!ClassName.IsEmpty() && !AddClassFilter(ClassName, Filter))
-            {
-                Bridge->SendAutomationError(Socket, RequestId,
-                    FString::Printf(TEXT("Unknown short class name '%s'. Use full path (e.g. /Script/Engine.AnimSequence) or one of: %s."),
-                        *ClassName, *GetSupportedClassNames()),
-                    TEXT("UNKNOWN_CLASS_NAME"));
-                return true;
-            }
-        }
+        Bridge->SendAutomationError(Socket, RequestId, Unknown, TEXT("UNKNOWN_CLASS_NAME"));
+        return true;
     }
 
     const TArray<TSharedPtr<FJsonValue>>* PackagePathsPtr;

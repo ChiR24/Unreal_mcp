@@ -27,6 +27,9 @@ bool HandleSearchAssets(
     const TSharedPtr<FJsonObject>& Payload,
     TSharedPtr<FMcpBridgeWebSocket> Socket);
 
+/** The classes the call's classNames name, put into Filter. False with OutError for a name no class has. */
+bool FilterByClassNames(const TSharedPtr<FJsonObject>& Payload, FARFilter& Filter, FString& OutError);
+
 bool HandleFindText(
     UEngineWireSubsystem* Bridge,
     const FString& RequestId,
