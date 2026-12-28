@@ -69,6 +69,20 @@ static inline FString McpDeprecatedPropertyError(const UStruct *Scope, const FPr
                          *Property->GetName(), *Scope->GetName(), Homes.IsEmpty() ? TEXT("") : *(TEXT("; it lives on as ") + FString::Join(Homes, TEXT(", "))));
 }
 
+// The property a segment of a path names. The details panel shows a bool without its b prefix (Simulate Physics is
+// bSimulatePhysics), and a few engine bools carry none, so on the last segment a b is added, or one added by habit is dropped
+// (bCastShadow is CastShadow).
+static inline FProperty *McpNamedProperty(const UStruct *Scope, const FString &Name, bool bLast) {
+  FProperty *Found = FindFProperty<FProperty>(Scope, FName(*Name));
+  if (!Found && bLast) {
+    Found = CastField<FBoolProperty>(FindFProperty<FProperty>(Scope, FName(*(TEXT("b") + Name))));
+    if (!Found && Name.Len() > 1 && Name[0] == TEXT('b') && FChar::IsUpper(Name[1])) {
+      Found = CastField<FBoolProperty>(FindFProperty<FProperty>(Scope, FName(*Name.RightChop(1))));
+    }
+  }
+  return Found;
+}
+
 static inline FProperty *ResolveNestedPropertyPath(UObject *RootObject,
                                                    const FString &PropertyPath,
                                                    void *&OutContainerPtr,
@@ -102,16 +116,7 @@ static inline FProperty *ResolveNestedPropertyPath(UObject *RootObject,
     const FString &Segment = PathSegments[Index];
     const bool bIsLastSegment = Index == PathSegments.Num() - 1;
 
-    CurrentProperty =
-        FindFProperty<FProperty>(CurrentTypeScope, FName(*Segment));
-    // The details panel shows a bool without its b prefix (Simulate Physics is bSimulatePhysics), and a few engine
-    // bools carry none, so the b a caller adds by habit is dropped (bCastShadow is CastShadow).
-    if (!CurrentProperty && bIsLastSegment) {
-      CurrentProperty = CastField<FBoolProperty>(FindFProperty<FProperty>(CurrentTypeScope, FName(*(TEXT("b") + Segment))));
-      if (!CurrentProperty && Segment.Len() > 1 && Segment[0] == TEXT('b') && FChar::IsUpper(Segment[1])) {
-        CurrentProperty = CastField<FBoolProperty>(FindFProperty<FProperty>(CurrentTypeScope, FName(*Segment.RightChop(1))));
-      }
-    }
+    CurrentProperty = McpNamedProperty(CurrentTypeScope, Segment, bIsLastSegment);
     if (CurrentProperty && CurrentProperty->HasAnyPropertyFlags(CPF_Deprecated)) {
       OutError = McpDeprecatedPropertyError(CurrentTypeScope, CurrentProperty);
       return nullptr;

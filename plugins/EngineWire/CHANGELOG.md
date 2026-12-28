@@ -69,6 +69,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Mobility** (`McpApplyComponentProperties`): a part is made `Static` only under a static parent, the engine attaches it to no other; a bare root made on the instance follows it.
 - **An actor by name** (`McpUniqueActor`): compared as the engine keeps names. Each lookup wrote out the path and the name of every actor in the level.
 - **Users of an asset** (`McpGatherReferencers`): the engine turns `Editor.UseLegacyGetReferencersForDeletion` on by itself for the rest of a session; each lookup turns it off again, as the old search knows no user of a Blueprint's class.
+- **What a write is told to** (`HandleSetObjectProperty`): the element walk finds the object that holds the value for plain paths too. It is recorded for undo, told and drawn anew before the root is. Both walks name a component by `McpFindComponentExactly`.
 - **Soft references** (`McpSoftPath`): a path without the object's name gets it, a Blueprint for a class its `_C`; a text that is no path is refused. `ActorNamesToPaths` goes into lists and structures.
 - **Near names** (`McpAssetNotFoundGuidance::NearNames`): one ranking for missing assets, missing actors and `control_actor find`, a number's leading zeros aside.
 - **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.

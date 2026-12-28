@@ -1,5 +1,5 @@
 // McpNestedPropElements.cpp — see the header. The walk mirrors ResolveNestedPropertyPath (McpNestedPropPath.h): a bool
-// named without its b on the last segment, a deprecated property refused, an actor's instance component by name, and
+// named without its b on the last segment, a deprecated property refused, an actor's component by its names, and
 // every object a reference leads into checked; a bracket after a name then picks one element of that list, map or set.
 
 #include "Foundation/BridgeHelpers/Properties/McpNestedPropElements.h"
@@ -27,27 +27,19 @@ bool McpResolveElementPath(UObject* Root, const FString& Path, bool bWrite, FMcp
     {
         const McpPropElems::FSegment& Segment = Segments[Index];
         const bool bLast = Index == Segments.Num() - 1;
-        Property = FindFProperty<FProperty>(Scope, FName(*Segment.Name));
-        if (!Property && bLast && !Segment.bSelector)
-        {
-            Property = CastField<FBoolProperty>(FindFProperty<FProperty>(Scope, FName(*(TEXT("b") + Segment.Name))));
-        }
+        Property = McpNamedProperty(Scope, Segment.Name, bLast && !Segment.bSelector);
         if (Property && Property->HasAnyPropertyFlags(CPF_Deprecated))
         {
             return McpPropElems::Fail(Out, TEXT("PROPERTY_NOT_FOUND"), McpDeprecatedPropertyError(Scope, Property));
         }
         // An actor's instance component has no property behind it: a middle part may name it, as the plain walk allows.
         AActor* Actor = !Property && !bLast && !Segment.bSelector ? Cast<AActor>(Object) : nullptr;
-        TArray<UActorComponent*> Components;
-        if (Actor) Actor->GetComponents(Components);
-        UActorComponent* const* Named = Components.FindByPredicate([&Segment](const UActorComponent* Component)
-            { return Component && Component->GetName().Equals(Segment.Name, ESearchCase::IgnoreCase); });
-        if (Named)
+        if (UActorComponent* const Named = McpFindComponentExactly(Actor, Segment.Name))
         {
-            Object = *Named;
-            Container = *Named;
-            Scope = (*Named)->GetClass();
-            Out.Owner = *Named;
+            Object = Named;
+            Container = Named;
+            Scope = Named->GetClass();
+            Out.Owner = Named;
             Out.Chain.Reset();
             continue;
         }

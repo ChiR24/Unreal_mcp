@@ -74,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A level the open one streams in** can be opened by itself; `open_level` answered `LOAD_FAILED`. That refusal gives the reason now.
 - **A copied level** is found by `get_summary` before it has been opened and saved once; until then its file holds the name of the level it was copied from.
 - **Moves in a running game** (`set_transform`) that the game answers at once (a checkpoint, a push) are a success that says where the actor is, not `TRANSFORM_MISMATCH`.
+- **A value of an actor's part** set through the actor (`MoodFog`, `HeightFogComponent0.FogDensity`) shows in Play, and undo takes it back for every part. Only the actor was told, which passes nothing on while a game runs.
 - **References to actors by name** may be soft ones (a camera's `ActorToTrack`), also inside a structure. They were written as nothing, and the call said success; a name no actor has is refused now.
 - **Material nodes** (`add_material_node`) take lists and objects in `properties`, such as the grass types of a landscape's grass node. A shader error begins with what the compiler said, which stood behind the paths of its files, where an answer was cut off.
 - **Texts in scripts**: a list or an object joined to a text (`(+ "" row)`) was empty, and a filter that looked in it kept the wrong rows; it is its JSON.

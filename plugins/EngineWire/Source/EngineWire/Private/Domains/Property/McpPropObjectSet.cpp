@@ -177,6 +177,11 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
       return true;
   }
 
+  // What holds the value: the root, or the part of an actor (another object) the path leads into. It is recorded for undo, told and
+  // drawn anew itself. An actor does that for its root part alone and in a running game for none: a fog there went on as it was.
+  if (!bElement && !(McpResolveElementPath(RootObject, ResolvedPath, true, Element) && Element.Property == Property)) Element.Owner = RootObject;
+  const bool bPart = Element.Owner != RootObject;
+
   // The placed copies that never overrode this default follow it, as the details panel makes them.
   const TArray<UObject*> Followers = McpPropertyCdoPropagation::CollectFollowers(RootObject, ResolvedPath);
   if (McpPropertyCdoComponents::ReachesOutsideCaller(Followers)) {
@@ -195,7 +200,7 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   // sets off (copies following a default, the owners' refresh) and closes before a Blueprint compile below; an object
   // undo cannot record (a running game's) leaves no step, which the reply's undo block then says. A widget of the game is made
   // with the flag that has undo record it, and is let go of here.
-  if (McpHandlerUtils::IsOfRunningGame(RootObject)) RootObject->ClearFlags(RF_Transactional);
+  for (UObject* Each : {RootObject, Element.Owner}) if (McpHandlerUtils::IsOfRunningGame(Each)) Each->ClearFlags(RF_Transactional);
   TOptional<FMcpOwnTransaction> Transaction;
   Transaction.Emplace(FText::FromString(TEXT("Set Property")));
   // An enum goes into the step as a change undo can apply: restoring its saved state crashes the editor from UE 5.7.
@@ -210,7 +215,7 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   // Undo finds it by name, so the one the compile below makes in its place takes the value back.
   if (bIsClassDefaultObject && ResolvedBlueprint) RootObject->SetFlags(RF_Transactional);
   RootObject->Modify(bMarkDirty);
-  if (bElement && Element.Owner != RootObject) Element.Owner->Modify(bMarkDirty);
+  if (bPart) Element.Owner->Modify(bMarkDirty);
 
   FString ConversionError;
   if (!McpPropertyTarget::WriteValue(RootObject, EffectivePropertyName, Property, TargetContainer, ValueField, ConversionError))
@@ -248,9 +253,9 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   // The details panel names the property it changed; PostEditChange() named none, so an object that works one value
   // out from another there (a Niagara system's warm-up tick count from its warm-up time) kept the old one. Both name
   // the whole chain, member to leaf, as the details panel does.
-  if (bElement) McpNotifyElementWrite(Element);
-  else McpNotifyPathWrite(RootObject, ResolvedPath, Property);
-  if (bElement && Element.Owner != RootObject) McpRefreshComponentAfterEdit(Cast<UActorComponent>(Element.Owner));
+  if (bElement || bPart) McpNotifyElementWrite(Element);
+  if (bPart) McpRefreshComponentAfterEdit(Cast<UActorComponent>(Element.Owner));
+  if (!bElement) McpNotifyPathWrite(RootObject, ResolvedPath, Property);
   McpRefreshComponentAfterEdit(Cast<UActorComponent>(RootObject));
   McpPropertyTarget::NotifyOwners(RootObject);
   EnumUndo.Reset();
@@ -316,7 +321,7 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   McpPropertyActorAccess::RefreshNiagaraHostAfterEdit(RootObject);
 
   FString SaveSkippedReason;
-  const bool bSaved = McpPropertyTarget::SaveAfterWrite(RootObject, ResolvedBlueprint, bMarkDirty, SaveSkippedReason);
+  const bool bSaved = McpPropertyTarget::SaveAfterWrite(bPart ? Element.Owner : RootObject, ResolvedBlueprint, bMarkDirty, SaveSkippedReason);
 
   TSharedPtr<FJsonObject> ResultPayload = McpHandlerUtils::CreateResultObject();
   // Echo the RESOLVED property's canonical name, never the caller-supplied

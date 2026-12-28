@@ -1,5 +1,6 @@
 // McpDailyPlayTests.cpp — the daily calls (McpDailyCallsTests.cpp) of a Play: started, stepped, resumed, the player walked by a
-// key and followed, an actor of the running game moved and read, and stopped, all in one script. And what is said of a running
+// key and followed, an actor of the running game moved and read, a value set on a part of one, which works out what follows from
+// it there as in the editor, and stopped, all in one script. And what is said of a running
 // game: a recording is not ended by the time an earlier one was given, a frame costs what the clock says in slow motion too, and
 // the game mode's classes are the running one's. A script whose Play somebody ended, to start their own, changes nothing in theirs.
 
@@ -28,6 +29,7 @@ bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     Daily->Start(TEXT(R"(
 (control_actor.spawn :spawnKind "class" :meshPath "/Engine/BasicShapes/Cube.Cube" :actorName "DAILY_A" :location (list 0 0 300000))
+(control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.Character" :actorName "DAILY_S" :location (list 0 3000 300000))
 (control_editor.play :control "play")
 (let steps (control_editor.set_game_speed :control "step_frame" :steps 3))
 (control_editor.console_command :command "pause")
@@ -40,9 +42,11 @@ bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
 (control_actor.set_transform :transformMode "location" :actorName "DAILY_A" :location (list 0 0 300500))
 (let moved (control_actor.get_transform :actorName "DAILY_A"))
 (let seen (inspect.runtime_report :actorName "DAILY_A"))
+(inspect.set_property :actorName "DAILY_S" :propertyName "CharacterMovement.WalkableFloorAngle" :value 60)
+(let steepest (inspect.get_property :actorName "DAILY_S" :propertyName "CharacterMovement.WalkableFloorZ").value)
 (let whose (manage_networking.get_sessions_info).sessionsInfo.play)
 (control_editor.play :control "stop")
-(return (list steps.steps (> (+ (* dx dx) (* dy dy)) 10000) walk.endedBecause moved.location.z (len seen.actors) (contains whose "This Play")))
+(return (list steps.steps (> (+ (* dx dx) (* dy dy)) 10000) walk.endedBecause moved.location.z (len seen.actors) (contains whose "This Play") (< (abs (- steepest 0.5)) 0.001)))
 )"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
     {
@@ -54,7 +58,7 @@ bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
         const FString Read = Daily->Finish();
         if (!Daily->bOff)
         {
-            TestEqual(TEXT("three frames, a player who walks, an actor moved in the game, and whose Play it is"), Read, FString(TEXT("3 1 duration 300500 1 1")));
+            TestEqual(TEXT("three frames, a player who walks, an actor moved in the game, whose Play it is, and a part that was told"), Read, FString(TEXT("3 1 duration 300500 1 1 1")));
         }
         return true;
     }));

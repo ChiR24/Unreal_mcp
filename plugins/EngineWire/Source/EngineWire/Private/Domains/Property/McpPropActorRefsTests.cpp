@@ -4,12 +4,17 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/SceneCaptureComponent2D.h"
+#include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Domains/Property/McpPropTarget.h"
 #include "Dom/JsonValue.h"
+#include "Editor.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
+#include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/Guid.h"
 #include "Tests/McpTestFixtures.h"
@@ -135,6 +140,78 @@ bool FMcpPropActorRefsCallerPathsTest::RunTest(const FString&)
 	}
 	World->EditorDestroyActor(Holder, false);
 	World->EditorDestroyActor(Target, false);
+	return true;
+}
+
+namespace
+{
+FMcpCapturedResponse McpSetOn(const AActor* Actor, const FString& Property, const TSharedPtr<FJsonValue>& Value)
+{
+	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+	Payload->SetStringField(TEXT("action"), TEXT("set_property"));
+	Payload->SetStringField(TEXT("objectPath"), Actor->GetPathName());
+	Payload->SetStringField(TEXT("propertyName"), Property);
+	Payload->SetField(TEXT("value"), Value);
+	return McpCaptureResponse(TEXT("prop-part"), [&]
+	{
+		GEditor->GetEditorSubsystem<UEngineWireSubsystem>()->RunHandlerInProcess(TEXT("prop-part"), TEXT("inspect"), Payload, nullptr);
+	}, false);
+}
+}
+
+// A soft reference takes an actor by its name as well, also inside a structure: a camera's ActorToTrack was written as None and the write
+// said success. A name no actor has, and a text that is no path, are refused, and the reference stays.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPropActorRefsSoftTest, "EngineWire.Property.ActorRefs.Soft",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPropActorRefsSoftTest::RunTest(const FString&)
+{
+	UClass* const CameraClass = LoadObject<UClass>(nullptr, TEXT("/Script/CinematicCamera.CineCameraActor"));
+	UWorld* const World = McpHandlerUtils::GetEditorWorld();
+	if (!TestNotNull(TEXT("a film camera's class"), CameraClass) || !TestNotNull(TEXT("an editor world"), World)) return false;
+	AActor* const Camera = World->SpawnActor<AActor>(CameraClass);
+	AActor* const Target = World->SpawnActor<AActor>();
+	Target->SetActorLabel(TEXT("McpTracked_") + FGuid::NewGuid().ToString(EGuidFormats::Digits));
+	const FStructProperty* const Settings = FindFProperty<FStructProperty>(CameraClass, TEXT("LookatTrackingSettings"));
+	const FSoftObjectProperty* const Track = Settings ? FindFProperty<FSoftObjectProperty>(Settings->Struct, TEXT("ActorToTrack")) : nullptr;
+	if (TestNotNull(TEXT("what it looks at, a soft reference"), Track))
+	{
+		const auto Tracked = [&]
+		{
+			return Track->ContainerPtrToValuePtr<FSoftObjectPtr>(Settings->ContainerPtrToValuePtr<void>(Camera))->Get();
+		};
+		const FMcpCapturedResponse Whole = McpSetOn(Camera, Settings->GetName(), MakeShared<FJsonValueObject>(McpTestFields({{TEXT("ActorToTrack"), Target->GetActorLabel()}})));
+		TestTrue(TEXT("a name inside a structure is that actor: ") + Whole.Message, Whole.bSuccess && Tracked() == Target);
+		for (const TCHAR* Wrong : {TEXT("McpNobodyHere"), TEXT("Camera")})
+		{
+			const FMcpCapturedResponse Refused = McpSetOn(Camera, TEXT("LookatTrackingSettings.ActorToTrack"), McpRefText(Wrong));
+			TestTrue(TEXT("a name nobody has is refused: ") + Refused.Message, !Refused.bSuccess && Refused.Message.Contains(TEXT("No actor")) && Tracked() == Target);
+		}
+		TestTrue(TEXT("cleared"), McpSetOn(Camera, TEXT("LookatTrackingSettings.ActorToTrack"), McpRefText(TEXT("None"))).bSuccess && !Tracked());
+		TestTrue(TEXT("and set by the name alone"), McpSetOn(Camera, TEXT("LookatTrackingSettings.ActorToTrack"), McpRefText(Target->GetActorLabel())).bSuccess && Tracked() == Target);
+	}
+	World->EditorDestroyActor(Camera, false);
+	World->EditorDestroyActor(Target, false);
+	return true;
+}
+
+// A value of an actor's part, written through the actor: the part works out what follows from it, as in the details panel, and undo takes
+// it back. Only the actor was told and recorded, which covers its root part alone.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPropPartTest, "EngineWire.Property.PartOfActor", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpPropPartTest::RunTest(const FString&)
+{
+	UWorld* const World = McpHandlerUtils::GetEditorWorld();
+	if (!TestNotNull(TEXT("an editor world"), World)) return false;
+	ACharacter* const Walker = World->SpawnActor<ACharacter>();
+	const auto Steepest = [Walker] { return Walker->GetCharacterMovement()->GetWalkableFloorZ(); };
+	const float Before = Steepest();
+	const FMcpCapturedResponse Set = McpSetOn(Walker, TEXT("CharacterMovement.WalkableFloorAngle"), MakeShared<FJsonValueNumber>(60.0));
+	TestTrue(FString::Printf(TEXT("the movement works out the steepest floor (%s; %.3f)"), *Set.Message, Steepest()), Set.bSuccess && FMath::IsNearlyEqual(Steepest(), 0.5f, 0.001f));
+	TestTrue(TEXT("one undo"), GEditor->UndoTransaction());
+	TestTrue(FString::Printf(TEXT("takes both back (%.3f, was %.3f)"), Steepest(), Before), FMath::IsNearlyEqual(Steepest(), Before, 0.001f));
+	World->EditorDestroyActor(Walker, false);
+	GEditor->ResetTransaction(FText::FromString(TEXT("property part test")));
 	return true;
 }
 #endif
