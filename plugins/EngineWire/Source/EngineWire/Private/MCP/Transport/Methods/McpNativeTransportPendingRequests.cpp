@@ -322,7 +322,7 @@ void FMcpNativeTransport::SendSSEProgressUpdate(
 			// Touch session so long-running tool calls don't expire the session
 			TouchSession(CapturedSessionId);
 		}
-		else
+		else if (!Conn->bAnsweredRunning.load()) // answered "still running" meanwhile, its stream is closed and the call goes on: marked, it kept the step it was at
 		{
 			UE_LOG(LogMcpNativeTransport, Warning,
 				TEXT("SSE write failed for request %s — marking for removal"),

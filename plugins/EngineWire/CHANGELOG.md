@@ -51,6 +51,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back whole; a step that answers later joins `NotUndone` when it left no undo step. The Blueprints it took back are compiled (`StepBlueprints`), and after a plain undo they are `BS_Dirty`: undo puts back their status and not their class.
 - **Deleted assets** (`McpMoveDeletedAside`): one the undo history still holds makes room for a new or imported asset of its name.
 - **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name, so one of a loop's counter stands in the loop's body.
+- **Progress of an answered call** (`SendSSEProgressUpdate`): a heartbeat that fails because the call was just answered "still running" no longer marks it for removal, after which its progress was dropped.
 - **Loop guard** (`McpLoopGuardNote`): a streak is of one message, not of one code.
 - **Loose names in graph code** (`FTranspiler::Bound`, `Menu/McpGraphCodeOffered.cpp`): a bare name that is a member of the class is its getter; an id the menu lacks fits the one entry of its title, else the one member of that title the given object's class has. `PlanGraph` knows an event by its title.
 - **Graph code edits** (`McpGraphCodeKeepIds.cpp`): a line's id is its first statement's, so `KeepLine` puts the statement an edit found on a line of its own and the id behind it, whatever comes after.
