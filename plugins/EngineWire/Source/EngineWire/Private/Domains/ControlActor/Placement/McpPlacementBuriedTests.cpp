@@ -71,6 +71,7 @@ bool FMcpPlacementInstancesTest::RunTest(const FString& Parameters)
         Actor->SetRootComponent(Many);
         Many->RegisterComponent();
         for (const FVector& Place : Places) Many->AddInstance(FTransform(Place));
+        Many->UpdateBounds(); // as McpActorPlacementCheck does: the engine leaves the box to the end of the frame
         return Actor;
     };
     AActor* const Stones = Scatter({FVector::ZeroVector, FVector(2000, 0, 0), FVector(1000, 900, 0)});
