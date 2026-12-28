@@ -205,8 +205,11 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
                          : Args.FindByPredicate([](const FArg& Arg) { return Arg.Pin.Equals(TEXT("self"), ESearchCase::IgnoreCase); });
     // Arguments for every name of a formula make each an input, one the Blueprint has a variable of too.
     const int32 Given = Args.FilterByPredicate([](const FArg& Each) { return Each.Pin.IsEmpty(); }).Num();
+    // A local player's subsystem of a player controller ((LocalPlayerSubsystems|GetEnhancedInputLocalPlayerSubsystem Controller)) is the
+    // node of that name under PlayerController; the one asked for takes nothing.
     const FString NodeId = TypeId.StartsWith(TEXT("|"), ESearchCase::CaseSensitive)
-                               ? TEXT("|") + McpBlueprintMathExpression::NamesAsInputs(Blueprint, TypeId.Mid(1), Given) : TypeId;
+                               ? TEXT("|") + McpBlueprintMathExpression::NamesAsInputs(Blueprint, TypeId.Mid(1), Given)
+                               : (Given == 1 && TypeId.StartsWith(TEXT("LocalPlayerSubsystems|")) ? TEXT("PlayerController|") : TEXT("")) + TypeId;
     UEdGraphNode* Node = Create(NodeId, bValue, Lead ? (Lead->Pre ? Lead->Pre : Bindings.FindRef(Lead->Value->Text)) : nullptr);
     FName Function;
     if (!Node || !TakeFunction(Node, TypeId, Args, Function))

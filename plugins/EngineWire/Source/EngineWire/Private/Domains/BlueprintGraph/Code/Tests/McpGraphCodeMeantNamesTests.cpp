@@ -67,6 +67,7 @@ bool FMcpGraphCodeMeantNamesTest::RunTest(const FString& Parameters)
              "  (Class|PlayerController|SetViewTargetwithBlend (Variables|Default|GetSeat) (Variables|Vehicle|GetPlayerCameraManager (Variables|Default|GetSeat)))\n"
              "  (Class|PlayerController|SetShowMouseCursor (Variables|Default|GetSeat) true)\n"
              "  (Variables|Default|SetK (Class|BP_Other_Car|GetFuel (Variables|Default|GetCar)))\n"
+             "  (Variables|Default|SetLit (Utilities|IsValid (LocalPlayerSubsystems|GetEnhancedInputLocalPlayerSubsystem (Variables|Default|GetSeat))))\n"
              "  (Actor|Tick|SetTickGroup (select bLit TG_PrePhysics TG_PostPhysics)))"), Taken);
     TestEqual(TEXT("all of it is written"), Written, FString());
     for (const TCHAR* Is : {TEXT("Class|PlayerController|SetActorHiddenInGame is Rendering|SetActorHiddenInGame"), TEXT("Class|BP_Other_Car|GetFuel is Class|BPOtherCar|GetFuel"),
