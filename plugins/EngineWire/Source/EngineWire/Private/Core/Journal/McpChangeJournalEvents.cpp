@@ -12,6 +12,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
+#include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Assets/McpMeshBuild.h"
 #include "GameFramework/Actor.h"
@@ -89,6 +90,19 @@ void OnAssetRenamed(const FAssetData& Data, const FString& OldObjectPath)
     OnAssetEvent(Data, JournalRenamed, OldObjectPath);
 }
 
+// A new copy of a Blueprint takes the native defaults that its class listed as changed, when it was compiled or marked as edited, and
+// no others. One written since, a create call's or a wheel's, reached no copy until the editor was started again: what is saved is
+// what a copy gets.
+void ListWrittenDefaults(const UPackage& Package)
+{
+    const UBlueprint* const Blueprint = Cast<UBlueprint>(Package.FindAssetInPackage());
+    UBlueprintGeneratedClass* const Class = Blueprint ? Cast<UBlueprintGeneratedClass>(Blueprint->GeneratedClass) : nullptr;
+    if (Class && Class->GetDefaultObject(false))
+    {
+        Class->UpdateCustomPropertyListForPostConstruction();
+    }
+}
+
 // An autosave writes a backup, not the asset. A World Partition actor's own package is no journal row, yet saving it
 // saves that actor's changes: its mark is kept all the same.
 void OnSaved(const FString& Filename, UPackage* Package, FObjectPostSaveContext Context)
@@ -104,6 +118,7 @@ void OnSaved(const FString& Filename, UPackage* Package, FObjectPostSaveContext 
         FJournalEntry& Entry = Touch(PackageEntry(Package->GetFName()), JournalSaved);
         Entry.bLevel = Entry.bLevel || Package->HasAnyPackageFlags(PKG_ContainsMap);
         JournalState().SavedFiles.AddUnique(Filename);
+        ListWrittenDefaults(*Package);
     }
     NoteClean(Package->GetFName());
 }

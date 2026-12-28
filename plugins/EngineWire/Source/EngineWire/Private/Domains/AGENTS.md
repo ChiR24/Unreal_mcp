@@ -98,6 +98,7 @@ Enforced by Vitest source-contract tests that read C++ text and fail CI (`tests/
 | Leaf handler emits "Unknown <X> subAction" | return `false`; let the dispatcher own it |
 | A Blueprint compile inside an open `FScopedTransaction` | compile through `McpCompileBlueprint` with the step handed over (`FMcpOwnTransaction::Hand`: it is paused across the compile), or close your scope before `FinalizeBlueprintSCSChange` |
 | A Blueprint compile after each of several additions in one call | `FMcpHoldCompiles` around them (`Blueprint/McpHoldCompiles.h`): one compile, the last one's |
+| A write to a Blueprint's class defaults after its last compile, left unsaved | save it in the same call, compile again, or `MarkBlueprintAsModified`: a new copy takes the native defaults its class lists as changed, and only these three list them |
 | A wire, a cut or a pin value for each of many nodes: the engine marks the whole Blueprint changed at every one | `FMcpHoldMarks` around them (the same header): one mark at the end. Not around what needs the skeleton of now |
 | Starting, ending or changing a Play without asking whose it is | `McpPlaySession::TheirPlay()` (`Play/McpPlayOwner.cpp`): whose it is when it is not the caller's (its user's, another session's), else empty |
 | `Transaction->Cancel()` on a step that may sit inside another handler's | `FMcpOwnTransaction::Drop()` (cancels only the outermost: the engine cancels the whole of a nested one), or let an unchanged step close: the buffer keeps none |

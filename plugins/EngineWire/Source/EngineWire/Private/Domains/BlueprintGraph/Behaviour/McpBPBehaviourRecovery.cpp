@@ -3,6 +3,7 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "EdGraph/EdGraph.h"
 #include "EdGraphUtilities.h"
+#include "Engine/BlueprintGeneratedClass.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "UObject/UnrealType.h"
 
@@ -93,6 +94,9 @@ bool RestoreDefaults(const FSnapshot& Before)
         Object->Modify();
         if (!MCP_PROPERTY_IMPORT_TEXT_IN_CONTAINER(Prop, *Row.Text, Object, Object, PPF_None)) { bComplete = false; continue; }
         Object->PostEditChange();
+        // The compile before this listed what a new copy takes of the class defaults as they were then.
+        UBlueprintGeneratedClass* const Class = Object->HasAnyFlags(RF_ClassDefaultObject) ? Cast<UBlueprintGeneratedClass>(Object->GetClass()) : nullptr;
+        if (Class) Class->UpdateCustomPropertyListForPostConstruction();
         Text.Reset();
         MCP_PROPERTY_EXPORT_TEXT(Prop, Text, Prop->ContainerPtrToValuePtr<void>(Object), nullptr, Object, PPF_None);
         bComplete &= Text == Row.Text;
