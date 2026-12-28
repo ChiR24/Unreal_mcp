@@ -75,6 +75,9 @@ bool FMcpDailyWidgetsTest::RunTest(const FString& Parameters)
     const UWidget* Column = Widget->WidgetTree->FindWidget(TEXT("Column"));
     const UCanvasPanelSlot* Place = Column ? Cast<UCanvasPanelSlot>(Column->Slot) : nullptr;
     TestTrue(TEXT("the column hangs at the bottom centre"), Place && Place->GetAnchors().Minimum == FVector2D(0.5, 1.0) && Place->GetPosition() == FVector2D(0.0, -40.0) && Place->GetAutoSize());
+    Daily.bStops = true;
+    const FString Taken = Daily.Run(TEXT(R"((blueprint.add_panel_widget :widgetKind "widget_tree" :widgetPath "/Game/DAILY/WBP_DAILY" :parentSlot "Root" :tree (obj :type "VerticalBox" :name "Navigation")))"));
+    TestTrue(FString::Printf(TEXT("a name every widget holds is told, and a free one (%s)"), *Taken), Taken.Contains(TEXT("every Widget has")) && Taken.Contains(TEXT("Navigation_1")));
     return true;
 }
 

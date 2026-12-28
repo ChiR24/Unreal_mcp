@@ -78,6 +78,10 @@ FString McpWidgetNameConflict(UWidgetBlueprint* WidgetBP, const FName Name)
     // The validator's own text ("Name is already in use.") does not say which name it refused.
     const EValidatorResult Result = FKismetNameValidator(WidgetBP).IsValid(Name);
     if (Result == EValidatorResult::Ok) { return FString(); }
+    if (Bound) // Navigation, which every widget has: nothing in the tree or among the variables shows who holds it
+    {
+        return FString::Printf(TEXT("'%s' is a property every %s has already"), *Name.ToString(), *Bound->GetOwnerClass()->GetName());
+    }
     // Its full stop is dropped: every refusal goes on ("... in use. Pick another ...") and read "in use..".
     FString Why = INameValidatorInterface::GetErrorString(Name.ToString(), Result);
     Why.RemoveFromEnd(TEXT("."));

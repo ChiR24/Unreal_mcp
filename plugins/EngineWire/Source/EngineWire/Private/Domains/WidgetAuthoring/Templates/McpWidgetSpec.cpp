@@ -50,7 +50,7 @@ UWidget* BuildNode(UWidgetBlueprint* WidgetBP, const TSharedPtr<FJsonObject>& No
     const FString NameConflict = McpWidgetNameConflict(WidgetBP, FName(*Name));
     if (!NameConflict.IsEmpty())
     {
-        OutError = NameConflict.Left(1).ToUpper() + NameConflict.Mid(1);
+        OutError = FString::Printf(TEXT("%s%s. Pick another name, e.g. '%s'"), *NameConflict.Left(1).ToUpper(), *NameConflict.Mid(1), *McpFreeWidgetName(WidgetBP, FName(*Name)));
         return nullptr;
     }
     McpReleaseWidgetName(WidgetBP->WidgetTree, FName(*Name));
