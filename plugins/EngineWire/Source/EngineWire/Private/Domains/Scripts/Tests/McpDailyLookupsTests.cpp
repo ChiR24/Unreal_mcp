@@ -139,7 +139,7 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 )ew")), FString(TEXT("1 10 20 500300 45 2")));
         // What to look for by another word than the action's, a mesh for its path, the fields of an object counted, and more rows
         // than a page holds. A list keeps one class by the name a search has for it, and by another.
-        TestEqual(TEXT("five by their name with a property each, one of the mesh by its label, one function, a place of three, and three meshes alone"), Daily.Run(TEXT(R"ew(
+        TestEqual(TEXT("five by their name with a property each, one of the mesh by its label, one function, a place of three, three meshes alone, and one looked over by its asset path"), Daily.Run(TEXT(R"ew(
 (let named (control_actor.list :query "DAILY_" :propertyNames (list "bHidden")))
 (let shaped (control_actor.find_by_mesh :mesh "/Engine/BasicShapes/Cube.Cube" :limit 200))
 (let found (blueprint.inspect_graph :info "functions" :search "print string" :limit 1))
@@ -147,9 +147,10 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (let first (nth named.actors 0))
 (let page (asset.list :path "/Engine/BasicShapes" :limit 5000))
 (let meshes (asset.list :path "/Engine/BasicShapes" :classFilter "StaticMesh" :limit 3))
+(let whole (inspect.check_mesh :assetPath "/Engine/BasicShapes/Cube.Cube"))
 (return (list (len (filter a named.actors (> (len a.properties) 0))) (len (filter a shaped.actors (== a.label "DAILY_B"))) (len found.functions) (len first.location) (> (len page.assets) 4)
-    (len (filter a meshes.assets (contains a.class "StaticMesh"))) (< meshes.totalCount page.totalCount)))
-)ew")), FString(TEXT("5 1 1 3 1 3 1")));
+    (len (filter a meshes.assets (contains a.class "StaticMesh"))) (< meshes.totalCount page.totalCount) whole.success))
+)ew")), FString(TEXT("5 1 1 3 1 3 1 1")));
         TestEqual(TEXT("a material and a mesh by their full path, a component named beside its property, one line without a list and its ends as lists, a camera's own property and its lens's at its spawn"), Daily.Run(TEXT(R"ew(
 (control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.CameraActor" :actorName "DAILY_E" :location (list 0 3000 500000) :properties (obj :AutoActivateForPlayer "Player0" :bVisible false :CameraComponent.FieldOfView 50))
 (let wide (inspect.get_property :actorName "DAILY_E" :componentName "CameraComponent" :propertyName "FieldOfView").value)
