@@ -52,7 +52,7 @@ FString LiteralText(const FSExpr& Value)
 FEdGraphPinType FTranspiler::OperandType(const FSExpr& Value, const UEdGraphPin* Pre, const FBindings& Bindings) const
 {
     const bool bName = Value.Type == FSExpr::EType::Symbol;
-    const UEdGraphPin* const From = Pre ? Pre : bName ? Bindings.FindRef(Value.Text) : nullptr;
+    const UEdGraphPin* const From = Pre ? Pre : bName ? Bindings.FindRef(MeantName(Value.Text, Bindings)) : nullptr;
     FEdGraphPinType Type;
     if (const FProperty* const Own = !From && bName ? OwnMember(Value.Text) : nullptr)
     {
@@ -175,7 +175,7 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
     // A target written first with trailing defaults left out ((Transformation|SetActorLocation Rider Where)) is known by its
     // type: the target takes it and the first input does not.
     const UEdGraphPin* Lead = Positional == 0 ? nullptr : Args[0].Pre ? Args[0].Pre
-                              : Args[0].Value->Type == FSExpr::EType::Symbol ? Bindings.FindRef(Args[0].Value->Text) : nullptr;
+                              : Args[0].Value->Type == FSExpr::EType::Symbol ? Bindings.FindRef(MeantName(Args[0].Value->Text, Bindings)) : nullptr;
     const auto Takes = [this, Lead](const UEdGraphPin* In) { return Graph->GetSchema()->CanCreateConnection(Lead, In).Response != CONNECT_RESPONSE_DISALLOW; };
     const bool bTargetFirst = Lead && First.Num() > 1 && !Takes(First[1]) && Takes(First[0]);
     // A setter shows its value before its target. Written the way every call is, (SetMaxWalkSpeed Movement 600), it is known by type as well.

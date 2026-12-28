@@ -220,7 +220,7 @@ UEdGraphNode* FTranspiler::CallNode(const FSExpr& Call, const FBindings& Binding
     const FString NodeId = TypeId.StartsWith(TEXT("|"), ESearchCase::CaseSensitive)
                                ? TEXT("|") + McpBlueprintMathExpression::NamesAsInputs(Blueprint, TypeId.Mid(1), Given)
                                : (Given == 1 && TypeId.StartsWith(TEXT("LocalPlayerSubsystems|")) ? TEXT("PlayerController|") : TEXT("")) + TypeId;
-    UEdGraphNode* Node = Create(NodeId, bValue, Lead ? (Lead->Pre ? Lead->Pre : Bindings.FindRef(Lead->Value->Text)) : nullptr);
+    UEdGraphNode* Node = Create(NodeId, bValue, Lead ? (Lead->Pre ? Lead->Pre : Bindings.FindRef(MeantName(Lead->Value->Text, Bindings))) : nullptr);
     FName Function;
     if (!Node || !TakeFunction(Node, TypeId, Args, Function))
     {

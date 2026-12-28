@@ -128,7 +128,7 @@ private:
         const FSExpr* Value = nullptr;
         UEdGraphPin* Pre = nullptr;
     };
-    /** Args into Node's data inputs, read again for each (a class set adds its expose-on-spawn pins); false with Error. */
+    // Args into Node's data inputs, read again for each (a class set adds its expose-on-spawn pins); false with Error.
     bool Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> Args, const FBindings& Bindings, FFlow& Flow);
     bool WireExec(UEdGraphNode* Node, FFlow& Flow);
     bool WireArg(const FSExpr& Value, UEdGraphPin* Pin, const FBindings& Bindings, FFlow& Flow);
@@ -136,6 +136,8 @@ private:
     // Menu/McpGraphCodeOffered.cpp: a bound name's pin or the getter of an own variable, and that variable; null for neither.
     UEdGraphPin* Bound(const FString& Name, const FBindings& Bindings);
     const FProperty* OwnMember(const FString& Name) const;
+    // The bound name that Name means: itself, or the one that differs by its underscores alone; empty for none, or an own variable.
+    FString MeantName(const FString& Name, const FBindings& Bindings) const;
     /** The type an operand brings: the pin it comes from (Pre, or the name it binds), an own variable's, else its literal's kind. */
     FEdGraphPinType OperandType(const FSExpr& Value, const UEdGraphPin* Pre, const FBindings& Bindings) const;
 

@@ -100,6 +100,9 @@ bool FMcpGraphCodeMeantNamesTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("into the one there is"), static_cast<int32>(Algo::CountIf(Events->Nodes, Named)), 1);
     const FString Unknown = WriteInto(Blueprint, Events, TEXT("(event Custom|Words\n  (Development|PrintString (select bLit Hello World)))"), Taken);
     TestTrue(FString::Printf(TEXT("a word no enum has is told (%s)"), *Unknown), Unknown.Contains(TEXT("Undefined variable \"Hello\".")));
+    TestEqual(TEXT("an output is found by its words, whatever stands between them"), WriteInto(Blueprint, Events,
+        TEXT("(event Custom|Cast\n  (Utilities|Casting|CastToBP_Other_Car (Variables|Default|GetCar)\n    (:then (Class|BPOtherCar|SetFuel _as_bp_other_car 5.0))))"), Taken), FString());
+    TestTrue(FString::Printf(TEXT("and the reply names it (%s)"), Taken.Num() > 0 ? *Taken[0] : TEXT("no row")), Taken.Num() == 1 && Taken[0].Contains(TEXT("_as_bp_other_car is _asbp_other_car")));
 
     for (UBlueprint* Each : {Blueprint, Other})
     {

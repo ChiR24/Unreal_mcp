@@ -169,10 +169,26 @@ const FProperty* FTranspiler::OwnMember(const FString& Name) const
     return Class ? FindFProperty<FProperty>(Class, FName(*Name)) : nullptr;
 }
 
+FString FTranspiler::MeantName(const FString& Name, const FBindings& Bindings) const
+{
+    if (Bindings.Contains(Name) || OwnMember(Name))
+    {
+        return Bindings.Contains(Name) ? Name : FString();
+    }
+    // _as_bp_door is _asbp_door, the output As BP Door of a cast. A name that begins with a blank is one an operator gave its own value.
+    const auto Bare = [](const FString& Each) { return Each.Replace(TEXT("_"), TEXT("")); };
+    TArray<FString> Alike;
+    Bindings.GetKeys(Alike);
+    Alike.RemoveAll([&](const FString& Each) { return Each.StartsWith(TEXT(" ")) || !Bare(Each).Equals(Bare(Name), ESearchCase::IgnoreCase); });
+    return Alike.Num() == 1 ? Alike[0] : FString();
+}
+
 UEdGraphPin* FTranspiler::Bound(const FString& Name, const FBindings& Bindings)
 {
-    if (UEdGraphPin* const* Pin = Bindings.Find(Name))
+    const FString Meant = MeantName(Name, Bindings);
+    if (UEdGraphPin* const* Pin = Bindings.Find(Meant))
     {
+        if (Meant != Name) TakenAs.AddUnique(Name + TEXT(" is ") + Meant);
         return *Pin;
     }
     // The bare name of a variable, a component's too, in a value is its getter: that can mean nothing else. The menu shows a bool without its b.
