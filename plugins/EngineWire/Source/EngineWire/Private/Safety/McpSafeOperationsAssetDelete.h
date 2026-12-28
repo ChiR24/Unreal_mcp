@@ -129,6 +129,7 @@ inline bool McpDeleteAssetAndFile(const FString& AssetPath)
         }
         McpSafePostDeleteGC();
     }
+    McpMoveUndoneAside({PackageName});
     UObject* Asset = UEditorAssetLibrary::LoadAsset(AssetPath);
     if (!Asset)
     {

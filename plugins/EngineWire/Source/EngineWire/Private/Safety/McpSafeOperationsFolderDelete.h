@@ -156,6 +156,9 @@ inline bool McpSafeDeleteFolder(const FString& FolderPath, TArray<FString>* OutR
     }
 
     McpQuiesceAllState();
+    TArray<FString> Packages;
+    for (const FAssetData& Asset : AllAssets) Packages.Add(Asset.PackageName.ToString());
+    McpMoveUndoneAside(Packages);
     UE_LOG(LogMcpSafeOperations, Log, TEXT("McpSafeDeleteFolder: Global quiesce completed before deletions"));
     // A folder is no atomic delete: an asset goes only once all in the folder that use it are gone, so that one that cannot be
     // deleted keeps what it needs.

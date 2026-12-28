@@ -2,11 +2,32 @@
 
 #include "Safety/McpDeletedInputMappings.h"
 #include "Safety/McpSafeOperationsDeleteCompilation.h"
+#include "Misc/PackageName.h"
 #include "UObject/GCObjectScopeGuard.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectHash.h"
 
 namespace McpSafeOperations
 {
 
+// An asset whose making was undone counts as garbage and is found by its path all the same. A collection takes it from whatever holds it,
+// so the delete that had looked it up read freed memory and the editor closed; while the undo history holds it, no collection takes it and
+// its file cannot be loaded beside it. Its package steps aside, as in the engine's own reload, and the file is an asset like any other.
+inline void McpMoveUndoneAside(const TArray<FString>& PackageNames)
+{
+    for (const FString& Name : PackageNames)
+    {
+        UPackage* const Package = FindPackage(nullptr, *Name);
+        const UObject* const Asset = Package ? FindObjectFast<UObject>(Package, FPackageName::GetShortFName(Name)) : nullptr;
+        if (Asset && !IsValid(Asset))
+        {
+            ForEachObjectWithPackage(Package, [](UObject* Each) { Each->ClearFlags(RF_Standalone); return true; }); // it goes once the history lets go
+            Package->ClearDirtyFlag();
+            Package->Rename(*MakeUniqueObjectName(nullptr, UPackage::StaticClass(), TEXT("/Temp/McpUndone")).ToString(), nullptr,
+                            REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
+        }
+    }
+}
 
 inline void McpQuiesceBeforeBatchDelete(TArray<UObject*>& BatchObjects)
 {
@@ -30,10 +51,13 @@ inline void McpQuiesceBeforeBatchDelete(TArray<UObject*>& BatchObjects)
     McpRemoveMappingsOfDeleted(BatchObjects);
     {
         // The batch is held through the collections: a plain list keeps nothing alive, so an object of it without
-        // RF_Standalone would be collected and the delete would read a freed pointer.
+        // RF_Standalone would be collected and the delete would read a freed pointer. What counts as garbage goes even so,
+        // and the holding list alone knows of it.
         const TGCObjectsScopeGuard<UObject> HoldBatch(BatchObjects);
         McpSettleAndCollectGarbage();
         McpReleaseLoaderPins();
+        BatchObjects = HoldBatch.Get();
+        BatchObjects.Remove(nullptr);
     }
 
     UE_LOG(LogMcpSafeOperations, Log,

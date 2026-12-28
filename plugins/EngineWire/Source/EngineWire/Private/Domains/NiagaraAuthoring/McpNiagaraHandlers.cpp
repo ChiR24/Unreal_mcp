@@ -34,8 +34,13 @@ bool UEngineWireSubsystem::HandleManageNiagaraAuthoringAction(
     if (McpNiagaraAuthoringHandlers::HandleInfoValidationAction(Context, SubAction)) return true;
 
     // Every other sub-action edits a system, emitter or material: one undo step, taken back when the call is refused
-    // after it changed something (edits used to be applied with no undo step, some with no Modify at all).
-    FMcpOwnTransaction Step(FText::FromString(FString::Printf(TEXT("Niagara: %s"), *SubAction)));
+    // after it changed something (edits used to be applied with no undo step, some with no Modify at all). Making a new
+    // asset is none, as with every other creator: undone, the engine counts the new object as garbage while its file stays.
+    TOptional<FMcpOwnTransaction> Step;
+    if (!SubAction.StartsWith(TEXT("create_")))
+    {
+        Step.Emplace(FText::FromString(FString::Printf(TEXT("Niagara: %s"), *SubAction)));
+    }
     const auto Dispatch = [&Context, &SubAction]()
     {
         using namespace McpNiagaraAuthoringHandlers;
@@ -48,7 +53,7 @@ bool UEngineWireSubsystem::HandleManageNiagaraAuthoringAction(
     const bool bHandled = Dispatch();
     if (bHandled && Context.bRefused)
     {
-        Step.Undo();
+        if (Step) Step->Undo();
         // A new system, emitter, effect type or script refused after its package was made (a failed build or save)
         // stayed in memory, and on disk when an earlier save went through: removed, so a retry finds the name free.
         if (UPackage* Made = Context.NewPackageName.IsEmpty() ? nullptr : FindPackage(nullptr, *Context.NewPackageName))
@@ -66,13 +71,9 @@ bool UEngineWireSubsystem::HandleManageNiagaraAuthoringAction(
             }
         }
     }
-    else if (bHandled)
+    else if (Step)
     {
-        Step.Keep();
-    }
-    else
-    {
-        Step.Drop();
+        bHandled ? Step->Keep() : Step->Drop();
     }
     if (bHandled) return true;
 

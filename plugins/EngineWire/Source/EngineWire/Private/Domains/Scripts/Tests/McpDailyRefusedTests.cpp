@@ -14,6 +14,7 @@
 #include "Foundation/Blueprint/McpBlueprintUtils.h"
 #include "K2Node_InputKey.h"
 #include "Materials/MaterialInstanceConstant.h"
+#include "ScopedTransaction.h"
 #include "WidgetBlueprint.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpDailyHalfMadeTest, "EngineWire.Daily.HalfMade", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -68,6 +69,34 @@ bool FMcpDailyHalfMadeTest::RunTest(const FString& Parameters)
              FPackageName::DoesPackageExist(Instance->GetOutermost()->GetName()) && !Instance->GetOutermost()->IsDirty());
     TestTrue(TEXT("only cleanup is suggested: ") + Only, Only.Contains(TEXT("cleanupCall")) &&
              !Only.Contains(TEXT("filesNotUndone")) && !Only.Contains(TEXT("discardUnsaved")));
+
+    // An effect a failed script made is there to go on with, as any other asset: making one is no undo step.
+    Daily.bStops = true;
+    Daily.Run(TEXT(R"ew(
+(manage_effect.create_effect :kind "niagara_system" :name "NS_Left_DAILY" :path "/Game/DAILY")
+(control_actor.get_transform :actorName "DAILY_None")
+)ew"));
+    Daily.bStops = false;
+    TestTrue(TEXT("the effect is there, whole"), IsValid(FindObject<UObject>(nullptr, *FString::Printf(TEXT("/Game/%s/NS_Left_%s.NS_Left_%s"), *Daily.Name, *Daily.Name, *Daily.Name))));
+
+    // One made inside somebody's own undo step (a Python script's) counts as garbage once that is undone, and its file stays. By its own path
+    // its delete was refused as long as the undo history held it; with the folder, once nothing did, it read freed memory and the editor closed.
+    {
+        const FScopedTransaction Own(FText::FromString(Daily.Name));
+        Daily.Run(TEXT(R"ew(
+(manage_effect.create_effect :kind "niagara_system" :name "NS_DAILY" :path "/Game/DAILY")
+(manage_effect.create_effect :kind "niagara_system" :name "NS_Two_DAILY" :path "/Game/DAILY")
+)ew"));
+    }
+    GEditor->UndoTransaction(); // kept for a redo, as after a failed script
+    const FString Folder = TEXT("/Game/") + Daily.Name, Effect = Folder + TEXT("/NS_") + Daily.Name, Two = Folder + TEXT("/NS_Two_") + Daily.Name;
+    const UObject* const Undone = FindObject<UObject>(nullptr, *FString::Printf(TEXT("%s.NS_%s"), *Effect, *Daily.Name));
+    TestTrue(TEXT("two effects undone, their files there"), Undone && !IsValid(Undone) && FPackageName::DoesPackageExist(Effect) && FPackageName::DoesPackageExist(Two));
+    Daily.Run(TEXT(R"((asset.delete :paths (list "/Game/DAILY/NS_DAILY") :force true))"), {TEXT("asset.delete")});
+    TestTrue(TEXT("the one goes by its path, the other stays"), !FPackageName::DoesPackageExist(Effect) && FPackageName::DoesPackageExist(Two));
+    GEditor->ResetTransaction(FText::FromString(Daily.Name));
+    Daily.Run(TEXT(R"((asset.delete :paths (list "/Game/DAILY") :force true))"), {TEXT("asset.delete")});
+    TestFalse(TEXT("and that goes with the folder"), FPackageName::DoesPackageExist(Two));
     return true;
 }
 
