@@ -110,7 +110,7 @@ FString BuildDataflow(UDataflow& Graph, UChaosClothAsset& Asset, const UStaticMe
 		Nodes.Add(AddNode(Graph, Type, Name, Nodes.Num()));
 		if (!Nodes.Last())
 		{
-			return FString::Printf(TEXT("This engine's Dataflow has no %s node (the ChaosClothAssetDataflowNodes plugin makes them)."), Type);
+			return FString::Printf(TEXT("The Dataflow of this editor has no %s node: enable the ChaosClothAssetDataflowNodes plugin (system_control enable_plugin), then restart the editor."), Type);
 		}
 	}
 	FDataflowNode& Map = *Nodes[1];
