@@ -48,7 +48,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Deleted assets** (`McpMoveDeletedAside`): one the undo history still holds makes room for a new or imported asset of its name.
 - **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name, so one of a loop's counter stands in the loop's body.
 - **Loop guard** (`McpLoopGuardNote`): a streak is of one message, not of one code.
-- **Loose names in graph code** (`FTranspiler::Bound`, `FiledElsewhere`): a bare name that is a member of the class is its getter; an id with no category fits the one entry of its title.
+- **Loose names in graph code** (`FTranspiler::Bound`, `Menu/McpGraphCodeOffered.cpp`): a bare name that is a member of the class is its getter; an id the menu lacks fits the one entry of its title, else the one member of that title the given object's class has. `PlanGraph` knows an event by its title.
 - **Graph code edits** (`McpGraphCodeKeepIds.cpp`): a line's id is its first statement's, so `KeepLine` puts the statement an edit found on a line of its own and the id behind it, whatever comes after.
 - **Inputs by position** (`McpBlueprintMathExpression::PinsInOrder`): the graph code's snapshot and `DataPins` list the inputs of a formula and of a Format Text in the order of their text, not of the node's pins.
 - **Large graph writes**: `FMcpHoldMarks` gives a Blueprint the status of one being made while `BuildForms` wires it and the old body goes, so `MarkBlueprintAsModified` runs once and no removed formula makes the skeleton anew. `McpGraphCodeReuse.cpp` keeps a formula whose text the code still has, compared to the letter.

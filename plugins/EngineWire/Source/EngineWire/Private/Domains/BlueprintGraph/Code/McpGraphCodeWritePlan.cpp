@@ -1,5 +1,6 @@
 #include "Domains/BlueprintGraph/Code/McpGraphCodeWrite.h"
 
+#include "Algo/Count.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "EdGraph/EdGraph.h"
@@ -212,6 +213,10 @@ bool PlanGraph(const TArray<FSExpr>& Forms, FGraphPlan& Plan, FString& OutError)
             const bool bMatch = bFunction ? TypeId.StartsWith(TEXT("|")) : EntryName(TypeId).Equals(Wanted, ESearchCase::IgnoreCase);
             Found = IsEntry(Read.Nodes[At]) && bMatch ? At : INDEX_NONE;
         }
+        // Told without its category (EventTick for UserInterface|EventTick) or spelt another way (Event_BeginPlay): the only one of that title.
+        const auto IsAlike = [&Wanted](const FNode& Node) { return IsEntry(Node) && MenuTitleKey(Node.TypeId) == MenuTitleKey(Wanted); };
+        const bool bAlike = !bFunction && Found == INDEX_NONE && !Wanted.Contains(TEXT("|")) && Algo::CountIf(Read.Nodes, IsAlike) == 1;
+        Found = bAlike ? Read.Nodes.IndexOfByPredicate(IsAlike) : Found;
         if (Found != INDEX_NONE && EntryAt.Contains(Found))
         {
             OutError = FString::Printf(TEXT("Line %d: %s is written twice; give each entry one form."), Form.Line, *FormName(Form));

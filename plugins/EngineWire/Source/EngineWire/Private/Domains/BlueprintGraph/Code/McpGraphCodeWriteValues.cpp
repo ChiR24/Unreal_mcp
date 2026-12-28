@@ -169,6 +169,11 @@ bool FTranspiler::Fill(UEdGraphNode* Node, const FString& TypeId, TArray<FArg> A
                               : Args[0].Value->Type == FSExpr::EType::Symbol ? Bindings.FindRef(Args[0].Value->Text) : nullptr;
     const auto Takes = [this, Lead](const UEdGraphPin* In) { return Graph->GetSchema()->CanCreateConnection(Lead, In).Response != CONNECT_RESPONSE_DISALLOW; };
     const bool bTargetFirst = Lead && First.Num() > 1 && !Takes(First[1]) && Takes(First[0]);
+    // A setter shows its value before its target. Written the way every call is, (SetMaxWalkSpeed Movement 600), it is known by type as well.
+    if (Member && Lead && Args.Num() == 2 && Positional == 2 && First.Num() == 2 && !Takes(First[0]) && Takes(First[1]))
+    {
+        Args.Swap(0, 1);
+    }
     const int32 Skipped = First.Num() > 0 && Positional < First.Num() && IsSelfTarget(Blueprint, First[0]) && !bTargetFirst ? 1 : 0;
     int32 Next = Skipped;
     for (int32 Pass = 0; Pass < 2; ++Pass)

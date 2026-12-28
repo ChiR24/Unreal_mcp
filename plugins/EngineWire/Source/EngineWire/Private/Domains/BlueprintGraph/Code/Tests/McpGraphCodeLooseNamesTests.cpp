@@ -43,8 +43,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpGraphCodeLooseNamesTest, "EngineWire.Bluepr
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 // What code names loosely and can only mean one thing is taken for it: a node whose category was guessed, a target written
-// first with trailing defaults left out, a formula's input the Blueprint has a variable of. What it could mean twice stays
-// refused, and so does an event under another spelling, whose old body would have been cut loose without a word.
+// first with trailing defaults left out, a formula's input the Blueprint has a variable of, an event spelt another way. What it could
+// mean twice stays refused.
 bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -169,9 +169,9 @@ bool FMcpGraphCodeLooseNamesTest::RunTest(const FString& Parameters)
     };
     const UK2Node_Event* Begin = BeginPlayOf(Events);
     const UEdGraphPin* Then = Begin ? Begin->FindPin(UEdGraphSchema_K2::PN_Then) : nullptr;
-    Refused(TEXT("an event under another spelling is named, not rewritten"), TEXT("(event Event_BeginPlay\n  (Development|PrintString \"new\"))"),
-            TEXT("is the graph's event EventBeginPlay"));
-    TestTrue(TEXT("and keeps its body"), Then && Then->LinkedTo.Num() == 1);
+    TestEqual(TEXT("an event spelt another way is the graph's own"), WriteInto(Blueprint, Events, TEXT("(event Event_BeginPlay\n  (Development|PrintString \"new\"))"), Taken), FString());
+    const UK2Node_CallFunction* const Runs = Then && Then->LinkedTo.Num() == 1 ? Cast<UK2Node_CallFunction>(Then->LinkedTo[0]->GetOwningNode()) : nullptr;
+    TestTrue(TEXT("and runs what was written, no old body loose beside it"), BeginPlayOf(Events) == Begin && Runs && Runs->FunctionReference.GetMemberName() == TEXT("PrintString"));
     Refused(TEXT("a title several nodes have is not guessed"), TEXT("(event Custom|Several\n  (Development|PrintString (Utilities|String|Length \"abc\")))"),
             TEXT("it offers"));
     Refused(TEXT("a title no node has points at the finder, in words"), TEXT("(event Custom|Root\n  (Variables|Default|SetK (Math|Float|SquareRoot 4.0)))"),

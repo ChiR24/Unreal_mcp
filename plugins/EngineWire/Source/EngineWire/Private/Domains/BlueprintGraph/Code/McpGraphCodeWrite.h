@@ -182,13 +182,13 @@ UEdGraphNode* ComponentEvent(UBlueprint* Blueprint, UEdGraph* Graph, const FStri
  *  (McpGraphCodeWriteFedValues.cpp). */
 const UFunction* MathFunctionOf(const FString& TypeId);
 UEdGraphNode* MathFunction(UEdGraph* Graph, const FString& TypeId);
-/** The other ways an id may stand on the menu that mean the same node; none for a formula (McpGraphCodeLoadNamed.cpp). */
+/** The other ways an id may stand on the menu that mean the same node; none for a formula (Menu/McpGraphCodeOffered.cpp). */
 TArray<FString> Respelt(const FString& TypeId);
-/** The id of the only node of Menu a TypeId that names none can mean: told another way (Respelt), or that title under another
- *  category; empty when no node or more than one has it (McpGraphCodeLoadNamed.cpp). */
-FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId);
+/** The id of the only node of Menu a TypeId that names none can mean: told another way (Respelt), a member of that title of the object
+ *  First gives, or that title under another category; empty when no node or more than one has it (Menu/McpGraphCodeOffered.cpp). */
+FString FiledElsewhere(const TArray<FMenuEntry>& Menu, const FString& TypeId, const UEdGraphPin* First = nullptr);
 /** The node of the only title of TypeId's category that is it with a bracket after it, OutTaken its id; else null, OutWhy
- *  naming what the menu offers (McpGraphCodeLoadNamed.cpp). */
+ *  naming what the menu offers (Menu/McpGraphCodeOffered.cpp). */
 UEdGraphNode* MakeOffered(UBlueprint* Blueprint, UEdGraph* Graph, const TArray<FMenuEntry>& Menu, const FString& TypeId, FString& OutTaken, FString& OutWhy);
 /** The node of a |formula; null when it is none or does not parse (McpGraphCodeLoadNamed.cpp). */
 UEdGraphNode* MathExpression(UEdGraph* Graph, const FString& Formula);

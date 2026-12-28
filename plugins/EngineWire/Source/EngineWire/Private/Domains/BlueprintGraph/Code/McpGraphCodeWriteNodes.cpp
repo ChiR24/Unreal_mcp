@@ -139,7 +139,7 @@ UEdGraphNode* FTranspiler::Create(const FString& TypeId, bool bValue, const UEdG
         Node = Node ? Node : MathFunction(Graph, TypeId);
         Node = Node ? Node : StandardMacro(Graph, MenuTitleKey(TypeId));
         Node = Node || !TypeId.StartsWith(TEXT("|"), ESearchCase::CaseSensitive) ? Node : MathExpression(Graph, TypeId.Mid(1));
-        const FString Elsewhere = Node ? FString() : FiledElsewhere(Menu, TypeId);
+        const FString Elsewhere = Node ? FString() : FiledElsewhere(Menu, TypeId, First);
         Node = Elsewhere.IsEmpty() ? Node : FromMenu(Elsewhere);
         if (Node && !Elsewhere.IsEmpty())
         {
@@ -243,7 +243,7 @@ UEdGraphPin* FTranspiler::Bound(const FString& Name, const FBindings& Bindings)
     Bindings.GetKeys(Names);
     Names.Sort();
     Fail(Name.StartsWith(TEXT("/")) ? FString::Printf(TEXT("\"%s\" looks like a class path or asset reference: quote it, \"%s\"."), *Name, *Name)
-                   : FString::Printf(TEXT("Undefined variable \"%s\". Available: %s."), *Name, *FString::Join(Names, TEXT(", "))));
+                   : FString::Printf(TEXT("Undefined variable \"%s\"."), *Name) + (Names.Num() > 0 ? TEXT(" Available: ") + FString::Join(Names, TEXT(", ")) + TEXT(".") : FString()));
     return nullptr;
 }
 

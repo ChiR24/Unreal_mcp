@@ -110,7 +110,10 @@ bool FTranspiler::Select(const FSExpr& Call, const FBindings& Bindings, FFlow& F
     {
         const FSExpr& Value = Call.Items[2 + At];
         UEdGraphPin* Pin = Values[Values.Num() - 1 - At];
-        if (Value.Type != FSExpr::EType::List && Value.Type != FSExpr::EType::Symbol)
+        // A bare word that names nothing here is a value of the enum the Select is wired into (HitTestInvisible), if it is anything.
+        const bool bWord = Value.Type == FSExpr::EType::Symbol && !Bindings.Contains(Value.Text) &&
+                           !(Blueprint->SkeletonGeneratedClass && FindFProperty<FProperty>(Blueprint->SkeletonGeneratedClass, FName(*Value.Text)));
+        if (bWord || (Value.Type != FSExpr::EType::List && Value.Type != FSExpr::EType::Symbol))
         {
             Literals.Emplace(Pin, Value);
         }
@@ -152,6 +155,7 @@ bool FTranspiler::SetWaitingLiterals(UEdGraphNode* Node)
         }
         for (const TPair<UEdGraphPin*, FSExpr>& Literal : Literals)
         {
+            const TGuardValue<int32> Its(Line, Literal.Value.Line); // it can be set as the body ends, long after its statement
             if (!WireArg(Literal.Value, Literal.Key, FBindings(), None))
             {
                 return false;
