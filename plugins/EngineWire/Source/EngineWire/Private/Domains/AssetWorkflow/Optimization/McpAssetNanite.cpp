@@ -90,13 +90,15 @@ void McpAssetNanite::Build(UObject *Mesh, bool bOn, const TOptional<float> &Keep
 }
 
 void McpAssetNanite::Warn(const UObject *Mesh, const TSharedPtr<FJsonObject> &Told) {
-  if (!HasData(Mesh)) {
-    const IConsoleVariable *InProject = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.ProjectEnabled"));
-    const TCHAR *Why = InProject && InProject->GetInt() == 0 ? TEXT("the project has Nanite off (r.Nanite.ProjectEnabled=0)")
+  // UE 5.8 builds the data of a skeletal mesh whether or not the project has a shader format that draws it.
+  const IConsoleVariable *InProject = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.ProjectEnabled"));
+  const bool bOff = InProject && InProject->GetInt() == 0;
+  if (bOff || !IsTargeted() || !HasData(Mesh)) {
+    const TCHAR *Why = bOff ? TEXT("the project has Nanite off (r.Nanite.ProjectEnabled=0)")
         : !IsTargeted() ? TEXT("the project is built for no SM6 shader format, which Nanite needs. On Windows that is +D3D12TargetedShaderFormats=PCD3D_SM6 under ")
                           TEXT("[/Script/WindowsTargetPlatform.WindowsTargetSettings] in DefaultEngine.ini, and a restart")
-                        : TEXT("the asset holds no source geometry to build it from: import it from its file again");
-    McpHandlerUtils::AppendWarning(Told, FString::Printf(TEXT("%s has Nanite on, but its build gave no Nanite data, so it is drawn as before: %s."), *Mesh->GetName(), Why));
+                        : TEXT("its build gave no Nanite data, as the asset holds no source geometry to build it from: import it from its file again");
+    McpHandlerUtils::AppendWarning(Told, FString::Printf(TEXT("%s has Nanite on, but is drawn as before: %s."), *Mesh->GetName(), Why));
   }
   const IConsoleVariable *Skinned = Cast<USkeletalMesh>(Mesh) ? IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.AllowSkinnedMeshes")) : nullptr;
   if (Skinned && Skinned->GetInt() == 0) {

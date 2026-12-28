@@ -90,7 +90,7 @@ bool FMcpImportMovementsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("a single movement takes the name the call gives, and is written over there"), Said.Contains(FString::Printf(TEXT(" %s %s "), *Up, *Up)));
         TestEqual(TEXT("nothing else of the file lies beside them"), McpAssetPathsIn(Folder / TEXT("Moves")).Num(), 2);
         const USkeletalMesh* const Figure = Daily->Asset<USkeletalMesh>(TEXT("SK_"));
-        TestEqual(TEXT("the figure is built for Nanite, as the call asked, where the project's shader formats have it"), McpAssetNanite::HasData(Figure), McpAssetNanite::IsTargeted());
+        TestTrue(TEXT("the figure is built for Nanite, as the call asked, where the project's shader formats have it"), McpAssetNanite::HasData(Figure) || !McpAssetNanite::IsTargeted());
         const auto ArmAt = [&](const TCHAR* Name, double Time)
         {
             const UAnimSequence* const Move = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/Moves/%s.%s"), *Folder, Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);

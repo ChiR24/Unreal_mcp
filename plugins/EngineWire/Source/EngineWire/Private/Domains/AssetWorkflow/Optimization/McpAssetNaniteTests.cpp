@@ -88,7 +88,7 @@ bool FMcpNaniteMovingTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("the call says what it set"), Said, FString(TEXT("1 50")));
     TestTrue(TEXT("the mesh has it on and is saved"), Settings->bEnabled && !Mesh->GetPackage()->IsDirty());
     const FString Warned = FString::Join(Daily->Warnings, TEXT("; "));
-    TestEqual(TEXT("it is built with data to be drawn by it, where the project's shader formats have it"), McpAssetNanite::HasData(Mesh), McpAssetNanite::IsTargeted());
+    TestTrue(TEXT("it is built with data to be drawn by it, where the project's shader formats have it"), McpAssetNanite::HasData(Mesh) || !McpAssetNanite::IsTargeted());
     TestEqual(TEXT("where they have not, that is said, and else nothing: ") + Warned, Warned.Contains(TEXT("SM6")), !McpAssetNanite::IsTargeted());
 
     const TSharedPtr<FJsonObject> Told = MakeShared<FJsonObject>();
