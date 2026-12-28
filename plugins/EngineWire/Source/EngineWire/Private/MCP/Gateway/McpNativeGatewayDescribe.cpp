@@ -22,6 +22,7 @@
 #include "MCP/Gateway/McpNativeGatewaySearch.h"
 #include "MCP/Gateway/Search/McpSearchPlanners.h"
 #include "MCP/Execute/Request/McpFoldVariantRules.h"
+#include "MCP/Gateway/Search/McpSearchSupport.h"
 
 namespace
 {
@@ -233,8 +234,9 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 	const FMcpCapabilityRecord* Record = Store.FindByParentAction(Input.Tool, Input.Action);
 	if (!Record)
 	{
-		const FMcpUnknownActionGuide Guide = GatewayGuideUnknownAction(
+		FMcpUnknownActionGuide Guide = GatewayGuideUnknownAction(
 			Input.Tool, Input.Action, Actions, Store.GetParentsWithAction(Input.Action));
+		McpSearchSupport::SuggestBySearch(Guide);
 		TSharedPtr<FJsonObject> Error = GatewayError(TEXT("describe"), TEXT("UNKNOWN_ACTION"),
 			FString::Printf(TEXT("Unknown action '%s' for %s.%s"), *Input.Action, *Input.Tool, *Guide.Hint));
 		Error->SetArrayField(TEXT("availableActions"), McpHandlerUtils::ToJsonStringArray(Actions));

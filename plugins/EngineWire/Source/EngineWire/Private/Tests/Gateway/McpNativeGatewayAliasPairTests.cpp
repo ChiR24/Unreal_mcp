@@ -6,6 +6,7 @@
 #include "MCP/Execute/Request/McpNativeGatewayReservedParams.h"
 #include "MCP/Gateway/McpNativeGatewayCapabilityStore.h"
 #include "MCP/Gateway/McpNativeGatewayGuidance.h"
+#include "MCP/Gateway/Search/McpSearchSupport.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Dom/JsonObject.h"
@@ -77,6 +78,16 @@ bool FMcpNativeAliasPairTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("and a slip of a space with the nearest"), Asked(TEXT("blueprints.create")), FString(TEXT("blueprint.create")));
 	TestEqual(TEXT("a plural is the action of its own space, not another's of that name"), Asked(TEXT("inspect.get_properties")), FString(TEXT("inspect.get_property")));
 	TestEqual(TEXT("and another word for it too"), Asked(TEXT("control_actor.remove")), FString(TEXT("control_actor.delete")));
+	const auto OfActors = [&Index](const TCHAR* Action)
+	{
+		FMcpUnknownActionGuide Guide = GatewayGuideUnknownAction(TEXT("control_actor"), Action, Index.GetLegacyActionsForTool(TEXT("control_actor")), {});
+		McpSearchSupport::SuggestBySearch(Guide);
+		FString Told;
+		return Guide.NextCall->TryGetStringField(TEXT("query"), Told) ? Told + TEXT(": ") + FString::Join(Guide.Suggestions, TEXT(" ")) : Guide.NextCall->GetStringField(TEXT("action"));
+	};
+	const FString Instances = OfActors(TEXT("add_instances"));
+	TestTrue(TEXT("an action like another in its verb alone is searched by its words: ") + Instances, Instances.StartsWith(TEXT("add instances: ")) && Instances.Contains(TEXT("control_actor.edit_component")));
+	TestEqual(TEXT("a slip of one is that one"), OfActors(TEXT("find_by_tags")), FString(TEXT("find_by_tag")));
 	return true;
 }
 

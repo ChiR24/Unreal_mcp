@@ -162,8 +162,9 @@ bool ResolveFromLegacyFields(
 			FString::Printf(TEXT("Unknown tool '%s'. Call search before execute."), *Tool));
 		return false;
 	}
-	const FMcpUnknownActionGuide Guide = GatewayGuideUnknownAction(
+	FMcpUnknownActionGuide Guide = GatewayGuideUnknownAction(
 		Tool, Action, Actions, FMcpCapabilityStore::Get().GetParentsWithAction(Action));
+	McpSearchSupport::SuggestBySearch(Guide);
 	OutGuidance = BuildGuidance(Guide.Suggestions, Guide.NextCall);
 	OutGuidance->SetArrayField(TEXT("availableActions"), McpHandlerUtils::ToJsonStringArray(Actions));
 	OutError = McpValidationError(TEXT("UNKNOWN_ACTION"),

@@ -17,12 +17,10 @@ int32 CommonPrefixLength(const FString& Left, const FString& Right)
 	return Shared;
 }
 
-/** An action name's verb: the part before its first underscore, lowercased. */
-FString ActionVerb(const FString& Action)
+/** An action's words as a search reads them: a plural is its singular, and remove is delete. */
+FString ReadAsSearched(const FString& Action)
 {
-	FString Verb;
-	for (int32 i = 0; i < Action.Len() && Action[i] != TEXT('_'); ++i) Verb.AppendChar(Action[i]);
-	return Verb.ToLower();
+	return FString::Join(McpSearchWordsOf(Action).Words, TEXT(" "));
 }
 }
 
@@ -113,10 +111,11 @@ FMcpUnknownActionGuide GatewayGuideUnknownAction(const FString& Tool, const FStr
 		return Guide;
 	}
 	const FString Trimmed = Action.TrimStartAndEnd();
-	const FString Verb = ActionVerb(Trimmed);
-	if (!Verb.IsEmpty() && !Guide.Suggestions.ContainsByPredicate(
-		[&Verb](const FString& S) { return GatewayLevenshtein(ActionVerb(S), Verb) <= 1; }))
+	// Near in its verb alone it is another thing: add_instances was sent on to add_tag. Its words are searched for in the tool's own space.
+	const FString Nearest = Guide.Suggestions.Num() > 0 ? ReadAsSearched(Guide.Suggestions[0]) : FString();
+	if (!Trimmed.IsEmpty() && GatewayLevenshtein(Nearest, ReadAsSearched(Trimmed)) > 2)
 	{
+		Guide.Space = Tool;
 		FString Query;
 		for (int32 i = 0; i < Trimmed.Len(); ++i) Query.AppendChar(Trimmed[i] == TEXT('_') ? TEXT(' ') : Trimmed[i]);
 		Guide.NextCall = GatewayBuildNextCall(TEXT("search"), FString(), FString(), FString());
@@ -135,8 +134,8 @@ FMcpUnknownActionGuide GatewayGuideUnknownCapability(const FString& Capability, 
 	FString Action = Id;
 	Id.Split(TEXT("."), nullptr, &Action, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
 	const auto ActionOf = [](const FString& Each) { FString Tail = Each; Each.Split(TEXT("."), nullptr, &Tail, ESearchCase::CaseSensitive, ESearchDir::FromEnd); return Tail.ToLower(); };
-	// As a search reads them: inspect.get_properties is inspect.get_property, not the action of that very name in another space.
-	const auto Read = [&ActionOf](const FString& Each) { return FString::Join(McpSearchWordsOf(ActionOf(Each)).Words, TEXT(" ")); };
+	// inspect.get_properties is inspect.get_property, not the action of that very name in another space.
+	const auto Read = [&ActionOf](const FString& Each) { return ReadAsSearched(ActionOf(Each)); };
 	const FString Wanted = Read(Id);
 	for (const FString& Each : Ids)
 	{
