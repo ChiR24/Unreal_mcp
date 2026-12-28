@@ -21,7 +21,7 @@ export const MANAGE_EFFECT_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'add_niagara_module', selector: 'moduleKind',
     summary: 'Add a module to a Niagara emitter: any module script by path, or a typed module (spawn rate/burst/per-unit, initialize particle, velocity, acceleration, force, color, size, collision, kill, camera offset, particle state, sprite/mesh/ribbon/light renderer, simulation stage, event generator/receiver). It goes where its dependencies hold (a force before Solve Forces and Velocity).',
-    topics: ['niagara module', 'spawn rate', 'sprite renderer', 'mesh renderer', 'ribbon renderer', 'particle velocity', 'particle color', 'simulation stage', 'particles fall with gravity', 'particles collide'],
+    topics: ['niagara module', 'spawn rate', 'sprite renderer', 'mesh renderer', 'ribbon renderer', 'particle velocity', 'particle color', 'simulation stage', 'particles fall with gravity', 'particles collide', 'fade particles out over their life'],
     members: {
       module: 'add_niagara_module',
       ...byTarget('add_', ['add_spawn_rate_module', 'add_spawn_burst_module', 'add_spawn_per_unit_module', 'add_initialize_particle_module', 'add_velocity_module',

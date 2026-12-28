@@ -297,7 +297,7 @@ export const EFFECT_RECORDS: readonly CapabilityRecordSource[] = [
     effect: 'write', latency: 'interactive', plugins: NIAGARA,
     exampleInput: { action: 'add_size_module', systemPath: '/Game/NS_Fire', emitterName: 'Spark' } }),
   buildRecord({ parentTool: T, action: 'add_color_module', family: F,
-    summary: 'Insert the Color module with its default inputs; tune them with set_parameter_value (parameterName "<Module>.<Input>").', whenToUse: ['Particle color must change.'], whenNotToUse: ['Use add_size_module.'],
+    summary: 'Insert the Color module with its default inputs; tune them with set_parameter_value (parameterName "<Module>.<Input>").', whenToUse: ['Particle color must change.'], whenNotToUse: ['Use add_size_module.', 'For a fade over the particle\'s life: add ScaleColor (add_niagara_module, modulePath /Niagara/Modules/Update/Color/ScaleColor.ScaleColor, scriptType Update), feed its "ScaleColor.Scale Alpha" with the dynamic input /Niagara/DynamicInputs/ValueFromCurve/FloatFromCurve.FloatFromCurve (set_niagara_dynamic_input), then give that input its keys, [[0, 1], [1, 0]] (set_parameter_value).'],
     inputProps: { systemPath: E.systemPath, assetPath: P.assetPath, emitterName: E.emitterName, save: SAVE }, requiredOneOf: SYSTEM_ONE_OF,
     effect: 'write', latency: 'interactive', plugins: NIAGARA,
     exampleInput: { action: 'add_color_module', systemPath: '/Game/NS_Fire', emitterName: 'Spark' } }),
