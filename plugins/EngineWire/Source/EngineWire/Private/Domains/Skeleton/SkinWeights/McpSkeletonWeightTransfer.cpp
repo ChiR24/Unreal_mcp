@@ -30,42 +30,6 @@ void AddTransferredInfluence(TArray<McpSkinSource::FInfluence>& Influences, FNam
     Influences.Add({Bone, Weight});
 }
 
-// The opposite-side bone of Bone when the mesh has one (thigh_l -> thigh_r, LeftHand -> RightHand); Bone otherwise.
-FName MirroredBoneName(FName Bone, const TArray<FName>& Bones)
-{
-    static const TCHAR* const Pairs[][2] = {
-        {TEXT("_l"), TEXT("_r")}, {TEXT("_L"), TEXT("_R")}, {TEXT(".L"), TEXT(".R")},
-        {TEXT("Left"), TEXT("Right")}, {TEXT("left"), TEXT("right")}, {TEXT("l_"), TEXT("r_")}};
-    const FString Name = Bone.ToString();
-    for (const auto& Pair : Pairs)
-    {
-        for (int32 Way = 0; Way < 2; ++Way)
-        {
-            const FString From = Pair[Way];
-            const FString To = Pair[1 - Way];
-            FString Candidate = Name;
-            if (From.EndsWith(TEXT("_")))
-            {
-                Candidate = Name.StartsWith(From, ESearchCase::CaseSensitive) ? To + Name.Mid(From.Len()) : Name;
-            }
-            else if (From.StartsWith(TEXT("_")) || From.StartsWith(TEXT(".")))
-            {
-                Candidate = Name.EndsWith(From, ESearchCase::CaseSensitive) ? Name.LeftChop(From.Len()) + To
-                                                                             : Name.Replace(*(From + TEXT("_")), *(To + TEXT("_")), ESearchCase::CaseSensitive);
-            }
-            else
-            {
-                Candidate = Name.Replace(*From, *To, ESearchCase::CaseSensitive);
-            }
-            if (Candidate != Name && Bones.Contains(FName(*Candidate)))
-            {
-                return FName(*Candidate);
-            }
-        }
-    }
-    return Bone;
-}
-
 // Writes the new weights, reads them back for the before/after counts, saves, and replies.
 bool CommitTransferredWeights(UEngineWireSubsystem* Subsystem, const FString& RequestId, TSharedPtr<FMcpBridgeWebSocket> Socket,
                               const TSharedPtr<FJsonObject>& Payload, USkeletalMesh* Mesh, int32 LOD, const McpSkinSource::FSourceMesh& Before,
@@ -171,7 +135,7 @@ bool HandleMirrorWeightsAction(UEngineWireSubsystem* Subsystem, const FString& R
     TArray<TSharedPtr<FJsonValue>> PairsJson;
     for (const FName& Bone : Source.Bones)
     {
-        const FName Other = MirroredBoneName(Bone, Source.Bones);
+        const FName Other = McpSkinSource::MirroredBoneName(Bone, Source.Bones);
         Swap.Add(Bone, Other);
         if (Other != Bone)
         {

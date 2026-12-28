@@ -12,15 +12,17 @@ import { CHARACTER_P as C } from './character.props.js';
 const T = 'manage_character';
 const F = 'character';
 const W = ['A character Blueprint or its movement must be authored.'];
+// Where the body is in the capsule, as the calls that give it one answer.
+const BODY_PLACE = { meshOffset: C.meshOffset, meshRotation: C.meshRotation };
 
 export const CHARACTER_1: readonly CapabilityRecordSource[] = [
   buildRecord({ parentTool: T, action: 'create_character_blueprint', family: F,
     topics: ['character blueprint', 'player character', 'new character', 'pawn', 'third person character'],
-    summary: 'Create a Character Blueprint at path/name (path default /Game) from parentClass (Character or a subclass, default Character), with skeletalMeshPath set on its inherited Mesh, and save it. An asset already at that path is refused (CREATION_FAILED), never reused.',
+    summary: 'Create a Character Blueprint at path/name (path default /Game) from parentClass (Character or a subclass, default Character), with skeletalMeshPath on its inherited Mesh, feet on the capsule\'s bottom and front along +X (meshOffset, meshRotation), and save it. An asset already at that path is refused (CREATION_FAILED), never reused.',
     whenToUse: W, whenNotToUse: ['A Pawn suffices.'],
     inputProps: { name: P.name, path: P.path, parentClass: { type: 'string', description: 'Character class to derive from (default Character): a native Character subclass or a Character Blueprint path.' }, skeletalMeshPath: P.skeletalMeshPath }, required: ['name'],
     effect: 'write', latency: 'interactive', resources: 'medium',
-    outputProps: { blueprintPath: P.blueprintPath }, outputRequired: ['blueprintPath'],
+    outputProps: { blueprintPath: P.blueprintPath, ...BODY_PLACE }, outputRequired: ['blueprintPath'],
     exampleInput: { action: 'create_character_blueprint', name: 'BP_Char', parentClass: 'Character' }, exampleOutput: { success: true, message: 'Character Blueprint created', blueprintPath: '/Game/BP_Char' } }),
   buildRecord({ parentTool: T, action: 'configure_capsule_component', family: F,
     summary: 'Resize a Character Blueprint\'s collision capsule (capsuleRadius and capsuleHalfHeight in world units; a new Character starts at 34 by 88, the third-person template uses 42 by 96), then compile and save it; a size not sent keeps its value. The reply reads both sizes back; a Blueprint that is not a Character is refused (NOT_A_CHARACTER). Move the mesh with it: its meshOffset z is usually minus the half-height, so the feet sit on the capsule bottom.',
@@ -29,10 +31,11 @@ export const CHARACTER_1: readonly CapabilityRecordSource[] = [
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive',
     exampleInput: { action: 'configure_capsule_component', blueprintPath: '/Game/BP_Char', capsuleRadius: 42, capsuleHalfHeight: 96 } }),
   buildRecord({ parentTool: T, action: 'configure_mesh_component', family: F,
-    summary: 'Set the inherited Mesh of a Character Blueprint, then compile and save it: skeletalMeshPath, animBlueprintPath (the Animation Blueprint that animates it), and meshOffset and meshRotation relative to the capsule; a field not sent keeps its value. Refused before anything changes: a path that does not load (ASSET_NOT_FOUND), and an Animation Blueprint made for a skeleton the mesh does not take (SKELETON_MISMATCH), which would leave the character in its rest pose. The reply names skeletalMeshAssigned and animBlueprintAssigned. A mannequin-style mesh usually needs meshOffset z at minus the capsule half-height and meshRotation yaw -90 to face forward (+X).',
+    summary: 'Set the inherited Mesh of a Character Blueprint, then compile and save it: skeletalMeshPath, animBlueprintPath (the Animation Blueprint that animates it), and meshOffset and meshRotation relative to the capsule; a field not sent keeps its value. Refused before anything changes: a path that does not load (ASSET_NOT_FOUND), and an Animation Blueprint made for a skeleton the mesh does not take (SKELETON_MISMATCH), which would leave the character in its rest pose. The reply names skeletalMeshAssigned and animBlueprintAssigned. A mesh put where nobody has placed one yet is stood on the capsule\'s bottom and turned to face forward (+X); the reply\'s meshOffset and meshRotation say where it is.',
     whenToUse: ['A character needs its body mesh or the Animation Blueprint that drives it, or its mesh floats, sinks or faces sideways.'], whenNotToUse: ['The collision size changes (configure_capsule_component).'],
     inputProps: { blueprintPath: P.blueprintPath, skeletalMeshPath: P.skeletalMeshPath, animBlueprintPath: C.animBlueprintPath, meshOffset: C.meshOffset, meshRotation: C.meshRotation }, required: ['blueprintPath'],
     effect: 'write', behavior: { idempotency: 'idempotent' }, latency: 'interactive',
+    outputProps: BODY_PLACE,
     exampleInput: { action: 'configure_mesh_component', blueprintPath: '/Game/BP_Char', skeletalMeshPath: '/Game/SM_Char', meshOffset: { x: 0, y: 0, z: -96 } } }),
   buildRecord({ parentTool: T, action: 'configure_camera_component', family: F,
     summary: 'Give a Character its camera, then compile and save it. Third person (the default): a spring arm behind it with a camera on its end (FollowCamera), made when missing; an existing arm changes only in the fields sent, and with no view the camera in use stays the one in use. view first_person: the player looks through FirstPersonCamera at the eyes (eyeHeight above the capsule centre, default the character\'s BaseEyeHeight), turning with the aim; every other camera stops activating (none is deleted), the body turns with the aim (useControllerRotationYaw on, orientToMovement off) and the player no longer sees the character\'s own mesh; the arm fields are not read. view third_person turns the boom\'s camera back on, FirstPersonCamera off and the mesh visible to the player again, leaving the rotation as it is (configure_rotation orientToMovement makes it turn toward where it walks). The view itself shows only in Play.',

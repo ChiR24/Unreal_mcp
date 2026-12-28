@@ -14,6 +14,45 @@
 // Source-data helpers shared by the skin-weight and morph-target edits, and prune_weights.
 namespace McpSkinSource
 {
+FName MirroredBoneName(FName Bone, const TArray<FName>& Bones, bool* bOutLeft)
+{
+    static const TCHAR* const Pairs[][2] = {
+        {TEXT("_l"), TEXT("_r")}, {TEXT("_L"), TEXT("_R")}, {TEXT(".L"), TEXT(".R")},
+        {TEXT("Left"), TEXT("Right")}, {TEXT("left"), TEXT("right")}, {TEXT("l_"), TEXT("r_")}};
+    const FString Name = Bone.ToString();
+    for (const auto& Pair : Pairs)
+    {
+        for (int32 Way = 0; Way < 2; ++Way)
+        {
+            const FString From = Pair[Way];
+            const FString To = Pair[1 - Way];
+            FString Candidate = Name;
+            if (From.EndsWith(TEXT("_")))
+            {
+                Candidate = Name.StartsWith(From, ESearchCase::CaseSensitive) ? To + Name.Mid(From.Len()) : Name;
+            }
+            else if (From.StartsWith(TEXT("_")) || From.StartsWith(TEXT(".")))
+            {
+                Candidate = Name.EndsWith(From, ESearchCase::CaseSensitive) ? Name.LeftChop(From.Len()) + To
+                                                                             : Name.Replace(*(From + TEXT("_")), *(To + TEXT("_")), ESearchCase::CaseSensitive);
+            }
+            else
+            {
+                Candidate = Name.Replace(*From, *To, ESearchCase::CaseSensitive);
+            }
+            if (Candidate != Name && Bones.Contains(FName(*Candidate)))
+            {
+                if (bOutLeft)
+                {
+                    *bOutLeft = Way == 0;
+                }
+                return FName(*Candidate);
+            }
+        }
+    }
+    return Bone;
+}
+
 FName MapBone(const FReferenceSkeleton& SourceRef, const TArray<FName>& TargetBones, FName SourceBone)
 {
     for (int32 Bone = SourceRef.FindBoneIndex(SourceBone); Bone != INDEX_NONE; Bone = SourceRef.GetParentIndex(Bone))

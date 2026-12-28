@@ -49,6 +49,7 @@ bool HandleCreateCharacterBlueprint(UEngineWireSubsystem* Self, const FString& R
         return true;
     }
 
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     bool bSkeletalMeshAssigned = false;
     // A Character's Mesh is ACharacter's own component, not a node of the new Blueprint's construction script, so
     // the mesh goes on the class default's Mesh.
@@ -59,6 +60,7 @@ bool HandleCreateCharacterBlueprint(UEngineWireSubsystem* Self, const FString& R
             if (USkeletalMeshComponent* MeshComp = CharacterCDO->GetMesh())
             {
                 MeshComp->SetSkeletalMesh(RequestedMesh);
+                StandMeshInCapsule(*CharacterCDO, Payload, Result);
                 MeshComp->MarkPackageDirty();
                 bSkeletalMeshAssigned = true;
             }
@@ -72,7 +74,6 @@ bool HandleCreateCharacterBlueprint(UEngineWireSubsystem* Self, const FString& R
         return true;
     }
 
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("blueprintPath"), Path / Name);
     Result->SetStringField(TEXT("name"), Name);
     Result->SetStringField(TEXT("parentClass"), ParentClass->GetName());

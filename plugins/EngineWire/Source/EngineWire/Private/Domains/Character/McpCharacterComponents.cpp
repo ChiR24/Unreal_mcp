@@ -101,6 +101,7 @@ bool HandleConfigureMeshComponent(UEngineWireSubsystem* Self, const FString& Req
             *GetPathNameSafe(AnimSkeleton), *GetPathNameSafe(MeshSkeleton)), TEXT("SKELETON_MISMATCH"));
         return true;
     }
+    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     FMcpOwnTransaction Step(FText::FromString(TEXT("Configure Character Mesh")));
     if (CharCDO && CharCDO->GetMesh())
     {
@@ -126,11 +127,14 @@ bool HandleConfigureMeshComponent(UEngineWireSubsystem* Self, const FString& Req
         {
             CharCDO->GetMesh()->SetRelativeRotation(ExtractRotatorField(Payload, TEXT("meshRotation"), FRotator::ZeroRotator));
         }
+        if (RequestedMesh)
+        {
+            StandMeshInCapsule(*CharCDO, Payload, Result);
+        }
     }
 
     FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
     if (!CommitCharacterEdit(Self, RequestId, Blueprint, Socket, Step)) return true;
-    TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetStringField(TEXT("blueprintPath"), BlueprintPath);
     if (!SkeletalMeshPath.IsEmpty())
     {

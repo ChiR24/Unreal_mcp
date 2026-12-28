@@ -35,6 +35,10 @@ using FCharacterSocket = TSharedPtr<FMcpBridgeWebSocket>;
 
 UBlueprint* CreateCharacterBlueprintAsset(const FString& Path, const FString& Name, UClass* ParentClass, FString& OutError);
 UBlueprint* LoadCharacterBlueprint(UEngineWireSubsystem* Self, const FString& RequestId, const FString& BlueprintPath, FCharacterSocket Socket);
+// Stands the body on the capsule's bottom with its front along +X, where neither the call (meshOffset, meshRotation) nor a parent class
+// nor an earlier edit has placed it: a new Mesh is at the capsule's centre, half in the air, and a mannequin looks to its left. Result
+// takes the place it has.
+void StandMeshInCapsule(ACharacter& Defaults, const TSharedPtr<FJsonObject>& Payload, const TSharedPtr<FJsonObject>& Result);
 // The Blueprint's class default object as a Character, as it is now (a compile replaces it); null for another class or
 // before the first compile.
 inline ACharacter* CharacterDefaultsOf(const UBlueprint* Blueprint)

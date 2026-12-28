@@ -45,6 +45,9 @@ ENGINEWIRE_API bool Write(USkeletalMesh* Mesh, int32 LOD, const FSourceMesh& In,
 // The bone of TargetBones that stands in for SourceBone: the same name, else the nearest ancestor in
 // SourceRef that TargetBones has, else the first target bone (the root).
 FName MapBone(const FReferenceSkeleton& SourceRef, const TArray<FName>& TargetBones, FName SourceBone);
+// The opposite-side bone of Bone when Bones has one (thigh_l -> thigh_r, LeftHand -> RightHand), bOutLeft set when Bone is the
+// left one of the two; Bone itself otherwise.
+FName MirroredBoneName(FName Bone, const TArray<FName>& Bones, bool* bOutLeft = nullptr);
 // Bone name -> number of vertices it influences.
 TSharedPtr<FJsonObject> BoneVertexCounts(const FSourceMesh& Mesh);
 // Morph targets the mesh renders that its source data lacks (Source read with morphs): a rebuild drops them.
