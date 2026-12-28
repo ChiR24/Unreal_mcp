@@ -27,6 +27,10 @@ bool FMcpAutoRigModularTest::RunTest(const FString& Parameters)
 	}
 	// The engine's own Finger module reads an empty array while its connectors are still to be joined, and logs it.
 	AddExpectedError(TEXT("out of bounds"), EAutomationExpectedErrorFlags::Contains, -1);
+	// UE 5.8 checks the state of a transform in two places, and the engine's Shoulder module trips both, once a session each: in the log
+	// and as a failure of the running test. 5.9 has no such check.
+	AddExpectedError(TEXT("LogOutputDevice"), EAutomationExpectedErrorFlags::Contains, -1);
+	AddExpectedError(TEXT("GetDirtyState\\(\\)|GetDirtyFlag"), EAutomationExpectedErrorFlags::Contains, -1);
 	const FString Path = TEXT("/Game/_McpScratch/CR_Modular_") + FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8);
 	const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
 	Payload->SetStringField(TEXT("action"), TEXT("assemble_modular_rig"));
