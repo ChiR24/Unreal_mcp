@@ -92,7 +92,7 @@ bool FMcpSaveLevelAsTest::RunTest(const FString& Parameters)
         if (bReady)
         {
             const FMcpCapturedResponse Said = Replies.End(Second);
-            TestTrue(TEXT("saved as another: ") + Said.Message, Said.bSuccess && Said.Message.Contains(First));
+            TestTrue(TEXT("saved as another: ") + Said.Message, Said.bSuccess && Said.Message.Contains(First) && Said.Result.IsValid() && Said.Result->GetBoolField(TEXT("saved")));
             TestEqual(TEXT("which is the open level"), LevelNowOpen()->GetPackage()->GetName(), Second);
             TestEqual(TEXT("with what the first had not saved"), Stones(), 1);
             const FString Third = Folder / TEXT("L_Third");

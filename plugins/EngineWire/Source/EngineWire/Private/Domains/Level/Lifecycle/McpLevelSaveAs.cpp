@@ -113,6 +113,7 @@ bool HandleSaveLevelAsAction(UEngineWireSubsystem& Subsystem, const FString& Req
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
       // savedAssetPath gives the receipt the new level's handle and change, as save answers it.
       Resp->SetStringField(TEXT("savedAssetPath"), SavePath);
+      Resp->SetBoolField(TEXT("saved"), true);
       const FString Said = FString::Printf(TEXT("Level saved as %s"), *SavePath);
       if (From.IsEmpty()) {
         Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true, Said, Resp, FString());

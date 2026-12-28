@@ -60,6 +60,7 @@ bool HandleSaveCurrentLevelAction(UEngineWireSubsystem& Subsystem, const FString
       FString LevelPath = World->GetOutermost()->GetName();
       // Names the level it saved, so the receipt has its handle and lists it as changed.
       Resp->SetStringField(TEXT("savedAssetPath"), LevelPath);
+      Resp->SetBoolField(TEXT("saved"), true);
       VerifyAssetExists(Resp, LevelPath);
       Subsystem.SendAutomationResponse(RequestingSocket, RequestId, true,
                              TEXT("Level saved"), Resp, FString());

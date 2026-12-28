@@ -58,6 +58,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     // levelName used to sit here and was never read; the save always acts on
     // the open level, which levelPath can pin and savePath can redirect.
     inputProps: { levelPath: P.openLevelPath, savePath: { ...P.savePath, description: 'Save the open level under this /Game path instead of in place (a save-as): the new level is open afterwards, and the old one stays as it was last saved. For a copy beside the level you go on working in, use export_level with destinationPath.' } },
+    outputProps: { saved: { type: 'boolean', description: 'True: the level\'s file holds it as it is now.' } },
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     exampleInput: { action: 'save', levelPath: '/Game/Maps/Demo' },
   }),
@@ -68,6 +69,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['No destination path is available.', 'A copy is wanted beside the level you go on working in: export_level with destinationPath.'],
     inputProps: { savePath: P.savePath, levelPath: P.openLevelPath },
     required: ['savePath'],
+    outputProps: { saved: { type: 'boolean', description: 'True: the level\'s file holds it as it is now.' } },
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     exampleInput: { action: 'save_as', savePath: '/Game/Maps/DemoCopy' },
   }),
@@ -78,6 +80,7 @@ export const LIFECYCLE_RECORDS: readonly CapabilityRecordSource[] = [
     whenNotToUse: ['Prefer the shorter save_as verb.'],
     inputProps: { savePath: P.savePath, levelPath: P.openLevelPath },
     required: ['savePath'],
+    outputProps: { saved: { type: 'boolean', description: 'True: the level\'s file holds it as it is now.' } },
     effect: 'write', behavior: { idempotency: 'idempotent' }, costLatency: 'interactive',
     exampleInput: { action: 'save_level_as', savePath: '/Game/Maps/DemoCopy' },
   }),
