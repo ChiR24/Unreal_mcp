@@ -163,6 +163,13 @@ FString McpTakeStepFields(const FString& Parent, const FString& Action, const TS
 		*FString::Join(Unread, TEXT(", ")), *FString::Join(Reads, TEXT(", ")));
 }
 
+// The choice of a family told by its old action: info "find_functions" is "functions". Empty for a choice, and for a word that is neither.
+FString McpChoiceOfAction(const FMcpCapabilityRecord& Record, const FString& Word)
+{
+	const FString* const Choice = Record.DispatchByActions.Contains(Word) ? nullptr : Record.DispatchByActions.FindKey(Word);
+	return Choice ? *Choice : FString();
+}
+
 // A listing asked for more rows than its page holds answers a full page: each says how many more there are. Refused, the same
 // question came again with the page's own size, 11 times in four days.
 static void TakeFullPage(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)
@@ -183,8 +190,14 @@ void McpInferParams(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonOb
 {
 	TakeNeighbourNames(Record, Params, Record.DispatchBySelector.IsEmpty() ? FString() : GetJsonStringField(Params, Record.DispatchBySelector));
 	TakeFullPage(Record, Params);
-	if (Record.DispatchBySelector.IsEmpty() || !Params.IsValid() || Params->HasField(Record.DispatchBySelector))
+	if (Record.DispatchBySelector.IsEmpty() || !Params.IsValid())
 	{
+		return;
+	}
+	if (Params->HasField(Record.DispatchBySelector))
+	{
+		const FString Choice = McpChoiceOfAction(Record, GetJsonStringField(Params, Record.DispatchBySelector));
+		if (!Choice.IsEmpty()) Params->SetStringField(Record.DispatchBySelector, Choice);
 		return;
 	}
 	// One of its choices, or the old name of one, under a name the contract has not got: inspect "find_functions" for info

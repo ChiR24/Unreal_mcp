@@ -149,7 +149,9 @@ FString WrongChoice(const FMcpCapabilityRecord& Record, const FString& Param, co
     {
         return FString::Printf(TEXT(":%s takes one of its words, in quotes (\"none\"); a bare none is null, which is no value."), *Param);
     }
-    const bool bFits = !Schema.IsValid() || !Value.IsValid() || Value->IsNull() || McpValidateAgainstCanonicalSchema(Value, Schema, Wrong);
+    FString Word;
+    const bool bOldName = Param == Record.DispatchBySelector && Value.IsValid() && Value->TryGetString(Word) && !McpChoiceOfAction(Record, Word).IsEmpty(); // the call takes it
+    const bool bFits = bOldName || !Schema.IsValid() || !Value.IsValid() || Value->IsNull() || McpValidateAgainstCanonicalSchema(Value, Schema, Wrong);
     if (bFits || Wrong.Reason != EMcpSchemaViolation::Enum)
     {
         return FString();

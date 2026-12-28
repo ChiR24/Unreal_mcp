@@ -66,6 +66,9 @@ FString McpTakeStepFields(const FString& Parent, const FString& Action, const TS
  */
 void McpInferParams(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params);
 
+/** The choice a family's selector has for Word, the old action of one of its members (find_functions: functions); empty for any other word. */
+FString McpChoiceOfAction(const FMcpCapabilityRecord& Record, const FString& Word);
+
 /** The selector values whose variants declare every sent parameter the variants do not all share; empty when the
  *  params name none of those. Two or more mean the params fit several variants: the refusal names them. */
 TArray<FString> McpFoldSelectorCandidates(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params);
