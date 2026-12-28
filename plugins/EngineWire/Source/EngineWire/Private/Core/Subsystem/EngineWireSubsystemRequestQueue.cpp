@@ -201,8 +201,8 @@ void UEngineWireSubsystem::ProcessPendingAutomationRequests()
         }
         // A call sent with options.afterPlay stays queued while Play holds it, and while a Live Coding patch goes in: the
         // engine marks nothing unsaved then, so its change would be lost. A script, or the start of Play, stays queued
-        // while another script runs.
-        const TArray<int32> Ready = McpPlaySession::ServableNow(
+        // while another script runs, and everything while that one has another level open than it found.
+        const TArray<int32> Ready = McpEditorCheckpoint::ScriptIsAway() ? TArray<int32>() : McpPlaySession::ServableNow(
             Calls, McpPlaySession::PlayHolds() || IsReloadActive(), McpEditorCheckpoint::OtherScriptRunning(FString()));
         TArray<FString> SessionKeys;
         for (const int32 Index : Ready)

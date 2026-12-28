@@ -1,4 +1,5 @@
 #include "Domains/Inspect/McpInspectShared.h"
+#include "Domains/Play/McpPlaySession.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
 
@@ -77,6 +78,7 @@ bool HandleInspectSettingsAction(
                 Resp->SetNumberField(TEXT("deltaTimeSeconds"), World->GetDeltaSeconds());
                 Resp->SetBoolField(TEXT("hasBegunPlay"), World->HasBegunPlay());
                 Resp->SetBoolField(TEXT("isPlayInEditor"), World->IsPlayInEditor());
+                if (World->IsPlayInEditor()) Resp->SetStringField(TEXT("play"), McpPlaySession::WhosePlay());
                 Resp->SetBoolField(TEXT("isPaused"), World->IsPaused());
                 if (AWorldSettings* WorldSettings = World->GetWorldSettings())
                 {

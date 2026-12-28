@@ -107,6 +107,8 @@ TArray<int32> ServableNow(const TArray<FQueuedCall>& Calls, bool bPlaying, bool 
 // For a call refused while Play runs: whose the running Play is and how it ends, a sentence. Caller is the refused call's
 // owner (McpCapabilityPrincipal::CallOwner) and Client its session (FMcpCapabilityPrincipal::Client). Any thread.
 FString WhosePlay(const FString& Caller, const FString& Client);
+// The same for the call being served; empty when no Play runs.
+FString WhosePlay();
 // Who a Play started by Client of App is to that caller: 1 itself, 0 somebody else, -1 for the same app when either gave
 // no word for its session, so it stays open. Several sessions of an app share one token, and each read "started by you".
 int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Caller, const FString& CallerClient);

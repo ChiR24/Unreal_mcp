@@ -14,6 +14,7 @@ struct FCheckpoint
     FString Caller;
     FString Run;        // a script's own point: its request, the only one whose steps a rollback undoes
     FString Label;
+    FName Level; // the one open when it opened
     FGuid Marker; // the live step on top at begin; invalid when the stack was empty
     // The live steps when the buffer last changed, and whether it was reset since begin with live steps in it: a point
     // that began on an empty stack has no marker to lose, so its rollback would undo nothing and say it succeeded.
@@ -39,6 +40,9 @@ bool HeldNow();
 // Whether a script other than Run (any caller's) runs under a point of its own. Scripts run one at a time: one waiting on
 // a step that answers later keeps its point, and another script's steps in the one history would block its rollback.
 bool OtherScriptRunning(const FString& Run);
+// Whether a script runs that has another level open than it found. A session that works in one level borrows the editor from another's
+// that way, and a call of theirs served between two of its steps would land in the wrong level without a word.
+bool ScriptIsAway();
 
 // Caller's open point, or null.
 FCheckpoint* FindPoint(const FString& Caller);

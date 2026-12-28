@@ -40,8 +40,9 @@ bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
 (control_actor.set_transform :transformMode "location" :actorName "DAILY_A" :location (list 0 0 300500))
 (let moved (control_actor.get_transform :actorName "DAILY_A"))
 (let seen (inspect.runtime_report :actorName "DAILY_A"))
+(let whose (manage_networking.get_sessions_info).sessionsInfo.play)
 (control_editor.play :control "stop")
-(return (list steps.steps (> (+ (* dx dx) (* dy dy)) 10000) walk.endedBecause moved.location.z (len seen.actors)))
+(return (list steps.steps (> (+ (* dx dx) (* dy dy)) 10000) walk.endedBecause moved.location.z (len seen.actors) (contains whose "This Play")))
 )"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
     {
@@ -53,7 +54,7 @@ bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
         const FString Read = Daily->Finish();
         if (!Daily->bOff)
         {
-            TestEqual(TEXT("three frames, a player who walks, an actor moved in the game"), Read, FString(TEXT("3 1 duration 300500 1")));
+            TestEqual(TEXT("three frames, a player who walks, an actor moved in the game, and whose Play it is"), Read, FString(TEXT("3 1 duration 300500 1 1")));
         }
         return true;
     }));

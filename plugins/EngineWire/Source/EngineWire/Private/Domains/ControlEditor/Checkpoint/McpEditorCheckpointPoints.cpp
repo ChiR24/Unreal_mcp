@@ -6,6 +6,8 @@
 #include "Core/Security/McpPrequeueGate.h"
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
+#include "Engine/World.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
@@ -22,6 +24,12 @@ constexpr int32 MaxListed = 200;
 TMap<FString, FCheckpoint> GPoints;
 FDelegateHandle GAddedHandle, GRemovedHandle, GPreSaveHandle, GSavedHandle, GDirtyHandle, GBufferHandle, GStateHandle;
 TWeakObjectPtr<UTransBuffer> GBuffer;
+
+FName LevelNow()
+{
+    const UWorld* const World = McpHandlerUtils::GetEditorWorld();
+    return World ? World->GetPackage()->GetFName() : NAME_None;
+}
 
 int32 LiveSteps(const UTransBuffer* Trans)
 {
@@ -212,10 +220,24 @@ bool OtherScriptRunning(const FString& Run)
     return false;
 }
 
+bool ScriptIsAway()
+{
+    const FName Now = LevelNow();
+    for (const TPair<FString, FCheckpoint>& Each : GPoints)
+    {
+        if (!Each.Value.Run.IsEmpty() && Each.Value.Level != Now)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 FCheckpoint& OpenPoint(const FString& Caller)
 {
     FCheckpoint& Point = GPoints.Add(Caller);
     Point.Caller = Caller;
+    Point.Level = LevelNow();
     for (TObjectIterator<UPackage> It; It; ++It)
     {
         if (It->IsDirty() && FPackageName::IsValidLongPackageName(It->GetName()) && !FPackageName::DoesPackageExist(It->GetName()))

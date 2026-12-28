@@ -1,6 +1,7 @@
 #include "Domains/Sessions/McpSessionsPrivate.h"
 #include "GameMapsSettings.h"
 
+#include "Domains/Play/McpPlaySession.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 
@@ -25,6 +26,10 @@ bool HandleGetSessionsInfo(
 
     bool bInPIE = McpHandlerUtils::IsPlaySessionRunning();
     SessionsInfo->SetBoolField(TEXT("inPlaySession"), bInPIE);
+    if (bInPIE)
+    {
+        SessionsInfo->SetStringField(TEXT("play"), McpPlaySession::WhosePlay());
+    }
     SessionsInfo->SetBoolField(TEXT("splitScreenEnabled"), GetDefault<UGameMapsSettings>()->bUseSplitscreen);
     // Whether the Play viewport is split now: that takes the setting, two players or more and no override turning it
     // off (UGameViewportClient::UpdateActiveSplitscreenType), so the player count alone said true with split screen off.

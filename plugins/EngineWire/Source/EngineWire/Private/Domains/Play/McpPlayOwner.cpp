@@ -241,6 +241,12 @@ int32 IsCallersPlay(const FString& App, const FString& Client, const FString& Ca
     return Client.IsEmpty() || CallerClient.IsEmpty() ? -1 : Client.Equals(CallerClient, ESearchCase::CaseSensitive) ? 1 : 0;
 }
 
+FString WhosePlay()
+{
+    const FMcpCapabilityPrincipal* const Asks = McpCapabilityPrincipal::ActiveRequestPrincipal();
+    return !McpHandlerUtils::IsPlaySessionRunning() ? FString() : WhosePlay(Asks ? McpCapabilityPrincipal::CallOwner(*Asks) : FString(), Asks ? Asks->Client : FString());
+}
+
 FString TheirPlay()
 {
     if (!McpHandlerUtils::IsPlaySessionRunning())

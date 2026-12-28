@@ -146,6 +146,9 @@ bool FMcpEditorCheckpointRunTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("an unrelated nontransactional edit also blocks it"), Point->Files.Unsafe.Contains(Package->GetFName()));
         Package->SetDirtyFlag(false);
         Package->MarkAsGarbage();
+        TestFalse(TEXT("a script in the level it found keeps nobody waiting"), McpEditorCheckpoint::ScriptIsAway());
+        const TGuardValue<FName> Borrowed(Point->Level, TEXT("/Game/SomebodyElsesLevel"));
+        TestTrue(TEXT("one that opened another does"), McpEditorCheckpoint::ScriptIsAway());
     }
     Step(Probe, TEXT("Own"), TEXT("checkpoint-run"));         // a step it ran in-process
     Step(Probe, TEXT("Later"), TEXT("checkpoint-run#step2")); // a step of it that answered later, in a bracket of its own
