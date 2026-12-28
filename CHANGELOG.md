@@ -78,6 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **References to actors by name** may be soft ones (a camera's `ActorToTrack`), also inside a structure. They were written as nothing, and the call said success; a name no actor has is refused now.
 - **Material nodes** (`add_material_node`) take lists and objects in `properties`, such as the grass types of a landscape's grass node. A shader error begins with what the compiler said, which stood behind the paths of its files, where an answer was cut off.
 - **Holes in a landscape** (layer `__LANDSCAPE_VISIBILITY__`) open its collision too where the landscape was made in the same session, and are refused over a material that cuts none. A search for "landscape hole" finds them.
+- **A post process in a box without collision** shows in the editor's viewport and never in Play (UE 5.8 on): `edit_scs` and `audit_placement` say so.
 - **Texts in scripts**: a list or an object joined to a text (`(+ "" row)`) was empty, and a filter that looked in it kept the wrong rows; it is its JSON.
 - **`(try ...)` in scripts** also takes a value that cannot be counted or gone over, such as `(len row.code)` of a row without code.
 - **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone, and an asset the script had made stayed without its values, unsaid. Undone components leave their names free: the next `A` became `A_1`. `edit_scs` warns when it gives another name.

@@ -76,7 +76,8 @@ TSharedPtr<FJsonObject> IssueToJson(const FPartIssue& Issue);
 
 // Adds a sentence for each Focus part attached to a parent scaled unevenly in the world: the part takes that scale
 // too, so its size and offsets are stretched the same way. And one naming the mesh parts the Blueprint hides when it
-// is built, which are not judged: a rider hidden by a construction script had its legs through its mount unseen.
+// is built, which are not judged: a rider hidden by a construction script had its legs through its mount unseen. And one for a
+// post process in a shape without collision, which nobody sees in Play.
 void NoteParts(AActor* Actor, const TSet<FString>& Focus, TArray<FString>& OutNotes);
 
 // What an edit's reply tells of an audit: a row for each of the worst eight findings that are not slight, one sentence for the parts

@@ -9,6 +9,7 @@
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Blueprint.h"
@@ -64,6 +65,19 @@ void NoteParts(AActor* Actor, const TSet<FString>& Focus, TArray<FString>& OutNo
     for (const USceneComponent* Component : Components)
     {
         const USceneComponent* Parent = Component ? Component->GetAttachParent() : nullptr;
+#if MCP_HAS_POSTPROCESS_ASKS_BODY
+        // Who stands in the shape a post process works in is asked of its collision body. The editor's viewport gives it one all the same, so
+        // the look was there and never in Play: it took a session an hour.
+        const UPostProcessComponent* Look = Cast<UPostProcessComponent>(Component);
+        const UPrimitiveComponent* Around = Cast<UPrimitiveComponent>(Parent);
+        if (Look && !Look->bUnbound && Around && Around->GetCollisionEnabled() == ECollisionEnabled::NoCollision &&
+            (Focus.Num() == 0 || Focus.Contains(Look->GetName()) || Focus.Contains(Around->GetName())))
+        {
+            OutNotes.Add(FString::Printf(TEXT("'%s' shows in the editor's viewport and never in Play: the engine asks the collision of '%s' who stands in it, "
+                "and with NoCollision there is none. Give it CollisionEnabled QueryOnly (every channel may stay on Ignore), or the post process bUnbound."),
+                *Look->GetName(), *Around->GetName()));
+        }
+#endif
         if (!Parent || !Focus.Contains(Component->GetName()) || Component->IsUsingAbsoluteScale())
         {
             continue;
