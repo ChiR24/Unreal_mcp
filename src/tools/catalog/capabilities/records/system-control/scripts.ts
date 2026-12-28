@@ -36,7 +36,7 @@ export const SCRIPT_RECORDS: readonly CapabilityRecordSource[] = [
     },
     required: ['script'],
     outputProps: {
-      steps: { type: 'array', items: { type: 'string' }, description: 'One line per call of the script, in the order first run: "line N capability ok" ("ok x25" when a loop ran it that often), or "line N capability CODE: message" for the call that stopped the script and for one that failed inside a (try ...).' },
+      steps: { type: 'array', items: { type: 'string' }, description: 'One line per call of the script, in the order first run: "line N capability ok" ("ok x25" when a loop ran it that often), or "line N capability CODE: message" for the call that stopped the script and for one that failed inside a (try ...). A script that returned a value lists only calls that failed; its message says how many ran.' },
       returned: { type: ['string', 'number', 'boolean', 'array', 'object', 'null'], description: 'The value of (return ...), when the script returned one.' },
       imageBase64: { type: 'string', description: 'The picture in what the script returned (a screenshot, a sheet of those it took), sent as an image.' },
       mimeType: { type: 'string', description: 'Of that picture.' },
@@ -50,7 +50,6 @@ export const SCRIPT_RECORDS: readonly CapabilityRecordSource[] = [
       notUndone: { type: 'array', items: { type: 'string' }, description: 'On a failure: the assets a step changed without leaving an undo step (not every capability records one; a direct call of such a one answers undo reasonCode NO_UNDO_STEP), as packages. The rollback does not reach them: they stay as the script left them, rolledBack is false, and they are the ones to read back or put right by hand.' },
       filesNotUndone: { type: 'array', items: { type: 'string' }, description: 'On a failure: packages whose file still holds what the script had saved, while the editor holds them undone or undone in part (an imported mesh stays, the collision set after it goes back; a level the script saved). control_editor.save_all with these assetPaths writes what the editor holds; closing the editor without saving keeps the files.' },
     },
-    outputRequired: ['steps'],
     effect: 'destructive',
     // A step that asks for consent is refused unless destructive names it (McpScriptPolicy.cpp), so a script that names
     // none can do nothing that direct calls without consent could not. The metadata audit (C2) makes this one exception.
@@ -65,7 +64,6 @@ export const SCRIPT_RECORDS: readonly CapabilityRecordSource[] = [
     exampleOutput: {
       success: true,
       message: 'The script ran 2 step(s).',
-      steps: ['line 1 control_actor.list ok', 'line 4 control_actor.set_transform ok'],
       returned: 2,
     },
   }),

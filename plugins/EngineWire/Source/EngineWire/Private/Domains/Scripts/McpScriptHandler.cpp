@@ -222,11 +222,10 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     const FRunner& Runner = Run.Runner;
     const FString& RequestId = Run.RequestId;
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
-    Result->SetArrayField(TEXT("steps"), McpHandlerUtils::ToJsonStringArray(StepRows(Runner.Steps)));
-    if (Runner.Warnings.Num() > 0)
-    {
-        Result->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray(Runner.Warnings));
-    }
+    // One that returned what it was asked for lists only the steps that failed: a tenth of its replies was "ok", line after line.
+    const TArray<FString> Rows = StepRows(bRan && Runner.Returned.IsValid() ? Runner.Steps.FilterByPredicate([](const FStep& Step) { return !Step.bSuccess; }) : Runner.Steps);
+    if (Rows.Num() > 0) { Result->SetArrayField(TEXT("steps"), McpHandlerUtils::ToJsonStringArray(Rows)); }
+    if (Runner.Warnings.Num() > 0) { Result->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray(Runner.Warnings)); }
     // Kept as asked, never what lies outside the caller's paths: that goes back whatever was asked.
     const bool bKept = !bRan && Run.bKeep && !McpWriteBarrier::Breached(RequestId);
     if ((bRan || bKept) && Runner.Changed.Num() > 0) { Result->SetArrayField(TEXT("changedPackages"), McpHandlerUtils::ToJsonStringArray(TSet<FString>(Runner.Changed).Array())); }

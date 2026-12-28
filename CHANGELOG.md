@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Colours of one material** on Nanite, skeletal or instanced meshes go on sharing its shaders (UE 5.8 on). Nineteen instances put on two meshes compiled nineteen sets, and were left unsaved. An imported figure's materials are flagged before the engine draws it, for its morph targets too, and saved with it.
 - **Modular rigs** (`assemble_modular_rig`) take 15 seconds for a whole mannequin with its fingers, where they took 39.
 - **Saving a level under another name** (`manage_level` `save` with `savePath`) opens the new one, as the editor's Save As does. The old one stayed open, and what was meant for the new level went into it. `export_level` makes a copy beside the level you go on working in.
+- **A script that returns a value** lists only the calls that failed (`steps`). The list of all of them came with every answer, and could push the value out of a small `maxReplyChars`.
 
 </details>
 

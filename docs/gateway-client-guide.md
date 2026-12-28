@@ -597,6 +597,7 @@ it answers the moment the task ends), `cancel_task` takes the call back while it
 
 `(for c r.actors ...)`, `(if ...)`, `(expect "...")` in the language above, `(wait 2)` (seconds of the running game, or of the clock where none runs) and `(return ...)` do the rest.
 
+- **What it answers.** `returned` holds the value of `(return ...)`, and the message how many calls ran. `steps` lists the calls that failed inside a `(try ...)`; a script that returns nothing, or stops, lists all of them.
 - **Checked first.** The whole script is checked before anything runs (capability ids, each call's parameters against its contract, names bound before use).
 - **Reading a step.** Its field is read by its name wherever the reply holds it (`r.count` finds `r.details.count`, and the other way round), also straight off the call (`(control_actor.list :limit 5).actors`), and its text as `r.message`. A field the reply left out reads as null, or as an empty list, if the capability declares it or another row of the same list has it (the `staticMesh` of a component without a mesh). Any other missing field stops the script; `(try r.field value)` takes the value instead.
 - **Rows from a file.** What is too much to send goes as JSON into `Saved/Imports`, and the script reads it with its numbers: `(for row (system_control.read_output_file :path "Saved/Imports/rows.json" :asJson true).data ...)`.
