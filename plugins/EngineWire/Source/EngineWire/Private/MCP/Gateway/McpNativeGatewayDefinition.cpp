@@ -34,7 +34,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 			TEXT("Filter search results by declared behavior effect."))
 		.String(TEXT("tool"), TEXT("Exact parent tool name from describe or nextCall. Use alone to browse its actions, or with action to select one."))
 		.String(TEXT("action"), TEXT("Exact action name copied from a describe response or a nextCall. For configure, this is a manage_tools action."))
-		.String(TEXT("param"), TEXT("Use with describe plus capability (or tool and action) for one parameter's schema and a fresh consentGrant if the capability or this parameter requires consent."))
+		.String(TEXT("param"), TEXT("Use with describe plus capability (or tool and action) for one parameter's schema, or several (\"inputs, judge\"), and a fresh consentGrant if the capability or this parameter requires consent."))
 		.OpenObject(TEXT("params"), TEXT("Parameters for execute or configure: an object whose keys are exactly the parameter names describe listed for this action, with the same casing. Never include action or subAction here."))
 		.ClosedObject(TEXT("consent"),
 			TEXT("For execute only. When the capability or a parameter needs consent, copy capability, acknowledge "

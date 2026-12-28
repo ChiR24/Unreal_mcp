@@ -247,6 +247,10 @@ TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
 	}
 
 	const TArray<FString> Names = ParameterNames(Record->InputSchema);
+	if (Input.bHasParam && Input.Param.Contains(TEXT(",")))
+	{
+		return McpDescribeSeveralParameters(Input, Store, IsToolEnabled);
+	}
 	if (Input.bHasParam)
 	{
 		const FString Param = McpDeclaredName(*Record, Input.Param); // query for searchText, as execute takes it

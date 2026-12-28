@@ -57,6 +57,18 @@ bool FMcpDescribeFamilyTest::RunTest(const FString& Parameters)
 	FString Meant;
 	McpGatewayDescribeCapability(One, Store, [](const FString&) { return true; })->TryGetStringField(TEXT("param"), Meant);
 	TestEqual(TEXT("a parameter asked for by the name execute takes for it is described"), Meant, FString(TEXT("searchText")));
+	One.Param = TEXT("searchText, limit, noSuchThing");
+	const TSharedPtr<FJsonObject> Several = McpGatewayDescribeCapability(One, Store, [](const FString&) { return true; });
+	const TArray<TSharedPtr<FJsonValue>>* Told = nullptr;
+	if (TestTrue(TEXT("several are described in one reply"), Several->TryGetArrayField(TEXT("parameters"), Told) && Told->Num() == 3))
+	{
+		TestTrue(TEXT("each with its schema"), (*Told)[0]->AsObject()->HasField(TEXT("schema")) && (*Told)[1]->AsObject()->GetStringField(TEXT("param")) == TEXT("limit"));
+		TestTrue(TEXT("one that is not there says so in its place"), (*Told)[2]->AsObject()->HasField(TEXT("error")));
+		TestTrue(TEXT("what they share is told once"), Several->HasField(TEXT("capability")) && !(*Told)[0]->AsObject()->HasField(TEXT("capability")));
+	}
+	One.Param = TEXT(",");
+	const TSharedPtr<FJsonObject> None = McpGatewayDescribeCapability(One, Store, [](const FString&) { return true; });
+	TestTrue(TEXT("a comma alone is told the names there are"), None.IsValid() && None->HasField(TEXT("availableParameters")));
 	int32 Indexed = 0;
 	int32 KeptWhole = 0; // over the limit, and whole all the same: an index of it is no shorter
 	int32 Before = 0;

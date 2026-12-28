@@ -27,6 +27,9 @@ TSharedPtr<FJsonObject> McpGatewayDescribeBrowse(
 /** describe { tool }: the parent's action names and a browse call, the whole list unless the caller sent limit. */
 TSharedPtr<FJsonObject> McpGatewayToolSummary(
 	const FString& Tool, const TArray<FString>& Actions, const FMcpDiscoveryQuery& Input, bool bEnabled);
+/** describe { capability, param "a, b" }: each named parameter as a describe of it alone answers, in one reply (Describe/McpNativeGatewayDescribeSeveral.cpp). */
+TSharedPtr<FJsonObject> McpDescribeSeveralParameters(const FMcpDiscoveryQuery& Input, const FMcpCapabilityStore& Store,
+	FMcpToolEnabledPredicate IsToolEnabled);
 /** Copy of a capability input schema without the `action` envelope key. */
 TSharedPtr<FJsonObject> McpStripActionFromInputSchema(const TSharedPtr<FJsonObject>& Schema);
 TSharedPtr<FJsonObject> McpGatewayDescribeCapability(
