@@ -38,6 +38,19 @@ const UObject *McpNaniteDrawnBy(const UMeshComponent &Component) {
 template <typename TMesh> auto McpNaniteCount(const TMesh &Mesh, int) -> decltype(Mesh.GetNumNaniteTriangles()) { return Mesh.GetNumNaniteTriangles(); }
 template <typename TMesh> int32 McpNaniteCount(const TMesh &, long) { return 0; }
 
+// Leaves and grass keep their area as they get small, where Nanite thins them out: "Preserve Area" of the mesh editor, a choice of a shape
+// from UE 5.7 on and a switch before. True where that changes the settings; an engine without either has nothing to set.
+bool McpNaniteKeepArea(FMeshNaniteSettings &Settings) {
+  FProperty *const Shape = FMeshNaniteSettings::StaticStruct()->FindPropertyByName(TEXT("ShapePreservation"));
+  FProperty *const Kept = Shape ? Shape : FMeshNaniteSettings::StaticStruct()->FindPropertyByName(TEXT("bPreserveArea"));
+  if (!Kept) return false;
+  FString Before, After, Error;
+  MCP_PROPERTY_EXPORT_TEXT(Kept, Before, Kept->ContainerPtrToValuePtr<void>(&Settings), nullptr, nullptr, PPF_None);
+  ApplyJsonValueToProperty(&Settings, Kept, Shape ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueString>(TEXT("PreserveArea"))) : MakeShared<FJsonValueBoolean>(true), Error);
+  MCP_PROPERTY_EXPORT_TEXT(Kept, After, Kept->ContainerPtrToValuePtr<void>(&Settings), nullptr, nullptr, PPF_None);
+  return Before != After;
+}
+
 // Nanite moves a mesh by its bones: morph targets, cloth and mesh deformers are not run on it.
 FString McpNaniteStandsStill(const UObject *Mesh) {
   const USkeletalMesh *Moving = Cast<USkeletalMesh>(Mesh);
@@ -145,8 +158,11 @@ FString McpAssetNanite::WhyNot(UObject *Mesh) {
   return Slot.IsEmpty() ? Slot : Slot + TEXT(" It was left without Nanite; give the slot an opaque or masked material first (process_asset process=mesh_materials), or keep it so.");
 }
 
-void McpAssetNanite::Switch(UObject *Mesh, bool bOn) {
-  if (FMeshNaniteSettings *Settings = SettingsOf(Mesh)) Settings->bEnabled = bOn && WhyNot(Mesh).IsEmpty();
+void McpAssetNanite::Switch(UObject *Mesh, int32 Wanted) {
+  FMeshNaniteSettings *const Settings = SettingsOf(Mesh);
+  if (!Settings) return;
+  Settings->bEnabled = Wanted != 0 && WhyNot(Mesh).IsEmpty();
+  if (Wanted == KeepingArea) McpNaniteKeepArea(*Settings);
 }
 
 TArray<TSharedPtr<FJsonValue>> McpAssetNanite::SaveUsage(const McpMaterialUsage::FEnsured &Usage) {
@@ -174,7 +190,8 @@ void McpAssetNanite::ForImport(const TArray<UObject *> &Imported, int32 Wanted, 
       continue;
     }
     const bool bWant = Wanted != 0 && Unfit.IsEmpty();
-    if (bWant != bOn) Build(Object, bWant, TOptional<float>());
+    const bool bKeeps = bWant && Wanted == KeepingArea && McpNaniteKeepArea(*SettingsOf(Object)); // new only here where no pipeline set it: an FBX
+    if (bWant != bOn || bKeeps) Build(Object, bWant, TOptional<float>());
     if (bWant) {
       SaveUsage(GiveUsage(Object));
       Warn(Object, Result);

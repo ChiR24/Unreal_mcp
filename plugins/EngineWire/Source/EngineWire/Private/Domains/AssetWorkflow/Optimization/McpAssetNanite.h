@@ -31,8 +31,11 @@ FString Undrawn(UObject* Mesh);
 /** Undrawn's, as the reason why Mesh was left without Nanite. */
 FString WhyNot(UObject* Mesh);
 
+/** An import's nanite: INDEX_NONE as the importer leaves it, 0 off, 1 on, and this one on with the area of leaves kept (preserveArea). */
+inline constexpr int32 KeepingArea = 2;
+
 /** Sets the switch alone, on a mesh that is still to be built (an import's); off where WhyNot has a reason. Not a mesh: nothing. */
-void Switch(UObject* Mesh, bool bOn);
+void Switch(UObject* Mesh, int32 Wanted);
 
 /** Writes the switch, and the share of the triangles Nanite keeps (0 to 1) when it is set, and builds the mesh again:
  *  before that they do nothing. Not saved. */
@@ -44,7 +47,7 @@ void Warn(const UObject* Mesh, const TSharedPtr<FJsonObject>& Told);
 /** Saves the materials GiveUsage gave the flag: the packages saved. */
 TArray<TSharedPtr<FJsonValue>> SaveUsage(const McpMaterialUsage::FEnsured& Usage);
 
-/** asset.import's nanite for each mesh of Imported: 1 on, 0 off, INDEX_NONE as the importer left it, of which a dense mesh
- *  without it is told. One the import's pipeline has not set before the mesh was built (UMcpImportNamesPipeline) is built again. */
+/** asset.import's nanite for each mesh of Imported (Wanted as above); of one left as it came, a dense mesh without it is told.
+ *  One the import's pipeline has not set before the mesh was built (UMcpImportNamesPipeline) is built again. */
 void ForImport(const TArray<UObject*>& Imported, int32 Wanted, const TSharedPtr<FJsonObject>& Result);
 } // namespace McpAssetNanite

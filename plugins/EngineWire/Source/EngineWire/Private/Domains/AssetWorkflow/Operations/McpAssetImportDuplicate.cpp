@@ -94,7 +94,8 @@ bool UEngineWireSubsystem::HandleImportAsset(
   const bool bOverwrite = GetJsonBoolField(Payload, TEXT("overwrite"), false);
   // Declared and never read: an imported asset stayed an unsaved package.
   const bool bSave = GetJsonBoolField(Payload, TEXT("save"), true);
-  const int32 Nanite = !Payload->HasField(TEXT("nanite")) ? INDEX_NONE : GetJsonBoolField(Payload, TEXT("nanite"), true) ? 1 : 0;
+  const bool bArea = GetJsonBoolField(Payload, TEXT("preserveArea"), false);
+  const int32 Nanite = !Payload->HasField(TEXT("nanite")) && !bArea ? INDEX_NONE : !GetJsonBoolField(Payload, TEXT("nanite"), true) ? 0 : bArea ? McpAssetNanite::KeepingArea : 1;
 
   const FString Collision = GetJsonStringField(Payload, TEXT("collisionType")).ToLower();
   if (!Collision.IsEmpty() && !McpMeshCollision::IsType(Collision)) {

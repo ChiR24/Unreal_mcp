@@ -68,7 +68,7 @@ FString McpLeaningPlate(bool bPainted = false)
 
 // A file imported over a mesh that computes its normals, as convert_to_static_mesh once left every mesh: the file's normals
 // are the ones drawn, where the engine keeps that mesh's build settings and computes them away. Its Nanite, off there, is on
-// as the call asks. And its import notes hold nothing, over which the engine's importer closed the editor.
+// and keeps the area of leaves, as the call asks. And its import notes hold nothing, over which the engine's importer closed the editor.
 bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
 {
     if (!McpRequireIsolatedTest(*this)) return false;
@@ -87,7 +87,7 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
     There->SetAssetImportData(NewObject<UInterchangeAssetImportData>(There));
     const TSharedRef<int32> Builds = MakeShared<int32>(0);
     There->OnPostMeshBuild().AddLambda([Builds](UStaticMesh*) { ++*Builds; });
-    Daily->Start(TEXT(R"((let made (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true :nanite true))
+    Daily->Start(TEXT(R"((let made (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true :preserveArea true))
 (let seen (inspect.inspect_object :objectKind "mesh" :objectPath made.assetPath))
 (return (list made.assetPath made.mesh.triangles seen.naniteTriangleCount (len made.mesh.materials) made.mesh.collisionShapes (if (> made.mesh.size.x 0) "sized" "flat"))))"), {TEXT("asset.import")});
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, Builds, From = FPlatformTime::Seconds()]() -> bool
@@ -112,7 +112,9 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
             }
             TestFalse(TEXT("the mesh computes none from now on"), Mesh->GetSourceModel(0).BuildSettings.bRecomputeNormals);
             TestTrue(TEXT("it has the Nanite the call asked for"), MCP_STATIC_MESH_NANITE_ENABLED(Mesh));
-            AddInfo(FString::Printf(TEXT("built %d time(s)"), *Builds));
+            FString Settings;
+            FMeshNaniteSettings::StaticStruct()->ExportText(Settings, &MCP_STATIC_MESH_NANITE_SETTINGS(Mesh), nullptr, nullptr, PPF_None, nullptr);
+            TestTrue(FString::Printf(TEXT("which keeps the area of its leaves, built %d time(s): %s"), *Builds, *Settings), !Settings.Contains(TEXT("Preserv")) || (Settings.Contains(TEXT("PreserveArea")) && !Settings.Contains(TEXT("bPreserveArea=False"))));
             {
                 const McpMeshCollision::FBeforeImport Shapes(Mesh);
                 Mesh->GetBodySetup()->AggGeom.SphereElems.AddDefaulted(); // as the importer adds a shape out of the file

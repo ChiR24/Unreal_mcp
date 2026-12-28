@@ -289,7 +289,7 @@ void UMcpImportNamesPipeline::ExecutePostFactoryPipeline(const UInterchangeBaseN
     UStaticMesh* Mesh = Cast<UStaticMesh>(CreatedAsset);
     if (Nanite != INDEX_NONE)
     {
-        McpAssetNanite::Switch(CreatedAsset, Nanite != 0);
+        McpAssetNanite::Switch(CreatedAsset, Nanite);
     }
     McpMeshMaterials::GiveUsages(CreatedAsset); // before the importer draws a figure for its physics asset, and flags each instance by itself
     const UInterchangeBaseNode* Node = Mesh && BaseNodeContainer ? BaseNodeContainer->GetNode(NodeKey) : nullptr;

@@ -77,7 +77,7 @@ public:
     UPROPERTY()
     bool bOverwrite = false;
 
-    /** The call's nanite: 1 on, 0 off, INDEX_NONE as the importer has it (on for a new mesh, one written over as it was). */
+    /** The call's nanite, as McpAssetNanite::Switch takes it, INDEX_NONE as the importer has it (on for a new mesh, one written over as it was). */
     UPROPERTY()
     int32 Nanite = INDEX_NONE;
 
