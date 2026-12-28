@@ -75,6 +75,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **UE 5.9**: `McpAddBlendSample` widens an axis itself, as the new controller refuses a sample beyond it, and `McpBlendSamplePlace` puts one on the grid of an axis that snaps. The toon look's shader works out its places before each lookup: the engine looks among the words of the call for the picture it reads. `EDITOR_SHUTDOWN_PIE` is recognised, where the event has become a reference.
 - **Textures edited in place** (`LoadSourceTexture`): a build still running is finished before the pixels change.
 - **Bridge switch** (`McpSwitchPluginBridges`): a bridge's project reference is limited to the Editor target, and an enable reads the plugin list again first.
+- **Plugin state** (`McpDescribePluginState`): the running editor's switch and the project file's reference are two fields, written in one place for both reads.
 - **Compiling** on every engine version, one file at a time: the headers some files left to their neighbours (hit result, material domain, channel proxy, the constants UE 5.0 lacks), a constant read in a lambda (`McpTextEdits.cpp`), code clang never reaches (`McpFileAccess.cpp`).
 
 ## [0.6.1-beta-d] - 2026-12-25

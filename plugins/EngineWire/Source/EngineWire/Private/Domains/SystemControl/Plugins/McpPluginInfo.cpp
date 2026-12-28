@@ -60,7 +60,7 @@ TSharedPtr<FJsonObject> PluginInfoRow(const IPlugin& Plugin)
 	Row->SetNumberField(TEXT("version"), D.Version);
 	Row->SetStringField(TEXT("createdBy"), D.CreatedBy);
 	Row->SetStringField(TEXT("docsURL"), D.DocsURL);
-	Row->SetBoolField(TEXT("enabled"), Plugin.IsEnabled());
+	McpSystemControlHandlers::McpDescribePluginState(Plugin, *Row);
 	Row->SetStringField(TEXT("enabledByDefault"), PluginInfoDefault(D.EnabledByDefault));
 	Row->SetStringField(TEXT("type"), PluginInfoType(Plugin.GetType()));
 	Row->SetBoolField(TEXT("beta"), D.bIsBetaVersion);

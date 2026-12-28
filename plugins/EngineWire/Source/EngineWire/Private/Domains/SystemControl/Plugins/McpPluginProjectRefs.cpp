@@ -31,6 +31,24 @@ const FPluginReferenceDescriptor* BridgeLead(const IPlugin& Plugin)
 }
 } // namespace
 
+void McpDescribePluginState(const IPlugin& Plugin, FJsonObject& Row)
+{
+	Row.SetBoolField(TEXT("enabled"), Plugin.IsEnabled());
+	const FProjectDescriptor* Project = IProjectManager::Get().GetCurrentProject();
+	const FPluginReferenceDescriptor* Ref = Project ? Project->Plugins.FindByPredicate(
+		[&Plugin](const FPluginReferenceDescriptor& Each) { return Each.Name == Plugin.GetName(); }) : nullptr;
+	if (Ref)
+	{
+		Row.SetBoolField(TEXT("projectEnabled"), Ref->bEnabled);
+		if (Ref->TargetAllowList.Num() > 0)
+		{
+			TArray<FString> Names;
+			for (const EBuildTargetType Target : Ref->TargetAllowList) Names.Add(LexToString(Target));
+			Row.SetArrayField(TEXT("projectTargets"), McpHandlerUtils::ToJsonStringArray(Names));
+		}
+	}
+}
+
 bool McpSaveProjectDescriptor(FProjectDescriptor& Descriptor, FString& OutError)
 {
 	const FString ProjectFile = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());

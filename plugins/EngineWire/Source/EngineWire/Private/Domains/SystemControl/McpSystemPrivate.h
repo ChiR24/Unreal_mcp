@@ -32,8 +32,10 @@ void McpWatchMaterialUsage(bool bWatch);
 // Saves Descriptor as the project file, reads it back, then has the editor load it (the editor keeps its own copy of
 // the file and writes that copy back on its next plugin change). The read-back comes first: LoadProjectFile opens a
 // modal dialog for a file that does not load. False with OutError when the save or the read-back fails.
-// McpSystemPlugins.cpp.
+// Plugins/McpPluginProjectRefs.cpp.
 bool McpSaveProjectDescriptor(FProjectDescriptor& Descriptor, FString& OutError);
+// The running editor and the direct .uproject reference are different observations, not a prediction of dependencies.
+void McpDescribePluginState(const IPlugin& Plugin, FJsonObject& Row);
 // Writes the project's reference to PluginName as enabled for Targets (every target when empty), adding the reference
 // when the project file has none, then reloads the project: the editor keeps its own copy of the file and writes that
 // copy back on its next plugin change. The engine's SetPluginEnabled cannot do this: it drops a reference that matches

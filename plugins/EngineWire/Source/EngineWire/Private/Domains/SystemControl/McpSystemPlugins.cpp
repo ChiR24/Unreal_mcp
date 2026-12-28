@@ -82,13 +82,13 @@ bool McpSendPluginReference(UEngineWireSubsystem* Self, const FString& RequestId
 			*Plugin.GetMountedAssetPath())}));
 	}
 	// This editor loads plugins at startup only, so it changes only when its own target is added or dropped.
-	Result->SetBoolField(TEXT("restartRequired"), (bChanged && Plugin.IsEnabled() != bInEditor) || Bridges.Switched.Num() > 0);
+	Result->SetBoolField(TEXT("restartRequired"), Plugin.IsEnabled() != bInEditor || Bridges.Switched.Num() > 0);
 	const FString Message = Names.Num() > 0
 		? FString::Printf(TEXT("Plugin '%s' is %s enabled for %s targets only; a build for any other target%s leaves "
 			"it out."), *Plugin.GetName(), bChanged ? TEXT("now") : TEXT("already"), *FString::Join(Names, TEXT(", ")),
 			Targets.Contains(EBuildTargetType::Game) ? TEXT("") : TEXT(", a packaged game among them,"))
-		: FString::Printf(TEXT("Plugin '%s' was on only because another plugin needs it; the project file now enables "
-			"it itself, so it stays on without that plugin."), *Plugin.GetName());
+		: FString::Printf(TEXT("Plugin '%s' is %s enabled in the project file with no target allow-list."),
+			*Plugin.GetName(), bChanged ? TEXT("now") : TEXT("already"));
 	Self->SendAutomationResponse(Socket, RequestId, true, Message + BridgeNote, Result);
 	return true;
 }
@@ -97,7 +97,7 @@ TSharedPtr<FJsonObject> DescribePlugin(const TSharedRef<IPlugin>& Plugin)
 {
 	TSharedPtr<FJsonObject> Entry = MakeShared<FJsonObject>();
 	Entry->SetStringField(TEXT("name"), Plugin->GetName());
-	Entry->SetBoolField(TEXT("enabled"), Plugin->IsEnabled());
+	McpSystemControlHandlers::McpDescribePluginState(*Plugin, *Entry);
 	Entry->SetBoolField(TEXT("canContainContent"), Plugin->CanContainContent());
 	const FPluginDescriptor& Descriptor = Plugin->GetDescriptor();
 	Entry->SetStringField(TEXT("friendlyName"), Descriptor.FriendlyName);
@@ -134,9 +134,10 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
       if (bEnabledOnly && !Plugin->IsEnabled()) {
         continue;
       }
-      if (!Filter.IsEmpty() &&
-          !Plugin->GetName().Contains(Filter) &&
-          !Plugin->GetDescriptor().Category.Contains(Filter)) {
+      const FPluginDescriptor& Descriptor = Plugin->GetDescriptor();
+      if (!Filter.IsEmpty() && !Plugin->GetName().Contains(Filter) &&
+          !Descriptor.FriendlyName.Contains(Filter) && !Descriptor.Category.Contains(Filter) &&
+          !Descriptor.Description.Contains(Filter)) {
         continue;
       }
       Plugins.Add(MakeShared<FJsonValueObject>(DescribePlugin(Plugin)));

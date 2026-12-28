@@ -18,20 +18,26 @@ import { buildCoreRecord } from '../core/builder.js';
 
 const GROUP = { parentTool: 'system_control', domain: 'project', family: 'plugin' } as const;
 
+const pluginState = {
+  enabled: { type: 'boolean', description: 'Enabled in the running editor, not necessarily what the project file requests.' },
+  projectEnabled: { type: 'boolean', description: 'Enabled flag of the direct .uproject reference, absent if none. A change may need a restart. Defaults, target filters and dependencies can also affect loading.' },
+  projectTargets: { type: 'array', items: { type: 'string' }, description: 'Target allow-list on that reference, omitted when empty.' },
+} as const;
+
 export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
   buildCoreRecord({
     ...GROUP,
     action: 'list_plugins',
     topics: ['which are enabled', 'installed', 'content path'],
-    summary: 'List every plugin discovered by this editor with its enabled state, category, version and mounted content path; enabledOnly and filter (name or category) narrow the list.',
+    summary: 'List installed plugins with their running editor state and direct project references, category, version and content path. Filter by name, display name, category or description, or by enabledOnly.',
     whenToUse: [
       'A capability or migrated asset needs a plugin and its enabled state must be checked first.',
       'The mounted content root of a plugin is needed in order to list the assets it ships.',
     ],
     whenNotToUse: ['Project content is being enumerated (use manage_asset list).'],
     inputProps: {
-      filter: { type: 'string', description: 'Case-insensitive substring; a plugin is listed when its name or its category contains it.' },
-      enabledOnly: { type: 'boolean', description: 'Return only plugins currently enabled for this project.' },
+      filter: { type: 'string', description: 'Case-insensitive substring of the .uplugin name, display name, category or description. For example, Motion Design finds Avalanche.' },
+      enabledOnly: { type: 'boolean', description: 'Return only plugins enabled in the running editor.' },
     },
     outputProps: {
       plugins: {
@@ -42,7 +48,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
           additionalProperties: false,
           properties: {
             name: { type: 'string', description: 'Plugin name — the .uplugin file name, and the value enable_plugin expects.' },
-            enabled: { type: 'boolean', description: 'Enabled for this project.' },
+            ...pluginState,
             canContainContent: { type: 'boolean', description: 'Plugin declares a Content directory.' },
             friendlyName: { type: 'string', description: 'Display name from the descriptor.' },
             category: { type: 'string', description: 'Descriptor category, as grouped in the Plugins browser.' },
@@ -69,7 +75,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       'An asset path starts with a plugin mount (/SomePlugin/...) and its plugin, version or author is needed.',
       'Which modules or other plugins a plugin brings in must be known before enabling it.',
     ],
-    whenNotToUse: ['Every plugin is to be listed or searched by name or category (use list_plugins).'],
+    whenNotToUse: ['To search by name, display name, category or description use list_plugins.'],
     inputProps: {
       pluginName: { type: 'string', description: 'Plugin name as list_plugins reports it (the .uplugin name, not the friendly name).' },
       assetPath: { type: 'string', description: 'An asset or folder path (/SomePlugin/Meshes/SM_Rock): the plugin that mounts its first segment is read.' },
@@ -84,7 +90,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       version: { type: 'number', description: 'Version number.' },
       createdBy: { type: 'string', description: 'Author.' },
       docsURL: { type: 'string', description: 'Documentation link, often empty.' },
-      enabled: { type: 'boolean', description: 'Enabled for this project now.' },
+      ...pluginState,
       enabledByDefault: { type: 'string', enum: ['enabled', 'disabled', 'unspecified'], description: 'What the descriptor asks for when a project does not say.' },
       type: { type: 'string', enum: ['engine', 'enterprise', 'project', 'external', 'mod'], description: 'Where the plugin is installed; one create_plugin made this session reads external until the editor restarts.' },
       beta: { type: 'boolean', description: 'Marked beta.' },
@@ -170,7 +176,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       'The editor asks at every start to update the project file because a plugin reference was written by hand: enabling that plugin again writes the reference as the editor would.',
     ],
     whenNotToUse: [
-      'The plugin is not installed at all — list_plugins returns NOT_FOUND and this cannot download it.',
+      'The plugin is not installed at all — list_plugins gives no matching row and enable_plugin returns NOT_FOUND. It does not download plugins.',
       'The effect is needed within the current session; this takes effect only after a restart.',
     ],
     inputProps: {
