@@ -73,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`(try ...)` in scripts** also takes a value that cannot be counted or gone over, such as `(len row.code)` of a row without code.
 - **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone, and an asset the script had made stayed without its values, unsaid. Undone components leave their names free: the next `A` became `A_1`. `edit_scs` warns when it gives another name.
 - **Imports** to `/Game/Art/Farm.SM_Stump` put `SM_Stump` into the folder `Farm`. They made an asset `Farm` beside it.
+- **The path of an imported picture or sound**: `/Game/Textures/T_Sand` for `T_Sand.png` is the texture. It was taken for a folder, and the texture was `T_Sand/T_Sand`.
 - **Imports after a delete**: a model whose materials had been deleted from the folder in the same session failed with `IMPORT_INCOMPLETE`.
 - **Imports over a model** leave it the file's collision, or what it had where the file has none: the old shape stayed around the new model, unseen, and a model without collision got one back.
 - **`reimport`** of an asset its file holds nothing for is refused with the reason (`REIMPORT_FAILED`). The rows called it reimported and saved.

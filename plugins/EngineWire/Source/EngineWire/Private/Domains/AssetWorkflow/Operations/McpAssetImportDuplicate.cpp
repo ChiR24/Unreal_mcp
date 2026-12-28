@@ -151,9 +151,11 @@ bool UEngineWireSubsystem::HandleImportAsset(
   // Sanitize DestName: UE asset names cannot contain spaces or dots
   DestName.ReplaceInline(TEXT(" "), TEXT("_"));
   DestName.ReplaceInline(TEXT("."), TEXT("_"));
-  // An animation take alone is one asset, so /Game/Anims/A_Run for A_Run.fbx names it; taken for a folder it made
-  // A_Run/A_Run. A folder that is there stays one.
-  if (Rig.TakesAlone() && FPaths::GetCleanFilename(DestPath).Equals(DestName, ESearchCase::IgnoreCase) &&
+  // What is one asset is named by a path that ends in the file's own name: /Game/Anims/A_Run for A_Run.fbx, a take alone, and
+  // /Game/Textures/T_Sand for T_Sand.png. Taken for a folder it made T_Sand/T_Sand, and the next call found no T_Sand. A model can
+  // want a folder of its own, and a folder that is there stays one.
+  const bool bModel = FString(TEXT(" fbx obj glb gltf usd usda usdc usdz abc ")).Contains(TEXT(" ") + FPaths::GetExtension(SourcePath) + TEXT(" "));
+  if ((Rig.TakesAlone() || !bModel) && FPaths::GetCleanFilename(DestPath).Equals(DestName, ESearchCase::IgnoreCase) &&
       !UEditorAssetLibrary::DoesDirectoryExist(DestPath)) {
     DestPath = FPaths::GetPath(DestPath);
   }

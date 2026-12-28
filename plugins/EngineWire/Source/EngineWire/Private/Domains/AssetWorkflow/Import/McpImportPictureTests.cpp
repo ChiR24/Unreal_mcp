@@ -25,7 +25,8 @@ bool FMcpImportPictureTest::RunTest(const FString& Parameters)
     const FString File = FPaths::ProjectSavedDir() / TEXT("T_") + Daily->Name + TEXT(".png");
     TestTrue(TEXT("the picture is written"), FFileHelper::SaveArrayToFile(Png, *File));
     Daily->Start(TEXT(R"((let mask (asset.import :sourcePath "Saved/T_DAILY.png" :destinationPath "/Game/DAILY/T_DAILY.T_DAILY" :compressionSettings "Masks"))
-(return (list mask.compressionSettings mask.saved (try (asset.import :sourcePath "Saved/T_DAILY.png" :destinationPath "/Game/DAILY/T_Other.T_Other" :compressionSettings "Maskes") "refused"))))"));
+(let plain (asset.import :sourcePath "Saved/T_DAILY.png" :destinationPath "/Game/DAILY/Sub/T_DAILY"))
+(return (list mask.compressionSettings mask.saved plain.assetPath (try (asset.import :sourcePath "Saved/T_DAILY.png" :destinationPath "/Game/DAILY/T_Other.T_Other" :compressionSettings "Maskes") "refused"))))"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, File, From = FPlatformTime::Seconds()]() -> bool
     {
         if (!Daily->IsDone() && FPlatformTime::Seconds() < From + 60.0)
@@ -36,8 +37,8 @@ bool FMcpImportPictureTest::RunTest(const FString& Parameters)
         const FString Said = Daily->Finish();
         IFileManager::Get().Delete(*File, false, true, true);
         const UTexture2D* const Mask = Daily->Asset<UTexture2D>(TEXT("T_"));
-        TestTrue(TEXT("it is a mask, without sRGB, and saved as one; a word that is none is refused: ") + Said,
-                 Daily->bOff || (Said == TEXT("TC_Masks 1 refused") && Mask && Mask->CompressionSettings == TC_Masks && !Mask->SRGB && !Mask->GetOutermost()->IsDirty()));
+        TestTrue(TEXT("it is a mask, without sRGB, and saved as one; its name behind a folder is no folder; a word that is no setting is refused: ") + Said,
+                 Daily->bOff || (Said == FString::Printf(TEXT("TC_Masks 1 /Game/%s/Sub/T_%s refused"), *Daily->Name, *Daily->Name) && Mask && Mask->CompressionSettings == TC_Masks && !Mask->SRGB && !Mask->GetOutermost()->IsDirty()));
         return true;
     }));
     return true;
