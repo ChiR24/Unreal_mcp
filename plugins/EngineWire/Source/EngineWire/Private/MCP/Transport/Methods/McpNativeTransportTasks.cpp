@@ -7,6 +7,7 @@
 // a lighting build, a UBT run) is stopped, and a step that cannot be interrupted is never reported stopped.
 
 #include "MCP/Transport/McpNativeTransportPrivate.h"
+#include "Core/Requests/McpInflightLedger.h"
 #include "MCP/Protocol/McpModernRequest.h"
 #include "MCP/Tasks/McpTaskWire.h"
 #include "Domains/Play/McpPlaySession.h"
@@ -31,9 +32,20 @@ FString FMcpNativeTransport::WorkOf(const FString& RequestId) const
 		return TEXT("playing (Play In Editor), and this call waits for that to end, as its options.afterPlay asks");
 	}
 	const FString Work = EngineWire::DescribeEditorWork(RequestId);
-	if (!Work.IsEmpty() || bAfterPlay)
+	if (!Work.IsEmpty())
 	{
-		return !Work.IsEmpty() ? Work : FString(TEXT("no longer playing, and this call runs within 15 s: the user, whose Play it was, may start again at once"));
+		return Work;
+	}
+	if (bAfterPlay && McpPlaySession::TheirsJustEnded())
+	{
+		return TEXT("no longer playing, and this call runs within 15 s: the user, whose Play it was, may start again at once");
+	}
+	// Between two turns of a call that answers later: a script or a change sent meanwhile waits for a running script to end.
+	FString Open;
+	double Seconds = 0.0;
+	if (Subsystem && Subsystem->IsAutomationRequestWaiting(RequestId) && FMcpInflightLedger::Get().NewestWaiting(Open, Seconds))
+	{
+		return FString::Printf(TEXT("busy with %s, a call sent %.0f s ago that answers once it is done"), *Open, Seconds);
 	}
 	// The handler returned and its work goes on outside it: what it last reported.
 	FScopeLock Lock(&SSEConnectionsMutex);

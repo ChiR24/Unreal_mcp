@@ -92,6 +92,8 @@ void RunAfterPlay(const FString& RequestId, bool bWait = true);
 bool RunsAfterPlay(const FString& RequestId);
 // Whether those calls wait on: while Play runs, and for some seconds after one that no call started. Game thread.
 bool PlayHolds();
+// Whether a Play that no call started was there within those seconds. Any thread.
+bool TheirsJustEnded();
 // A queued call, as ServableNow judges it: its request, and whether it runs a script or starts Play.
 struct FQueuedCall
 {

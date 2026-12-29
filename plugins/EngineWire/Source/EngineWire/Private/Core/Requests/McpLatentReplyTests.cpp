@@ -15,6 +15,7 @@ namespace
 struct FLatentSeen
 {
     FString Own, Step, Other, Lookalike;
+    FString OwnWork, OthersWork, StepsWork; // what the editor is said to do, to each of them
     bool bOtherInside = false;
     bool bLookalikeInside = false;
 };
@@ -38,6 +39,8 @@ bool FMcpLatentReplyCallerTest::RunTest(const FString&)
     McpPrequeueGate::RememberRequestPrincipal(TEXT("latent-open"), FMcpCapabilityPrincipal());
     McpPrequeueGate::RememberStepPrincipal(TEXT("latent-open#step2"), TEXT("latent-open"), FMcpCapabilityPrincipal());
     Bridge->RunLatentReply(TEXT("latent-open"), TEXT("latent test"), [Bridge, Seen, Open]() {
+        Seen->OwnWork = EngineWire::DescribeEditorWork(TEXT("latent-open"));
+        Seen->OthersWork = EngineWire::DescribeEditorWork(TEXT("latent-other"));
         Bridge->RunLatentReply(TEXT("latent-open"), TEXT("latent test"), [Seen, Open]() { Seen->Own = Open(); });
         Bridge->RunLatentReply(TEXT("latent-open#step2"), TEXT("latent test"), [Seen, Open]() { Seen->Step = Open(); });
         Bridge->RunLatentReply(TEXT("latent-other"), TEXT("latent test"), [Seen, Open]() { Seen->Other = Open(); });
@@ -45,8 +48,13 @@ bool FMcpLatentReplyCallerTest::RunTest(const FString&)
         Seen->bOtherInside = !Seen->Other.IsEmpty();
         Seen->bLookalikeInside = !Seen->Lookalike.IsEmpty();
     });
+    Bridge->RunLatentReply(TEXT("latent-open#step2"), TEXT("latent step"), [Seen]() { Seen->StepsWork = EngineWire::DescribeEditorWork(TEXT("latent-open")); });
     McpPrequeueGate::ForgetRequestPrincipal(TEXT("latent-open#step2"));
     McpPrequeueGate::ForgetRequestPrincipal(TEXT("latent-open"));
+    TestTrue(TEXT("late work is told to its caller: ") + Seen->OwnWork, Seen->OwnWork.StartsWith(TEXT("working on latent test for ")));
+    TestTrue(TEXT("and to one that waits for it: ") + Seen->OthersWork, Seen->OthersWork.StartsWith(TEXT("busy with latent test for ")));
+    TestFalse(TEXT("a script's own step is told by the script: ") + Seen->StepsWork, Seen->StepsWork.Contains(TEXT("latent step")));
+    TestFalse(TEXT("and none once it is done"), EngineWire::DescribeEditorWork(TEXT("latent-other")).Contains(TEXT("latent")));
     TestEqual(TEXT("the open request's own work runs at once, in its brackets"), Seen->Own, FString(TEXT("latent-open")));
     TestEqual(TEXT("so does a step of it"), Seen->Step, FString(TEXT("latent-open")));
     TestFalse(TEXT("another request's work does not run inside them"), Seen->bOtherInside);

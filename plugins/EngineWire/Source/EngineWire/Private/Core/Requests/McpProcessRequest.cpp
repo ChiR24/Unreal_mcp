@@ -5,6 +5,7 @@
 #include "Core/Requests/McpInflightLedger.h"
 #include "Core/Requests/McpSaveValidationScope.h"
 #include "Core/Requests/McpUndoLedger.h"
+#include "Core/Requests/McpLateReply.h"
 #include "Core/Security/McpPrequeueGate.h"
 #include "Core/Security/McpReplyScope.h"
 #include "Core/Security/McpResolvedPaths.h"
@@ -39,7 +40,7 @@ namespace EngineWire
     static double GInFlightProgressTime = 0.0;
     static float GInFlightPercent = -1.0f;
     static FString GInFlightProgress;
-    static void SetInFlightAction(const FString& InRequestId, const FString& InAction)
+    void SetInFlightAction(const FString& InRequestId, const FString& InAction)
     {
         FScopeLock Lock(&GInFlightActionCS);
         GInFlightAction = InAction;
@@ -68,7 +69,8 @@ namespace EngineWire
         FString Work;
         {
             FScopeLock Lock(&GInFlightActionCS);
-            if (!GInFlightAction.IsEmpty())
+            // A step of the asker's own script: its script's last report says which.
+            if (!GInFlightAction.IsEmpty() && !McpPrequeueGate::IsStepRequest(GInFlightRequestId, ForRequestId))
             {
                 const bool bOwn = !ForRequestId.IsEmpty() && ForRequestId == GInFlightRequestId;
                 Work = FString::Printf(TEXT("%s %s for %.0f s"), bOwn ? TEXT("working on") : TEXT("busy with"),

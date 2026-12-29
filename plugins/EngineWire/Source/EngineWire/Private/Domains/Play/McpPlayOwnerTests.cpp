@@ -174,7 +174,7 @@ bool FMcpHeldThePlayerTest::RunTest(const FString& Parameters)
             return false;
         }
         TestTrue(TEXT("until they ask for its end"), FMcpResponseCaptureRegistry::Get().End(Asked).bSuccess && !McpHandlerUtils::IsPlaySessionRunning());
-        TestTrue(TEXT("and for a moment longer: they may start it again"), McpPlaySession::PlayHolds());
+        TestTrue(TEXT("and for a moment longer: they may start it again"), McpPlaySession::PlayHolds() && McpPlaySession::TheirsJustEnded());
         return true;
     }));
     return true;

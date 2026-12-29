@@ -63,6 +63,7 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   McpChangeWatch::Begin(RequestId);
   McpUndoLedger::Begin(RequestId);
   McpChangeJournal::BeginRequest(RequestId, Action);
+  EngineWire::SetInFlightAction(RequestId, Action); // an import held the editor for minutes, and a call that waited was told of a Play
   {
     // As for a dispatch: judged whole before its reply goes, and the watch ends before the reply is sent (Flush), so the
     // reply knows whether this work was given the level open in the editor (McpWriteBarrier::ExplainWithheld).
@@ -80,6 +81,7 @@ void UEngineWireSubsystem::RunLatentReply(const FString &RequestId, const FStrin
   McpChangeWatch::End();
   McpUndoLedger::End();
   McpChangeJournal::EndRequest();
+  EngineWire::SetInFlightAction(FString(), FString());
   bProcessingAutomationRequest = false;
 }
 

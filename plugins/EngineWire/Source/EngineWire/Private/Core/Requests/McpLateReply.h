@@ -9,3 +9,9 @@
 // checks on the actors they changed, and changedPackages, which the reply judges (McpValidateDelta). The engine's warnings and the
 // undo steps carry over by themselves (UEngineWireSubsystem::RunLatentReply). Called inside the bracket, after the writes.
 ENGINEWIRE_API void McpKeepForLaterReply(const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
+
+namespace EngineWire
+{
+// What the editor works on from now, for whoever asks off the game thread (DescribeEditorWork); an empty Action: nothing.
+void SetInFlightAction(const FString& RequestId, const FString& Action);
+}
