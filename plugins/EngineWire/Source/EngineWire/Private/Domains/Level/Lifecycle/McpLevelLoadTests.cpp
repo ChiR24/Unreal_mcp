@@ -3,22 +3,30 @@
 #include "Safety/McpSafeOperationsMapLoad.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/StaticMeshComponent.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "EditorLevelUtils.h"
 #include "Engine/LevelStreamingAlwaysLoaded.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetCreation.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsUnload.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "HAL/FileManager.h"
+#include "LevelEditorViewport.h"
 #include "Misc/Guid.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 #include "Safety/McpSafeOperationsFolderDelete.h"
+#include "Safety/McpSafeOperationsLevelSave.h"
 #include "Testing/McpIsolatedTest.h"
+#include "UObject/PackageReload.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpOpenSublevelTest, "EngineWire.Level.OpenSublevel", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpSaveLevelAsTest, "EngineWire.Level.SaveAs", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLevelMeshesTest, "EngineWire.Level.MeshesReadAgain", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
 {
@@ -104,6 +112,94 @@ bool FMcpSaveLevelAsTest::RunTest(const FString& Parameters)
             TestTrue(TEXT("the first opens"), McpSafeOperations::McpSafeLoadMap(First));
             TestEqual(TEXT("as it was last saved"), Stones(), 0);
         }
+        TestTrue(TEXT("back to the level from before"), PutBackAndClear(Before, Folder));
+        return true;
+    }));
+    return true;
+}
+
+// The meshes of a saved level are read again in one sweep: the level is closed for it and opened again, the view where it was. One after
+// the other, as the engine reads them, 77 models held a game's editor for over three minutes. With unsaved changes the level stays open.
+bool FMcpLevelMeshesTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    if (!McpRequireIsolatedTest(*this)) return false;
+    struct FSeen
+    {
+        TArray<TWeakObjectPtr<UStaticMesh>> Meshes;
+        FDelegateHandle Counts;
+        int32 OneByOne = 0, Resolution = 0;
+    };
+    const TSharedRef<FSeen> Seen = MakeShared<FSeen>();
+    Seen->Counts = FCoreUObjectDelegates::OnPackageReloaded.AddLambda([Seen](const EPackageReloadPhase Phase, FPackageReloadedEvent*) { Seen->OneByOne += Phase == EPackageReloadPhase::PrePackageLoad; });
+    const FString Before = LevelNowOpen()->GetPackage()->GetName();
+    const FString Folder = TEXT("/Game/McpReadAgain_") + FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8), Level = Folder / TEXT("L_Read");
+    const FVector Eye(1234.0, 567.0, 89.0);
+    const auto View = []() -> FLevelEditorViewportClient*
+    {
+        const TArray<FLevelEditorViewportClient*> Views = McpHandlerUtils::GetLevelViewportClients();
+        return Views.Num() > 0 ? Views[0] : nullptr;
+    };
+    const auto ReadAgain = [Folder](const FString& Id)
+    {
+        const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+        Payload->SetStringField(TEXT("action"), TEXT("reload_assets"));
+        Payload->SetStringField(TEXT("folderPath"), Folder);
+        UEngineWireSubsystem* const Bridge = GEditor->GetEditorSubsystem<UEngineWireSubsystem>();
+        const auto Call = [&] { Bridge->RunHandlerInProcess(Id, TEXT("manage_asset"), Payload, nullptr); };
+        FMcpResponseCaptureRegistry::Get().Begin(Id, false);
+        Bridge->IsProcessingAutomationRequest() ? Call() : Bridge->RunLatentReply(Id, TEXT("manage_asset reload_assets"), Call);
+    };
+    bool bReady = MakeLevelFile(Level) && McpSafeOperations::McpSafeLoadMap(Level);
+    for (int32 At = 0; bReady && At < 5; ++At)
+    {
+        const FString Name = FString::Printf(TEXT("SM_%d"), At);
+        UStaticMesh* const Mesh = DuplicateObject<UStaticMesh>(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone")), McpCreatePackageOrNull(Folder / Name), *Name);
+        Mesh->SetFlags(RF_Public | RF_Standalone);
+        bReady = McpSafeOperations::McpSafeAssetSave(Mesh);
+        if (At < 4) LevelNowOpen()->SpawnActor<AStaticMeshActor>()->GetStaticMeshComponent()->SetStaticMesh(Mesh); // the last is worn by none
+        Seen->Resolution = Mesh->GetLightMapResolution();
+        Mesh->SetLightMapResolution(Seen->Resolution + 64); // in the editor alone, not in the file
+        Seen->Meshes.Add(Mesh);
+    }
+    bReady = bReady && McpSafeOperations::McpSafeLevelSave(LevelNowOpen()->PersistentLevel, Level);
+    if (TestTrue(TEXT("a saved level wears four of five meshes"), bReady))
+    {
+        if (View()) View()->SetViewLocation(Eye);
+        ReadAgain(Level);
+    }
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Seen, Before, Folder, Level, Eye, View, ReadAgain, bReady, Until = FPlatformTime::Seconds() + 60.0]() -> bool
+    {
+        FMcpResponseCaptureRegistry& Replies = FMcpResponseCaptureRegistry::Get();
+        if (bReady && !Replies.HasReply(Level) && FPlatformTime::Seconds() < Until)
+        {
+            return false;
+        }
+        if (bReady)
+        {
+            const FMcpCapturedResponse Said = Replies.End(Level);
+            TestTrue(TEXT("all five are read again: ") + Said.Message, Said.bSuccess && McpHandlerUtils::GetStringArrayField(Said.Result, TEXT("reloaded")).Num() == 5);
+            TestEqual(TEXT("none by the engine, which goes over every object for each"), Seen->OneByOne, 0);
+            TestEqual(TEXT("the level is open again"), LevelNowOpen()->GetPackage()->GetName(), Level);
+            TestFalse(TEXT("what the editor held is gone"), Seen->Meshes.ContainsByPredicate([](const TWeakObjectPtr<UStaticMesh>& Each) { return Each.IsValid(); }));
+            int32 Worn = 0;
+            for (TActorIterator<AStaticMeshActor> It(LevelNowOpen()); It; ++It)
+            {
+                const UStaticMesh* const Mesh = It->GetStaticMeshComponent()->GetStaticMesh();
+                Worn += Mesh && Mesh->GetLightMapResolution() == Seen->Resolution;
+            }
+            TestEqual(TEXT("and its actors wear what the files hold"), Worn, 4);
+            TestNull(TEXT("what nothing uses is not read"), FindObject<UStaticMesh>(nullptr, *(Folder / TEXT("SM_4.SM_4"))));
+            TestTrue(TEXT("the view is where it was"), !View() || View()->GetViewLocation().Equals(Eye, 1.0));
+
+            UWorld* const Open = LevelNowOpen();
+            Open->GetPackage()->SetDirtyFlag(true);
+            ReadAgain(Folder);
+            const FMcpCapturedResponse Slow = Replies.End(Folder);
+            TestTrue(TEXT("with unsaved changes the level stays open: ") + Slow.Message, Slow.bSuccess && LevelNowOpen() == Open && Seen->OneByOne == 4);
+            Open->GetPackage()->SetDirtyFlag(false);
+        }
+        FCoreUObjectDelegates::OnPackageReloaded.Remove(Seen->Counts);
         TestTrue(TEXT("back to the level from before"), PutBackAndClear(Before, Folder));
         return true;
     }));

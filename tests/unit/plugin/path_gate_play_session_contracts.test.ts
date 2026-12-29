@@ -92,6 +92,7 @@ const ALLOWED: Record<string, { calls: string[]; actions?: string[]; why?: strin
   [`${EW}Domains/LevelStructure/McpLevelStructureLevelCreation.cpp`]: {
     calls: ['loadMap'], actions: ['manage_level_structure create_level'],
   },
+  [`${EW}Domains/AssetWorkflow/Optimization/McpAssetUnload.cpp`]: { calls: ['loadMap'], why: 'refuses PIE_ACTIVE while Play runs' },
   [`${EW}Domains/AssetWorkflow/Rename/McpAssetFolderMove.cpp`]: { calls: ['loadMap'], why: 'refuses PIE_ACTIVE while Play runs' },
   [`${EW}Domains/Lighting/McpLightingLevelBootstrap.cpp`]: { calls: ['loadMap'], why: 'refuses PIE_ACTIVE while Play runs' },
   [`${EW}Domains/LevelStructure/McpLevelStructureHlodBuild.cpp`]: { calls: ['loadMap'], why: 'refuses PIE_ACTIVE while Play runs' },

@@ -212,7 +212,7 @@ export const ASSET_QUERY_RECORDS: readonly CapabilityRecordSource[] = [
   ),
 
   r('reload_assets', 'asset', 'Read assets again from their files in place of what the editor holds, as the Content Browser\'s Reload does; what uses them wears the ones read. Unsaved changes are dropped only with discardUnsaved (DIRTY_PACKAGES otherwise). The engine clears the undo history with it and compiles the Blueprints that use them.',
-    schema({ folderPath: str('Reload what is loaded under this folder, subfolders included.'), assetPaths: arr('The assets to reload.'), discardUnsaved: bool('Drop their unsaved changes; without it an asset that has some refuses the call.') }, [], ['assetPaths', 'folderPath']),
+    schema({ folderPath: str('Reload what is loaded under this folder, subfolders included. For more than three assets the open level is closed and opened again, where it is saved and no asset is open in its editor: seconds in all. With the level open the editor reads one after the other, two to three seconds each, and does nothing else.'), assetPaths: arr('The assets to reload.'), discardUnsaved: bool('Drop their unsaved changes; without it an asset that has some refuses the call.') }, [], ['assetPaths', 'folderPath']),
     schema({
       success: bool('Operation succeeded.'),
       reloaded: arr('The assets read again. One that was not loaded is not listed: its file is what is read next.'),

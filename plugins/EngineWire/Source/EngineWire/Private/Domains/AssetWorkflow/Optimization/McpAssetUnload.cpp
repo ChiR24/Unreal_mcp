@@ -5,15 +5,22 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetBulkSelection.h"
+#include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
 #include "Foundation/Diagnostics/McpLowMemory.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsUnload.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Safety/McpSafeOperationsAssetClassification.h"
+#include "Safety/McpSafeOperationsMapLoad.h"
 
+#include "Algo/Transform.h"
 #include "AssetCompilingManager.h"
 #include "Editor.h"
 #include "Editor/Transactor.h"
+#include "FileHelpers.h"
+#include "LevelEditorViewport.h"
 #include "PackageTools.h"
 #include "Subsystems/AssetEditorSubsystem.h"
 #include "UObject/UObjectHash.h"
@@ -28,17 +35,23 @@ UObject* LoadedAsset(const FString& Package)
     return Found ? FindObject<UObject>(Found, *FPackageName::GetShortName(Package)) : nullptr;
 }
 
+// Other assets and actors are made of a class.
+bool HoldsClass(const UPackage& Package)
+{
+    bool bClass = false;
+    ForEachObjectWithPackage(&Package, [&bClass](UObject* Object) { bClass |= Object->IsA<UClass>(); return !bClass; });
+    return bClass;
+}
+
 // Why Asset is kept without asking who uses it; empty when it may go.
 FString WhyKept(UObject& Asset)
 {
     UPackage* const Package = Asset.GetPackage();
-    bool bClass = false;
-    ForEachObjectWithPackage(Package, [&bClass](UObject* Object) { bClass |= Object->IsA<UClass>(); return !bClass; });
     UAssetEditorSubsystem* const Editors = GEditor->GetEditorSubsystem<UAssetEditorSubsystem>();
     return Package->IsDirty() ? TEXT("it has unsaved changes")
         : McpSafeOperations::IsEngineContentPackage(Package->GetName()) ? TEXT("it is engine content")
         : Package->ContainsMap() ? TEXT("it is a level")
-        : bClass ? TEXT("it holds a class, which other assets and actors are made of")
+        : HoldsClass(*Package) ? TEXT("it holds a class, which other assets and actors are made of")
         : Editors && Editors->FindEditorsForAsset(&Asset).Num() > 0 ? TEXT("it is open in its editor")
         : TEXT("");
 }
@@ -68,6 +81,72 @@ double GivenBack(uint64 Held)
     FMemory::Trim();
     const uint64 Now = McpLowMemory::EditorHolds();
     return Now < Held ? FMath::RoundToDouble(static_cast<double>(Held - Now) / (1024.0 * 1024.0)) : 0.0;
+}
+
+// The open level, closed for a while. It comes back from its file and with no asset open in an editor, so it is closed only where
+// nothing is lost by that, and not for a caller held to paths, who does not answer for it.
+struct FClosedLevel
+{
+    FString Name; // empty: it was left open
+    TMap<FLevelEditorViewportClient*, TTuple<FVector, FRotator, float>> Views;
+    bool bGameView = false;
+
+    static bool MayClose()
+    {
+        const UWorld* const World = McpHandlerUtils::GetEditorWorld();
+        TArray<UPackage*> Unsaved;
+        FEditorFileUtils::GetDirtyWorldPackages(Unsaved);
+        return World && Unsaved.Num() == 0 && FPackageName::DoesPackageExist(World->GetPackage()->GetName()) &&
+            GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->GetAllEditedAssets().Num() == 0 && !McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
+    }
+
+    void Close()
+    {
+        for (FLevelEditorViewportClient* const Client : McpHandlerUtils::GetLevelViewportClients())
+        {
+            Views.Add(Client, MakeTuple(Client->GetViewLocation(), Client->GetViewRotation(), float(Client->GetOrthoZoom())));
+        }
+        const FEditorViewportClient* const Active = GetActiveEditorViewportClientForMcp();
+        bGameView = Active && Active->IsInGameView();
+        const FString Open = McpHandlerUtils::GetEditorWorld()->GetPackage()->GetName();
+        Name = UEditorLoadingAndSavingUtils::NewBlankMap(false) ? Open : FString();
+    }
+
+    bool Reopen() const
+    {
+        const bool bOpen = McpSafeOperations::McpSafeLoadMap(Name);
+        for (FLevelEditorViewportClient* const Client : McpHandlerUtils::GetLevelViewportClients())
+        {
+            if (const TTuple<FVector, FRotator, float>* const View = Views.Find(Client))
+            {
+                Client->SetViewLocation(View->Get<0>());
+                Client->SetViewRotation(View->Get<1>());
+                Client->SetOrthoZoom(View->Get<2>());
+            }
+        }
+        return bOpen;
+    }
+};
+
+TArray<UPackage*> StillLoaded(const TArray<FString>& Names)
+{
+    TArray<UPackage*> Loaded;
+    for (const FString& Name : Names)
+    {
+        if (const UObject* const Asset = LoadedAsset(Name)) Loaded.Add(Asset->GetPackage());
+    }
+    return Loaded;
+}
+
+// Lets go of every asset of Names that nothing uses, in one sweep. A class stays, for the engine to put its successor in its place.
+void Sweep(const TArray<FString>& Names)
+{
+    TArray<UPackage*> Idle = StillLoaded(Names);
+    Idle.RemoveAll([](const UPackage* Package) { return HoldsClass(*Package); });
+    TArray<UObject*> Assets; // one still being built cannot go
+    Algo::Transform(Idle, Assets, [](const UPackage* Package) { return LoadedAsset(Package->GetName()); });
+    MCP_FINISH_COMPILATION_FOR_OBJECTS(FAssetCompilingManager::Get(), Assets);
+    McpHandlerUtils::UnloadUnused(Idle);
 }
 } // namespace
 
@@ -127,6 +206,9 @@ bool HandleUnload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
 // The Content Browser's Reload. A script stopped after an import over a mesh leaves the mesh half undone in the editor and whole in
 // its file. Here what the file holds takes its place, for whatever uses it too. And of a mesh imported in this session the editor
 // keeps the source it saved, 200 to 400 bytes a triangle, until the mesh is read again: that goes, for one the level uses as well.
+// The engine reads one package after the other, and for each goes over every object the editor holds: two to three seconds a model,
+// and 77 of them held it for over three minutes. With the level closed most of them are used by nothing and go in one sweep; what the level draws is
+// read as it opens again.
 bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
     TArray<FString> Paths;
@@ -178,21 +260,38 @@ bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
         return true;
     }
     const uint64 Held = McpLowMemory::EditorHolds();
+    const double Begun = FPlatformTime::Seconds();
+    FClosedLevel Level;
+    if (Packages.Num() > 3 && FClosedLevel::MayClose())
+    {
+        Level.Close(); // which collects garbage: from here on the packages are what is found by their names
+        if (!Level.Name.IsEmpty()) Sweep(Names);
+        Packages = StillLoaded(Names);
+    }
     FText Error;
     const bool bRead = Packages.Num() == 0 || UPackageTools::ReloadPackages(Packages, Error, EReloadPackagesInteractionMode::AssumePositive);
+    const bool bOpen = Level.Name.IsEmpty() || Level.Reopen();
     TArray<UObject*> Now; // while a mesh loads what it draws, it holds more than it will
-    for (const FString& Name : Names)
-    {
-        if (UObject* const Asset = LoadedAsset(Name)) Now.Add(Asset);
-    }
+    Algo::Transform(StillLoaded(Names), Now, [](const UPackage* Package) { return LoadedAsset(Package->GetName()); });
     MCP_FINISH_COMPILATION_FOR_OBJECTS(FAssetCompilingManager::Get(), Now);
     const double Freed = GivenBack(Held);
     Result->SetArrayField(TEXT("reloaded"), McpHandlerUtils::ToJsonStringArray(bRead ? Names : TArray<FString>()));
     Result->SetNumberField(TEXT("freedMegabytes"), Freed);
-    Bridge->SendAutomationResponse(Socket, RequestId, bRead, !bRead ? TEXT("The editor could not read them again: ") + Error.ToString()
+    if (bRead && bOpen && !Level.Name.IsEmpty())
+    {
+        McpReplyWhenLevelSettles(Bridge, Socket, RequestId, FString::Printf(TEXT("Read %d asset(s) again from their files, %.0f MB given back. The level was closed for it and is open again; the undo history is cleared."),
+            Names.Num(), Freed), Result, Level.bGameView);
+        return true;
+    }
+    if (const double Took = FPlatformTime::Seconds() - Begun; Took > 10.0 && !McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
+    {
+        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("The editor did nothing else for %.0f s: with the level open it reads one asset after the other. It closes the level for it, and takes seconds, where the level is saved (manage_level save) and no asset is open in its editor."), Took));
+    }
+    Bridge->SendAutomationResponse(Socket, RequestId, bRead && bOpen, !bOpen ? FString::Printf(TEXT("%s was closed for it and did not open again: manage_level load opens it."), *Level.Name)
+        : !bRead ? TEXT("The editor could not read them again: ") + Error.ToString()
         : Names.Num() == 0 ? FString(TEXT("None of these assets is loaded: their files are what is read next."))
         : FString::Printf(TEXT("Read %d asset(s) again from their files, %.0f MB given back. The engine cleared the undo history with it."), Names.Num(), Freed),
-        Result, bRead ? FString() : FString(TEXT("RELOAD_FAILED")));
+        Result, !bOpen ? FString(TEXT("LEVEL_NOT_REOPENED")) : bRead ? FString() : FString(TEXT("RELOAD_FAILED")));
     return true;
 }
 } // namespace McpAssetUnload
