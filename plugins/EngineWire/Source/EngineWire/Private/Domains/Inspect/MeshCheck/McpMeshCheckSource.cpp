@@ -227,17 +227,21 @@ void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJ
             }
             continue;
         }
+        static TMap<FString, int32> Told; // a cave faces inward on purpose, and each new version of it was warned of again
+        const FString Path = Asset->GetPackage()->GetName();
         const int32 InsideOut = Analyze(Positions, Corners).InsideOutParts;
-        if (InsideOut > 0)
+        int32& Before = Told.FindOrAdd(Path);
+        if (InsideOut > Before)
         {
-            const FString Path = Asset->GetPackage()->GetName();
             McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("%s has %d inside-out part(s): their faces point "
-                "inward, so the renderer culls the side you look at and shows the far inner wall. Flip their normals in the "
-                "source and import again; inspect.check_mesh with meshPath %s lists them."), *Path, InsideOut, *Path));
+                "inward, as those of a room or a cave you stand in should. Of anything seen from outside the renderer culls the side "
+                "you look at and shows the far inner wall: flip its normals in the source and import again; inspect.check_mesh with meshPath %s "
+                "lists the parts."), *Path, InsideOut, *Path));
         }
+        Before = InsideOut;
         if (const FString Collapsed = CollapsedProblem(Positions, Corners, BuildKeepsCollapsed(Cast<UStaticMesh>(Asset))); !Collapsed.IsEmpty())
         {
-            McpHandlerUtils::AppendWarning(Result, Asset->GetPackage()->GetName() + TEXT(": ") + Collapsed);
+            McpHandlerUtils::AppendWarning(Result, Path + TEXT(": ") + Collapsed);
         }
     }
 }

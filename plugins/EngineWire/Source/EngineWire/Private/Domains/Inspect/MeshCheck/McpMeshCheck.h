@@ -55,7 +55,7 @@ ENGINEWIRE_API TSharedPtr<FJsonObject> ToJson(const FReport& Report);
  *  thousands, or when its build keeps them (bSlowBuild) and they are enough to hold it up. */
 FString CollapsedProblem(const TArray<FVector3f>& Positions, const TArray<int32>& Corners, bool bSlowBuild);
 
-/** Appends to Result's warnings one line per static or skeletal mesh among Assets that has inside-out parts, and one per
- *  mesh with many triangles that draw nothing (CollapsedProblem). */
+/** Appends to Result's warnings one line per static or skeletal mesh among Assets that has inside-out parts, more of them
+ *  than this session was told of, and one per mesh with many triangles that draw nothing (CollapsedProblem). */
 void AppendInsideOutWarnings(const TArray<UObject*>& Assets, const TSharedPtr<FJsonObject>& Result);
 } // namespace McpMeshCheck

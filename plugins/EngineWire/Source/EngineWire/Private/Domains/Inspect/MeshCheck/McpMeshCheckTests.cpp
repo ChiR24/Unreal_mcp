@@ -3,9 +3,16 @@
 #include "Domains/Inspect/MeshCheck/McpMeshCheck.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Dom/JsonObject.h"
+#include "Engine/StaticMesh.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
 #include "Misc/AutomationTest.h"
+#include "StaticMeshAttributes.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMeshCheckTest, "EngineWire.Inspect.MeshCheck",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpMeshCheckToldTest, "EngineWire.Inspect.MeshCheckTold",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
 namespace
@@ -140,6 +147,50 @@ bool FMcpMeshCheckTest::RunTest(const FString& Parameters)
              Problem(250000, 2500, true).Contains(TEXT("slow")) && Problem(250000, 2500, false).IsEmpty());
 
     TestEqual(TEXT("a corner past the positions reads nothing"), McpMeshCheck::Analyze({FVector3f::ZeroVector}, {0, 0, 1}).Triangles, 0);
+    return true;
+}
+
+// An import tells of a mesh whose parts face inward, as a cave's do, and not again of its next version unless there are more of them.
+bool FMcpMeshCheckToldTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    UStaticMesh* const Mesh = NewObject<UStaticMesh>(CreatePackage(*(TEXT("/Temp/McpCave_") + FGuid::NewGuid().ToString(EGuidFormats::Digits))), TEXT("SM_Cave"));
+    Mesh->AddSourceModel();
+    const auto Import = [Mesh](int32 Inward)
+    {
+        TArray<FVector3f> Positions;
+        TArray<int32> Corners;
+        for (int32 At = 0; At < 3; ++At)
+        {
+            FMcpCheckCube Cube;
+            Cube.Offset.X = 300.0f * At;
+            Cube.bReversed = At < Inward;
+            McpAppendCheckCube(Cube, Positions, Corners);
+        }
+        FMeshDescription& Made = *Mesh->CreateMeshDescription(0);
+        FStaticMeshAttributes Attributes(Made);
+        Attributes.Register();
+        const FPolygonGroupID Group = Made.CreatePolygonGroup();
+        TArray<FVertexInstanceID> Instances;
+        for (const FVector3f& Position : Positions)
+        {
+            const FVertexID Vertex = Made.CreateVertex();
+            Attributes.GetVertexPositions()[Vertex] = Position;
+            Instances.Add(Made.CreateVertexInstance(Vertex));
+        }
+        for (int32 At = 0; At < Corners.Num(); At += 3)
+        {
+            Made.CreateTriangle(Group, {Instances[Corners[At]], Instances[Corners[At + 1]], Instances[Corners[At + 2]]});
+        }
+        const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
+        McpMeshCheck::AppendInsideOutWarnings({Mesh}, Reply);
+        return FString::Join(McpHandlerUtils::GetStringArrayField(Reply, TEXT("warnings")), TEXT("|"));
+    };
+    TestTrue(TEXT("a mesh with one part inward is told of"), Import(1).Contains(TEXT("has 1 inside-out part(s)")));
+    TestEqual(TEXT("its next version is not"), Import(1), FString());
+    TestTrue(TEXT("one with two is"), Import(2).Contains(TEXT("has 2 inside-out part(s)")));
+    TestEqual(TEXT("a mended one has nothing to say"), Import(0), FString());
+    TestTrue(TEXT("and once broken again it is told of again"), Import(1).Contains(TEXT("has 1 inside-out part(s)")));
     return true;
 }
 #endif // WITH_DEV_AUTOMATION_TESTS
