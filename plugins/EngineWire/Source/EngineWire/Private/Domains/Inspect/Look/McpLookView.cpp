@@ -25,6 +25,7 @@
 #include "Foundation/Viewport/McpPlayerPicture.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/App.h"
 #include "PipelineStateCache.h"
@@ -100,6 +101,21 @@ bool FinishBuilding(UWorld* World, double Deadline, bool& bOutBuildCut)
     FAssetCompilingManager::Get().FinishAllCompilation();
     IStreamingManager::Get().StreamAllResources(0.0f);
     return bShaders || bAssets || bPipelines;
+}
+
+TMap<FString, int32> QualityLevels()
+{
+    TMap<FString, int32> Out;
+    IConsoleManager::Get().ForEachConsoleObjectThatStartsWith(FConsoleObjectVisitor::CreateLambda([&Out](const TCHAR* Name, IConsoleObject* Object)
+    {
+        const IConsoleVariable* const Variable = Object->AsVariable();
+        // Beside each level stand its count (sg.ShadowQuality.NumLevels) and what tests override.
+        if (Variable && FString(Name).EndsWith(TEXT("Quality")) && !FString(Name).Equals(TEXT("sg.ResolutionQuality"), ESearchCase::IgnoreCase))
+        {
+            Out.Add(Name, Variable->GetInt());
+        }
+    }), TEXT("sg."));
+    return Out;
 }
 
 bool CameraView(UWorld* World, const FString& Name, int32 Width, double Aspect, FView& Out, FString& OutCode, FString& OutError)

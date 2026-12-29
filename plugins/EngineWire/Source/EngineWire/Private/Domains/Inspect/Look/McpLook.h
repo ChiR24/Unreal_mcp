@@ -46,6 +46,10 @@ FString BaselineFolder();
  *  a capture that failed halfway, which a new capture may replace without replace true. */
 bool IsLookKept(const FString& Name);
 
+/** The scalability levels this editor draws at, by variable ("sg.ShadowQuality" 0): a look is kept with them, and a packaged
+ *  game held against it is drawn at the same. The resolution's is left out, as a look is drawn at its full size. */
+ENGINEWIRE_API TMap<FString, int32> QualityLevels();
+
 /** A baseline name is letters, digits, '_' and '-', 1-64 characters. */
 ENGINEWIRE_API bool ValidName(const FString& Name, FString& OutError);
 

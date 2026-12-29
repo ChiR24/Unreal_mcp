@@ -179,7 +179,7 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 		bWindowed ? TEXT("") : TEXT("-RenderOffscreen "), Job.PictureSize.X, Job.PictureSize.Y, *GameLog,
 		bLogPso ? LogPso : TEXT(""), *Device);
 	// Two thousand characters that take the pictures: not in the command line package_status answers with.
-	const FString Pictures = bShipping ? FString() : McpBuildRun::PictureSwitches(JobId);
+	const FString Pictures = bShipping ? FString() : McpBuildRun::PictureSwitches(JobId, Job.Quality);
 
 	Job.bLaunch = true;
 	Job.CommandLine = FString::Printf(TEXT("\"%s\" %s"), *Exe, *Args);

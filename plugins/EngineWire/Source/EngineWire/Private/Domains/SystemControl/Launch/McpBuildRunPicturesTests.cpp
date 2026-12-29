@@ -103,8 +103,10 @@ bool FMcpBuildRunPicturesTest::RunTest(const FString& Parameters)
 	// last picture lies in the last third of a run of any frame rate.
 	FString Commands;
 	TArray<FString> Each, Names;
-	TestTrue(TEXT("the engine reads the commands whole"), FParse::Value(*McpBuildRun::PictureSwitches(JobId), TEXT("-csvExecCmds="), Commands, false) && Commands.Len() < 4000);
+	TestTrue(TEXT("the engine reads the commands whole"), FParse::Value(*McpBuildRun::PictureSwitches(JobId, {TEXT("sg.ShadowQuality 0")}), TEXT("-csvExecCmds="), Commands, false) && Commands.Len() < 4000);
+	TestTrue(TEXT("the look's quality is set first"), Commands.StartsWith(TEXT("10:sg.ShadowQuality 0,30:Shot ")));
 	Commands.ParseIntoArray(Each, TEXT(","));
+	Each.RemoveAt(0); // which is no picture
 	int32 Before = 30;
 	bool bClose = Each.Num() > 30;
 	for (const FString& Command : Each)
@@ -169,6 +171,8 @@ bool FMcpBuildRunPicturesTest::RunTest(const FString& Parameters)
 		Payload->SetStringField(TEXT("look"), LookName);
 		const bool bRead = McpBuildRun::ReadLook(Payload, Job, Code, Error);
 		TestTrue(TEXT("a run takes the look's size and its level: ") + Error, bRead && Job.PictureSize == RunPictureSize && Job.Map == World->GetOutermost()->GetName());
+		const int32* const Shadows = McpLook::QualityLevels().Find(TEXT("sg.ShadowQuality"));
+		TestTrue(TEXT("and is drawn at its quality, whole"), Shadows && Job.Quality.Contains(FString::Printf(TEXT("sg.ShadowQuality %d"), *Shadows)) && Job.Quality.Last() == TEXT("r.ScreenPercentage 100"));
 		const TSharedPtr<FJsonObject> Same = RunStatus(Job);
 		TestEqual(TEXT("the same picture is the look"), GetJsonStringField(Same->GetObjectField(TEXT("look")), TEXT("verdict")), FString(TEXT("same")));
 		TestEqual(TEXT("the look and the difference stand beside the run"), RowsOf(Same), FString(TEXT("1/1@2 - -")));

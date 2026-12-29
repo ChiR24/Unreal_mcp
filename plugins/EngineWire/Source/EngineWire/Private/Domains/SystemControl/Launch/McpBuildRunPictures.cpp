@@ -18,6 +18,7 @@ namespace
 // The frames of the run it is looked at in, each half as many again as the one before: nobody knows beforehand how many
 // frames a game draws in its seconds, and so the last picture lies in the last third of the run at any frame rate.
 constexpr int32 FirstFrame = 30;
+constexpr int32 QualityFrame = 10; // the capture counts its first frame before the game is asked for commands
 constexpr int32 FramesWatched = 200000; // the longest run, 120 s, at 1,600 frames a second
 
 // A point of a picture shows something where a channel is above 10 of 255. Below this share of such points it is black.
@@ -103,8 +104,9 @@ void AppendLook(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonObject>& 
 		const FString From = View.Camera.Equals(TEXT("player"), ESearchCase::IgnoreCase) ? FString()
 			: FString::Printf(TEXT(" The run shows the player's view, but this look was kept from %s: keep one with camera \"player\" where the level starts."),
 				View.Camera.IsEmpty() ? TEXT("a place in the level") : *FString::Printf(TEXT("camera '%s'"), *View.Camera));
-		McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("The game does not look like look '%s' as its run ended: mean FLIP error %.3f (threshold %.3f)%s%s.%s"),
-			*Job.Look, Flip.Stats.Mean, Job.LookThreshold, Area.IsEmpty() ? TEXT("") : TEXT(", "), *Area, *From));
+		McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("The game does not look like look '%s' as its run ended: mean FLIP error %.3f (threshold %.3f)%s%s.%s%s"),
+			*Job.Look, Flip.Stats.Mean, Job.LookThreshold, Area.IsEmpty() ? TEXT("") : TEXT(", "), *Area, *From,
+			Job.Quality.Num() > 0 ? TEXT("") : TEXT(" The look does not say at what quality it was drawn: keep it again, and the game is drawn at the same.")));
 	}
 }
 }
@@ -124,18 +126,28 @@ bool ReadLook(const TSharedPtr<FJsonObject>& Payload, McpPackageJobs::FJob& Job,
 		OutError = FString::Printf(TEXT("look '%s' keeps the scene's light (source hdr), and a game's picture is what the player sees: keep one with source ldr"), *Job.Look);
 		return false;
 	}
+	// Drawn as the look was: at its scalability levels (named by this editor, never by the file), which a packaged game takes
+	// from its own settings, and at its full size.
+	const TSharedPtr<FJsonObject> Levels = McpHandlerUtils::GetObjectFieldOrNull(Meta, TEXT("quality"));
+	for (const TPair<FString, int32>& Each : McpLook::QualityLevels())
+	{
+		double Level = 0.0;
+		if (Levels.IsValid() && Levels->TryGetNumberField(Each.Key, Level)) { Job.Quality.Add(FString::Printf(TEXT("%s %d"), *Each.Key, FMath::Clamp(int32(Level), 0, 4))); }
+	}
+	if (Job.Quality.Num() > 0) { Job.Quality.Add(TEXT("r.ScreenPercentage 100")); }
 	Job.PictureSize = View.Size;
 	Job.Map = Job.Map.IsEmpty() ? GetJsonStringField(Meta, TEXT("level")) : Job.Map;
 	return true;
 }
 
-FString PictureSwitches(const FString& JobId)
+FString PictureSwitches(const FString& JobId, const TArray<FString>& Quality)
 {
 	// A capture of the engine's CSV profiler is what runs a command at a given frame of a packaged game; with its
 	// categories off it costs nothing. The world alone and the screen are two pictures, so of two frames: a HUD over a
 	// black world is no lit game, and a menu over an empty level is no black one.
 	const FString Name = NameOf(JobId);
 	TArray<FString> Commands;
+	for (const FString& Each : Quality) { Commands.Add(FString::Printf(TEXT("%d:%s"), QualityFrame, *Each)); }
 	for (int32 Frame = FirstFrame; Frame < FramesWatched; Frame += Frame / 2)
 	{
 		Commands.Add(FString::Printf(TEXT("%d:Shot filename=%s%06dw -nosuffix"), Frame, *Name, Frame));

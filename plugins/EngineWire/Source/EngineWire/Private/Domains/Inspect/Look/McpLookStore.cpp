@@ -133,6 +133,9 @@ bool Save(const FString& Name, const FView& View, const TArray<FLinearColor>& Pi
     Meta->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
     Meta->SetStringField(TEXT("rhi"), GDynamicRHI ? FString(GDynamicRHI->GetName()) : FString());
     Meta->SetNumberField(TEXT("warmupFrames"), WarmupFrames);
+    const TSharedRef<FJsonObject> Quality = MakeShared<FJsonObject>();
+    for (const TPair<FString, int32>& Level : QualityLevels()) { Quality->SetNumberField(Level.Key, Level.Value); }
+    Meta->SetObjectField(TEXT("quality"), Quality);
     Meta->SetStringField(TEXT("capturedAt"), FDateTime::UtcNow().ToIso8601());
     FString Json;
     const TSharedRef<TJsonWriter<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>> Writer = TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&Json);

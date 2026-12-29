@@ -41,6 +41,7 @@ struct FJob
 	FIntPoint PictureSize = FIntPoint(1280, 720);
 	FString Look; // the kept look the run's end is held against, empty for none
 	double LookThreshold = 0.0;
+	TArray<FString> Quality; // the commands that have the game drawn as that look was
 	double RunSeconds = 0.0;
 	int32 ExitCode = 0;
 	bool bLogPso = false; // the run records the pipeline states it creates (launch_build logPso)
