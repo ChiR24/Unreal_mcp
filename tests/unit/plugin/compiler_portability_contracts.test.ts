@@ -16,6 +16,8 @@
 // - A class an older engine does not export (UMaterialExpressionSceneDepth before 5.8, UMaterialExpressionSceneTexture
 //   before 5.4), reached by Cast, StaticClass or a template that casts to it: no build from 5.0 on links. It is found by
 //   its name, and static_cast reads its fields.
+// - A header an older engine lacks (MaterialDomain.h before 5.2), included by its own name: McpVersionCompatibility.h has a
+//   switch for each (MCP_MATERIAL_DOMAIN_HEADER), which names the header that engine has instead.
 // - Several static members in one declaration of a class exported from its module: MSVC refuses the second (C2487), clang
 //   takes it. This one fails here, on Windows, and passes on a Linux build.
 
@@ -252,6 +254,26 @@ describe('plugin source compiles on every supported compiler', () => {
       for (const use of code.matchAll(/(\w+)\s*<\s*(?:const\s+)?UMaterialExpressionScene(?:Depth|Texture)\b[\s*const]*>|\bUMaterialExpressionScene(?:Depth|Texture)::StaticClass\b/gu)) {
         if (use[1] !== 'static_cast') hits.push({ file, line: lineOf(code, use.index), text: use[0] });
       }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('includes a header that an older engine lacks through its switch, or under a check of the engine', () => {
+    const compat = readFileSync(join(sourceRoot, 'EngineWire/Private/Core/Compatibility/McpVersionCompatibility.h'), 'utf8');
+    const newer = new Map([...compat.matchAll(/__has_include\("([^"]+)"\)\s+#define (MCP_\w+_HEADER) "\1"/gu)].map((m) => [m[1], m[2]]));
+    expect(newer.size).toBeGreaterThan(5);
+    const hits: Hit[] = [];
+    for (const { file, src } of lexed) {
+      const around: string[] = []; // the conditions of the #if chains a line stands in
+      src.split('\n').forEach((line, index) => {
+        const directive = /^\s*#\s*(if|ifdef|ifndef|endif|include)\b(.*)/u.exec(line);
+        if (directive?.[1] === 'endif') around.pop();
+        else if (directive && directive[1] !== 'include') around.push(directive[2]);
+        const header = directive?.[1] === 'include' ? /"([^"]+)"/u.exec(directive[2])?.[1] : undefined;
+        if (header && newer.has(header) && !around.some((condition) => /MCP_|__has_include/u.test(condition))) {
+          hits.push({ file, line: index + 1, text: `${header}: include ${newer.get(header)}` });
+        }
+      });
     }
     expect(hits).toEqual([]);
   });
