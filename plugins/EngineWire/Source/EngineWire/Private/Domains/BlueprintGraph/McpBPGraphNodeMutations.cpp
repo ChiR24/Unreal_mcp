@@ -70,10 +70,11 @@ static bool SetNodeProperty(FActionContext& Context)
         ValueField = Context.Payload->TryGetField(TEXT("value"));
     }
     FString Value;
-    if (!McpJsonScalarToString(ValueField, Value))
+    const bool bScalar = McpJsonScalarToString(ValueField, Value);
+    if (!bScalar && !(ValueField.IsValid() && (ValueField->Type == EJson::Array || ValueField->Type == EJson::Object)))
     {
         Context.SendError(
-            TEXT("propertyValue is required: a string, number or boolean (e.g. \"Entry point\" for NodeComment, 320 for NodePosX)."),
+            TEXT("propertyValue is required: a string, number or boolean (e.g. \"Entry point\" for NodeComment, 320 for NodePosX), or a list where the node's own field is one (a Property Access node's Path)."),
             TEXT("INVALID_ARGUMENT"));
         return true;
     }
@@ -159,7 +160,8 @@ static bool SetNodeProperty(FActionContext& Context)
     Context.TargetGraph->Modify();
     TargetNode->Modify();
     bool bHandled = false;
-    if (PropertyName.Equals(TEXT("Comment"), ESearchCase::IgnoreCase) ||
+    if (!bScalar) {} // a list or an object is for a field of the node's own, below: here it read as an empty text
+    else if (PropertyName.Equals(TEXT("Comment"), ESearchCase::IgnoreCase) ||
         PropertyName.Equals(
             TEXT("NodeComment"),
             ESearchCase::IgnoreCase))
@@ -212,7 +214,7 @@ static bool SetNodeProperty(FActionContext& Context)
     }
     FString PinRefusal;
     if (!bHandled)
-        bHandled = McpTrySetNodeAssetPropertyForMcp(TargetNode, PropertyName, Value, &PinRefusal);
+        bHandled = McpTrySetNodeAssetPropertyForMcp(TargetNode, PropertyName, bScalar ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueString>(Value)) : ValueField, &PinRefusal);
     if (!PinRefusal.IsEmpty())
     {
         Context.SendError(PinRefusal, TEXT("PROPERTY_SET_FAILED"));
@@ -222,7 +224,7 @@ static bool SetNodeProperty(FActionContext& Context)
     if (bHandled && bMathExpression && !TargetNode->Pins.ContainsByPredicate([](const UEdGraphPin* Pin)
         { return Pin && Pin->Direction == EGPD_Output && !Pin->bOrphanedPin; }))
     {
-        McpTrySetNodeAssetPropertyForMcp(TargetNode, PropertyName, OldExpression);
+        McpTrySetNodeAssetPropertyForMcp(TargetNode, PropertyName, MakeShared<FJsonValueString>(OldExpression));
         for (const TPair<FName, TArray<UEdGraphPin*>>& Saved : SavedLinks)
         {
             UEdGraphPin* Pin = TargetNode->FindPin(Saved.Key);

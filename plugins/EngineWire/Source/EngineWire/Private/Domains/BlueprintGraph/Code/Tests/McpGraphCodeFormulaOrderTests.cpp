@@ -73,7 +73,7 @@ bool FMcpGraphCodeFormulaOrderTest::RunTest(const FString& Parameters)
     UK2Node_MathExpression* const First = FormulaBut(nullptr);
     if (TestNotNull(TEXT("as a node"), First))
     {
-        McpBlueprintGraphHandlers::McpTrySetNodeAssetPropertyForMcp(First, TEXT("Expression"), TEXT("c*10.0+b-a"));
+        McpBlueprintGraphHandlers::McpTrySetNodeAssetPropertyForMcp(First, TEXT("Expression"), MakeShared<FJsonValueString>(TEXT("c*10.0+b-a")));
         UEdGraphPin* const Added = First->FindPin(TEXT("c"));
         TestEqual(TEXT("typed over, it keeps its inputs first"), Names(First->Pins), FString(TEXT("abc")));
         if (TestNotNull(TEXT("and has the new one"), Added))

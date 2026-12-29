@@ -258,6 +258,7 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   if (!bElement) McpNotifyPathWrite(RootObject, ResolvedPath, Property);
   McpRefreshComponentAfterEdit(Cast<UActorComponent>(RootObject));
   McpPropertyTarget::NotifyOwners(RootObject);
+  McpPropertyActorAccess::RefreshNodeAfterEdit(RootObject);
   EnumUndo.Reset();
   Transaction.Reset();
   // A value the object's own change handling put back was never applied (a StaticMeshActor's mesh restored a raw
@@ -316,7 +317,6 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
           McpPropertyTarget::FindOnCurrentDefault(ResolvedBlueprint, ResolvedPath, RootObject, Property, TargetContainer, RootObject->GetFName());
       }
   }
-  McpPropertyActorAccess::RefreshK2NodeTitleCacheIfNeeded(RootObject);
   const bool bMaterialRebuilt = McpPropertyActorAccess::RefreshMaterialHostAfterEdit(RootObject);
   McpPropertyActorAccess::RefreshNiagaraHostAfterEdit(RootObject);
 

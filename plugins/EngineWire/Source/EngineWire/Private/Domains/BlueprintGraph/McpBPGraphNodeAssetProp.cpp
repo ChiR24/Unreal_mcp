@@ -2,11 +2,38 @@
 
 #include "AnimGraphNode_Base.h"
 #include "Core/Compatibility/McpAnimGraphNodeCompat.h"
+#include "EdGraphSchema_K2.h"
 #include "Foundation/BridgeHelpers/Properties/McpPropApply.h"
 #include "UObject/UnrealType.h"
 
 namespace McpBlueprintGraphHandlers
 {
+namespace
+{
+// Why the Path just written to a Property Access node is no good: it leads nowhere, so the output has no type. A second node
+// tells, one without a wire: a wired output keeps the type of its wire, whatever the path. Empty for every other field, and
+// for a Path that was emptied.
+FString DescribeLostPath(const UEdGraphNode& Node, const FProperty& Written)
+{
+    if (Node.GetClass()->GetName() != TEXT("K2Node_PropertyAccess") || Written.GetFName() != TEXT("Path"))
+    {
+        return FString();
+    }
+    UEdGraphNode* Probe = NewObject<UEdGraphNode>(Node.GetGraph(), Node.GetClass(), NAME_None, RF_Transient);
+    Written.CopyCompleteValue_InContainer(Probe, &Node);
+    Probe->AllocateDefaultPins();
+    const UEdGraphPin* Value = Probe->FindPin(TEXT("Value"), EGPD_Output);
+    const bool bTyped = Value && Value->PinType.PinCategory != UEdGraphSchema_K2::PC_Wildcard;
+    Probe->MarkAsGarbage();
+    const TArray<FString>& Path = *Written.ContainerPtrToValuePtr<TArray<FString>>(&Node);
+    return bTyped || Path.Num() == 0 ? FString() : FString::Printf(
+        TEXT("%s leads to nothing this node can read, so its Value output would have no type; the path was not set. Each "
+             "entry names a variable, or a function with no inputs that returns a value: the first one of this Animation "
+             "Blueprint, each next one of what the entry before it gives ([\"TryGetPawnOwner\", \"BaseEyeHeight\"])."),
+        *FString::Join(Path, TEXT(".")));
+}
+} // namespace
+
 // set_node_property previously reached only the handful of fields every
 // UEdGraphNode shares (comment, position, enabled state), so the thing a caller
 // most often wants to set -- WHICH asset a node plays -- was unreachable. An
@@ -20,7 +47,7 @@ namespace McpBlueprintGraphHandlers
 // the node itself first, then inside that struct.
 bool McpTrySetNodeAssetPropertyForMcp(UEdGraphNode* TargetNode,
                                       const FString& PropertyName,
-                                      const FString& Value,
+                                      const TSharedPtr<FJsonValue>& Given,
                                       FString* OutRefusal)
 {
     if (!TargetNode || PropertyName.IsEmpty())
@@ -28,14 +55,7 @@ bool McpTrySetNodeAssetPropertyForMcp(UEdGraphNode* TargetNode,
         return false;
     }
     const FName Wanted(*PropertyName);
-    const TSharedPtr<FJsonValue> Given = MakeShared<FJsonValueString>(Value);
     FString Why;
-    FProperty* Own = TargetNode->GetClass()->FindPropertyByName(Wanted);
-    if (Own && ApplyJsonValueToProperty(TargetNode, Own, Given, Why))
-    {
-        TargetNode->ReconstructNode();
-        return true;
-    }
     const auto Refuse = [OutRefusal, &Why]
     {
         if (OutRefusal)
@@ -44,6 +64,21 @@ bool McpTrySetNodeAssetPropertyForMcp(UEdGraphNode* TargetNode,
         }
         return false;
     };
+    if (FProperty* Own = TargetNode->GetClass()->FindPropertyByName(Wanted))
+    {
+        const FMcpKeptValue Before(*Own, TargetNode);
+        if (ApplyJsonValueToProperty(TargetNode, Own, Given, Why))
+        {
+            Why = DescribeLostPath(*TargetNode, *Own);
+            if (!Why.IsEmpty())
+            {
+                Before.PutBack();
+                return Refuse();
+            }
+            TargetNode->ReconstructNode();
+            return true;
+        }
+    }
     const UAnimGraphNode_Base* AnimNode = Cast<UAnimGraphNode_Base>(TargetNode);
     FStructProperty* NodeStruct = McpAnimNodeProperty(AnimNode);
     FProperty* Member = NodeStruct && NodeStruct->Struct ? NodeStruct->Struct->FindPropertyByName(Wanted) : nullptr;

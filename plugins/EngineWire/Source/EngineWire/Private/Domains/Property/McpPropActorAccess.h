@@ -23,7 +23,9 @@ bool TryHandleSetActorProperty(
     bool bIsClassDefaultObject,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 
-void RefreshK2NodeTitleCacheIfNeeded(UObject* RootObject);
+// A field of a Blueprint node was written: the nodes that read theirs only as they are made anew (an input action, a
+// Property Access node) are, inside the caller's undo step. Nothing for any other object.
+void RefreshNodeAfterEdit(UObject* Edited);
 
 // A material expression (or any object inside a material or material function) was written: tells the
 // material or function it lives in that it changed, as compile_material does, so the parameter lists every

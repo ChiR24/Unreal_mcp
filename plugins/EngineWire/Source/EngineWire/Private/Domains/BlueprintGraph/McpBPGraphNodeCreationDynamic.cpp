@@ -3,6 +3,7 @@
 #include "Domains/Blueprint/Timeline/McpBPTimeline.h"
 
 #include "AnimGraphNode_Base.h"
+#include "Animation/AnimBlueprint.h"
 #include "K2Node_CallArrayFunction.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_FunctionEntry.h"
@@ -14,16 +15,20 @@
 namespace McpBlueprintGraphHandlers
 {
 // The editor offers a node only in a graph whose schema can hold it: an animation node placed in an event graph
-// compiled clean and never ran.
+// compiled clean and never ran. A Property Access node is for Animation Blueprints alone though every Blueprint schema
+// holds it: wired in another one, it closed the editor at the next compile, on the engine's cast to an Animation Blueprint.
 FString DescribeGraphMismatch(UClass* NodeClass, const UEdGraph* Graph)
 {
     const UEdGraphSchema* Schema = Graph ? Graph->GetSchema() : nullptr;
-    if (!NodeClass || !Schema || NodeClass->GetDefaultObject<UEdGraphNode>()->CanCreateUnderSpecifiedSchema(Schema))
+    const bool bAnimOnly = NodeClass && NodeClass->GetName() == TEXT("K2Node_PropertyAccess") &&
+        !Cast<UAnimBlueprint>(FBlueprintEditorUtils::FindBlueprintForGraph(Graph));
+    if (!NodeClass || !Schema || (!bAnimOnly && NodeClass->GetDefaultObject<UEdGraphNode>()->CanCreateUnderSpecifiedSchema(Schema)))
     {
         return FString();
     }
     return FString::Printf(TEXT("%s cannot go in graph '%s' (%s)%s"), *NodeClass->GetName(), *Graph->GetName(),
-        *Schema->GetClass()->GetName(), NodeClass->IsChildOf(UAnimGraphNode_Base::StaticClass())
+        *Schema->GetClass()->GetName(), bAnimOnly ? TEXT(": it works in an Animation Blueprint only.")
+        : NodeClass->IsChildOf(UAnimGraphNode_Base::StaticClass())
             ? TEXT(": an animation node goes in an Animation Blueprint's AnimGraph or a state's graph (graphName names it).")
             : TEXT("."));
 }

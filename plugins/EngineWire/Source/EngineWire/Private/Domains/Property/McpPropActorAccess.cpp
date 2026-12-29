@@ -164,12 +164,15 @@ bool TryHandleSetActorProperty(
     return false;
 }
 
-void RefreshK2NodeTitleCacheIfNeeded(UObject* RootObject)
+void RefreshNodeAfterEdit(UObject* Edited)
 {
-    if (UK2Node* K2Node = Cast<UK2Node>(RootObject))
+    if (UK2Node* K2Node = Cast<UK2Node>(Edited))
     {
-        // Its cached title names the input action, so it goes stale on edit.
-        if (K2Node->GetClass()->GetName() == TEXT("K2Node_EnhancedInputAction"))
+        // Read only as the node is made anew: an input action node's cached title from its action, a Property Access node's
+        // type and thread safety from its Path. With the Path alone written its output had no type, and the next compile
+        // closed the editor on it. Not every node: a formula makes its whole graph and its inputs anew.
+        const FString Class = K2Node->GetClass()->GetName();
+        if (Class == TEXT("K2Node_EnhancedInputAction") || Class == TEXT("K2Node_PropertyAccess"))
         {
             K2Node->ReconstructNode();
             if (UEdGraph* Graph = K2Node->GetGraph())

@@ -126,9 +126,12 @@ static bool ConnectPins(FActionContext& Context)
         if (SameTypeOutputs.Num() == 1) FromPin = SameTypeOutputs[0];
     }
 
+    // Wired outside an Animation Blueprint, a Property Access node closes the editor at the compile. None is made there, but
+    // an earlier version left some, and a caller goes on with the node it had.
+    FString Why, Code = TEXT("NODE_NOT_ALLOWED_IN_GRAPH");
+    for (const UEdGraphNode* Node : {FromNode, ToNode}) if (Node->GetClass()->GetName() == TEXT("K2Node_PropertyAccess")) Why = DescribeGraphMismatch(Node->GetClass(), Context.TargetGraph);
     // A wire into a call that runs code (Python, a console command, a program) chooses what it runs, or when.
-    FString Why, Code;
-    if (McpCodeRunningCalls::RefuseInput(FromPin, Why, Code) || McpCodeRunningCalls::RefuseInput(ToPin, Why, Code))
+    if (!Why.IsEmpty() || McpCodeRunningCalls::RefuseInput(FromPin, Why, Code) || McpCodeRunningCalls::RefuseInput(ToPin, Why, Code))
     {
         RefuseGrowth();
         Context.SendError(Why, Code);
