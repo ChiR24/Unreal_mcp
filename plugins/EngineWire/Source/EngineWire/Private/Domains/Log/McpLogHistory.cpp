@@ -1,5 +1,6 @@
 #include "Domains/Log/McpLogHistory.h"
 
+#include "Core/Journal/McpChangeJournal.h"
 #include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"
 #include "Domains/Log/McpLogReaders.h"
 #include "Domains/Log/McpScriptErrors.h"
@@ -93,7 +94,7 @@ TArray<FString> FMcpLogHistory::WarningsSince(double SinceSeconds, int32 MaxDist
             const FLine& Line = Lines[(Head + Offset) % Count];
             // The editor's home screen asks Google every few seconds whether there is internet; where it gets no answer, its
             // timeout stood in the replies of calls that had nothing to do with it.
-            if (Line.LastSeconds >= SinceSeconds && Line.Verbosity != ELogVerbosity::NoLogging && McpLogReaders::ActiveOwns(Line.Caller) &&
+            if (!Line.bInCall && Line.LastSeconds >= SinceSeconds && Line.Verbosity != ELogVerbosity::NoLogging && McpLogReaders::ActiveOwns(Line.Caller) &&
                 Line.Verbosity <= ELogVerbosity::Warning && Line.Category != OwnCategory && !Line.Message.Contains(TEXT("google.com/generate_204")) &&
                 !ScriptMessages.ContainsByPredicate([&Line](const FString& Text) { return Line.Message.Contains(Text); }))
             {
@@ -158,6 +159,7 @@ void FMcpLogHistory::Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, co
     Line.Category = Category;
     Line.Verbosity = static_cast<ELogVerbosity::Type>(Verbosity & ELogVerbosity::VerbosityMask);
     Line.Message = FString(V).Left(1024);
+    Line.bInCall = IsInGameThread() && McpChangeJournal::InRequest();
     Line.Caller = McpLogReaders::CallerNow();
     Line.Named = McpLogReaders::NamedNow(Line.Message); // before the lock: it asks the engine for objects by name
 
@@ -168,7 +170,7 @@ void FMcpLogHistory::Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity, co
     for (int32 Offset = 1; Offset <= FMath::Min(Count, RepeatScan); ++Offset)
     {
         FLine& Recent = Lines[(Head - Offset + Count) % Count];
-        if (Recent.Category == Line.Category && Recent.Verbosity == Line.Verbosity && Recent.Caller == Line.Caller && Recent.Named == Line.Named &&
+        if (Recent.Category == Line.Category && Recent.Verbosity == Line.Verbosity && Recent.bInCall == Line.bInCall && Recent.Caller == Line.Caller && Recent.Named == Line.Named &&
             Line.Seconds - Recent.Seconds <= RepeatWindowSeconds && Recent.Message.Equals(Line.Message, ESearchCase::CaseSensitive))
         {
             ++Recent.Repeats;

@@ -3,6 +3,7 @@
 #include "Domains/Log/McpLogHistory.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Core/Journal/McpChangeJournal.h"
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
@@ -43,6 +44,14 @@ bool FMcpLogHistoryRepeatTest::RunTest(const FString& Parameters)
 	History.Serialize(TEXT("HTTP request timed out after 3.00 seconds URL=https://scores.example/top"), ELogVerbosity::Warning, FName(TEXT("LogHttp")));
 	const TArray<FString> Http = History.WarningsSince(Since, 5).FilterByPredicate([](const FString& Line) { return Line.StartsWith(TEXT("LogHttp")); });
 	TestEqual(TEXT("a timeout of the game's own is told, the editor's is not"), Http.Num(), 1);
+	// Nor is what another call logs meanwhile, as the same line of the game's own is: that call tells it itself.
+	McpChangeJournal::BeginRequest(TEXT("log-history-test"), TEXT("another call"));
+	History.Serialize(TEXT("probe line"), ELogVerbosity::Error, FName(TEXT("LogUtils")));
+	McpChangeJournal::EndRequest();
+	const auto Told = [&History, Since] { return History.WarningsSince(Since, 5).ContainsByPredicate([](const FString& Line) { return Line == TEXT("LogUtils: probe line"); }); };
+	TestFalse(TEXT("a line logged inside another call is that call's"), Told());
+	History.Serialize(TEXT("probe line"), ELogVerbosity::Error, FName(TEXT("LogUtils")));
+	TestTrue(TEXT("the game's own of the same text is told once"), Told());
 	return true;
 }
 

@@ -28,7 +28,8 @@ public:
 
     // The log clock the lines are stamped with, and the distinct warnings and errors logged since a reading of it
     // ("3x Category: message"), at most MaxDistinct, this plugin's own lines left out: what a game said while a
-    // call ran it (a light that cannot move, an Accessed None).
+    // call ran it (a light that cannot move, an Accessed None). What was logged inside a call is told in that call's own
+    // reply: another session's failed a script whose measurement went on beside it.
     static double Now();
     TArray<FString> WarningsSince(double SinceSeconds, int32 MaxDistinct) const;
     // How many times a line holding Contains (case-sensitive, as logged) was logged since a reading of the clock, its
@@ -67,6 +68,7 @@ private:
         FName Category;
         ELogVerbosity::Type Verbosity = ELogVerbosity::Log;
         FString Message;
+        bool bInCall = false; // logged while a request was served, not between two (the game's own ticks)
         FString Caller; // whose request logged it (McpLogReaders::CallerNow), "" when none did
         FString Named;  // the packages it names by a bare name, for a caller held to paths (McpLogReaders::NamedNow)
     };

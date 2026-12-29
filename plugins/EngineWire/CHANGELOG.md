@@ -48,6 +48,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Borrowed levels** (`McpEditorCheckpoint::ScriptIsAway`): a script's restore point notes the level it found open; while another one is, the queue serves nobody.
 - **Plugin references** in `EngineWire.uplugin`: all carry `TargetAllowList` `Editor`, the optional ones too. What a plugin that is on by default asks for in games counts as default, though the engine's own game program has none of it. `McpShipPlugins.cpp` finds content whose plugin nothing but EngineWire turns on, by the script packages the asset registry says the game needs.
 - **The player's angle** (`McpPlayerAngleAcross`) comes from the engine's own projection for a picture of that size, by the project's `AspectRatioAxisConstraint` or the camera's own.
+- **Log history** (`FLine::bInCall`): `WarningsSince`, what a game said while a call ran it, leaves out what was logged inside a call.
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
 - **Change journal** (`FMcpMeshBuild`): the mark a mesh built again leaves on the Blueprints that wear it is taken back in `OnMarkedDirty`, but for one with LOD data of its own.
 - **Class defaults** (`ListWrittenDefaults`): as a Blueprint's package is saved, its class lists the changed native defaults anew, which are all a new copy takes. Nine handlers write some after the last compile.
