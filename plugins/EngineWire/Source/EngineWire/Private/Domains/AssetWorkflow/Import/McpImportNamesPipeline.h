@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Domains/AssetWorkflow/Import/McpImportBuildOnce.h"
 #include "InterchangePipelineBase.h"
 
 #include "McpImportNamesPipeline.generated.h"
@@ -40,6 +41,9 @@ public:
 
     /** With materialPrefix: the file's materials the project has none for (McpImportIntoFolder.h). */
     TArray<FString> NoMaterial;
+
+    /** The meshes the import makes. */
+    FMcpImportBuildOnce Once;
 };
 
 /**
@@ -57,7 +61,8 @@ public:
  * Once a static mesh is made and before it is built, one written over another takes the file's normals, as a mesh made
  * new does: the engine keeps the build settings of the mesh there, and one set to compute its normals (as
  * convert_to_static_mesh once left every mesh) threw the file's away at each build, which for a Nanite mesh with many
- * triangles of no area took minutes as well. The call's nanite is set there too, so the mesh is built once, not twice.
+ * triangles of no area took minutes as well. The call's nanite is set there too, and the importer's own second build is
+ * spared (McpImportBuildOnce.h): the mesh is built once.
  */
 UCLASS(Transient, NotBlueprintable, HideDropdown)
 class UMcpImportNamesPipeline : public UInterchangePipelineBase

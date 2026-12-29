@@ -22,6 +22,7 @@ class UInterchangeBaseNodeContainer;
 struct FMcpImportIntoFolder
 {
     explicit FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite = INDEX_NONE, const FString& MaterialPrefix = FString(), const FMcpImportRig& Rig = FMcpImportRig());
+    ~FMcpImportIntoFolder();
 
     // Each asset of the file whose place was taken, once the import has run.
     TArray<FMcpImportClash> Clashes() const;

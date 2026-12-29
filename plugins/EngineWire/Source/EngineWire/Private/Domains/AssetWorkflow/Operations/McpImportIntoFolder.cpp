@@ -245,6 +245,11 @@ FMcpImportIntoFolder::FMcpImportIntoFolder(UAssetImportTask& Task, int32 Nanite,
 #endif
 }
 
+FMcpImportIntoFolder::~FMcpImportIntoFolder()
+{
+    if (Found.IsValid()) Found->Once.End();
+}
+
 TArray<FMcpImportClash> FMcpImportIntoFolder::Clashes() const
 {
     return Found.IsValid() ? Found->Clashes : TArray<FMcpImportClash>();

@@ -30,7 +30,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpImportFinishedTest, "EngineWire.AssetWorkfl
 // The materials a file shares with those already in the folder are listed, not warned of: a set of imports gave 120 warnings a day.
 bool FMcpImportReusedTest::RunTest(const FString& Parameters)
 {
-    (void)Parameters;
     TArray<FMcpImportClash> Clashes;
     for (const TCHAR* Name : {TEXT("Brass"), TEXT("Cream"), TEXT("Rope")})
     {
@@ -85,6 +84,7 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
     There->GetSourceModel(0).BuildSettings.bRecomputeNormals = true;
     MCP_STATIC_MESH_NANITE_SETTINGS(There).bEnabled = false;
     There->SetAssetImportData(NewObject<UInterchangeAssetImportData>(There));
+    There->MarkPackageDirty(); // as an edit does: before an import, a mesh with nothing unsaved is put away once the editor has grown
     const TSharedRef<int32> Builds = MakeShared<int32>(0);
     There->OnPostMeshBuild().AddLambda([Builds](UStaticMesh*) { ++*Builds; });
     Daily->Start(TEXT(R"((let made (asset.import :sourcePath "Saved/SM_DAILY.gltf" :destinationPath "/Game/DAILY/SM_DAILY.SM_DAILY" :overwrite true :preserveArea true))
@@ -102,6 +102,7 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("and the answer says what mesh it is now: ") + Said, Said.EndsWith(TEXT(" 2 2 1 1 sized")));
         UStaticMesh* const Mesh = Daily->Asset<UStaticMesh>(TEXT("SM_"));
         const FStaticMeshRenderData* Drawn = Mesh ? Mesh->GetRenderData() : nullptr;
+        TestTrue(FString::Printf(TEXT("it was built once, not twice (%d), and is no template, which the engine would never build again"), *Builds), *Builds == 1 && Mesh && !Mesh->IsTemplate());
         TestTrue(TEXT("the file has no collision, so the cube's box stays alone"), Mesh && Mesh->GetBodySetup() && Mesh->GetBodySetup()->AggGeom.BoxElems.Num() == 1);
         if (TestTrue(TEXT("a mesh with something to draw"), Drawn && Drawn->LODResources.Num() > 0 && Drawn->LODResources[0].GetNumTriangles() == 2))
         {
@@ -114,7 +115,7 @@ bool FMcpImportNormalsTest::RunTest(const FString& Parameters)
             TestTrue(TEXT("it has the Nanite the call asked for"), MCP_STATIC_MESH_NANITE_ENABLED(Mesh));
             FString Settings;
             FMeshNaniteSettings::StaticStruct()->ExportText(Settings, &MCP_STATIC_MESH_NANITE_SETTINGS(Mesh), nullptr, nullptr, PPF_None, nullptr);
-            TestTrue(FString::Printf(TEXT("which keeps the area of its leaves, built %d time(s): %s"), *Builds, *Settings), !Settings.Contains(TEXT("Preserv")) || (Settings.Contains(TEXT("PreserveArea")) && !Settings.Contains(TEXT("bPreserveArea=False"))));
+            TestTrue(TEXT("which keeps the area of its leaves: ") + Settings, !Settings.Contains(TEXT("Preserv")) || (Settings.Contains(TEXT("PreserveArea")) && !Settings.Contains(TEXT("bPreserveArea=False"))));
             {
                 const McpMeshCollision::FBeforeImport Shapes(Mesh);
                 Mesh->GetBodySetup()->AggGeom.SphereElems.AddDefaulted(); // as the importer adds a shape out of the file
@@ -259,8 +260,7 @@ bool FMcpImportOwnMaterialsTest::RunTest(const FString& Parameters)
             TestEqual(FString(TEXT("what the mesh wears in ")) + Folder, Worn, FString::Printf(TEXT("/Mats/%s %s/Foo_bar.Foo_bar "), Rust, Folder));
         }
         TestTrue(TEXT("without the option the file's own are made"), FPackageName::DoesPackageExist(Root + TEXT("/Old/Rust")) && FPackageName::DoesPackageExist(Root + TEXT("/Old/RustMap")));
-        TestFalse(TEXT("with it no Rust"), FPackageName::DoesPackageExist(Root + TEXT("/New/Rust")));
-        TestFalse(TEXT("and no texture of its"), FPackageName::DoesPackageExist(Root + TEXT("/New/RustMap")));
+        TestFalse(TEXT("with it no Rust, nor its texture"), FPackageName::DoesPackageExist(Root + TEXT("/New/Rust")) || FPackageName::DoesPackageExist(Root + TEXT("/New/RustMap")));
         IFileManager::Get().Delete(*File, false, true, true);
         return true;
     }));
