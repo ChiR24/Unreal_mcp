@@ -309,7 +309,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     whenToUse: ['A packaged build must be shown to start, keep running and draw its level, not just to have packaged.', 'Each level of a packaged build must be shown to load (map, one run per level).'],
     whenNotToUse: ['No build has been packaged yet (use package_project first).', 'The game should be tested inside the editor (use control_editor.play).'],
     inputProps: {
-      archiveDirectory: { type: 'string', description: 'Archive directory package_project wrote (default <Project>/Packaged). Must be inside the project.' },
+      archiveDirectory: { type: 'string', description: 'Archive directory package_project wrote (default <Project>/Packaged; a relative path is under the project). Must be inside the project.' },
       map: { type: 'string', description: 'Level to open in place of the game\'s default map: a path (/Game/Maps/L_Main) or a name (L_Main). It must be one of the packaged maps; package_status warns when the game never loaded it.' },
       seconds: { type: 'number', description: 'How long the game runs before it is closed (default 20, 5-120). Quitting or crashing sooner fails the run.' },
       windowed: { type: 'boolean', description: 'Show a window (1280x720, or the size of look) instead of rendering offscreen (default false: no window, no focus taken).' },

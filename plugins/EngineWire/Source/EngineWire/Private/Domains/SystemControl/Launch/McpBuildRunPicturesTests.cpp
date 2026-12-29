@@ -186,12 +186,14 @@ bool FMcpBuildRunPicturesTest::RunTest(const FString& Parameters)
 	UEngineWireSubsystem* const Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	if (TestNotNull(TEXT("subsystem"), Subsystem))
 	{
-		const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
-		Payload->SetStringField(TEXT("look"), LookName + TEXT("_never"));
-		const FMcpCapturedResponse Refused = McpCaptureResponse(TEXT("build-run-look"), [&] {
-			McpSystemControlHandlers::HandleLaunchBuild(Subsystem, TEXT("build-run-look"), Payload, nullptr);
-		});
-		TestEqual(TEXT("a look nobody kept starts no game: ") + Refused.Message, Refused.ErrorCode, FString(TEXT("LOOK_NOT_FOUND")));
+		const auto Refused = [&](const TCHAR* Field, const FString& Value)
+		{
+			const TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+			Payload->SetStringField(Field, Value);
+			return McpCaptureResponse(TEXT("build-run"), [&] { McpSystemControlHandlers::HandleLaunchBuild(Subsystem, TEXT("build-run"), Payload, nullptr); }).ErrorCode;
+		};
+		TestEqual(TEXT("a look nobody kept starts no game"), Refused(TEXT("look"), LookName + TEXT("_never")), FString(TEXT("LOOK_NOT_FOUND")));
+		TestEqual(TEXT("a relative archive folder is the project's, and this one holds no game"), Refused(TEXT("archiveDirectory"), TEXT("Saved/Imports/McpNoBuild")), FString(TEXT("BUILD_NOT_FOUND")));
 	}
 	return true;
 }

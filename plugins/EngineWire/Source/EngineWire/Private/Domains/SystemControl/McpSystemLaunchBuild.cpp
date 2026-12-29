@@ -149,8 +149,9 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 	FString ArchiveDir;
 	Payload->TryGetStringField(TEXT("archiveDirectory"), ArchiveDir);
 	ArchiveDir.TrimStartAndEndInline();
-	if (ArchiveDir.IsEmpty()) { ArchiveDir = FPaths::Combine(FPaths::ProjectDir(), TEXT("Packaged")); }
-	ArchiveDir = FPaths::ConvertRelativePathToFull(ArchiveDir);
+	// A relative archive directory is the project's, as package_project takes it.
+	if (ArchiveDir.IsEmpty()) { ArchiveDir = TEXT("Packaged"); }
+	ArchiveDir = FPaths::ConvertRelativePathToFull(FPaths::IsRelative(ArchiveDir) ? FPaths::Combine(FPaths::ProjectDir(), ArchiveDir) : ArchiveDir);
 	FPaths::NormalizeDirectoryName(ArchiveDir);
 	// Only a build inside this project may run: an archive directory anywhere else
 	// would let a caller start any executable that happens to carry its name.
