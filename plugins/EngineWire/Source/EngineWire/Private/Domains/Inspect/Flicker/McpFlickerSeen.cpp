@@ -120,6 +120,27 @@ bool InOnePlane(const FSurface& A, const FSurface& B)
     return FMath::Abs((B.At - A.At) | A.Normal) < McpCoplanar::McpCoplanarPlaneTolerance && FMath::Abs(A.Normal | B.Normal) > 0.99;
 }
 
+TArray<FVector> PlanesInView(UWorld& World, const FSceneView& View, double Seconds)
+{
+    TSet<AActor*> Shown;
+    for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+    {
+        if (It->GetWorld() == &World && It->GetOwner() && McpPlacement::IsDrawnPart(*It) && View.ViewFrustum.IntersectBox(It->Bounds.Origin, It->Bounds.BoxExtent))
+        {
+            Shown.Add(It->GetOwner());
+        }
+    }
+    const TArray<AActor*> Focus = Shown.Array();
+    McpCoplanar::FMcpCoplanarLimit Limit(Seconds), Reading(0.6 * Seconds); // some of it is left for comparing what was read
+    const TArray<McpCoplanar::FMcpCoplanarPiece> Pieces = McpCoplanar::CollectPieces(&World, FString(), &Focus, nullptr, &Reading);
+    TArray<FVector> Out;
+    for (const McpCoplanar::FMcpCoplanarPair& Pair : McpCoplanar::FindVisiblePairs(&World, Pieces, true, &Limit))
+    {
+        Out.Add(Pair.PatchCenter);
+    }
+    return Out;
+}
+
 TArray<FString> Reasons(const FSceneView& View, FString& OutSmoothing)
 {
     TArray<FString> Out;

@@ -18,14 +18,27 @@ namespace HandleParts
 constexpr int32 Settle = 8;        // drawings after which the smoothing has let go of what moved before
 constexpr int32 MostDrawings = 40; // it shifts its samples over 8 drawings, over 32 at half the resolution
 constexpr int32 Enough = 24;       // three rounds of those 8: a lamp on for half of each turns back four times in them, the least that counts
-constexpr double DrawFor = 6.0, NameFor = 3.0; // seconds the editor is held at most, on a machine that draws slowly
+constexpr double DrawFor = 6.0, NameFor = 3.0, PlanesFor = 2.0; // seconds the editor is held at most, on a machine that draws slowly
+
+FString NameOf(const FSurface& Each) { return Each.Part->GetOwner() ? McpActorRef(Each.Part->GetOwner()) : Each.Part->GetName(); }
+
+// That two surfaces lie in one plane, and what parts them. Either is met first by turns: the two in one order, so a pair is told once.
+FString PlaneOf(const FSurface& A, const FSurface& B)
+{
+    const bool bFirst = NameOf(A) <= NameOf(B);
+    const FSurface &One = bFirst ? A : B, &Other = bFirst ? B : A;
+    const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(One.Part);
+    return One.Part == Other.Part && !One.Part->IsA<UInstancedStaticMeshComponent>()
+        ? FString::Printf(TEXT("%s has two faces of its own in one plane (%s): part them in the model."), *NameOf(One), Mesh && Mesh->GetStaticMesh() ? *Mesh->GetStaticMesh()->GetPathName() : *One.Part->GetName())
+        : FString::Printf(TEXT("%s of %s and %s of %s lie in one plane, so either is in front by turns: control_actor fix_coplanar with nameFilter \"%s\" parts them, with no game running."),
+                          *One.Part->GetName(), *NameOf(One), *Other.Part->GetName(), *NameOf(Other), *NameOf(One));
+}
 
 // What stands at Spot, the sight of it from its points; what lies in one plane there goes to OutReasons, each pair once.
 TArray<TSharedPtr<FJsonValue>> Standing(const FSpot& Spot, const FSceneView& View, UWorld& World, double Until, TArray<FString>& OutReasons)
 {
     TArray<TSharedPtr<FJsonValue>> Rows;
     TSet<const UPrimitiveComponent*> Known;
-    const auto Name = [](const FSurface& Each) { return Each.Part->GetOwner() ? McpActorRef(Each.Part->GetOwner()) : Each.Part->GetName(); };
     for (const FIntPoint& Point : Spot.Points)
     {
         if (Rows.Num() > 0 && FPlatformTime::Seconds() > Until)
@@ -43,7 +56,7 @@ TArray<TSharedPtr<FJsonValue>> Standing(const FSpot& Spot, const FSceneView& Vie
             if (!bKnown && Rows.Num() < 4)
             {
                 const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
-                Row->SetStringField(TEXT("actorName"), Name(Each));
+                Row->SetStringField(TEXT("actorName"), NameOf(Each));
                 Row->SetStringField(TEXT("componentName"), Each.Part->GetName());
                 if (Each.Material)
                 {
@@ -54,14 +67,7 @@ TArray<TSharedPtr<FJsonValue>> Standing(const FSpot& Spot, const FSceneView& Vie
             }
             if (At + 1 < Met.Num() && InOnePlane(Each, Met[At + 1]))
             {
-                // Either is met first by turns too: the two in one order, so a pair is told once.
-                const bool bFirst = Name(Each) <= Name(Met[At + 1]);
-                const FSurface &One = Met[bFirst ? At : At + 1], &Other = Met[bFirst ? At + 1 : At];
-                const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(One.Part);
-                OutReasons.AddUnique(One.Part == Other.Part && !One.Part->IsA<UInstancedStaticMeshComponent>()
-                    ? FString::Printf(TEXT("%s has two faces of its own in one plane (%s): part them in the model."), *Name(One), Mesh && Mesh->GetStaticMesh() ? *Mesh->GetStaticMesh()->GetPathName() : *One.Part->GetName())
-                    : FString::Printf(TEXT("%s of %s and %s of %s lie in one plane, so either is in front by turns: control_actor fix_coplanar with nameFilter \"%s\" parts them, with no game running."),
-                                      *One.Part->GetName(), *Name(One), *Other.Part->GetName(), *Name(Other), *Name(One)));
+                OutReasons.AddUnique(PlaneOf(Each, Met[At + 1]));
             }
             if (!Each.Material || Each.Material->GetBlendMode() == BLEND_Opaque)
             {
@@ -134,6 +140,29 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
         Rows.Add(MakeShared<FJsonValueObject>(Row));
         Boxes.Add(Spot.Box);
     }
+    // Two faces in one plane change places as the camera moves, but in the drawings of one moment only now and then, and at some
+    // drawing resolutions never. So what the picture shows is asked for them as well; of one material, nobody sees them change.
+    const TArray<FVector> Shared = View ? PlanesInView(*Picture.World, *View, PlanesFor) : TArray<FVector>();
+    const double LookedUntil = FPlatformTime::Seconds() + PlanesFor;
+    for (const FVector& Each : Shared)
+    {
+        FVector2D Pixel;
+        if (Planes.Num() >= 8 || FPlatformTime::Seconds() > LookedUntil)
+        {
+            break;
+        }
+        if (!View->WorldToPixel(Each, Pixel) || Pixel.GetMin() < 0.0 || Pixel.X >= Size.X || Pixel.Y >= Size.Y)
+        {
+            continue;
+        }
+        FVector From, Toward;
+        View->DeprojectFVector2D(Pixel, From, Toward);
+        const TArray<FSurface> Met = Along(*Picture.World, From, Toward * 2000000.0);
+        if (Met.Num() > 1 && InOnePlane(Met[0], Met[1]) && Met[0].Material != Met[1].Material)
+        {
+            Planes.AddUnique(PlaneOf(Met[0], Met[1]));
+        }
+    }
     FString Smoothing;
     if (View)
     {
@@ -143,19 +172,27 @@ bool Handle(UEngineWireSubsystem& Bridge, const FString& RequestId, const TShare
     Result->SetNumberField(TEXT("drawings"), Map.Drawings);
     Result->SetStringField(TEXT("smoothing"), Smoothing);
     Result->SetArrayField(TEXT("spots"), Rows);
+    const int32 InPlane = Planes.Num();
     if (Rows.Num() > 0)
     {
         Planes.Append(Whole);
+    }
+    if (Planes.Num() > 0)
+    {
         Result->SetArrayField(TEXT("reasons"), McpHandlerUtils::ToJsonStringArray(Planes));
+    }
+    if (Rows.Num() > 0)
+    {
         Result->SetStringField(TEXT("imageBase64"), McpInspectHandlers::McpLabelledViewPng(Pixels, Size, Boxes));
         Result->SetStringField(TEXT("mimeType"), TEXT("image/png"));
     }
     McpWarnFrameStillBuilding(Result);
     McpHandlerUtils::MarkNoAssetsChanged(Result);
+    const FString Later = InPlane > 0 && Rows.Num() == 0 ? TEXT(" Two faces in one plane will, as soon as the camera moves: see reasons.") : FString();
     Bridge.SendAutomationResponse(Socket, RequestId, true,
-        Rows.Num() > 0 ? FString::Printf(TEXT("%.2f %% of the picture flickers, in %d place(s), numbered in the image."), Map.Percent(), Rows.Num())
+        (Rows.Num() > 0 ? FString::Printf(TEXT("%.2f %% of the picture flickers, in %d place(s), numbered in the image."), Map.Percent(), Rows.Num())
         : Map.Percent() > 0.0 ? FString::Printf(TEXT("No place flickers: only single pixels do (%.3f %% of the picture), too few in any one place to be seen."), Map.Percent())
-                              : FString::Printf(TEXT("Nothing flickers here: %d drawings of this moment are alike."), Map.Drawings), Result);
+                              : FString::Printf(TEXT("Nothing flickers here: %d drawings of this moment are alike."), Map.Drawings)) + Later, Result);
     return true;
 }
 } // namespace McpFlicker

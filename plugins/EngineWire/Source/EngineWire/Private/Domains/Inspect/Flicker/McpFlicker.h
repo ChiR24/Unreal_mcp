@@ -65,6 +65,9 @@ TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line);
 /** Whether the two lie in one plane, so that the renderer cannot tell which is in front. */
 bool InOnePlane(const FSurface& A, const FSurface& B);
 
+/** Where two faces of what View shows lie in one plane, each place once, the widest first; what is found in Seconds. */
+TArray<FVector> PlanesInView(UWorld& World, const FSceneView& View, double Seconds);
+
 /** What makes View flicker as a whole, a sentence each with what helps: screen effects drawn after the smoothing, the smoothing
  *  itself. OutSmoothing names it. */
 TArray<FString> Reasons(const FSceneView& View, FString& OutSmoothing);
