@@ -10,6 +10,7 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Dom/JsonObject.h"
 #include "Domains/Inspect/Look/McpLook.h"
+#include "Domains/SystemControl/Launch/McpBuildRunGame.h"
 #include "Domains/SystemControl/McpSystemPackageJobs.h"
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Editor.h"
@@ -18,6 +19,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "HAL/FileManager.h"
 #include "ImageUtils.h"
+#include "Misc/App.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
@@ -182,6 +184,20 @@ bool FMcpBuildRunPicturesTest::RunTest(const FString& Parameters)
 	Job.Moments.Reset();
 	Job.Configuration = TEXT("Shipping");
 	TestTrue(TEXT("a run without a picture is no good run"), WarningsOf(RunStatus(Job)).Contains(TEXT("Shipping")));
+
+#if PLATFORM_WINDOWS || PLATFORM_LINUX
+	// Where the game lies: on the engine's own program, which is told its project; under another name; under the project's, which comes first.
+	const FString Project = FApp::GetProjectName(), Bin = McpBuildRun::HostLayout.Bin;
+	const auto Found = [&](const FString& Folder, const FString& Program)
+	{
+		FString Arg;
+		FFileHelper::SaveStringToFile(TEXT("x"), *(Job.GameSaved / TEXT("Archive") / McpBuildRun::HostLayout.Folder / Folder / TEXT("Binaries") / Bin / Program + McpBuildRun::HostLayout.Ext));
+		return FPaths::GetBaseFilename(McpBuildRun::FindGame(Job.GameSaved / TEXT("Archive"), Arg)) + (Arg.Contains(Project + TEXT(".uproject")) ? TEXT(" with its project") : TEXT(""));
+	};
+	TestEqual(TEXT("a project without code runs on the engine's program"), Found(TEXT("Engine"), TEXT("UnrealGame-") + Bin + TEXT("-Shipping")), TEXT("UnrealGame-") + Bin + TEXT("-Shipping with its project"));
+	TestEqual(TEXT("one packaged under another name is found"), Found(Project, TEXT("Other")), FString(TEXT("Other")));
+	TestEqual(TEXT("the project's own comes first"), Found(Project, Project), Project);
+#endif
 
 	UEngineWireSubsystem* const Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;
 	if (TestNotNull(TEXT("subsystem"), Subsystem))

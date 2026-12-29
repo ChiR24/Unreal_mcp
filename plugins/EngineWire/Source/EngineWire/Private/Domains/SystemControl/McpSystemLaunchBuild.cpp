@@ -1,5 +1,6 @@
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Domains/SystemControl/Launch/McpBuildRunGame.h"
 #include "Domains/SystemControl/McpSystemPackageJobs.h"
 
 #include "Containers/Ticker.h"
@@ -27,45 +28,6 @@ namespace {
 // A packaged build was only ever checked inside the editor: nothing in the tool
 // could start the game package_project produced, so "it packaged" stood in for
 // "it runs". This starts that game for a short smoke run and closes it again.
-
-// The packaged game of the editor's own platform: package_project archives it under <archive>/<folder>, its binaries
-// in <folder>/<Project>/Binaries/<bin>, named <Project><ext> (Development) or <Project>-<bin>-<Configuration><ext>.
-struct FLayout { const TCHAR* Folder; const TCHAR* Bin; const TCHAR* Ext; };
-#if PLATFORM_WINDOWS
-constexpr FLayout HostLayout{TEXT("Windows"), TEXT("Win64"), TEXT(".exe")};
-#elif PLATFORM_LINUX
-constexpr FLayout HostLayout{TEXT("Linux"), TEXT("Linux"), TEXT("")};
-#endif
-
-#if PLATFORM_WINDOWS || PLATFORM_LINUX
-// The real game executable, not the bootstrap one at the archive root (the .exe or .sh there): killing the bootstrap
-// would orphan the game it had started.
-FString FindGameExecutable(const FString& ArchiveDir)
-{
-	const FString Project = FApp::GetProjectName();
-	const FString BinDir = FPaths::Combine(ArchiveDir, HostLayout.Folder, Project, TEXT("Binaries"), HostLayout.Bin);
-	const FString Exact = FPaths::Combine(BinDir, Project + HostLayout.Ext);
-	if (FPaths::FileExists(Exact)) { return Exact; }
-	TArray<FString> Found;
-	IFileManager::Get().FindFiles(Found, *FPaths::Combine(BinDir, FString::Printf(TEXT("%s-%s-*%s"), *Project, HostLayout.Bin, HostLayout.Ext)), true, false);
-	Found.RemoveAll([](const FString& File) { return File.Contains(TEXT(".")) && FString(HostLayout.Ext).IsEmpty(); }); // .debug, .sym
-	if (Found.Num() > 0) { return FPaths::Combine(BinDir, Found[0]); }
-	// A build packaged under another name (package_project executableName) names its binary after that game target:
-	// the newest executable there is the one just packaged.
-	TArray<FString> Named;
-	IFileManager::Get().FindFiles(Named, *FPaths::Combine(BinDir, FString(TEXT("*")) + HostLayout.Ext), true, false);
-	FString Newest;
-	FDateTime NewestTime = FDateTime::MinValue();
-	for (const FString& File : Named)
-	{
-		const FString Path = FPaths::Combine(BinDir, File);
-		const FDateTime Time = IFileManager::Get().GetTimeStamp(*Path);
-		const bool bBinary = !FString(HostLayout.Ext).IsEmpty() || (!File.Contains(TEXT(".")) && !File.EndsWith(TEXT(".sh")));
-		if (bBinary && Time > NewestTime) { NewestTime = Time; Newest = Path; }
-	}
-	return Newest;
-}
-#endif
 
 // Closes the game at its deadline and records how the run ended. A game that
 // quits or crashes before the deadline fails the smoke run. At the deadline the
@@ -163,17 +125,18 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 			TEXT("INVALID_ARGUMENT"));
 		return true;
 	}
-	const FString Exe = FindGameExecutable(ArchiveDir);
+	FString ProjectArg;
+	const FString Exe = McpBuildRun::FindGame(ArchiveDir, ProjectArg);
 	if (Exe.IsEmpty())
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId,
-			FString::Printf(TEXT("No packaged %s game under %s. Run package_project first."), HostLayout.Bin, *ArchiveDir),
+			FString::Printf(TEXT("No packaged %s game under %s. Run package_project first."), McpBuildRun::HostLayout.Bin, *ArchiveDir),
 			TEXT("BUILD_NOT_FOUND"));
 		return true;
 	}
 	// <Name>-<bin>-<Configuration> for DebugGame, Test and Shipping; a Development build carries no suffix.
 	Job.Configuration = TEXT("Development");
-	FPaths::GetBaseFilename(Exe).Split(FString::Printf(TEXT("-%s-"), HostLayout.Bin), nullptr, &Job.Configuration);
+	FPaths::GetBaseFilename(Exe).Split(FString::Printf(TEXT("-%s-"), McpBuildRun::HostLayout.Bin), nullptr, &Job.Configuration);
 	const bool bShipping = Job.Configuration == TEXT("Shipping");
 	if (bShipping && !Job.Look.IsEmpty())
 	{
@@ -195,7 +158,7 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 	// No -FORCELOGFLUSH: a flush per line slowed startup several-fold, and an idle
 	// title screen simply logs nothing more, which is not a truncated log.
 	// A level on a game's command line comes first, before any switch.
-	const FString MapArg = Map.IsEmpty() ? FString() : Map + TEXT(" ");
+	const FString MapArg = ProjectArg + (Map.IsEmpty() ? FString() : Map + TEXT(" "));
 	// logPso: the game records every pipeline state it creates (-logPSO); bundle_pipeline_cache turns the recordings
 	// into the bundled cache.
 	bool bLogPso = false;
@@ -221,11 +184,11 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 	Job.bLaunch = true;
 	Job.CommandLine = FString::Printf(TEXT("\"%s\" %s"), *Exe, *Args);
 	Job.ArchiveDirectory = ArchiveDir;
-	Job.Platform = HostLayout.Bin;
+	Job.Platform = McpBuildRun::HostLayout.Bin;
 	Job.bLogPso = bLogPso;
 	Job.GameLogPath = GameLog;
 	// A packaged game that is not Shipping keeps its Saved folder beside its Binaries.
-	Job.GameSaved = FPaths::Combine(ArchiveDir, HostLayout.Folder, FApp::GetProjectName(), TEXT("Saved"));
+	Job.GameSaved = FPaths::Combine(ArchiveDir, McpBuildRun::HostLayout.Folder, FApp::GetProjectName(), TEXT("Saved"));
 	Job.RunSeconds = Seconds;
 	Job.StartedAtSeconds = FPlatformTime::Seconds();
 	Job.Proc = FPlatformProcess::CreateProc(*Exe, *(Args + Pictures), true, false, false, nullptr, 0, nullptr, nullptr);
