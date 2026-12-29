@@ -36,6 +36,9 @@ public:
      *  sent; false when none waits. Its work goes on outside any handler (a test run, an import), so it is what a
      *  caller refused by a stalled editor is told about when no handler is running. Safe off the game thread. */
     bool NewestWaiting(FString& OutCapability, double& OutSeconds);
+    /** Whether a call waits for its reply that is neither RequestId nor the script RequestId is a step of: somebody's work goes
+     *  on in the level that is open. */
+    bool AnotherWaits(const FString& RequestId);
     /** Seconds since a call was last dispatched (since the process started, before the first). */
     double SecondsSinceCall();
 

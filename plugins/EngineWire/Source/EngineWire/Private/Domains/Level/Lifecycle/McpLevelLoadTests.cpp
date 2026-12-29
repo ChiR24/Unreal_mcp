@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Components/StaticMeshComponent.h"
+#include "Core/Requests/McpInflightLedger.h"
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "EditorLevelUtils.h"
 #include "Engine/LevelStreamingAlwaysLoaded.h"
@@ -124,6 +125,11 @@ bool FMcpLevelMeshesTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
     if (!McpRequireIsolatedTest(*this)) return false;
+    if (FMcpInflightLedger::Get().AnotherWaits(TEXT("level-meshes")))
+    {
+        AddWarning(TEXT("Not run: the call that runs this test counts as work in the open level, which then stays open. Run it from the command line."));
+        return true;
+    }
     struct FSeen
     {
         TArray<TWeakObjectPtr<UStaticMesh>> Meshes;

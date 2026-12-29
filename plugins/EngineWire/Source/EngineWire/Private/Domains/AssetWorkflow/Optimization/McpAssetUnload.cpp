@@ -4,6 +4,7 @@
 // read or exported, grew it past what the machine has, and only a restart gave the memory back, or read a file again.
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Core/Requests/McpInflightLedger.h"
 #include "Domains/AssetWorkflow/Operations/McpAssetBulkSelection.h"
 #include "Domains/ControlEditor/McpEditorSupport.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetReferencers.h"
@@ -84,20 +85,22 @@ double GivenBack(uint64 Held)
 }
 
 // The open level, closed for a while. It comes back from its file and with no asset open in an editor, so it is closed only where
-// nothing is lost by that, and not for a caller held to paths, who does not answer for it.
+// nothing is lost by that: not while another call's work goes on in it (a path-traced shot, a sample run), and not for a caller
+// held to paths, who does not answer for it.
 struct FClosedLevel
 {
     FString Name; // empty: it was left open
     TMap<FLevelEditorViewportClient*, TTuple<FVector, FRotator, float>> Views;
     bool bGameView = false;
 
-    static bool MayClose()
+    static bool MayClose(const FString& RequestId)
     {
         const UWorld* const World = McpHandlerUtils::GetEditorWorld();
         TArray<UPackage*> Unsaved;
         FEditorFileUtils::GetDirtyWorldPackages(Unsaved);
         return World && Unsaved.Num() == 0 && FPackageName::DoesPackageExist(World->GetPackage()->GetName()) &&
-            GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->GetAllEditedAssets().Num() == 0 && !McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
+            GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->GetAllEditedAssets().Num() == 0 && !FMcpInflightLedger::Get().AnotherWaits(RequestId) &&
+            !McpCapabilityPrincipal::ActiveRequestIsPathRestricted();
     }
 
     void Close()
@@ -262,7 +265,7 @@ bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
     const uint64 Held = McpLowMemory::EditorHolds();
     const double Begun = FPlatformTime::Seconds();
     FClosedLevel Level;
-    if (Packages.Num() > 3 && FClosedLevel::MayClose())
+    if (Packages.Num() > 3 && FClosedLevel::MayClose(RequestId))
     {
         Level.Close(); // which collects garbage: from here on the packages are what is found by their names
         if (!Level.Name.IsEmpty()) Sweep(Names);
@@ -285,7 +288,7 @@ bool HandleReload(UEngineWireSubsystem* Bridge, const FString& RequestId, const 
     }
     if (const double Took = FPlatformTime::Seconds() - Begun; Took > 10.0 && !McpCapabilityPrincipal::ActiveRequestIsPathRestricted())
     {
-        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("The editor did nothing else for %.0f s: with the level open it reads one asset after the other. It closes the level for it, and takes seconds, where the level is saved (manage_level save) and no asset is open in its editor."), Took));
+        McpHandlerUtils::AppendWarning(Result, FString::Printf(TEXT("The editor did nothing else for %.0f s: with the level open it reads one asset after the other. It closes the level for it, and takes seconds, where the level is saved (manage_level save), no asset is open in its editor and no other call's work goes on."), Took));
     }
     Bridge->SendAutomationResponse(Socket, RequestId, bRead && bOpen, !bOpen ? FString::Printf(TEXT("%s was closed for it and did not open again: manage_level load opens it."), *Level.Name)
         : !bRead ? TEXT("The editor could not read them again: ") + Error.ToString()

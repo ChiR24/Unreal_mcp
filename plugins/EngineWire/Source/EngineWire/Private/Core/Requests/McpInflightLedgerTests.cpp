@@ -74,12 +74,13 @@ bool FMcpInflightLedgerTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("the call that returned without a reply is the one waiting"),
         Ledger.NewestWaiting(Waiting, WaitingSeconds) && Waiting == TEXT("manage_asset.create_material"));
     TestTrue(TEXT("with how long ago it was sent"), WaitingSeconds >= 0.0 && WaitingSeconds < 60.0);
+    TestTrue(TEXT("it is another's to every call but itself"), Ledger.AnotherWaits(TEXT("somebody")) && !Ledger.AnotherWaits(TEXT("req-a")));
     Listed = Rows(Dir);
     TestTrue(TEXT("a call that returned without a reply waits"), Listed.Num() == 2 &&
         Listed[0]->AsObject()->GetStringField(TEXT("phase")) == TEXT("latent"));
     Ledger.Done(TEXT("req-a"));
     Ledger.Done(TEXT("req-unknown"));
-    TestFalse(TEXT("once it answered none waits"), Ledger.NewestWaiting(Waiting, WaitingSeconds));
+    TestFalse(TEXT("once it answered none waits"), Ledger.NewestWaiting(Waiting, WaitingSeconds) || Ledger.AnotherWaits(TEXT("somebody")));
     Listed = Rows(Dir);
     TestTrue(TEXT("an answered call leaves; an unknown one changes nothing"), Listed.Num() == 1 &&
         Listed[0]->AsObject()->GetStringField(TEXT("requestId")) == TEXT("req-b"));

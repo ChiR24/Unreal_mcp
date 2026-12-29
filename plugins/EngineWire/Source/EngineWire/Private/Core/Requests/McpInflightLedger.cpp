@@ -1,4 +1,5 @@
 #include "Core/Requests/McpInflightLedger.h"
+#include "Core/Security/McpPrequeueGate.h"
 #include "Core/Subsystem/McpEndpointFile.h"
 #include "EngineWireLog.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -149,6 +150,15 @@ bool FMcpInflightLedger::NewestWaiting(FString& OutCapability, double& OutSecond
         }
     }
     return false;
+}
+
+bool FMcpInflightLedger::AnotherWaits(const FString& RequestId)
+{
+    FScopeLock Guard(&Mutex);
+    return Entries.ContainsByPredicate([&RequestId](const FEntry& Entry)
+    {
+        return Entry.bLatent && Entry.RequestId != RequestId && !McpPrequeueGate::IsStepRequest(RequestId, Entry.RequestId);
+    });
 }
 
 int32 FMcpInflightLedger::Start()
