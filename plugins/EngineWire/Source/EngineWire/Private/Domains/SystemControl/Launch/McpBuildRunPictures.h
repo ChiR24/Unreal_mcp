@@ -35,8 +35,8 @@ bool ReadLook(const TSharedPtr<FJsonObject>& Payload, McpPackageJobs::FJob& Job,
 /** The switches by which the game run as JobId takes its pictures (any configuration but Shipping), drawn as Quality has it. */
 FString PictureSwitches(const FString& JobId, const TArray<FString>& Quality);
 
-/** Once the run has ended: its first and its last moment into this project's Saved/Screenshots, and out of the packaged
- *  game's own Saved folder everything else those switches had it write. */
+/** Once the run has ended: its first and its last moment into this project's Saved/Screenshots, and out of the package's
+ *  Saved folders everything else those switches had it write. */
 void CollectPictures(const FString& JobId, McpPackageJobs::FJob& Job);
 
 /** package_status of a run that has ended: its moments on one sheet, how much of each shows anything, the last one held

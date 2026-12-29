@@ -202,6 +202,10 @@ bool FMcpBuildRunPicturesTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a project without code runs on the engine's program"), Found(TEXT("Engine"), TEXT("UnrealGame-") + Bin + TEXT("-Shipping")), TEXT("UnrealGame-") + Bin + TEXT("-Shipping with its project"));
 	TestEqual(TEXT("one packaged under another name is found"), Found(Project, TEXT("Other")), FString(TEXT("Other")));
 	TestEqual(TEXT("the project's own comes first"), Found(Project, Project), Project);
+	const FString Engine = TEXT("UnrealGame-") + Bin + TEXT("-Shipping");
+	FFileHelper::SaveStringToFile(TEXT("Engine/Binaries/") + Bin + TEXT("/") + Engine + McpBuildRun::HostLayout.Ext + TEXT("\t2026-12-29T09:09:09.482Z\r\n"),
+		*(Job.GameSaved / TEXT("Archive") / McpBuildRun::HostLayout.Folder / FString::Printf(TEXT("Manifest_NonUFSFiles_%s.txt"), *Bin)));
+	TestEqual(TEXT("but not one an earlier package left there"), Found(TEXT("Engine"), Engine), Engine + TEXT(" with its project"));
 #endif
 
 	UEngineWireSubsystem* const Subsystem = GEditor ? GEditor->GetEditorSubsystem<UEngineWireSubsystem>() : nullptr;

@@ -159,8 +159,10 @@ FString PictureSwitches(const FString& JobId, const TArray<FString>& Quality)
 void CollectPictures(const FString& JobId, McpPackageJobs::FJob& Job)
 {
 	IFileManager& Files = IFileManager::Get();
-	TArray<FString> Written, Captures;
-	Files.FindFilesRecursive(Written, *Job.GameSaved, *(NameOf(JobId) + TEXT("*.png")), true, false);
+	TArray<FString> Written;
+	// The engine's own program, which a project without code runs on, saves in the Engine folder beside the project's.
+	const TArray<FString> Saved = {Job.GameSaved, FPaths::GetPath(FPaths::GetPath(Job.GameSaved)) / TEXT("Engine/Saved")};
+	for (const FString& Each : Saved) { Files.FindFilesRecursive(Written, *Each, *(NameOf(JobId) + TEXT("*.png")), true, false, false); }
 	Written.Sort(); // the names hold the frame, padded
 	FString Frame;
 	for (const FString& File : Written)
@@ -187,11 +189,15 @@ void CollectPictures(const FString& JobId, McpPackageJobs::FJob& Job)
 		}
 	}
 	Job.Moments.RemoveAll([](const FMoment& Moment) { return Moment.World.IsEmpty() && Moment.Screen.IsEmpty(); });
-	const FString Profiling = Job.GameSaved / TEXT("Profiling/CSV");
-	Files.FindFiles(Captures, *(Profiling / TEXT("Profile(*).csv*")), true, false);
-	for (const FString& Name : Captures)
+	for (const FString& Each : Saved)
 	{
-		if (Files.GetTimeStamp(*(Profiling / Name)) >= Job.StartedUtc) { Written.Add(Profiling / Name); }
+		const FString Profiling = Each / TEXT("Profiling/CSV");
+		TArray<FString> Captures;
+		Files.FindFiles(Captures, *(Profiling / TEXT("Profile(*).csv*")), true, false);
+		for (const FString& Name : Captures)
+		{
+			if (Files.GetTimeStamp(*(Profiling / Name)) >= Job.StartedUtc) { Written.Add(Profiling / Name); }
+		}
 	}
 	for (const FString& File : Written) { Files.Delete(*File, false, true, true); }
 }
