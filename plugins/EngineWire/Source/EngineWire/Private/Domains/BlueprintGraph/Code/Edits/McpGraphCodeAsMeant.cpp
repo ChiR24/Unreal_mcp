@@ -129,6 +129,10 @@ void ElseIf(TArray<FSExpr>& Forms)
         {
             Form.Text = TEXT("null"); // as every other Lisp writes it
         }
+        else if (Form.Type == FSExpr::EType::Float && FChar::IsAlpha(Form.Text[0]))
+        {
+            Form.Type = FSExpr::EType::Symbol; // inf, short for info: a script's numbers are JSON's, which has no infinity
+        }
         else if (Form.Items.Num() > 2 && (HasHead(Form, TEXT("concat")) || HasHead(Form, TEXT("append"))))
         {
             Form.Items[0].Text = TEXT("+"); // which joins lists and texts

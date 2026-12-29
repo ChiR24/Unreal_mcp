@@ -73,6 +73,7 @@ bool FMcpGraphCodeParseTest::RunTest(const FString& Parameters)
              Error == TEXT("Line 2: unclosed parenthesis: the form begun on line 2 lacks 1 ) before line 4, where another begins"));
     TArray<FSExpr> Script;
     TestTrue(TEXT("nothing may be written nil in a script"), ParseScript(TEXT("(== a nil)"), Script, Error) && Script[0].Items[2].Text == TEXT("null"));
+    TestTrue(TEXT("a script's value may be called inf"), ParseScript(TEXT("(let inf 1)"), Script, Error) && Script[0].Items[1].Type == FSExpr::EType::Symbol);
     TestTrue(TEXT("a stray close paren is refused"), Parse(TEXT(")"), Error).Num() == 0 && Error == TEXT("Line 1: unexpected )"));
     TestTrue(TEXT("one behind a finished form is told of with that form"), Parse(TEXT("(let a 1)\n(return (list a 2)))"), Error).Num() == 0 &&
              Error == TEXT("Line 2: one ) too many: (return ...), begun on line 2, was closed before it"));

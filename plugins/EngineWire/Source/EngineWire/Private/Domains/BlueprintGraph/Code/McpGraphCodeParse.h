@@ -58,6 +58,6 @@ void NestBranches(TArray<FSExpr>& Forms);
 bool ParseSExpr(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError);
 
 /** ParseSExpr for a script (Domains/Scripts), which knows (else ...) alone: an (elif c ...) as (else (if c ...)); and which reads
- *  a field off any value: (value).field.path as (.field.path value), and nil as null. */
+ *  a field off any value: (value).field.path as (.field.path value), nil as null, and inf and nan as names. */
 bool ParseScript(const FString& Text, TArray<FSExpr>& OutForms, FString& OutError);
 } // namespace McpGraphCode
