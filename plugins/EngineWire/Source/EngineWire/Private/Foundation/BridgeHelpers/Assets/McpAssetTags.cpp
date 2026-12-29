@@ -65,3 +65,12 @@ void McpSetAssetTags(UObject &Asset, const TArray<TPair<FString, FString>> &Tags
   }
 #endif
 }
+
+TMap<FName, FString> McpReadAssetTags(UObject &Asset) {
+#if MCP_HAS_PACKAGE_METADATA_STRUCT
+  const TMap<FName, FString> *Values = FMetaData::GetMapForObject(&Asset);
+#else
+  const TMap<FName, FString> *Values = Asset.GetPackage()->GetMetaData()->GetMapForObject(&Asset);
+#endif
+  return Values ? *Values : TMap<FName, FString>();
+}

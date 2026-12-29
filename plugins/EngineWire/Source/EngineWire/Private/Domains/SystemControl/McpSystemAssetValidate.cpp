@@ -4,10 +4,10 @@
 
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetDirs.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 #include "EngineWireSubsystem.h"
 
-#include "EditorAssetLibrary.h"
 #include "EditorValidatorSubsystem.h"
 #include "Modules/ModuleManager.h"
 
@@ -207,6 +207,8 @@ bool HandleValidateAssets(UEngineWireSubsystem* Self,
   const TSharedRef<FValidateRun> Run = MakeShared<FValidateRun>();
   Run->Validator = bDataValidation && GEditor ? GEditor->GetEditorSubsystem<UEditorValidatorSubsystem>() : nullptr;
   Run->bUsage = GetJsonBoolField(Payload, TEXT("materialUsage"));
+  // Folders by the registry itself: UEditorAssetLibrary answers no question while a game runs, and one that is there read as missing.
+  const IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
   for (const FString& RawPath : PathsToValidate) {
     FString Path = RawPath;
     McpAssetPathCanonical::MapContentRootInline(Path);
@@ -217,14 +219,17 @@ bool HandleValidateAssets(UEngineWireSubsystem* Self,
     } else if (McpAssetExists(SafePath, &Data)) {
       Run->Add(SafePath, false, TEXT("asset"), FString());
       Run->Assets.Emplace(MCP_ASSET_DATA_GET_SOFT_PATH(Data));
-    } else if (UEditorAssetLibrary::DoesDirectoryExist(SafePath)) {
+    } else if (Registry.PathExists(FName(*SafePath)) || DoesAssetDirectoryExistOnDisk(SafePath)) {
       // A directory used to pass just for existing; every asset in it is loaded like a single path.
       FPathCheck& Folder = Run->Add(SafePath, false, TEXT("directory"), FString());
       Folder.bFolder = true;
-      for (const FString& AssetPath : UEditorAssetLibrary::ListAssets(SafePath, bRecursive, false)) {
-        Run->Assets.Emplace(AssetPath);
-        Folder.AssetCount += 1;
+      TArray<FAssetData> Held;
+      Registry.GetAssetsByPath(FName(*SafePath), Held, bRecursive);
+      Held.Sort([](const FAssetData& A, const FAssetData& B) { return A.PackageName.LexicalLess(B.PackageName); });
+      for (const FAssetData& Each : Held) {
+        Run->Assets.Emplace(MCP_ASSET_DATA_GET_SOFT_PATH(Each));
       }
+      Folder.AssetCount = Held.Num();
     } else {
       Run->Add(SafePath, false, TEXT("missing"), TEXT("Asset or directory not found"));
     }

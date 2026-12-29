@@ -9,7 +9,6 @@
 #include "Animation/AnimSequence.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "Safety/McpSafeOperations.h"
@@ -19,6 +18,7 @@
 #include "Engine/Texture2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Responses/McpFindings.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
@@ -34,7 +34,7 @@ template <typename T>
 T* Load(const TSharedPtr<FJsonObject>& Payload, const TCHAR* Field, FString& Missing)
 {
 	const FString Path = GetJsonStringField(Payload, Field);
-	T* Out = Path.IsEmpty() ? nullptr : Cast<T>(UEditorAssetLibrary::LoadAsset(Path));
+	T* Out = Path.IsEmpty() ? nullptr : Cast<T>(McpLoadAsset(Path));
 	Missing = !Path.IsEmpty() && !Out && Missing.IsEmpty() ? FString::Printf(TEXT("%s '%s' does not load as a %s."), Field, *Path, *T::StaticClass()->GetName()) : Missing;
 	return Out;
 }

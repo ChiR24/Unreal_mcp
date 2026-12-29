@@ -144,22 +144,13 @@ bool UEngineWireSubsystem::HandleGetMetadata(
   Resp->SetObjectField(TEXT("tags"), McpAssetRegistryTagsToJson(FAssetData(Asset)));
 
   // 2. Package Metadata information
-  UPackage *Package = Asset->GetOutermost();
-  if (Package) {
-
-#if MCP_HAS_PACKAGE_METADATA_STRUCT
-    const TMap<FName, FString> *ObjectMeta = FMetaData::GetMapForObject(Asset);
-#else
-    UMetaData* Meta = Package->GetMetaData();
-    const TMap<FName, FString> *ObjectMeta = Meta->GetMapForObject(Asset);
-#endif
-    if (ObjectMeta) {
-      TSharedPtr<FJsonObject> MetaObj = McpHandlerUtils::CreateResultObject();
-      for (const auto &Entry : *ObjectMeta) {
-        MetaObj->SetStringField(Entry.Key.ToString(), Entry.Value);
-      }
-      Resp->SetObjectField(TEXT("metadata"), MetaObj);
+  const TMap<FName, FString> Kept = McpReadAssetTags(*Asset);
+  if (Kept.Num() > 0) {
+    TSharedPtr<FJsonObject> MetaObj = McpHandlerUtils::CreateResultObject();
+    for (const auto &Entry : Kept) {
+      MetaObj->SetStringField(Entry.Key.ToString(), Entry.Value);
     }
+    Resp->SetObjectField(TEXT("metadata"), MetaObj);
   }
 
   SendAutomationResponse(Socket, RequestId, true, TEXT("Metadata retrieved"),

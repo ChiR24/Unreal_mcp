@@ -1,4 +1,5 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Foundation/BridgeHelpers/Assets/McpAssetTags.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 
 #include "Domains/Sequence/Metadata/McpSeqMetadata.h"
@@ -8,9 +9,7 @@ namespace McpSequenceMetadata {
 TSharedPtr<FJsonObject> BuildMetadataObject(UObject *Asset) {
   TSharedPtr<FJsonObject> Metadata = McpHandlerUtils::CreateResultObject();
   if (!Asset) return Metadata;
-  // UEditorAssetLibrary reads the package metadata map for the object (UMetaData
-  // before 5.6, FMetaData from 5.6) - the same store SetMetadataTag writes.
-  TMap<FName, FString> Tags = UEditorAssetLibrary::GetMetadataTagValues(Asset);
+  TMap<FName, FString> Tags = McpReadAssetTags(*Asset); // the store SetMetadataTag writes
   Tags.KeySort(FNameLexicalLess());
   for (const TPair<FName, FString> &Tag : Tags) {
     Metadata->SetStringField(Tag.Key.ToString(), Tag.Value);

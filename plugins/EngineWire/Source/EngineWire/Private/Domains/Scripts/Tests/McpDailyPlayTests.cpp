@@ -45,8 +45,9 @@ bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
 (inspect.set_property :actorName "DAILY_S" :propertyName "CharacterMovement.WalkableFloorAngle" :value 60)
 (let steepest (inspect.get_property :actorName "DAILY_S" :propertyName "CharacterMovement.WalkableFloorZ").value)
 (let whose (manage_networking.get_sessions_info).sessionsInfo.play)
+(let kit (nth (system_control.validate_assets :path "/Engine/BasicShapes").results 0))
 (control_editor.play :control "stop")
-(return (list steps.steps (> (+ (* dx dx) (* dy dy)) 10000) walk.endedBecause moved.location.z (len seen.actors) (contains whose "This Play") (< (abs (- steepest 0.5)) 0.001)))
+(return (list steps.steps (> (+ (* dx dx) (* dy dy)) 10000) walk.endedBecause moved.location.z (len seen.actors) (contains whose "This Play") (< (abs (- steepest 0.5)) 0.001) kit.kind))
 )"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
     {
@@ -58,7 +59,7 @@ bool FMcpDailyPlayTest::RunTest(const FString& Parameters)
         const FString Read = Daily->Finish();
         if (!Daily->bOff)
         {
-            TestEqual(TEXT("three frames, a player who walks, an actor moved in the game, whose Play it is, and a part that was told"), Read, FString(TEXT("3 1 duration 300500 1 1 1")));
+            TestEqual(TEXT("three frames, a player who walks, an actor moved in the game, whose Play it is, a part that was told, and a folder that is there"), Read, FString(TEXT("3 1 duration 300500 1 1 1 directory")));
         }
         return true;
     }));

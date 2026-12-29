@@ -7,11 +7,11 @@
 
 #include "Dom/JsonObject.h"
 #include "EngineWireSubsystem.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 
 #if MCP_HAS_SPARSE_VOLUME
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/McpOwnTransaction.h"
 #include "Safety/McpSafeOperations.h"
@@ -71,7 +71,7 @@ bool HandleVerifySparseVolume(UEngineWireSubsystem& Bridge, const FString& Reque
 		return true;
 	}
 	const FString Named = !Path.IsEmpty() ? Path : Actor ? ReadPlayer(*Actor).MaterialVolume : FString();
-	UStreamableSparseVolumeTexture* Texture = Named.IsEmpty() ? nullptr : Cast<UStreamableSparseVolumeTexture>(UEditorAssetLibrary::LoadAsset(Named));
+	UStreamableSparseVolumeTexture* Texture = Named.IsEmpty() ? nullptr : Cast<UStreamableSparseVolumeTexture>(McpLoadAsset(Named));
 	if (!Texture)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, Named.IsEmpty() ? FString::Printf(TEXT("Give volumePath, or an actorName whose material samples a sparse volume texture ('%s' has none)."), *Name)

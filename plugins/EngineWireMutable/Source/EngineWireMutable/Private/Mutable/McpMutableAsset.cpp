@@ -7,12 +7,12 @@
 
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/Assets/McpAssetToolsCreate.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 
 #if MCP_HAS_MUTABLE
 #include "AssetToolsModule.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
-#include "EditorAssetLibrary.h"
 #include "Engine/SkeletalMesh.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Materials/MaterialInterface.h"
@@ -27,7 +27,7 @@ namespace McpMutable
 bool HandleVerifyCustomizableObject(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload, TSharedPtr<FMcpBridgeWebSocket> Socket)
 {
 	const FString Path = GetJsonStringField(Payload, TEXT("objectPath"));
-	UCustomizableObject* Object = Cast<UCustomizableObject>(UEditorAssetLibrary::LoadAsset(Path));
+	UCustomizableObject* Object = Cast<UCustomizableObject>(McpLoadAsset(Path));
 	if (!Object)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("No customizable object at '%s'."), *Path), TEXT("ASSET_NOT_FOUND"));
@@ -45,7 +45,7 @@ bool HandleMakeCustomizableObject(UEngineWireSubsystem& Bridge, const FString& R
 		return true;
 	}
 	const FString MeshPath = GetJsonStringField(Payload, TEXT("meshPath"));
-	USkeletalMesh* Mesh = Cast<USkeletalMesh>(UEditorAssetLibrary::LoadAsset(MeshPath));
+	USkeletalMesh* Mesh = Cast<USkeletalMesh>(McpLoadAsset(MeshPath));
 	if (!Mesh)
 	{
 		Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("'%s' is no skeletal mesh."), *MeshPath), TEXT("ASSET_NOT_FOUND"));
@@ -56,7 +56,7 @@ bool HandleMakeCustomizableObject(UEngineWireSubsystem& Bridge, const FString& R
 	{
 		const TSharedPtr<FJsonObject> Look = Entry->AsObject();
 		const FString Name = Look ? GetJsonStringField(Look, TEXT("name")) : FString();
-		UMaterialInterface* Material = Look ? Cast<UMaterialInterface>(UEditorAssetLibrary::LoadAsset(GetJsonStringField(Look, TEXT("material")))) : nullptr;
+		UMaterialInterface* Material = Look ? Cast<UMaterialInterface>(McpLoadAsset(GetJsonStringField(Look, TEXT("material")))) : nullptr;
 		if (Name.IsEmpty() || !Material || Looks.ContainsByPredicate([&Name](const TPair<FString, UMaterialInterface*>& Each) { return Each.Key == Name; }))
 		{
 			Bridge.SendAutomationError(Socket, RequestId, TEXT("Each look needs its own name and a material that loads."), TEXT("INVALID_ARGUMENT"));

@@ -16,6 +16,7 @@
 #include "EngineWireSubsystem.h"
 #include "Engine/SkeletalMesh.h"
 #include "Factories/AnimSequenceFactory.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpBPPaths.h"
 #include "Foundation/BridgeHelpers/Responses/McpJsonFields.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundWave.h"
@@ -61,7 +62,7 @@ struct FRequest
 	{
 		const FString Path = GetJsonStringField(Payload, TEXT("soundPath"));
 		bHas = !Path.IsEmpty();
-		const USoundWave* Sound = bHas ? Cast<USoundWave>(UEditorAssetLibrary::LoadAsset(Path)) : nullptr;
+		const USoundWave* Sound = bHas ? Cast<USoundWave>(McpLoadAsset(Path)) : nullptr;
 		const FString Error = Sound ? ReadVoice(*Sound, FrameRate, Frames, Out) : FString();
 		if (bHas && (!Sound || !Error.IsEmpty()))
 		{
@@ -74,7 +75,7 @@ struct FRequest
 	bool Rig(USkeletalMesh*& Out) const
 	{
 		const FString Path = GetJsonStringField(Payload, TEXT("meshPath"));
-		Out = Path.IsEmpty() ? nullptr : Cast<USkeletalMesh>(UEditorAssetLibrary::LoadAsset(Path));
+		Out = Path.IsEmpty() ? nullptr : Cast<USkeletalMesh>(McpLoadAsset(Path));
 		return Path.IsEmpty() || Out || !Fail(FString::Printf(TEXT("No skeletal mesh at '%s'."), *Path), TEXT("ASSET_NOT_FOUND"));
 	}
 	// A new sequence at outputPath (default Fallback), made unique: a copy of From, or empty on Skeleton.
@@ -128,7 +129,7 @@ inline TSharedPtr<FJsonObject> Summary(const TSharedPtr<FJsonObject>& Verified)
 inline UAnimSequence* Source(const FRequest& Request, FTake& Take)
 {
 	const FString Path = GetJsonStringField(Request.Payload, TEXT("animationPath"));
-	UAnimSequence* Sequence = Cast<UAnimSequence>(UEditorAssetLibrary::LoadAsset(Path));
+	UAnimSequence* Sequence = Cast<UAnimSequence>(McpLoadAsset(Path));
 	if (!Sequence || !ReadTake(*Sequence, Take))
 	{
 		Request.Fail(FString::Printf(TEXT("No animation sequence at '%s'."), *Path), TEXT("ASSET_NOT_FOUND"));
