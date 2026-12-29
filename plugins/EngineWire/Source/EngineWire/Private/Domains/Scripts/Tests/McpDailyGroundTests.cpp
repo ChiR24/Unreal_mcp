@@ -12,6 +12,7 @@
 #include "DynamicMeshActor.h"
 #include "Engine/Texture2D.h"
 #include "Landscape.h"
+#include "LandscapeLayerInfoObject.h"
 #include MCP_HIT_RESULT_HEADER
 #include "Misc/App.h"
 #include "Misc/Paths.h"
@@ -45,8 +46,10 @@ bool FMcpDailyHeightsTest::RunTest(const FString& Parameters)
 bool FMcpDailyHolesTest::RunTest(const FString& Parameters)
 {
     if (!McpRequireIsolatedTest(*this)) return false;
-    FMcpDaily Daily(*this);
-    const FString Read = Daily.Run(TEXT(R"ew(
+    // What it made goes a second later: deleted in the frame it was saved in, UE 5.9's asset registry warns of a file changed on disk.
+    const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
+    ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Daily, Until = FPlatformTime::Seconds() + 1.0]() { return FPlatformTime::Seconds() > Until; }));
+    const FString Read = Daily->Run(TEXT(R"ew(
 (let hole "__LANDSCAPE_VISIBILITY__")
 (build_environment.create_landscape :kind "landscape" :name "DAILY_A" :componentCount (obj :x 1 :y 1 :z 1) :quadsPerSection 7 :sectionsPerComponent 1 :location (obj :x 0 :y 0 :z 200000))
 (let solid (try (build_environment.edit_landscape :edit "paint_landscape_layer" :landscapeName "DAILY_A" :layerName hole) "refused"))
@@ -59,10 +62,10 @@ bool FMcpDailyHolesTest::RunTest(const FString& Parameters)
 (let down (inspect.raycast_world :rays (map at (list 50 350) (obj :start (list at at 200500) :end (list at at 199500)))))
 (return (list solid open.layerInfoPath down.hits.0.hit down.hits.1.hit))
 )ew"), {TEXT("material.create_material"), TEXT("material.add_material_node")});
-    ALandscape* const Ground = Daily.Actor<ALandscape>(TEXT("_A"));
-    if (Daily.bOff || !TestNotNull(TEXT("a landscape"), Ground))
+    ALandscape* const Ground = Daily->Actor<ALandscape>(TEXT("_A"));
+    if (Daily->bOff || !TestNotNull(TEXT("a landscape"), Ground))
     {
-        return Daily.bOff;
+        return Daily->bOff;
     }
     // The layers are merged by the renderer: without one the ground stays closed.
     TestEqual(TEXT("refused over a solid material, then the engine's own layer, the ground beside the hole and none in it"), Read,

@@ -5,7 +5,6 @@
 #include "Foundation/Viewport/McpScreenshotResample.h"
 #include "HAL/IConsoleManager.h"
 #include "MaterialShared.h"
-#include "Materials/MaterialExpressionSceneDepth.h"
 #include "Materials/MaterialExpressionSceneTexture.h"
 #include MCP_MATERIAL_DOMAIN_HEADER
 #include "Misc/App.h"
@@ -140,20 +139,22 @@ FString McpShakes(const UMaterial& Material, int32 Place)
   if (Material.MaterialDomain != MD_PostProcess || Place == 1 || Place == 2 || Place == 5 || (Method != 2 && Method != 4)) {
     return FString();
   }
-  TArray<UMaterialExpressionSceneTexture*> Textures;
-  Material.GetAllExpressionsInMaterialAndFunctionsOfType(Textures);
+  TArray<UMaterialExpression*> Nodes;
+  Material.GetAllExpressionsInMaterialAndFunctionsOfType(Nodes);
   TArray<FString> Read;
-  for (const UMaterialExpressionSceneTexture* Each : Textures) {
-    const int32 Id = Each->SceneTextureId.GetValue();
+  for (const UMaterialExpression* Each : Nodes) {
+    const FString Kind = Each->GetClass()->GetName(); // by name: older engines export neither class, and a cast to it does not link there
+    if (Kind == TEXT("MaterialExpressionSceneDepth")) {
+      Read.AddUnique(TEXT("SceneDepth"));
+    }
+    if (Kind != TEXT("MaterialExpressionSceneTexture")) {
+      continue;
+    }
+    const int32 Id = static_cast<const UMaterialExpressionSceneTexture*>(Each)->SceneTextureId.GetValue();
     // The picture itself, the translucency beside it, and what an effect before this one wrote (32 and on).
     if (Id != PPI_SceneColor && Id != PPI_SeparateTranslucency && (Id < PPI_PostProcessInput0 || Id > PPI_PostProcessInput6) && Id < 32) {
       Read.AddUnique(StaticEnum<ESceneTextureId>()->GetDisplayNameTextByValue(Id).ToString());
     }
-  }
-  TArray<UMaterialExpressionSceneDepth*> Depths;
-  Material.GetAllExpressionsInMaterialAndFunctionsOfType(Depths);
-  if (Depths.Num() > 0) {
-    Read.AddUnique(TEXT("SceneDepth"));
   }
   return Read.Num() == 0 ? FString() : FString::Printf(TEXT("This effect runs after the smoothing (TSR, TAA) and reads %s, which is drawn smaller and moved a little every frame: its lines will "
       "shake. Set BlendableLocation to %s (inspect set_property), which runs before it; what comes in there is the scene's light, not yet the finished colours."),

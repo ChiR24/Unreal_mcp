@@ -13,6 +13,9 @@
 //   namespace). Names a named namespace or a class declares are safe.
 // - UMaterial::SetUsageByFlag, private before UE 5.8: the call fails every build from 5.0 to 5.7. It stands right under
 //   #if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS, with the bUsedWith... flag itself in the #else.
+// - A class an older engine does not export (UMaterialExpressionSceneDepth before 5.8, UMaterialExpressionSceneTexture
+//   before 5.4), reached by Cast, StaticClass or a template that casts to it: no build from 5.0 on links. It is found by
+//   its name, and static_cast reads its fields.
 // - Several static members in one declaration of a class exported from its module: MSVC refuses the second (C2487), clang
 //   takes it. This one fails here, on Windows, and passes on a Linux build.
 
@@ -238,6 +241,16 @@ describe('plugin source compiles on every supported compiler', () => {
         if (directives[directives.length - 1]?.trim() !== '#if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS') {
           hits.push({ file, line: lineOf(code, call.index), text: 'SetUsageByFlag outside #if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS' });
         }
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('reaches a class that an older engine does not export by its name alone', () => {
+    const hits: Hit[] = [];
+    for (const { file, code } of lexed) {
+      for (const use of code.matchAll(/(\w+)\s*<\s*(?:const\s+)?UMaterialExpressionScene(?:Depth|Texture)\b[\s*const]*>|\bUMaterialExpressionScene(?:Depth|Texture)::StaticClass\b/gu)) {
+        if (use[1] !== 'static_cast') hits.push({ file, line: lineOf(code, use.index), text: use[0] });
       }
     }
     expect(hits).toEqual([]);

@@ -44,6 +44,17 @@ bool FMcpMatErrorFirstTest::RunTest(const FString& Parameters)
   return true;
 }
 
+namespace
+{
+// Its class by name, which UE exports from 5.4 on.
+UMaterialExpression* SceneNode(UMaterial& Material, ESceneTextureId Reads)
+{
+  UMaterialExpression* const Node = UMaterialEditingLibrary::CreateMaterialExpression(&Material, FindObject<UClass>(nullptr, TEXT("/Script/Engine.MaterialExpressionSceneTexture")), -600, 0);
+  static_cast<UMaterialExpressionSceneTexture*>(Node)->SceneTextureId = Reads;
+  return Node;
+}
+} // namespace
+
 // A blur that reads its neighbours in a loop compiles, or is told the way round what UE 5.9 makes of the loop's i; and that way compiles.
 bool FMcpMatLoopLookupTest::RunTest(const FString& Parameters)
 {
@@ -55,8 +66,7 @@ bool FMcpMatLoopLookupTest::RunTest(const FString& Parameters)
   const auto Compile = [](const TCHAR* Read) {
     UMaterial* const Material = NewObject<UMaterial>(GetTransientPackage());
     Material->MaterialDomain = MD_PostProcess;
-    UMaterialExpression* const Scene = UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionSceneTexture::StaticClass(), -600, 0);
-    CastChecked<UMaterialExpressionSceneTexture>(Scene)->SceneTextureId = PPI_PostProcessInput0;
+    UMaterialExpression* const Scene = SceneNode(*Material, PPI_PostProcessInput0);
     UMaterialExpressionCustom* const Custom = CastChecked<UMaterialExpressionCustom>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionCustom::StaticClass(), -300, 0));
     Custom->Code = FString::Printf(TEXT("float2 UV = GetSceneTextureUV(Parameters); float3 Sum = 0; for (int i = 0; i < 3; ++i) { %s } return Sum / 3 + 0 * Scene.rgb;"), Read);
     Custom->OutputType = CMOT_Float3;
@@ -91,7 +101,7 @@ bool FMcpMatShakesTest::RunTest(const FString& Parameters)
     UMaterial* const Material = NewObject<UMaterial>(GetTransientPackage());
     Material->MaterialDomain = MD_PostProcess;
     Material->BlendableLocation = static_cast<EBlendableLocation>(Place);
-    Cast<UMaterialExpressionSceneTexture>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionSceneTexture::StaticClass(), -300, 0))->SceneTextureId = Reads;
+    SceneNode(*Material, Reads);
     const TSharedPtr<FJsonObject> Reply = MakeShared<FJsonObject>();
     McpMaterialAuthoringHandlers::McpTellCompiled(*Material, TArray<FString>(), Reply);
     return FString::Join(McpHandlerUtils::GetStringArrayField(Reply, TEXT("warnings")), TEXT(" "));
