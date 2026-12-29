@@ -2,7 +2,11 @@
 #include "Foundation/Diagnostics/McpLowMemory.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Engine/StaticMesh.h"
+#include "MeshDescription.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/PackageName.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpLowMemoryTest, "EngineWire.Foundation.LowMemory",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -33,6 +37,21 @@ bool FMcpLowMemoryTest::RunTest(const FString& Parameters)
     Memory.UsedPhysical = Memory.TotalPhysical;
 #endif
     TestTrue(TEXT("with hardly any left it does not"), Refusal(TEXT("The import"), Memory).StartsWith(TEXT("The import was not started")));
+
+    // Two folders with saved models: the one that holds more is named. A save counts anew, and a model read again is another object.
+    const auto Model = [](const TCHAR* Path) { return NewObject<UStaticMesh>(CreatePackage(Path), *FPackageName::GetShortName(Path), RF_Public); };
+    UStaticMesh* const Big = Model(TEXT("/Temp/McpKeptCave/SM_Rock"));
+    UStaticMesh* const Small = Model(TEXT("/Temp/McpKeptProps/SM_Crate"));
+    NoteKept(*Small, 2 * GB);
+    NoteKept(*Big, 5 * GB);
+    TestTrue(TEXT("the folder that holds the most: ") + WayOut(), WayOut().Contains(TEXT("folderPath /Temp/McpKeptCave gives back about 5.0 GB, the source of 1 model(s)")));
+    Big->AddSourceModel();
+    Big->CreateMeshDescription(0)->CreateVertex();
+    Big->CommitMeshDescription(0);
+    NoteSaved(*Big->GetPackage());
+    TestTrue(TEXT("saved with a source of one point, the other: ") + WayOut(), WayOut().Contains(TEXT("folderPath /Temp/McpKeptProps gives back about 2.0 GB")));
+    Small->MarkAsGarbage();
+    TestTrue(TEXT("and none where little is held"), WayOut().Contains(TEXT("the folderPath of what was imported")));
     return true;
 }
 #endif

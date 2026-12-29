@@ -15,6 +15,7 @@
 #include "Engine/BlueprintGeneratedClass.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Assets/McpMeshBuild.h"
+#include "Foundation/Diagnostics/McpLowMemory.h"
 #include "GameFramework/Actor.h"
 #include "Misc/ITransaction.h"
 #include "Misc/PackageName.h"
@@ -119,6 +120,7 @@ void OnSaved(const FString& Filename, UPackage* Package, FObjectPostSaveContext 
         Entry.bLevel = Entry.bLevel || Package->HasAnyPackageFlags(PKG_ContainsMap);
         JournalState().SavedFiles.AddUnique(Filename);
         ListWrittenDefaults(*Package);
+        McpLowMemory::NoteSaved(*Package);
     }
     NoteClean(Package->GetFName());
 }

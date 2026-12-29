@@ -10,11 +10,13 @@ namespace McpLowMemory
 {
 inline constexpr uint64 GB = 1024ull * 1024 * 1024;
 
-// Measured on a game's 25 models of up to 2.5 million triangles: read again they gave back three gigabytes. A restart takes minutes and gives back all.
-inline const TCHAR* WayOut()
-{
-    return TEXT("Save everything (control_editor save_all). Then asset process_asset with process reload and the folderPath of what this session imported gives about half of it back (it closes the saved level and opens it again, and clears the undo history); control_editor restart_editor gives back all.");
-}
+// Package was saved, by whomever. Of a static mesh in it the editor keeps the source until the asset is read from its file again.
+void NoteSaved(const UPackage& Package);
+void NoteKept(const UObject& Mesh, int64 Bytes);
+
+// What to do about it: the folder whose models hold the most is named, of those the caller may see. Whoever is told is often not
+// who made them, and a session that did not know the folder was told seven times a day and did nothing.
+FString WayOut();
 
 // What this editor holds: on Windows what it committed (its working set says nothing: 6 GB of 47 when that editor closed),
 // elsewhere what of it is in memory, since what a program only reserved counts as virtual there.
@@ -40,7 +42,7 @@ inline FString Refusal(const FString& What, const FPlatformMemoryStats& Memory =
     const bool bNearlyOut = EditorHolds(Memory) >= Memory.TotalPhysical / 10 * 9;
 #endif
     return !bNearlyOut ? FString() : FString::Printf(TEXT("%s was not started: %.1f GB of memory are left, the editor holds %.1f GB, and out of memory it closes at once, with what is unsaved. %s"),
-        *What, double(Free) / GB, double(EditorHolds(Memory)) / GB, WayOut());
+        *What, double(Free) / GB, double(EditorHolds(Memory)) / GB, *WayOut());
 }
 
 // What a caller is told while Free bytes are left and this editor holds Held of the machine's Physical memory. Empty while
@@ -58,7 +60,7 @@ inline FString Text(uint64 Free, uint64 Held, uint64 Physical, uint64& Told)
     }
     Told = Free;
     return FString::Printf(TEXT("The editor holds %.1f GB of memory and %.1f GB are left: out of memory it closes at once, with what is unsaved. %s"),
-        double(Held) / GB, double(Free) / GB, WayOut());
+        double(Held) / GB, double(Free) / GB, *WayOut());
 }
 
 // Text for this moment, on Windows (see Refusal); game thread.
