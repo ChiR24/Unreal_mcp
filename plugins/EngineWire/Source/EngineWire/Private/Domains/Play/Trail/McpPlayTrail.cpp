@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/Viewport/McpPlayerPicture.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
@@ -84,7 +85,7 @@ void Look()
     if (Player->PlayerCameraManager)
     {
         Player->GetPlayerViewPoint(Trail.Eye, Trail.Facing);
-        Trail.Fov = Player->PlayerCameraManager->GetFOVAngle();
+        Trail.Fov = McpPlayerAngleAcross(*Player, FIntPoint(1280, 720)); // the size its picture is asked for (Tell)
     }
     APawn* Pawn = Player->GetPawn();
     const FVector Place = Pawn ? Pawn->GetActorLocation() : FVector::ZeroVector;

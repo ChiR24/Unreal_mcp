@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+class APlayerController;
 class FEditorViewportClient;
 class UWorld;
 
@@ -10,6 +11,10 @@ class UWorld;
 
 /** The picture World's first local player sees; false when none looks (Simulate) or the window has no size yet. */
 bool McpPlayerPicture(const UWorld *World, FMatrix &OutViewProjection);
+
+/** The angle Player sees across a picture of Size, in degrees. The camera's own is the one across its own aspect ratio:
+ *  unless the project keeps the width's (AspectRatioAxisConstraint), a wider picture shows more to the sides. */
+float McpPlayerAngleAcross(const APlayerController &Player, FIntPoint Size);
 
 /** The picture of an editor viewport in perspective. */
 FMatrix McpViewportPicture(FEditorViewportClient &Client);

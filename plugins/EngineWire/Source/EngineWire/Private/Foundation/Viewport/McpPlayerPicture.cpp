@@ -1,10 +1,13 @@
 #include "Foundation/Viewport/McpPlayerPicture.h"
 
+#include "Camera/PlayerCameraManager.h"
+#include "Core/Compatibility/McpVersionCompatibility.h"
 #include "EditorViewportClient.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystemInstanceController.h"
@@ -21,6 +24,27 @@ bool McpPlayerPicture(const UWorld *World, FMatrix &OutViewProjection) {
   }
   OutViewProjection = View.ComputeViewProjectionMatrix();
   return true;
+}
+
+float McpPlayerAngleAcross(const APlayerController &Player, FIntPoint Size) {
+  const APlayerCameraManager *Eyes = Player.PlayerCameraManager;
+  FMinimalViewInfo Seen;
+  if (Eyes) {
+#if MCP_HAS_CAMERA_CACHE_VIEW
+    Seen = Eyes->GetCameraCacheView();
+#else
+    Seen = Eyes->GetCameraCachePOV();
+#endif
+  }
+  const ULocalPlayer *Local = Player.GetLocalPlayer();
+  if (!Local || !Local->ViewportClient || !Local->ViewportClient->Viewport || Seen.bConstrainAspectRatio ||
+      Seen.ProjectionMode != ECameraProjectionMode::Perspective) {
+    return Seen.FOV;
+  }
+  FSceneViewProjectionData Drawn;
+  Drawn.SetViewRectangle(FIntRect(FIntPoint::ZeroValue, Size));
+  FMinimalViewInfo::CalculateProjectionMatrixGivenView(Seen, Local->AspectRatioAxisConstraint, Local->ViewportClient->Viewport, Drawn);
+  return float(FMath::RadiansToDegrees(2.0 * FMath::Atan(1.0 / Drawn.ProjectionMatrix.M[0][0])));
 }
 
 FMatrix McpViewportPicture(FEditorViewportClient &Client) {

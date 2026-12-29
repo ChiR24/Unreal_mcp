@@ -22,6 +22,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsActionsPaths.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsTransforms.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
+#include "Foundation/Viewport/McpPlayerPicture.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
@@ -104,10 +105,10 @@ bool FinishBuilding(UWorld* World, double Deadline, bool& bOutBuildCut)
 bool CameraView(UWorld* World, const FString& Name, int32 Width, double Aspect, FView& Out, FString& OutCode, FString& OutError)
 {
     FMinimalViewInfo Info;
-    bool bFound = false;
+    const APlayerController* Player = nullptr;
     if (Name.Equals(TEXT("player"), ESearchCase::IgnoreCase))
     {
-        APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+        Player = World ? World->GetFirstPlayerController() : nullptr;
         if (Player && Player->PlayerCameraManager)
         {
 #if MCP_HAS_CAMERA_CACHE_VIEW
@@ -115,9 +116,8 @@ bool CameraView(UWorld* World, const FString& Name, int32 Width, double Aspect, 
 #else
             Info = Player->PlayerCameraManager->GetCameraCachePOV();
 #endif
-            bFound = true;
         }
-        if (!bFound)
+        else
         {
             OutCode = TEXT("PIE_NOT_RUNNING");
             OutError = TEXT("'player' is the running game's camera: start Play first, or name a camera actor.");
@@ -142,7 +142,6 @@ bool CameraView(UWorld* World, const FString& Name, int32 Width, double Aspect, 
         }
         // The view the camera would hand a player now: a cine camera's field of view from its lens and filmback.
         Camera->GetCameraView(0.f, Info);
-        bFound = true;
     }
     if (Info.ProjectionMode != ECameraProjectionMode::Perspective)
     {
@@ -152,9 +151,9 @@ bool CameraView(UWorld* World, const FString& Name, int32 Width, double Aspect, 
     }
     Out.Location = Info.Location;
     Out.Rotation = Info.Rotation;
-    Out.Fov = Info.FOV;
     Out.Camera = Name;
     Out.Size = SizeFor(Width, Info.bConstrainAspectRatio && Info.AspectRatio > 0.f ? Info.AspectRatio : Aspect);
+    Out.Fov = Player ? McpPlayerAngleAcross(*Player, Out.Size) : Info.FOV;
     Out.bPostProcess = Info.PostProcessBlendWeight > 0.f;
     Out.PostProcess = Info.PostProcessSettings;
     Out.PostProcessWeight = Info.PostProcessBlendWeight;

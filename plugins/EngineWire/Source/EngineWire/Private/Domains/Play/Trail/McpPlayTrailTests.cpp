@@ -147,6 +147,10 @@ bool FMcpPlayTrailInPlayTest::RunTest(const FString& Parameters)
         const TSharedPtr<FJsonObject> End = McpHandlerUtils::GetObjectFieldOrNull(Told, TEXT("end"));
         const TSharedPtr<FJsonObject> Eye = McpHandlerUtils::GetObjectFieldOrNull(McpHandlerUtils::GetObjectFieldOrNull(End, TEXT("camera")), TEXT("location"));
         TestTrue(TEXT("and with what the camera saw last"), Eye.IsValid() && FMath::IsNearlyEqual(Eye->GetNumberField(TEXT("z")), 300000.0, 1000.0));
+        // The camera's 90 degrees go across 4:3; a project that keeps the height's angle shows more in a wide picture.
+        const bool bWider = GetDefault<ULocalPlayer>()->AspectRatioAxisConstraint == AspectRatio_MaintainYFOV;
+        const double Across = GetJsonNumberField(McpHandlerUtils::GetObjectFieldOrNull(End, TEXT("camera")), TEXT("fov"), 0.0);
+        TestTrue(FString::Printf(TEXT("as wide as the player saw it (%.1f degrees)"), Across), bWider ? Across > 100.0 : FMath::IsNearlyEqual(Across, 90.0, 0.1));
         const TSharedPtr<FJsonObject> Next = McpHandlerUtils::GetObjectFieldOrNull(Told, TEXT("nextCall"));
         TestTrue(TEXT("a picture from there is one call away"), Next.IsValid() && McpHandlerUtils::GetObjectFieldOrNull(Next, TEXT("params")).IsValid());
         const TSharedPtr<FJsonObject> Short = McpHandlerUtils::GetObjectFieldOrNull(Ask(TEXT("inspect"), TEXT("get_editor_focus")).Result, TEXT("lastPlay"));
