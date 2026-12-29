@@ -189,6 +189,19 @@ bool FMcpBuildRunPicturesTest::RunTest(const FString& Parameters)
 	Job.Configuration = TEXT("Shipping");
 	TestTrue(TEXT("a run without a picture is no good run"), WarningsOf(RunStatus(Job)).Contains(TEXT("Shipping")));
 
+	// What went wrong by its log is told, each once, though it stands long before the last lines.
+	Job.GameLogPath = Job.GameSaved / TEXT("Run.log");
+	FString Log = TEXT("LogInit: Build: 1\r\n");
+	for (int32 At = 0; At < 3; ++At) { Log += FString::Printf(TEXT("[2026.12.29-11.16.47:81%d][%3d]LogPluginManager: Error: Unable to load plugin 'Other'. Aborting.\r\n"), At, At); }
+	for (int32 At = 0; At < 40; ++At) { Log += TEXT("[2026.12.29-11.16.48:000][  9]LogLoad: fine\r\n"); }
+	const TSharedPtr<FJsonObject> Logged = MakeShared<FJsonObject>();
+	if (TestTrue(TEXT("a game's log"), FFileHelper::SaveStringToFile(Log, *Job.GameLogPath)))
+	{
+		McpSystemControlHandlers::AppendLaunchStatus(Job, Logged);
+		TestEqual(TEXT("three errors, one of a kind"), FString::Printf(TEXT("%d "), int32(GetJsonNumberField(Logged, TEXT("errorCount")))) + FString::Join(McpHandlerUtils::GetStringArrayField(Logged, TEXT("errors")), TEXT(" | ")),
+			FString(TEXT("3 LogPluginManager: Error: Unable to load plugin 'Other'. Aborting.")));
+	}
+
 #if PLATFORM_WINDOWS || PLATFORM_LINUX
 	// Where the game lies: on the engine's own program, which is told its project; under another name; under the project's, which comes first.
 	const FString Project = FApp::GetProjectName(), Bin = McpBuildRun::HostLayout.Bin;

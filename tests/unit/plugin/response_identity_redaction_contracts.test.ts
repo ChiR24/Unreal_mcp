@@ -53,9 +53,11 @@ const launchBuild = readFileSync(
   'utf8',
 );
 
-describe('launch_build log tail redaction contracts', () => {
-  it('runs the packaged game log tail through the same sanitizer read_log uses', () => {
+describe('launch_build log redaction contracts', () => {
+  it('runs every line of the packaged game log it tells through the same sanitizer read_log uses', () => {
     expect(launchBuild).toContain('#include "Core/Subsystem/EngineWireSubsystemResponseSanitization.h"');
-    expect(launchBuild).toMatch(/Tail\.Add\(MakeShared<FJsonValueString>\(EngineWireSubsystemResponse::SanitizeEngineErrorForResponse\(\s*FMcpLogHistory::KeepDiagnosticFileName\(Lines\[Index\]\)\)\)\);/);
+    expect(launchBuild).toMatch(/const auto Told = \[\]\(const FString& Line\) \{ return EngineWireSubsystemResponse::SanitizeEngineErrorForResponse\(FMcpLogHistory::KeepDiagnosticFileName\(Line\)\); \};/);
+    expect(launchBuild).toContain('Tail.Add(MakeShared<FJsonValueString>(Told(Lines[Index])))');
+    expect(launchBuild).toContain('Said.AddUnique(Told(');
   });
 });

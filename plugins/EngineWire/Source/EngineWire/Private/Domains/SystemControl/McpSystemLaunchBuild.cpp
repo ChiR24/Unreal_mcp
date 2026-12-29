@@ -256,13 +256,21 @@ void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonO
 	TArray<FString> Lines;
 	Text.ParseIntoArrayLines(Lines);
 	Lines.RemoveAll([](const FString& Line) { return Line.Contains(McpBuildRun::PicturePrefix); });
+	// Same redaction as read_log: the game's log carries host paths and account ids too.
+	const auto Told = [](const FString& Line) { return EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(FMcpLogHistory::KeepDiagnosticFileName(Line)); };
 	int32 Errors = 0;
+	TArray<FString> Said; // the first ten, without "[time][frame]": one of every frame is one
 	// "LogLoad: Took 0.12 seconds to LoadMap(/Game/Maps/L_Main)" is the proof the
 	// game reached a level rather than just initialising the engine.
 	TArray<TSharedPtr<FJsonValue>> Maps;
 	for (const FString& Line : Lines)
 	{
-		if (Line.Contains(TEXT(": Error: ")) || Line.Contains(TEXT("Fatal error"))) { ++Errors; }
+		if (Line.Contains(TEXT(": Error: ")) || Line.Contains(TEXT("Fatal error")))
+		{
+			++Errors;
+			const int32 From = Line.StartsWith(TEXT("[")) ? Line.Find(TEXT("]"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Line.Find(TEXT("][")) + 2) + 1 : 0;
+			if (Said.Num() < 10) { Said.AddUnique(Told(Line.Mid(From))); }
+		}
 		FString Map;
 		if (Line.Split(TEXT("to LoadMap("), nullptr, &Map) && Map.Split(TEXT(")"), &Map, nullptr))
 		{
@@ -285,11 +293,10 @@ void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonO
 	TArray<TSharedPtr<FJsonValue>> Tail;
 	for (int32 Index = FMath::Max(0, Lines.Num() - 30); Index < Lines.Num(); ++Index)
 	{
-		// Same redaction as read_log: the game's log carries host paths and account ids too.
-		Tail.Add(MakeShared<FJsonValueString>(EngineWireSubsystemResponse::SanitizeEngineErrorForResponse(
-			FMcpLogHistory::KeepDiagnosticFileName(Lines[Index]))));
+		Tail.Add(MakeShared<FJsonValueString>(Told(Lines[Index])));
 	}
 	Result->SetNumberField(TEXT("errorCount"), Errors);
+	if (Errors > 0) { Result->SetArrayField(TEXT("errors"), McpHandlerUtils::ToJsonStringArray(Said)); }
 	Result->SetArrayField(TEXT("logTail"), Tail);
 }
 }

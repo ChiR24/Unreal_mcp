@@ -259,6 +259,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
       map: { type: 'string', description: 'launch_build only: the level the run was asked to open; a warning says so when the game never loaded it.' },
       exitCode: { type: 'number', description: 'launch_build only: the exit code of a game that quit before its run ended.' },
       errorCount: { type: 'number', description: 'launch_build only: log lines reporting an Error or a fatal error. Absent, with a warning, when the game wrote no log (a Shipping or Test build logs nothing).' },
+      errors: { type: 'array', items: { type: 'string' }, description: 'launch_build only: those lines without their time, each once, the first ten: what a game that ended at once could not load stands here.' },
       logTail: { type: 'array', items: { type: 'string' }, description: 'launch_build only: the last 30 lines of the game log, when it wrote one.' },
       mapsLoaded: { type: 'array', items: { type: 'string' }, description: 'launch_build only: every map the game logged a LoadMap for, in order; empty means it never reached a level. Absent when the game wrote no log.' },
       psoRecordings: { type: 'array', items: { type: 'string' }, description: 'launch_build logPso only: the pipeline state recordings (*.rec.upipelinecache) the game has saved under the archive so far; bundle_pipeline_cache takes them.' },
