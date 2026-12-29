@@ -14,6 +14,7 @@
 #include "Domains/Play/Trail/McpPlayTrail.h"
 #include "Domains/Play/Tests/McpPlayTests.h"
 #include "Foundation/Viewport/McpPictureQuality.h"
+#include "Foundation/Viewport/McpViewPin.h"
 
 bool UEngineWireSubsystem::HandleControlEditorAction(
     const FString &RequestId, const FString &Action,
@@ -77,6 +78,7 @@ bool UEngineWireSubsystem::HandleControlEditorAction(
       SendAutomationError(RequestingSocket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
       return true;
     }
+    McpViewBefore::Take(RequestId, Payload);
     return HandleControlEditorScreenshot(RequestId, Payload, RequestingSocket);
   }
   if (LowerSub == TEXT("pause"))

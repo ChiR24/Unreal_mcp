@@ -23,3 +23,13 @@ struct FMcpViewPin
 	// Open, and still showing the world judged at the start.
 	bool Still() const { return Open() && World.IsValid() && Client->GetWorld() == World.Get(); }
 };
+
+class FJsonObject;
+namespace McpViewBefore
+{
+// With restoreView in Payload: where the level viewport's camera stands is noted, before Holder's call moves it.
+void Take(const FString& Holder, const TSharedPtr<FJsonObject>& Payload);
+// Holder has answered. The camera goes back once the last of those that asked for it has: two calls that wait for their
+// pictures at once find the view as the first of them did.
+void GiveBack(const FString& Holder);
+} // namespace McpViewBefore
