@@ -170,6 +170,20 @@ FString McpChoiceOfAction(const FMcpCapabilityRecord& Record, const FString& Wor
 	return Choice ? *Choice : FString();
 }
 
+// A near name is the one meant, unless that is sent too; a name that is neither, with a choice of the family's for a value, is its
+// selector: query "search" beside a searchText is lookup "search". A script was refused there for a parameter given twice.
+FString McpNameTaken(const FMcpCapabilityRecord& Record, const FString& Name, const FString& Word, const TSet<FString>& Given, const FString& Variant)
+{
+	const TSharedPtr<FJsonObject> Declared = McpHandlerUtils::GetObjectFieldOrNull(Record.InputSchema, TEXT("properties"));
+	const FString Near = McpDeclaredName(Record, Name, Variant);
+	if (Near == Name ? Declared.IsValid() && Declared->HasField(Name) : !Given.Contains(Near))
+	{
+		return Near;
+	}
+	const bool bChoice = Record.DispatchByActions.Contains(Word) || Record.DispatchByActions.FindKey(Word);
+	return bChoice && !Given.Contains(Record.DispatchBySelector) ? Record.DispatchBySelector : Name;
+}
+
 // A listing asked for more rows than its page holds answers a full page: each says how many more there are. Refused, the same
 // question came again with the page's own size, 11 times in four days.
 static void TakeFullPage(const FMcpCapabilityRecord& Record, const TSharedPtr<FJsonObject>& Params)

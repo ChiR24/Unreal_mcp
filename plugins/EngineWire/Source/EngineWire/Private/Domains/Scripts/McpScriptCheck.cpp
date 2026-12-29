@@ -121,16 +121,17 @@ bool FChecker::CallForm(const McpGraphCode::FSExpr& Form, const TSet<FString>& B
     const TSharedPtr<FJsonObject> Pinned = MakeShared<FJsonObject>(); // by an old name: blueprint.find_functions is info "functions"
     McpApplyFoldedPins(*Record, FPaths::GetExtension(Head), Pinned);
     const FString Variant = Chosen > 0 && Chosen + 1 < Form.Items.Num() ? Form.Items[Chosen + 1].Text : GetJsonStringField(Pinned, Record->DispatchBySelector);
-    TSet<FString> Sent;
+    TSet<FString> Given, Sent;
+    for (const McpGraphCode::FSExpr& Each : Form.Items) if (IsKey(Each)) Given.Add(Each.Text.Mid(1));
     const TSharedPtr<FJsonObject> Values = MakeShared<FJsonObject>();
     for (int32 At = 1; At < Form.Items.Num(); At += 2)
     {
         const McpGraphCode::FSExpr& Key = Form.Items[At];
-        const FString Param = McpDeclaredName(*Record, Key.Text.Mid(1), Variant); // as the gateway takes the step's parameters
         if (!IsKey(Key) || At + 1 >= Form.Items.Num())
         {
             return Fail(Key.Line, TEXT("SCRIPT_INVALID"), FString::Printf(TEXT("(%s :param value ...) takes :param and value pairs."), *Head));
         }
+        const FString Param = McpNameTaken(*Record, Key.Text.Mid(1), Form.Items[At + 1].Type == McpGraphCode::FSExpr::EType::String ? Form.Items[At + 1].Text : FString(), Given, Variant);
         if (Param == TEXT("action") || Param == TEXT("subAction") || !Properties.IsValid() || !Properties->HasField(Param))
         {
             return Fail(Key.Line, TEXT("UNDECLARED_PARAMETER"), FString::Printf(TEXT("%s takes no parameter %s; it takes: %s."), *Id, *Param,
