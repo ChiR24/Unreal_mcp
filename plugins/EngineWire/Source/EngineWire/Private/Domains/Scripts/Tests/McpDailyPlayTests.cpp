@@ -2,7 +2,7 @@
 // key and followed, an actor of the running game moved and read, a value set on a part of one, which works out what follows from
 // it there as in the editor, and stopped, all in one script. And what is said of a running
 // game: a recording is not ended by the time an earlier one was given, a frame costs what the clock says in slow motion too, and
-// the game mode's classes are the running one's. A script whose Play somebody ended, to start their own, changes nothing in theirs.
+// the game mode's classes are the running one's, which may be another than the level's. A script whose Play somebody ended, to start their own, changes nothing in theirs.
 
 #include "Testing/McpIsolatedTest.h"
 #include "Domains/Scripts/Tests/McpDailyCalls.h"
@@ -87,7 +87,8 @@ bool FMcpDailyRunningGameTest::RunTest(const FString& Parameters)
     }
     const TSharedRef<FMcpDaily> Daily = MakeShared<FMcpDaily>(*this);
     Daily->Start(TEXT(R"(
-(control_editor.play :control "play")
+(let no (try (control_editor.play :control "play" :gameMode "/Script/Engine.Pawn").message "no such mode"))
+(let begun (control_editor.play :control "play" :gameMode "/Script/Engine.GameMode"))
 (control_editor.start_recording :name "DAILY_one" :durationSeconds 1)
 (control_editor.start_recording :control "stop")
 (control_editor.start_recording :name "DAILY_two")
@@ -101,7 +102,7 @@ bool FMcpDailyRunningGameTest::RunTest(const FString& Parameters)
 (inspect.set_property :objectPath "GameMode" :propertyName "DefaultPawnClass" :value "/Script/Engine.SpectatorPawn")
 (let info (manage_networking.get_game_framework_info))
 (control_editor.play :control "stop")
-(return (list end (> slow.frameTimeMs (* usual.frameTimeMs 0.25)) info.gameFrameworkInfo.defaultPawnClass))
+(return (list end (> slow.frameTimeMs (* usual.frameTimeMs 0.25)) info.gameFrameworkInfo.defaultPawnClass no begun.gameMode))
 )"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
     {
@@ -113,8 +114,8 @@ bool FMcpDailyRunningGameTest::RunTest(const FString& Parameters)
         const FString Read = Daily->Finish();
         if (!Daily->bOff)
         {
-            TestEqual(TEXT("the second recording ran on, a slow game's frame is as long, the pawn is the one set now"), Read,
-                      FString(TEXT("Recording stopped 1 /Script/Engine.SpectatorPawn")));
+            TestEqual(TEXT("the second recording ran on, a slow game's frame is as long, the pawn is the one set now, the game mode the one asked for"), Read,
+                      FString(TEXT("Recording stopped 1 /Script/Engine.SpectatorPawn no such mode /Script/Engine.GameMode")));
         }
         TArray<FString> Replays;
         const FString Folder = FPaths::ProjectSavedDir() / TEXT("Demos");

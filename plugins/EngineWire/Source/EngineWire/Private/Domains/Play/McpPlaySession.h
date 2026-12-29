@@ -19,7 +19,9 @@ struct FNode;
 namespace McpPlaySession
 {
 // GEditor->RequestPlaySession for a call: its start asks nobody (GAsksNobody in McpPlayOwner.cpp).
-void RequestSession(const FRequestPlaySessionParams& Params);
+void RequestSession(FRequestPlaySessionParams Params);
+// The Play requested next runs GameMode instead of its level's (null: the level's own); the level itself is not touched.
+void UseGameMode(UClass* GameMode);
 // Ask for a Play In Editor session in the first level viewport, as control_editor play does. It begins on a later
 // editor tick: wait for GEditor->PlayWorld to have begun play.
 ENGINEWIRE_API void RequestPlay();

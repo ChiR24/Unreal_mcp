@@ -17,6 +17,7 @@
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/GameModeBase.h"
 #include "Misc/App.h"
 #include "Misc/DateTime.h"
 #include "Misc/ScopeLock.h"
@@ -133,11 +134,19 @@ void StartIsOver()
     FEditorDelegates::CancelPIE.Remove(GStartCancelled);
     GStartBegins.Reset();
 }
+TWeakObjectPtr<UClass> GNextGameMode;
 } // namespace PlayOwnerParts
 
-void RequestSession(const FRequestPlaySessionParams& Params)
+void UseGameMode(UClass* GameMode)
+{
+    PlayOwnerParts::GNextGameMode = GameMode;
+}
+
+void RequestSession(FRequestPlaySessionParams Params)
 {
     using namespace PlayOwnerParts;
+    Params.GameModeOverride = GNextGameMode.Get();
+    GNextGameMode.Reset();
     if (!GStartBegins.IsValid())
     {
         // Whose it is from its first moment on: a big level takes seconds to begin play, its call notes it only then

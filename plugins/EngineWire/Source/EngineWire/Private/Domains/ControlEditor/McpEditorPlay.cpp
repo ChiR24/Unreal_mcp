@@ -2,7 +2,9 @@
 
 #include "Domains/Log/McpLogHistory.h"
 #include "Domains/Play/McpPlaySession.h"
+#include "Foundation/BridgeHelpers/Reflection/McpClassResolve.h"
 #include "Foundation/Viewport/McpPictureQuality.h"
+#include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/WorldSettings.h"
 #include "Kismet/GameplayStatics.h"
@@ -25,8 +27,8 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   if (McpHandlerUtils::IsPlaySessionRunning()) {
     TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
     Resp->SetBoolField(TEXT("alreadyPlaying"), true);
-    if (Payload->HasField(TEXT("quality"))) {
-      McpHandlerUtils::AppendWarning(Resp, TEXT("The Play that runs keeps the quality it began with: stop it and play again for another."));
+    if (Payload->HasField(TEXT("quality")) || Payload->HasField(TEXT("gameMode"))) {
+      McpHandlerUtils::AppendWarning(Resp, TEXT("The Play that runs keeps the quality and the game mode it began with: stop it and play again for others."));
     }
     SendAutomationResponse(Socket, RequestId, true, TEXT("Play session already active"), Resp, FString());
     return true;
@@ -60,18 +62,28 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   const FString WindowSize = GetJsonStringField(Payload, TEXT("windowSize"));
   // Engine content changed in memory stays out of the engine's save before launch (it is never saved): named on the answer.
   const TArray<FString> EngineContentNotSaved = bSeparate ? McpPlaySession::DirtyEngineContentNames() : TArray<FString>();
+  // Scripts began a Play and opened its level again with ?game= in the console, to test on another game mode than the level's.
+  const FString ModeName = GetJsonStringField(Payload, TEXT("gameMode")).TrimStartAndEnd();
+  UClass *const Mode = ModeName.IsEmpty() ? nullptr : ResolveClassByName(ModeName);
+  if (!ModeName.IsEmpty() && (!Mode || !Mode->IsChildOf(AGameModeBase::StaticClass()))) {
+    SendAutomationError(Socket, RequestId, FString::Printf(TEXT("Could not resolve gameMode '%s' to a GameModeBase class; no Play was started."), *ModeName), TEXT("GAME_MODE_NOT_FOUND"));
+    return true;
+  }
   if (const FString Why = McpPictureQuality::TakeForPlay(Payload); !Why.IsEmpty()) {
     SendAutomationError(Socket, RequestId, Why, TEXT("INVALID_ARGUMENT"));
     return true;
   }
+  McpPlaySession::UseGameMode(Mode);
   if (NetMode == TEXT("standalone")) {
     FString PlayError;
     if (!McpPlaySession::RequestPlayInWindow(WindowSize, PlayError, FilmFps)) {
+      McpPlaySession::UseGameMode(nullptr);
       McpPictureQuality::GiveBack(McpPictureQuality::Play);
       SendStandardErrorResponse(this, Socket, RequestId, TEXT("INVALID_ARGUMENT"), PlayError, nullptr);
       return true;
     }
   } else if (!WindowSize.IsEmpty()) {
+    McpPlaySession::UseGameMode(nullptr);
     McpPictureQuality::GiveBack(McpPictureQuality::Play);
     SendAutomationError(Socket, RequestId, TEXT("windowSize plays one standalone session in a window of its own; networked Play (netMode) runs in the level viewport. Pass one or the other."), TEXT("INVALID_ARGUMENT"));
     return true;
@@ -84,7 +96,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
   // A game process of its own starts the engine before it joins: give it longer.
   const double WaitSeconds = bSeparate ? 180.0 : 30.0;
   const double Deadline = FPlatformTime::Seconds() + WaitSeconds;
-  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, bOwnWindow = !WindowSize.IsEmpty(), Fits = 5](float) mutable {
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakThis, Socket, RequestId, Deadline, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, bMode = Mode != nullptr, bOwnWindow = !WindowSize.IsEmpty(), Fits = 5](float) mutable {
     UWorld *World = McpHandlerUtils::GetPlayWorld();
     const TArray<UWorld *> Clients = McpPlaySession::ClientWorlds();
     const int32 Joined = bSeparate ? (World ? McpPlaySession::RemotePlayers(*World) : 0)
@@ -99,7 +111,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
     }
     // Answered from the core ticker, after the dispatch ended: inside the request's brackets again (principal, change
     // watch, undo block, journal), which a reply sent straight from here would skip.
-    WeakThis->RunLatentReply(RequestId, TEXT("control_editor play"), [Self = WeakThis.Get(), Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld = TWeakObjectPtr<UWorld>(World), Joined, bStarted, Unfit]() {
+    WeakThis->RunLatentReply(RequestId, TEXT("control_editor play"), [Self = WeakThis.Get(), Socket, RequestId, WaitSeconds, ClientsWanted, NetMode, bSeparate, EngineContentNotSaved, WeakWorld = TWeakObjectPtr<UWorld>(World), Joined, bStarted, bMode, Unfit]() {
       UWorld *Started = WeakWorld.Get();
       // A reply deferred a tick (RunLatentReply inside another dispatch) asks again: the session may have ended meanwhile.
       const bool bRunning = bStarted && Started && McpHandlerUtils::GetPlayWorld() == Started;
@@ -109,6 +121,7 @@ bool UEngineWireSubsystem::HandleControlEditorPlay(
       TSharedPtr<FJsonObject> Resp = McpHandlerUtils::CreateResultObject();
       Resp->SetBoolField(TEXT("success"), bRunning);
       if (Started) { Resp->SetStringField(TEXT("pieWorld"), Started->GetOutermost()->GetName()); }
+      if (Started && bMode) { Resp->SetStringField(TEXT("gameMode"), GetPathNameSafe(Started->GetAuthGameMode() ? Started->GetAuthGameMode()->GetClass() : nullptr)); }
       Resp->SetStringField(TEXT("netMode"), NetMode);
       Resp->SetNumberField(TEXT("clientsJoined"), Joined);
       Resp->SetBoolField(TEXT("separateProcesses"), bSeparate);

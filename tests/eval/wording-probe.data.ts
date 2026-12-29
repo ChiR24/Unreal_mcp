@@ -143,6 +143,7 @@ export const WORDING_PROBE: readonly PlainProbeCase[] = [
   { query: 'throw weird inputs at my blueprint functions to find crashes', accepted: ['control_editor.fuzz_blueprint'] },
   { query: 'open the material in its editor', accepted: ['control_editor.open_asset'] },
   { query: 'start play in editor', accepted: ['control_editor.play'] },
+  { query: 'play game mode', accepted: ['control_editor.play'] },
   { query: 'can the player walk from spawn to the exit', accepted: ['control_editor.playtest', 'manage_ai.prove_reachable'] },
   { query: 'restart unreal', accepted: ['control_editor.restart_editor'] },
   { query: 'save everything', accepted: ['control_editor.save_all'] },
