@@ -10,8 +10,12 @@ class FSocket;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogEngineWireRuntime, Log, All);
 
-// The project's capability token (Saved/MCP/capability-token, the file the editor plugin writes), made and saved when
-// there is none; empty when it can be neither read nor written, and then nothing listens.
+// The file of the capability token: Saved/MCP/capability-token of the project, where the editor plugin writes its own,
+// or of a packaged game, which has a Saved folder of its own.
+FString McpRuntimeTokenFile();
+
+// The token in that file, made and saved when there is none; empty when it can be neither read nor written, and then
+// nothing listens.
 FString McpRuntimeToken();
 
 // Constant time over the longer of the two, so a wrong token says nothing about how much of it was right.

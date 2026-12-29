@@ -20,13 +20,13 @@ public:
         Server = MakeUnique<FMcpRuntimeServer>();
         if (!Server->Start(Port))
         {
-            UE_LOG(LogEngineWireRuntime, Warning, TEXT("EngineWire Runtime did not start: port %d is taken, or Saved/MCP/capability-token "
-                                                       "can be neither read nor written."), Port);
+            UE_LOG(LogEngineWireRuntime, Warning, TEXT("EngineWire Runtime did not start: port %d is taken, or its token file can be "
+                                                       "neither read nor written: %s"), Port, *McpRuntimeTokenFile());
             Server.Reset();
             return;
         }
-        UE_LOG(LogEngineWireRuntime, Log, TEXT("EngineWire Runtime listening on 127.0.0.1:%d/mcp (token: Saved/MCP/capability-token)."),
-               Server->GetPort());
+        UE_LOG(LogEngineWireRuntime, Log, TEXT("EngineWire Runtime listening on 127.0.0.1:%d/mcp. Its token file: %s"),
+               Server->GetPort(), *McpRuntimeTokenFile());
     }
 
     virtual void ShutdownModule() override

@@ -22,7 +22,7 @@ Area-specific guidance lives in nested `AGENTS.md` files (see **AREA GUIDES** be
 |   |-- Source/EngineWireGroom/, EngineWirePlanarCut/ # optional adapters for HairStrands and PlanarCut
 |   `-- Source/EngineWireASP/, EngineWireSpatial/, EngineWireClingo/, EngineWireManifold/ # answer set solver and spatial core, over vendored clingo and Manifold
 |-- plugins/EngineWire<Name>/     # 14 bridge plugins, off by default: integrations that need separate plugin references (DMX, USD, ZoneGraph, Epic's MCP...)
-|-- plugins/EngineWireRuntime/ # opt-in DeveloperTool plugin (never in Shipping): loopback reads of, and key presses in, a running Development/Test game, started with -EngineWireRuntime
+|-- plugins/EngineWireRuntime/ # opt-in plugin (never in Shipping): loopback reads of, and key presses in, a running Development/Test game, started with -EngineWireRuntime
 |-- tests/                       # Vitest unit tests + the search eval
 |-- scripts/                     # generators, packaging, sync
 |-- docs/                        # protocol, security, testing, gateway client guide, generated action reference

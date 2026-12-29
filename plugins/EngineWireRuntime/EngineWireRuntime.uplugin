@@ -18,12 +18,15 @@
   "Modules": [
     {
       "Name": "EngineWireRuntime",
-      "Type": "DeveloperTool",
+      "Type": "Runtime",
       "LoadingPhase": "Default",
       "PlatformAllowList": [
         "Win64",
         "Mac",
         "Linux"
+      ],
+      "TargetConfigurationDenyList": [
+        "Shipping"
       ]
     }
   ]

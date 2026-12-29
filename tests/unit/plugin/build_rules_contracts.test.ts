@@ -89,6 +89,14 @@ describe('module rules', () => {
     }
   });
 
+  it('puts EngineWireRuntime into Development and Test games and never into Shipping', () => {
+    const { Modules } = JSON.parse(readFileSync(join(pluginsRoot, 'EngineWireRuntime/EngineWireRuntime.uplugin'), 'utf8')) as {
+      Modules: { Type: string; TargetConfigurationDenyList?: string[] }[];
+    };
+    // As a DeveloperTool module it was missing from Test games too.
+    expect(Modules).toEqual([expect.objectContaining({ Type: 'Runtime', TargetConfigurationDenyList: ['Shipping'] })]);
+  });
+
   it('keeps required bridge dependencies visible to the loader and McpBridgeMissingPlugins', () => {
     for (const [bridge, required] of Object.entries({
       GameFeatures: ['GameFeatures'], RigLogic: ['RigLogic', 'DNACalib', 'MetaHumanSDK', 'MetaHumanCoreTech'],

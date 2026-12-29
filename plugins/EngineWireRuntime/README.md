@@ -1,12 +1,12 @@
 # EngineWire Runtime
 
-Reads of a running game, and key presses in it, for an MCP client, in Development and Test builds. It is a separate plugin from EngineWire (which is editor only), has one `DeveloperTool` module (never part of a Shipping build), and does nothing until the game is started with `-EngineWireRuntime`.
+Reads of a running game, and key presses in it, for an MCP client, in Development and Test builds. It is a separate plugin from EngineWire (which is editor only), has one module (built into the editor and into Development and Test games, never into Shipping), and does nothing until the game is started with `-EngineWireRuntime`.
 
 ## Use
 
 1. Copy `EngineWireRuntime` into the project's `Plugins/` folder and enable it (it is off by default). Each release carries it as `EngineWireRuntime-plugin-<version>.zip`, apart from the editor plugins; a clone has it at `plugins/EngineWireRuntime/`.
-2. Start the game (a Development or Test build, or `UnrealEditor.exe <project> -game`) with `-EngineWireRuntime`; `-EngineWireRuntimePort=N` picks the port (3100 by default).
-3. Point the client at `http://127.0.0.1:<port>/mcp` with the header `X-MCP-Capability-Token`: the token in the project's `Saved/MCP/capability-token` (made there when the editor plugin has not written one).
+2. Start the game (a Development or Test build, or `UnrealEditor.exe <project> -game`; a Test build needs an engine built from source, the one from Epic's launcher has none) with `-EngineWireRuntime`; `-EngineWireRuntimePort=N` picks the port (3100 by default).
+3. Point the client at `http://127.0.0.1:<port>/mcp` with the header `X-MCP-Capability-Token`: the token in `Saved/MCP/capability-token`. For `UnrealEditor.exe <project> -game` that is the project's `Saved` folder, where the editor plugin keeps its token too. A packaged game has a `Saved` folder of its own (`<archive>/Windows/<Project>/Saved`) and writes a token there at its first start. The game's log names the file; a Test build writes no log.
 
 This is a separate loopback HTTP server, not the editor gateway. Send JSON-RPC by `POST` to `/mcp`. It supports `initialize`, `ping`, `tools/list` and `tools/call`. The advertised tool is `unreal`, with `operation: "execute"` and one of these capabilities. It does not offer the editor's `search`, `describe` or `configure` operations.
 

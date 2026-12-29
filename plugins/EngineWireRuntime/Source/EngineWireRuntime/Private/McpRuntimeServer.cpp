@@ -110,9 +110,14 @@ FString ErrorJson(int32 Code, const TCHAR* Message)
 }
 }
 
+FString McpRuntimeTokenFile()
+{
+    return FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("capability-token")));
+}
+
 FString McpRuntimeToken()
 {
-    const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("MCP"), TEXT("capability-token"));
+    const FString Path = McpRuntimeTokenFile();
     FString Token;
     if (FFileHelper::LoadFileToString(Token, *Path) && !Token.TrimStartAndEnd().IsEmpty())
     {

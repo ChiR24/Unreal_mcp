@@ -1,8 +1,9 @@
 using System.IO;
 using UnrealBuildTool;
 
-// A DeveloperTool module: it builds into editor, Development and Test targets and never into Shipping. It links no
-// editor module and nothing of EngineWire, so a game build carries it alone. What differs between engines is read
+// It builds into editor, Development and Test targets and never into Shipping, which its descriptor denies (as a
+// DeveloperTool module it would be missing from Test games too). It links no editor module and nothing of EngineWire,
+// so a game build carries it alone. What differs between engines is read
 // from the engine's own headers, never from a version number (the same markers EngineWire's FeatureDetection.json uses).
 public class EngineWireRuntime : ModuleRules
 {
