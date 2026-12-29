@@ -11,6 +11,8 @@
 //   CoreServices in every translation unit, so a helper named Handle in an anonymous namespace is ambiguous with
 //   MacTypes.h's `typedef Ptr* Handle` wherever it is called from outside that namespace (a member function, a named
 //   namespace). Names a named namespace or a class declares are safe.
+// - UMaterial::SetUsageByFlag, private before UE 5.8: the call fails every build from 5.0 to 5.7. It stands right under
+//   #if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS, with the bUsedWith... flag itself in the #else.
 // - Several static members in one declaration of a class exported from its module: MSVC refuses the second (C2487), clang
 //   takes it. This one fails here, on Windows, and passes on a Linux build.
 
@@ -222,6 +224,19 @@ describe('plugin source compiles on every supported compiler', () => {
         }
         for (const list of code.slice(start, end).matchAll(/\bstatic\s+(?:constexpr|const|inline)\b[^;(){}<>]*=[^;(){}<>]*,\s*(\w+)\s*(?:=|;)/gu)) {
           hits.push({ file, line: lineOf(code, start + list.index), text: `${list[1]} shares a declaration with another static member` });
+        }
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('sets a material usage flag through the engine only where that is public (UE 5.8)', () => {
+    const hits: Hit[] = [];
+    for (const { file, code } of lexed) {
+      for (const call of code.matchAll(/(?:\.|->)\s*SetUsageByFlag\s*\(/gu)) {
+        const directives = code.slice(0, call.index).match(/^[ \t]*#[ \t]*(?:if|ifdef|ifndef|elif|else|endif)\b.*$/gmu) ?? [];
+        if (directives[directives.length - 1]?.trim() !== '#if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS') {
+          hits.push({ file, line: lineOf(code, call.index), text: 'SetUsageByFlag outside #if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS' });
         }
       }
     }

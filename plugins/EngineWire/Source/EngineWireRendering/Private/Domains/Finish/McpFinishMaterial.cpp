@@ -61,8 +61,13 @@ void BuildGraph(UMaterial& Material, const FString& Code, float Version)
     Material.BlendMode = BLEND_Opaque;
     Material.SetShadingModel(MSM_DefaultLit);
     Material.bTangentSpaceNormal = false; // the shader bends the world normal
+#if MCP_HAS_MATERIAL_INSTANCE_USAGE_FLAGS
     Material.SetUsageByFlag(MATUSAGE_Nanite, true);
     Material.SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+#else
+    Material.bUsedWithNanite = true; // the engine's setter is private here
+    Material.bUsedWithInstancedStaticMeshes = true;
+#endif
     UMaterialExpressionCustom* Custom = CastChecked<UMaterialExpressionCustom>(Add(Material, TEXT("Custom"), -300, 0));
     Custom->OutputType = CMOT_Float3;
     Custom->Description = TEXT("EngineWire finish: worn rims, dirt in the cracks, grain, a studio's light");
