@@ -223,8 +223,7 @@ UStaticMesh* WriteMesh(const FString& Package, USkeletalMesh& Source, const FBak
 	const FBox Motion = Range(Bake.Offsets);
 	Mesh->SetPositiveBoundsExtension(Motion.Max.ComponentMax(FVector::ZeroVector) + FVector(1.0));
 	Mesh->SetNegativeBoundsExtension((-Motion.Min).ComponentMax(FVector::ZeroVector) + FVector(1.0));
-	Mesh->Build();
-	Mesh->PostEditChange();
+	Mesh->PostEditChange(); // which builds it
 	FAssetRegistryModule::AssetCreated(Mesh);
 	Mesh->MarkPackageDirty();
 	return Mesh;

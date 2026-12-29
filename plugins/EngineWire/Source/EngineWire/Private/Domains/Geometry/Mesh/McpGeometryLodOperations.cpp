@@ -170,9 +170,7 @@ bool HandleSetLODSettings(UEngineWireSubsystem* Self, const FString& RequestId,
     if (bTangentsSent) { SourceModel.BuildSettings.bRecomputeTangents = GetJsonBoolField(Payload, TEXT("recomputeTangents"), false); }
     TrianglePercent = SourceModel.ReductionSettings.PercentTriangles * 100.0f; // in float: a kept 40 reads back as 40
 
-    // Rebuild
-    StaticMesh->Build();
-    StaticMesh->PostEditChange();
+    StaticMesh->PostEditChange(); // which builds it: a Build before it was a second one
     const bool bSaved = McpSafeAssetSave(StaticMesh);
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
