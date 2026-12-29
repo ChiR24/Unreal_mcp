@@ -168,11 +168,9 @@ void RefreshNodeAfterEdit(UObject* Edited)
 {
     if (UK2Node* K2Node = Cast<UK2Node>(Edited))
     {
-        // Read only as the node is made anew: an input action node's cached title from its action, a Property Access node's
-        // type and thread safety from its Path. With the Path alone written its output had no type, and the next compile
-        // closed the editor on it. Not every node: a formula makes its whole graph and its inputs anew.
-        const FString Class = K2Node->GetClass()->GetName();
-        if (Class == TEXT("K2Node_EnhancedInputAction") || Class == TEXT("K2Node_PropertyAccess"))
+        // Its cached title names the input action, so it goes stale on edit. Not every node: a formula makes its whole graph
+        // and its inputs anew. A Property Access node is made anew as its Path is written (McpWriteNodeField).
+        if (K2Node->GetClass()->GetName() == TEXT("K2Node_EnhancedInputAction"))
         {
             K2Node->ReconstructNode();
             if (UEdGraph* Graph = K2Node->GetGraph())

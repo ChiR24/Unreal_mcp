@@ -218,7 +218,7 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   if (bPart) Element.Owner->Modify(bMarkDirty);
 
   FString ConversionError;
-  if (!McpPropertyTarget::WriteValue(RootObject, EffectivePropertyName, Property, TargetContainer, ValueField, ConversionError))
+  if (!McpPropertyTarget::WriteValue(RootObject, EffectivePropertyName, Property, TargetContainer, ValueField, ConversionError, Element.Owner))
   {
       CreatedOverride.Rollback();
       SendAutomationError(RequestingSocket, RequestId, ConversionError, TEXT("PROPERTY_CONVERSION_FAILED"));
@@ -258,7 +258,7 @@ bool UEngineWireSubsystem::HandleSetObjectProperty(
   if (!bElement) McpNotifyPathWrite(RootObject, ResolvedPath, Property);
   McpRefreshComponentAfterEdit(Cast<UActorComponent>(RootObject));
   McpPropertyTarget::NotifyOwners(RootObject);
-  McpPropertyActorAccess::RefreshNodeAfterEdit(RootObject);
+  McpPropertyActorAccess::RefreshNodeAfterEdit(Element.Owner);
   EnumUndo.Reset();
   Transaction.Reset();
   // A value the object's own change handling put back was never applied (a StaticMeshActor's mesh restored a raw

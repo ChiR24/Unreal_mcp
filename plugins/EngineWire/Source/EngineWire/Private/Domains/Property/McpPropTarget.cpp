@@ -3,6 +3,7 @@
 #include "Safety/McpSafeOperationsAssetClassification.h"
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
+#include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "Domains/ControlActor/McpActorSupport.h"
 #include "Foundation/BridgeHelpers/Blueprints/McpBPActorBinding.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
@@ -222,7 +223,7 @@ UActorComponent* PathComponent(UObject* Root, const FString& Path, FString& OutR
 }
 
 bool WriteValue(UObject* Root, const FString& Path, FProperty* Property, void* Container,
-                const TSharedPtr<FJsonValue>& Value, FString& OutError)
+                const TSharedPtr<FJsonValue>& Value, FString& OutError, UObject* Holder)
 {
   FString Key = Path;
   UActorComponent* Component = Cast<UActorComponent>(Root);
@@ -231,7 +232,9 @@ bool WriteValue(UObject* Root, const FString& Path, FProperty* Property, void* C
   }
   const TSharedPtr<FJsonValue> Written = ActorNamesToPaths(Root, Property, Value);
   if (!Component || !McpIsComponentSetterKey(Component, Key)) {
-    return ApplyJsonValueToProperty(Container, Property, Written, OutError);
+    UEdGraphNode* Node = Cast<UEdGraphNode>(Holder ? Holder : Root);
+    return Node ? McpBlueprintGraphHandlers::McpWriteNodeField(*Node, Container, Property, Written, OutError)
+                : ApplyJsonValueToProperty(Container, Property, Written, OutError);
   }
   TSharedPtr<FJsonObject> Bag = MakeShared<FJsonObject>();
   Bag->SetField(Key, Written);

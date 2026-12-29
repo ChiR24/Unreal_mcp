@@ -23,8 +23,8 @@ bool TryHandleSetActorProperty(
     bool bIsClassDefaultObject,
     TSharedPtr<FMcpBridgeWebSocket> RequestingSocket);
 
-// A field of a Blueprint node was written: the nodes that read theirs only as they are made anew (an input action, a
-// Property Access node) are, inside the caller's undo step. Nothing for any other object.
+// An input action node was written: it is made anew, title included, inside the caller's undo step. Nothing for any other
+// object.
 void RefreshNodeAfterEdit(UObject* Edited);
 
 // A material expression (or any object inside a material or material function) was written: tells the

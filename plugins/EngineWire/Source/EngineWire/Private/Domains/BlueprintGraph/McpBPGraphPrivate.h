@@ -118,6 +118,10 @@ bool SetPinDefaultValue(FActionContext& Context);
 bool FeedReadOnlyPinLiteral(FActionContext& Context, UEdGraphNode& TargetNode, UEdGraphPin& Pin, const FString& Value);
 void RemoveNodeWithLiterals(UBlueprint* Blueprint, UEdGraphNode* Node);
 bool HandleNodeMutationAction(FActionContext& Context);
+// ApplyJsonValueToProperty for a graph node's own field (Container: the node, or a struct or list entry in it), for every
+// way to write one. A Property Access node's Path that leads nowhere is put back and refused with the reason; one that
+// leads somewhere makes the node anew.
+bool McpWriteNodeField(UEdGraphNode& Node, void* Container, FProperty* Property, const TSharedPtr<FJsonValue>& Given, FString& OutError);
 // Sets a reflected node field (e.g. an AnimGraph player's Sequence/BlendSpace)
 // by name, loading an asset path for object properties; a field that is a list
 // (a Property Access node's Path) takes one. A setting an AnimGraph

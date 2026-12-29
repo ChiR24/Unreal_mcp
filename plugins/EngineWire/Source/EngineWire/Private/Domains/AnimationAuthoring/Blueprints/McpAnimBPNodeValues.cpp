@@ -1,5 +1,6 @@
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Domains/AnimationAuthoring/McpAnimSupport.h"
+#include "Domains/BlueprintGraph/McpBPGraphPrivate.h"
 #include "UObject/TextProperty.h"
 
 namespace McpAnimationAuthoring {
@@ -79,7 +80,7 @@ TSharedPtr<FJsonObject> HandleBlueprintNodeValueActions(const FString& SubAction
         else
         {
             FoundNode->Modify();
-            if (!ApplyJsonValueToProperty(Container, Property, ValueField, SetError))
+            if (!McpBlueprintGraphHandlers::McpWriteNodeField(*FoundNode, Container, Property, ValueField, SetError))
             {
                 ANIM_ERROR_RESPONSE(FString::Printf(TEXT("Failed to set property: %s"), *SetError), TEXT("PROPERTY_SET_FAILED"));
             }

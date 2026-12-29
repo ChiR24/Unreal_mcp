@@ -46,8 +46,9 @@ FString ValueText(FProperty* Property, void* Container);
 // SimulatePhysics, Mobility), as control_actor edit_component does, else straight into Container. The component is the
 // root, or the one a placed actor's path names first ("StaticMeshComponent0.StaticMesh"): a raw StaticMesh write
 // tripped the engine's KnownStaticMesh check, and a raw CollisionEnabled was put back by the mesh's default collision.
+// Holder: the object the value is in, where the path leads from the root into another one (a graph's Nodes[3].Path).
 bool WriteValue(UObject* Root, const FString& Path, FProperty* Property, void* Container,
-                const TSharedPtr<FJsonValue>& Value, FString& OutError);
+                const TSharedPtr<FJsonValue>& Value, FString& OutError, UObject* Holder = nullptr);
 
 // McpResolvePropertyPath, and when Path names no property but ends in a setter key that has none of its own name
 // (SimulatePhysics: a primitive's SetSimulatePhysics), the flag that setter keeps (BodyInstance.bSimulatePhysics), so
