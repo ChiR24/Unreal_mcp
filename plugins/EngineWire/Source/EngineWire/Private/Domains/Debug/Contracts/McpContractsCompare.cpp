@@ -55,7 +55,9 @@ FVerdict JudgeComparison(const McpPratt::FNode& Node)
     }
     if (Node.Op == TEXT("==") || Node.Op == TEXT("!="))
     {
-        return Decide(Left.Text.Equals(Want.Text, ESearchCase::IgnoreCase) == (Node.Op == TEXT("==")), Actual);
+        const bool bSame = Left.Text.Equals(Want.Text, ESearchCase::IgnoreCase)
+            || (!Left.Short.IsEmpty() && Left.Short.Equals(Want.Text, ESearchCase::IgnoreCase));
+        return Decide(bSame == (Node.Op == TEXT("==")), Actual);
     }
     return Unknown(Actual + TEXT(": only numbers compare with < <= > >="));
 }

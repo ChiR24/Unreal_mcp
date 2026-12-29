@@ -32,6 +32,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **GPU passes** (`Domains/Performance/Gpu`): `FMcpGpuPasses` asks the engine for one `ProfileGPU` and reads its lines out of the log, in the form of UE 5.6 and later and in the one before.
 - **Several parameters** (`McpNativeGatewayDescribeSeveral.cpp`): each is described as if asked for alone, what they share is said once, and the strictest grant covers them all.
 - **Own tasks** (`FMcpNativeTransport::DescribeTask`): without an id it lists the principal's, as `tasks/list` does.
+- **The editor in assertions** (`McpContractsEditor.cpp`): `editor.level`, `editor.project`, `editor.playing` and the counts of unsaved packages; a generated play test leaves them out.
 
 ### Changed
 - **Optional modules**: Groom and PlanarCut move inside EngineWire without adding engine plugin references. A registered handler takes priority over its fallback; search and describe name the missing adapter when only the fallback is present. Groom and fracture check referenced meshes before creating assets. Groom verification uses Unreal’s face normals and built guide counts, including during Play.

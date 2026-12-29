@@ -76,13 +76,16 @@ bool WidgetShown(UWidget& Widget, FString& OutWhy);
  *  OutConsumed how many segments named it. OutMissing says why when nothing is. */
 UObject* NamedObject(const McpPratt::FNode& Leaf, int32& OutConsumed, FVerdict& OutMissing);
 
-/** A value a term reads (McpContractsTerm.cpp): a number, or a text. */
+/** A value a term reads (McpContractsTerm.cpp): a number, or a text; Short is what the text may be called too. */
 struct FValue
 {
     bool bNumber = false;
     double Number = 0.0;
     FString Text;
+    FString Short;
 };
+/** editor.<Name>: the open level, the project, whether Play runs, how much is unsaved (McpContractsEditor.cpp). */
+bool ReadEditor(const FString& Name, FValue& Out, TArray<FString>& Shown, FVerdict& OutVerdict);
 /** The value of a term: numbers, the Play clock t, reads of an actor's or widget's properties and transform, + - * /
  *  and abs floor ceil round min max; a bare name is its own text (Gold == Hoard). Shown gathers what each read found;
  *  false with OutVerdict when a part cannot be read. bSubject: a bare name is a read, never text. */

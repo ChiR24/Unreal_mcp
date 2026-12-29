@@ -1,7 +1,8 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // The value of a term in an assertion: a number, the Play clock t, a read (an actor's transform, or a reflected property
-// under an actor, the player's pawn or a widget the game shows), a bare name as its own text, and arithmetic over them.
+// under an actor, the player's pawn or a widget the game shows; the editor itself: editor.level), a bare name as its own
+// text, and arithmetic over them.
 
 #include "Domains/Debug/Contracts/McpContractsVerdict.h"
 
@@ -163,6 +164,10 @@ bool EvalTerm(const McpPratt::FNode& Node, bool bSubject, FValue& Out, TArray<FS
         Out = {true, Seconds, FString::Printf(TEXT("%g"), Seconds)};
         Shown.AddUnique(FString::Printf(TEXT("t is %.2f s"), Seconds));
         return true;
+    }
+    if (ReadsEditor(Node))
+    {
+        return ReadEditor(Node.Path[1], Out, Shown, OutVerdict);
     }
     // The side being read and the arguments of arithmetic read what they name; on the other side a bare name or a
     // quoted text is a text to compare with (Gold == Hoard), as is a dotted one that names nothing.

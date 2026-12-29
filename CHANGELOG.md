@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **What a packaged game shows**: `launch_build` has the game take pictures of its own run. `package_status` shows how it began and how it ended, how much of each shows anything, what errors its log holds, and warns when the world ended black: such a run passed as good. `look` holds the end against a kept look, drawn at the quality it was kept at. A Shipping build takes no pictures, and the answer says so. A finished `package_project` hands over the call that starts its game.
 - **What costs the graphics card**: a benchmark of it alone (`profile_performance` `benchmark`, `type` `gpu`) lists what each pass of a frame takes: shadows, Lumen, translucency, post processing. That stood in the editor's log only, as a table hundreds of lines long.
 - **Your running calls**: `get_task_result` without `taskId` lists them, for a session that has lost an id. `cancel_task` says that what a stopped script had read by then is kept.
+- **Where a call may run**: `options.require` reads the editor too: the open level, the project, whether Play runs, how much is unsaved (`editor.level == L_Main`, `editor.unsavedAssets == 0`). In an editor several sessions share, a script then runs only where it was meant to.
 
 </details>
 

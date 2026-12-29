@@ -5,6 +5,7 @@
 
 #include "Domains/Play/Tests/McpPlayTests.h"
 
+#include "Domains/Debug/Contracts/McpContracts.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
 #include "Misc/SecureHash.h"
 
@@ -47,6 +48,10 @@ FSpec FromCall(const FString& Level, const TArray<FString>& Expect, const TArray
         {
             Spec.Dropped.Add({Text, TEXT("noWarnings reads the call's own reply, which the running game does not make")});
         }
+        else if (McpContracts::ReadsEditor(*Root))
+        {
+            Spec.Dropped.Add({Text, TEXT("it reads the editor, not the running game")});
+        }
         else
         {
             Spec.Expect.AddUnique(Text);
@@ -55,6 +60,12 @@ FSpec FromCall(const FString& Level, const TArray<FString>& Expect, const TArray
     for (int32 Index = 0; Index < Require.Num(); ++Index)
     {
         const FString Verdict = RequireVerdicts.IsValidIndex(Index) ? RequireVerdicts[Index] : FString();
+        TSharedPtr<McpPratt::FNode> Root;
+        FString Why;
+        if (McpPratt::Parse(Require[Index], Root, Why) && McpContracts::ReadsEditor(*Root))
+        {
+            continue; // where the call was to run, no fact of the game
+        }
         if (Verdict == TEXT("ok"))
         {
             Spec.Invariants.AddUnique(Require[Index]);

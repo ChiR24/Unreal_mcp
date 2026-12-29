@@ -58,6 +58,9 @@ bool CarriesLook(const FString& RequestId);
 bool JudgesLook(const TSharedPtr<McpPratt::FNode>& Node);
 bool JudgesLook(const TArray<TSharedPtr<McpPratt::FNode>>& Roots);
 
+/** Whether an assertion reads the editor itself (editor.level, editor.unsaved): no Play test judges that. */
+bool ReadsEditor(const McpPratt::FNode& Node);
+
 /** A failed reply judges nothing: its assertions are dropped. */
 void Forget(const FString& RequestId);
 

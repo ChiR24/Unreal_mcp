@@ -414,8 +414,11 @@ A list counts only when its own description says that it takes several in one ca
 | Predicates | `A exists`, `A hidden`, `A visible`, `/Game/BP_Door compiles` |
 | The log | `logged "text"`: lines holding the text logged during the call, or since Play began in the running game. `logged "Ready" == 1` compares the count |
 | Warnings | `noWarnings` |
+| The editor itself | `editor.level == L_Main` (its name or its path), `editor.project == MyGame`, `editor.playing == false`, `editor.unsaved == 0`, `editor.unsavedAssets == 0` (levels left out) |
 | The running game alone | `inPlay A`: the editor leaves it `deferred`, and the Play test the call keeps judges it at every sample (`inPlay logged "Door opened"`) |
 | Combined | with `not`, `and`, `or` and parentheses |
+
+**In an editor several sessions share,** `require: ["editor.level == L_Main", "editor.unsavedAssets == 0"]` keeps a call or a script from running in another level than it was written for, or over somebody's unsaved work. A script needs no steps of its own for that.
 
 **A verdict** in `expectations[]` is `ok`, `failed`, `deferred`, or `unknown` when it cannot be observed yet, with what was found and, for a failure, the call that fixes it.
 

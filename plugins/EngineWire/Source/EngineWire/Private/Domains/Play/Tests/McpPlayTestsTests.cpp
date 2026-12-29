@@ -36,8 +36,9 @@ bool FMcpPlayTestsFromCallTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("the id %s is PT_ and 12 hex digits"), *Spec.Id), Spec.Id.StartsWith(TEXT("PT_")) && Spec.Id.Len() == 15);
 
     const McpPlayTests::FSpec Reordered = McpPlayTests::FromCall(
-        Level, {TEXT("Door exists"), TEXT("Lamp on Table")}, {TEXT("Table exists")}, {TEXT("ok")}, nullptr);
-    TestEqual(TEXT("the same statement in another order names the same test"), Reordered.Id, Spec.Id);
+        Level, {TEXT("Door exists"), TEXT("Lamp on Table"), TEXT("editor.unsaved == 0")},
+        {TEXT("editor.level == Arena"), TEXT("Table exists")}, {TEXT("ok"), TEXT("ok")}, nullptr);
+    TestEqual(TEXT("the same statement in another order, and with words on the editor, names the same test"), Reordered.Id, Spec.Id);
     const McpPlayTests::FSpec OtherLevel = McpPlayTests::FromCall(
         TEXT("/Game/Maps/Lobby"), {TEXT("Door exists"), TEXT("Lamp on Table")}, {TEXT("Table exists")}, {TEXT("ok")}, nullptr);
     TestNotEqual(TEXT("the same statement on another level is another test"), OtherLevel.Id, Spec.Id);

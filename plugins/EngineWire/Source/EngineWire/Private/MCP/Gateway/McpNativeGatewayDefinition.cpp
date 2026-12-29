@@ -96,7 +96,9 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 							"a suggested fix when known. A failed expectation never undoes the call."), 1, 16, 300)
 					.StringArray(TEXT("require"),
 						TEXT("What must hold before the call runs, in the same language as expect (without noWarnings). When one "
-							"fails or cannot be judged yet, nothing runs: PRECONDITION_FAILED names each unmet requirement."),
+							"fails or cannot be judged yet, nothing runs: PRECONDITION_FAILED names each unmet requirement. It reads the "
+							"editor too, so a call or a script runs only where it was meant to: editor.level == L_Main, editor.project == "
+							"MyGame, editor.playing == false, editor.unsaved == 0, editor.unsavedAssets == 0 (levels left out)."),
 						1, 16, 300)
 					.ClosedObject(TEXT("aggregate"),
 						TEXT("Count a list the reply would carry whole, instead of reading it: the list (field, default the largest) "

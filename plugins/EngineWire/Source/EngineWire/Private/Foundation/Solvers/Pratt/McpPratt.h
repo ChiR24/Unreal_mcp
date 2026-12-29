@@ -8,7 +8,8 @@
 //   Lamp on Table, "Point Light 2" inside Room, Chair facing Table, Lamp near Table within 50,
 //   Cube.location.z in 0..10, Lamp.LightComponent.Intensity > 1000, Door exists, /Game/BP_Door compiles,
 //   noWarnings, not Lamp hidden, A on B and C on D, (A on B or A on C), HeroCam looksLike Lobby_Day within 0.05,
-//   logged "Door opened", logged "TOTAL=179" == 1, inPlay Crate.location.z < 100 (judged in the running game only).
+//   logged "Door opened", logged "TOTAL=179" == 1, inPlay Crate.location.z < 100 (judged in the running game only),
+//   editor.level == L_Main, editor.unsavedAssets == 0 (the editor itself).
 // A comparison's sides and a range's ends are terms: + - * / over numbers, reads (S.Ammo), the Play clock t (seconds of
 // Play, in a Play test only) and abs floor ceil round min max: S.Ammo == S.Magazine - 1, S.Frame in t * 60 - 3 .. t * 60.
 // A Play test judges a window over time: at 1.5: A (the first sample from 1.5 s), during 1..3: A (every sample in it),
