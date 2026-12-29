@@ -235,184 +235,280 @@
   "Plugins": [
     {
       "Name": "PythonScriptPlugin",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "EditorScriptingUtilities",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "LevelSequenceEditor",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "Niagara",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "NiagaraEditor",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "BehaviorTreeEditor",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "EnvironmentQueryEditor",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "ControlRig",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "RigVM",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "IKRig",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "ChaosVehiclesPlugin",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "AnimationData",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "ProceduralMeshComponent",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "Interchange",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "InterchangeOpenUSD",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "DataValidation",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "EnhancedInput",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "GeometryScripting",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "GeometryProcessing",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "MeshModelingToolset",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "ChaosCloth",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "GameplayAbilities",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "Metasound",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "StateTree",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "GameplayStateTree",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "SmartObjects",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "OnlineSubsystem",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "OnlineSubsystemUtils",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "Synthesis",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "PCG",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "MovieRenderPipeline",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "MoviePipelineMaskRenderPass",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "Takes",
-      "Enabled": true
+      "Enabled": true,
+      "TargetAllowList": ["Editor"]
     },
     {
       "Name": "ElectraPlayer",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "VPxDecoderElectra",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "OpusDecoderElectra",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "Fab",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     },
     {
       "Name": "Bridge",
       "Enabled": true,
-      "Optional": true
+      "Optional": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
     }
   ]
 }

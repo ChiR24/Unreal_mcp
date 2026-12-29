@@ -133,8 +133,8 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 		Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(TEXT("dlcName '%s' is not a plugin in the project's Plugins folder."), *Release.Dlc), TEXT("PLUGIN_NOT_FOUND"));
 		return true;
 	}
-	// Said before the cook starts: a level the game opens by its name alone is found missing only by whoever plays it.
-	TArray<FString> MapList, LeftOut;
+	// Said before the cook starts: a level the game opens by its name alone, or a plugin its content needs, is found missing only by whoever plays it.
+	TArray<FString> MapList, LeftOut = McpShipReadiness::PluginsLeftOut();
 	Maps.ParseIntoArray(MapList, TEXT("+"));
 	for (const McpShipReadiness::FLevelLeftOut& Level : Release.Dlc.IsEmpty() ? McpShipReadiness::LevelsLeftOut(MapList) : TArray<McpShipReadiness::FLevelLeftOut>())
 	{

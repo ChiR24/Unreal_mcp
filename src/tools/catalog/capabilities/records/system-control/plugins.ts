@@ -212,7 +212,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
     ...GROUP,
     action: 'disable_plugin',
     topics: ['turn off a plugin', 'stop a plugin loading'],
-    summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it). EngineWire\'s bridge plugins that need it are disabled with it (bridgePlugins), since an enabled bridge would turn it back on. Any other plugin that loads at the next start and lists it (EngineWire included) would turn it back on too, since the engine turns on every plugin a loading plugin lists whatever the project file says: that is refused PLUGIN_STILL_NEEDED, naming them, and nothing is written.',
+    summary: 'Disable a plugin for this project by removing it from the .uproject. Assets that depend on it fail to load after the restart, so confirm dependents first (get_plugin_info lists the plugins that need it). EngineWire\'s bridge plugins that need it are disabled with it (bridgePlugins), since an enabled bridge would turn it back on. Any other plugin that loads at the next start and lists it (EngineWire included) would turn it back on too, since the engine turns on every plugin a loading plugin lists whatever the project file says: that is refused PLUGIN_STILL_NEEDED, naming them, and nothing is written, unless the project file is what puts the plugin into the packaged game: it is taken out of the file then, and the editor keeps it on.',
     whenToUse: ['A plugin enabled for a since-removed experiment should no longer load.'],
     whenNotToUse: ['Project content still references the plugin\'s classes or assets.'],
     inputProps: {
@@ -222,7 +222,7 @@ export const PLUGIN_RECORDS: readonly CapabilityRecordSource[] = [
       pluginName: { type: 'string', description: 'Plugin acted on.' },
       enabled: { type: 'boolean', description: 'Enabled state now recorded in the .uproject.' },
       changed: { type: 'boolean', description: 'False when the plugin was already disabled and nothing was written.' },
-      restartRequired: { type: 'boolean', description: 'True when this editor drops the plugin only at its next start, or a bridge plugin was switched; false for a plugin it already runs without (one enabled in the project file since it started).' },
+      restartRequired: { type: 'boolean', description: 'True when this editor drops the plugin only at its next start, or a bridge plugin was switched; false for a plugin it already runs without (one enabled in the project file since it started), and for one that only the packaged game loses.' },
       bridgePlugins: { type: 'array', items: { type: 'string' }, description: 'EngineWire\'s bridge plugins disabled with it; absent when none was switched.' },
     },
     required: ['pluginName'],

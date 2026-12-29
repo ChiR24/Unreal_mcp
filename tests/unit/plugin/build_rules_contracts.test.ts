@@ -89,6 +89,14 @@ describe('module rules', () => {
     }
   });
 
+  it('asks for engine plugins in the editor alone, the optional ones too: a game without them has to start', () => {
+    const { Plugins } = JSON.parse(readFileSync(join(pluginsRoot, 'EngineWire/EngineWire.uplugin'), 'utf8')) as {
+      Plugins: { Name: string; TargetAllowList?: string[] }[];
+    };
+    expect(Plugins.length).toBeGreaterThan(0);
+    for (const entry of Plugins) expect(entry.TargetAllowList, entry.Name).toEqual(['Editor']);
+  });
+
   it('puts EngineWireRuntime into Development and Test games and never into Shipping', () => {
     const { Modules } = JSON.parse(readFileSync(join(pluginsRoot, 'EngineWireRuntime/EngineWireRuntime.uplugin'), 'utf8')) as {
       Modules: { Type: string; TargetConfigurationDenyList?: string[] }[];

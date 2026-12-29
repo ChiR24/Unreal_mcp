@@ -46,6 +46,15 @@ bool McpProjectEnablesPlugin(const FString& PluginName)
 		[&PluginName](const FPluginReferenceDescriptor& Each) { return Each.Name == PluginName && Each.bEnabled; });
 }
 
+// Whether a packaged game has the plugin by the project file alone: what lists it lists it for the editor (EngineWire does).
+bool McpInGameByProjectAlone(const FString& PluginName)
+{
+	const FProjectDescriptor* Current = IProjectManager::Get().GetCurrentProject();
+	FProjectDescriptor Without = Current ? *Current : FProjectDescriptor();
+	const int32 Taken = Without.Plugins.RemoveAll([&PluginName](const FPluginReferenceDescriptor& Each) { return Each.Name == PluginName; });
+	return Taken > 0 && McpShipReadiness::InTheGame(*Current).Contains(PluginName) && !McpShipReadiness::InTheGame(Without).Contains(PluginName);
+}
+
 bool McpSendPluginReference(UEngineWireSubsystem* Self, const FString& RequestId,
                             McpSystemControlHandlers::FSystemControlSocket Socket, const IPlugin& Plugin,
                             const TArray<EBuildTargetType>& Targets, const McpSystemControlHandlers::FMcpBridgeSwitch& Bridges)
@@ -192,9 +201,11 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
       Targets.AddUnique(Target);
     }
   }
-  // A plugin that another loading plugin lists comes back at the next start, whatever the project file says.
+  // A plugin that another loading plugin lists comes back at the next start, whatever the project file says. The packaged game
+  // can still lose it: enable_plugin wrote it into the file for the game, and nothing took it back.
   const FString KeptOn = bEnable ? FString() : McpPluginKeptOnBy(Plugin->GetName());
-  if (!KeptOn.IsEmpty()) {
+  const bool bFromGame = !KeptOn.IsEmpty() && McpInGameByProjectAlone(Plugin->GetName());
+  if (!KeptOn.IsEmpty() && !bFromGame) {
     Self->SendAutomationError(RequestingSocket, RequestId, KeptOn, TEXT("PLUGIN_STILL_NEEDED"));
     return true;
   }
@@ -267,13 +278,14 @@ bool HandleManagePlugins(UEngineWireSubsystem* Self,
   const FString BridgeNote = McpNoteBridges(*Result, Bridges);
   // The .uproject is updated now, but module load/unload and content mounting only happen at startup, so a plugin
   // this editor runs otherwise waits on a restart. One the file had switched since this start is back to how it runs.
-  const bool bRestart = Plugin->IsEnabled() != bEnable;
+  const bool bRestart = !bFromGame && Plugin->IsEnabled() != bEnable;
   Result->SetBoolField(TEXT("restartRequired"), bRestart || Bridges.Switched.Num() > 0);
   Self->SendAutomationResponse(
       RequestingSocket, RequestId, true,
       FString::Printf(TEXT("Plugin '%s' %s in the project file%s.%s"), *PluginName,
                       bEnable ? TEXT("enabled") : TEXT("disabled"),
                       bRestart ? TEXT(". Restart the editor for it to take effect")
+                      : bFromGame ? TEXT(": a packaged game goes without it. The editor keeps it on, as another plugin lists it")
                       : bEnable ? TEXT(", as this editor already runs it") : TEXT(", as this editor already runs without it"),
                       *BridgeNote),
       Result);

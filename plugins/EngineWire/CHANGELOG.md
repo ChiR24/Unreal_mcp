@@ -46,6 +46,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 ### Fixed
 - **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay` refuses `play` in a Play that is not the caller's; `PlayHolds` (`McpPlayAfter`) keeps `options.afterPlay` waiting for 15 s after one no call started; `FRunner::IntoTheirs` keeps a script to the game it began in or started, and one that reads in another gives that its frames (`FrameShare`).
 - **Borrowed levels** (`McpEditorCheckpoint::ScriptIsAway`): a script's restore point notes the level it found open; while another one is, the queue serves nobody.
+- **Plugin references** in `EngineWire.uplugin`: all carry `TargetAllowList` `Editor`, the optional ones too. What a plugin that is on by default asks for in games counts as default, though the engine's own game program has none of it. `McpShipPlugins.cpp` finds content whose plugin nothing but EngineWire turns on, by the script packages the asset registry says the game needs.
 - **The player's angle** (`McpPlayerAngleAcross`) comes from the engine's own projection for a picture of that size, by the project's `AspectRatioAxisConstraint` or the camera's own.
 - **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
 - **Change journal** (`FMcpMeshBuild`): the mark a mesh built again leaves on the Blueprints that wear it is taken back in `OnMarkedDirty`, but for one with LOD data of its own.

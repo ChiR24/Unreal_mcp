@@ -17,6 +17,7 @@
 #include "Domains/ControlActor/Placement/Audit/McpChangeWatch.h"
 #include "Domains/Debug/Contracts/McpContracts.h"
 #include "Domains/Debug/WriteContracts/McpWriteContracts.h"
+#include "Domains/Performance/ShipReadiness/McpShipReadiness.h"
 #include "Domains/Play/McpPlaySession.h"
 #include "Core/Journal/McpValidateDelta.h"
 #include "Foundation/Diagnostics/McpDiagnosticsSnapshot.h"
@@ -239,6 +240,9 @@ void UEngineWireSubsystem::SendAutomationResponse(
     const bool bHoldsTheEditor = bSuccess && bProcessingAutomationRequest && !EngineWire::GetInFlightAction().IsEmpty();
     if (bHoldsTheEditor) { McpHandlerUtils::AppendWarning(EffectiveResult, McpPlaySession::HeldThePlayer(FMcpInflightLedger::Get().SecondsSinceCall())); }
     if (bSuccess && EffectiveResult.IsValid()) { McpHandlerUtils::AppendWarning(EffectiveResult, McpLowMemory::Warning()); }
+    // Nothing is wrong in the editor, so it is told after expect as well, and once an editor session for each plugin.
+    static TSet<FString> PluginsTold;
+    if (bSuccess && EffectiveResult.IsValid()) { McpHandlerUtils::AppendWarning(EffectiveResult, McpShipReadiness::SavedForLeftOut(RequestId, PluginsTold)); }
 
     // Dozens of dispatch wrappers hand the handler's `error` sentence straight
     // to the ErrorCode parameter, so a failure rendered as

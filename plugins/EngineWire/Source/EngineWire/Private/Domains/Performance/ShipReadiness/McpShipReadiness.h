@@ -10,6 +10,7 @@ class UEngineWireSubsystem;
 class UTexture;
 class UTextureLODSettings;
 class UWorld;
+struct FProjectDescriptor;
 
 // system_control audit_ship_readiness: whether the project ships on mobile (Android and iOS), console, XR and
 // WebGPU. The readers export the project's configuration per platform, its plugins, what the loaded level draws and
@@ -58,6 +59,16 @@ struct FLevelLeftOut
 TArray<FLevelLeftOut> LevelsLeftOut(const TArray<FString>& Maps = TArray<FString>());
 /** What to tell of one: where it is named, what the packaged game does, and the fix. */
 FString Describe(const FLevelLeftOut& Level);
+/** The plugins a game of this project has: those on by default, the project's own, and what these ask for (McpShipPlugins.cpp).
+ *  EngineWire asks for its own in the editor alone. What a plugin that is on by default asks for in games counts as default
+ *  too, though the engine's own game program, which a project without code gets, has none of it: that game ended at its start.
+ *  With one of them turned on in the project itself, the editor's Package menu saw no difference and had no program built. */
+TSet<FString> InTheGame(const FProjectDescriptor& Project);
+/** The plugins the project's content uses although nothing but EngineWire turns them on: each as the sentence that says what
+ *  uses it, that a packaged game goes without it, and the fix. */
+TArray<FString> PluginsLeftOut();
+/** That sentence for something RequestId saved, for a plugin not Told of yet (it is then); empty when there is none. */
+FString SavedForLeftOut(const FString& RequestId, TSet<FString>& Told);
 /** The levels LevelsLeftOut finds for the project's own list. */
 void ReadLevels(FShipRead& Read);
 
