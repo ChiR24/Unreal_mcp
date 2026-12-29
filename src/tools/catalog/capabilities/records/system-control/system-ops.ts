@@ -305,7 +305,7 @@ export const SYSTEM_OPS_RECORDS: readonly CapabilityRecordSource[] = [
     action: 'launch_build',
     domain: 'build',
     family: 'build',
-    topics: ['run packaged game', 'launch build', 'smoke test build', 'test packaged build', 'does the build run', 'packaged game is black', 'test each level packaged', 'record pso', 'log pipeline states', 'collect psos'],
+    topics: ['run packaged game', 'launch build', 'smoke test build', 'test packaged build', 'does the build run', 'is the build working', 'check that the packaged game runs', 'packaged game is black', 'exported game is black', 'test each level packaged', 'record pso', 'log pipeline states', 'collect psos'],
     summary: 'Start the packaged game of this project (Win64 on a Windows editor, Linux on a Linux one) for a short smoke run (offscreen by default), on its default map or a given level, ask it to quit after the run (the job ends once it has shut down, at most 60 s later), and return a jobId to poll with package_status, which then shows how the run began and ended and warns of a black one. logPso records every pipeline state the game creates, for bundle_pipeline_cache.',
     whenToUse: ['A packaged build must be shown to start, keep running and draw its level, not just to have packaged.', 'Each level of a packaged build must be shown to load (map, one run per level).'],
     whenNotToUse: ['No build has been packaged yet (use package_project first).', 'The game should be tested inside the editor (use control_editor.play).'],
