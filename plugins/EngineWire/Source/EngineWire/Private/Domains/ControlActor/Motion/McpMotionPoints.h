@@ -7,6 +7,8 @@
 
 class AActor;
 class USceneComponent;
+class USkinnedMeshComponent;
+enum class EVisibilityBasedAnimTickOption : uint8;
 
 // sample_motion propertyNames: one watched value, an actor property or a component's as "Visual.RelativeScale3D" (a
 // squash on landing lives on a component, not the actor).
@@ -28,8 +30,23 @@ struct FMcpMotionPoint {
   TArray<TOptional<double>> Above; // height over the first surface below; unset where nothing was found
 };
 
+// While a point is watched, the actor's meshes work out their bones in every frame, seen by a camera or not. A Character's own setting
+// (Always Tick Pose) leaves them where they were when it was last drawn, so the foot of one behind the player's back stood still.
+struct FMcpMotionBones {
+  TArray<TPair<TWeakObjectPtr<USkinnedMeshComponent>, EVisibilityBasedAnimTickOption>> Before;
+  FMcpMotionBones() = default;
+  FMcpMotionBones(const FMcpMotionBones &) = delete;
+  FMcpMotionBones &operator=(const FMcpMotionBones &) = delete;
+  ~FMcpMotionBones() { LetGo(); }
+  /** At each sample: a mesh that came later, or one another run has just let go, is held as well. */
+  void Hold(const AActor &Actor);
+  /** Each mesh takes its own setting back. Said before the reply: a script's next step follows it at once, with a run of its own. */
+  void LetGo();
+};
+
 struct FMcpMotionPoints {
   TArray<FMcpMotionPoint> Points;
+  FMcpMotionBones Bones;
   bool bGround = false;
   double ContactCm = 2.0;
 };

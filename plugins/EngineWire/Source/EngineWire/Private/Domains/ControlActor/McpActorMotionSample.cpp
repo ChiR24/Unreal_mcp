@@ -185,9 +185,9 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
     McpTakeMotionSample(*Run, Found, Run->StartGame);
     Run->NextSample = Run->StartGame + Run->Interval;
   }
-  // At full speed wherever the editor's window is. On screen only for what needs drawing: a bone's place, which is worked
-  // out for a mesh that is drawn, and the player's picture. Every end of the run below lets it go.
-  Run->Hold = BeginEditorRunForMcp(Run->bPicture || Run->Points.Points.ContainsByPredicate([](const FMcpMotionPoint &Point) { return !Point.Socket.IsNone(); }));
+  // At full speed wherever the editor's window is. On screen only for the player's picture, which needs drawing: a bone's place
+  // does not (FMcpMotionBones). Every end of the run below lets it go.
+  Run->Hold = BeginEditorRunForMcp(Run->bPicture);
   // fps: a fixed step for the run (the engine advances exactly 1/fps a frame), so its timings repeat on any machine.
   double Fps = 0.0;
   if (Payload->TryGetNumberField(TEXT("fps"), Fps) && Fps > 0.0) {
@@ -213,6 +213,7 @@ bool UEngineWireSubsystem::HandleControlActorSampleMotion(
         // Duration, real-time or sample cap, actor destroyed, world ended, startWhen timeout: all end here.
         McpApplyMotionInputs(Run->Inputs, Run->LastGame - Run->StartGame, true);
         EndEditorRunForMcp(Run->Hold);
+        Run->Points.Bones.LetGo();
         FString Message = FString::Printf(TEXT("%d samples of %s over %.2f game seconds (%s)"),
                                           Run->Samples.Num(), *ActorName, Run->LastGame - Run->StartGame, *Ended);
         // The envelope's own warnings list; a `warnings` field set on the data

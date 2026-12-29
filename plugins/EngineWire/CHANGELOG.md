@@ -86,6 +86,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Instances of an edited material** (`McpHoldInstances`): a property written on a material, and the undo of one, recompile the instances that have shaders of their own, as Apply does. The engine tells the material alone, and draws the others with a set that lacks what it asks for.
 - **Undone Blueprints** (`Safety/Undo`): after each undo every loaded Blueprint is put back on the list of those it uses (`CachedDependents`), which the engine undoes with the Blueprint; a compile repairs the code of those on it alone.
 - **Bones of a mesh** (`get_skeleton_info`): its own, not those its skeleton keeps from meshes merged into it before.
+- **Bones nobody draws** (`FMcpMotionBones`): while a run has `points`, the actor's meshes tick with `AlwaysTickPoseAndRefreshBones`; each takes its own setting back before the reply.
 - **Recording for undo** (`FMcpOwnTransaction::Record`) in place of `Modify(false)`: the package is recorded with the object, which the engine does only once it was marked inside a step.
 - **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` releases unused saved meshes after import preflight without clearing undo history. Reading a level leaves dirty packages alone.
 - **Bridges in finished copies** (`EngineWireZoneGraph.Build.cs`): the Mass modules load late on Windows, as their plugins are optional to it.

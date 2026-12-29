@@ -79,7 +79,8 @@ bool FMcpDailyFigureTest::RunTest(const FString& Parameters)
         return Daily->bOff;
     }
     TestEqual(TEXT("slot and machine are on the Output Pose, it compiles, starts in its first state of two, and the body is turned to the front"), Made, FString(TEXT("1 1 1 Stand 2 -90")));
-    TestEqual(TEXT("nobody is warned"), FString::Join(Daily->Warnings, TEXT(" / ")), FString());
+    // The floor it stands on hangs in the sky, which may be told; of what it is made of nothing is.
+    TestEqual(TEXT("and nothing of it is warned of"), FString::Join(Daily->Warnings.FilterByPredicate([](const FString& Each) { return Each.Contains(TEXT("BP_")) || Each.Contains(TEXT("BS_")); }), TEXT(" / ")), FString());
     const UEdGraphPin* const Pose = McpDailyFigure::OutputPose(*Graph);
     const UEdGraphNode* const Top = Pose && Pose->LinkedTo.Num() == 1 ? Pose->LinkedTo[0]->GetOwningNode() : nullptr;
     const UEdGraphPin* const Under = Top ? Top->FindPin(TEXT("Source"), EGPD_Input) : nullptr;
@@ -88,7 +89,8 @@ bool FMcpDailyFigureTest::RunTest(const FString& Parameters)
     TestTrue(FString::Printf(TEXT("and the feet are at the capsule's bottom (%.1f)"), Defaults ? Defaults->GetMesh()->GetRelativeLocation().Z : 0.0),
              Defaults && FMath::Abs(Defaults->GetMesh()->GetRelativeLocation().Z + Defaults->GetDefaultHalfHeight()) < 6.0);
 
-    // Standing, then standing with a walk played over it as a montage, then walking: what a foot does, and how far the body gets.
+    // Standing, then standing with a walk played over it as a montage, then walking: what a foot does, and how far the body gets. No
+    // camera has to see it, and its mesh keeps its own setting for that.
     Daily->Start(TEXT(R"ew(
 (control_editor.play :control "play")
 (wait 1)
@@ -100,8 +102,9 @@ bool FMcpDailyFigureTest::RunTest(const FString& Parameters)
 (let walk (control_actor.get_transform :readMode "motion" :actorName "DAILY_S" :durationSeconds 1.5 :intervalSeconds 0.05 :points (list "foot_l") :groundTrace true))
 (let lift (map run (list stand act walk) (- run.pointStats.foot_l.maxAboveGround run.pointStats.foot_l.minAboveGround)))
 (let far (map run (list stand act walk) (- (nth run.samples (- (len run.samples) 1)).location.x (nth run.samples 0).location.x)))
+(let own (inspect.get_property :actorName "DAILY_S" :propertyName "Mesh.VisibilityBasedAnimTickOption"))
 (control_editor.play :control "stop")
-(return (list (< (nth lift 0) 2) (< stand.pointStats.foot_l.minAboveGround 20) (> (nth lift 1) 8) (< (nth far 1) 5) (> (nth lift 2) 8) (> (nth far 2) 200)
+(return (list (if (contains own.value "Refresh") "held" "own") (< (nth lift 0) 2) (< stand.pointStats.foot_l.minAboveGround 20) (> (nth lift 1) 8) (< (nth far 1) 5) (> (nth lift 2) 8) (> (nth far 2) 200)
   (nth lift 0) stand.pointStats.foot_l.minAboveGround (nth lift 1) (nth far 1) (nth lift 2) (nth far 2)))
 )ew"));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Daily, Until = FPlatformTime::Seconds() + 90.0]() -> bool
@@ -113,7 +116,7 @@ bool FMcpDailyFigureTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("the script answers"), Daily->IsDone());
         const FString Read = Daily->Finish();
         TestTrue(FString::Printf(TEXT("standing, a foot is still and on the ground; under the montage it is lifted on the spot; walking, it is lifted and the body goes where it looks (%s)"), *Read),
-                 Daily->bOff || Read.StartsWith(TEXT("1 1 1 1 1 1 ")));
+                 Daily->bOff || Read.StartsWith(TEXT("own 1 1 1 1 1 1 ")));
         return true;
     }));
     return true;

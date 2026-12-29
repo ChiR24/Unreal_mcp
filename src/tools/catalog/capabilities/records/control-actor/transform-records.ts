@@ -251,7 +251,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
         },
         points: {
           type: 'array', items: { type: 'string' }, maxItems: 8,
-          description: 'Places on the actor sampled with it (at most 8): a component by its name (LegL), a bone or socket of any of its components (foot_l, hand_r), or a component\'s own socket as Component.Socket (Weapon.Muzzle). Each sample\'s points gives each one\'s world location [x, y, z]; a name the actor lacks is refused with the names it has. Fewer samples are kept with points: 400 x 2 / (2 + points).',
+          description: 'Places on the actor sampled with it (at most 8): a component by its name (LegL), a bone or socket of any of its components (foot_l, hand_r), or a component\'s own socket as Component.Socket (Weapon.Muzzle). Each sample\'s points gives each one\'s world location [x, y, z]; a name the actor lacks is refused with the names it has. The actor\'s meshes work out their bones in every frame of the run, seen by a camera or not. Fewer samples are kept with points: 400 x 2 / (2 + points).',
         },
         groundTrace: { type: 'boolean', description: 'With points: each sample\'s aboveGround gives each point\'s height over the first surface below it that blocks Visibility (the actor and what is attached to it ignored), negative when the point is inside that surface, and pointStats sums up its contact.' },
         contactCm: { type: 'number', description: 'With groundTrace: how far above its own lowest height a point still counts as planted (default 2 cm), so an ankle bone that never reaches the floor still counts as down when the foot is.' },
@@ -367,7 +367,7 @@ export const TRANSFORM_RECORDS: readonly CapabilityRecordSource[] = [
           type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true,
           description: 'With feel: frames and frameMs (the mean frame time, so latencyFrames can be read as time), then, each only where it applies, jump {takeoffAt, height, timeToApex, landed, airTime, fallOverRise, landingSpeed}, run {topSpeed, timeTo90, stopTime, stopDistance}, keys [{key, downAt, moved, latency, latencyFrames}] and camera {peakJerk, peakJerkAt, meanJerk}.',
         },
-        windowRestored: { type: 'boolean', description: 'True when the run temporarily restored a minimized editor window. Pictures and bone or socket samples need drawing. Builds without a background throttle override can also restore the window for other runs.' },
+        windowRestored: { type: 'boolean', description: 'True when the run temporarily restored a minimized editor window. The player\'s picture (picture) needs drawing. Builds without a background throttle override can also restore the window for other runs.' },
         judge: {
           type: 'array', items: { type: 'object', additionalProperties: true, 'x-unreal-reflection-boundary': true },
           description: 'With judge: one verdict per clause, in order: clause (its index), verdict (ok, failed or unknown), atSeconds (the sample that decided it), read (the values that sample held) and why (for an unknown, or an after that never held).',

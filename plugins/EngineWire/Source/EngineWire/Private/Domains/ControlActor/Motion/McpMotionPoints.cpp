@@ -1,6 +1,7 @@
 #include "Domains/ControlActor/Motion/McpMotionPoints.h"
 #include "CollisionQueryParams.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkinnedMeshComponent.h"
 #include "Engine/EngineTypes.h"
 #include "Engine/World.h"
 #include "Foundation/BridgeHelpers/Properties/McpComponentLookup.h"
@@ -85,6 +86,26 @@ TOptional<double> McpHeightAboveGround(const AActor *Actor, const FVector &Locat
 }
 } // namespace
 
+void FMcpMotionBones::Hold(const AActor &Actor) {
+  TInlineComponentArray<USkinnedMeshComponent *> Meshes(&Actor);
+  for (USkinnedMeshComponent *Mesh : Meshes) {
+    if (Mesh->VisibilityBasedAnimTickOption != EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones) {
+      Before.Emplace(Mesh, Mesh->VisibilityBasedAnimTickOption);
+      Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+      Mesh->RefreshBoneTransforms(); // where they are now, for the sample that is being taken
+    }
+  }
+}
+
+void FMcpMotionBones::LetGo() {
+  for (const TPair<TWeakObjectPtr<USkinnedMeshComponent>, EVisibilityBasedAnimTickOption> &Each : Before) {
+    if (USkinnedMeshComponent *Mesh = Each.Key.Get()) {
+      Mesh->VisibilityBasedAnimTickOption = Each.Value;
+    }
+  }
+  Before.Reset();
+}
+
 bool McpParseMotionPoints(AActor *Actor, const TSharedPtr<FJsonObject> &Payload, FMcpMotionPoints &Out,
                           FString &Error) {
   Payload->TryGetBoolField(TEXT("groundTrace"), Out.bGround);
@@ -118,6 +139,7 @@ void McpSampleMotionPoints(FMcpMotionPoints &Points, const AActor *Actor, FJsonO
   if (Points.Points.Num() == 0) {
     return;
   }
+  Points.Bones.Hold(*Actor);
   TSharedPtr<FJsonObject> Where = MakeShared<FJsonObject>();
   TSharedPtr<FJsonObject> Above = MakeShared<FJsonObject>();
   for (FMcpMotionPoint &Point : Points.Points) {
