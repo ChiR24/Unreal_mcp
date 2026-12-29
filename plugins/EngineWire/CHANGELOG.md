@@ -27,6 +27,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **What a compile tells** (`McpTellCompiled`): one place for `compiled`, `compileErrors` and the warning of an effect that reads the G-buffer after TSR or TAA. `McpErrorFirst` puts the compiler's sentence before its paths, and cuts a long line of code to the part it points at.
 - **Curves behind Niagara inputs** (`McpNiagaraCurves.cpp`): the data interface of an input node, behind the input itself or the dynamic input that feeds it; one at its script's own gets a node of its own when it is written.
 - **Flicker** (`Domains/Inspect/Flicker`): `FMap` counts how often a pixel turns back over the drawings of one tick; `Along` reads what a line meets off the drawn triangles, so scenery without collision is named too.
+- **Pictures of a packaged game** (`Domains/SystemControl/Launch`): a boot capture of the CSV profiler runs `Shot` at frames that lie ever further apart, the world alone and the screen with its widgets; the first and the last whole moment are kept.
 - **GPU passes** (`Domains/Performance/Gpu`): `FMcpGpuPasses` asks the engine for one `ProfileGPU` and reads its lines out of the log, in the form of UE 5.6 and later and in the one before.
 - **Several parameters** (`McpNativeGatewayDescribeSeveral.cpp`): each is described as if asked for alone, what they share is said once, and the strictest grant covers them all.
 - **Own tasks** (`FMcpNativeTransport::DescribeTask`): without an id it lists the principal's, as `tasks/list` does.

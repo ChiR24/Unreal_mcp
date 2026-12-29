@@ -112,6 +112,7 @@ bool TickLaunch(const FString& JobId)
 	}
 	Job->DurationSeconds = Job->ClosingAtSeconds > 0.0 ? Job->ClosingAtSeconds - Job->StartedAtSeconds : Elapsed;
 	FPlatformProcess::CloseProc(Job->Proc);
+	McpBuildRun::CollectPictures(JobId, *Job);
 	return false;
 }
 }
@@ -122,9 +123,15 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 #if PLATFORM_WINDOWS || PLATFORM_LINUX
 	// map: the level to open in place of the game's default map, so each level can have its own smoke run. Letters,
 	// digits, '_' and '/' only: the value goes on the game's command line.
-	FString Map;
-	Payload->TryGetStringField(TEXT("map"), Map);
-	Map.TrimStartAndEndInline();
+	McpPackageJobs::FJob Job;
+	Job.Map = GetJsonStringField(Payload, TEXT("map")).TrimStartAndEnd();
+	FString Code, Error;
+	if (!McpBuildRun::ReadLook(Payload, Job, Code, Error))
+	{
+		Self->SendAutomationError(RequestingSocket, RequestId, Error + TEXT(". Nothing was started."), Code);
+		return true;
+	}
+	const FString& Map = Job.Map;
 	bool bMapIsName = !Map.Contains(TEXT("//")) && !Map.EndsWith(TEXT("/"));
 	for (const TCHAR C : Map)
 	{
@@ -163,6 +170,17 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 			TEXT("BUILD_NOT_FOUND"));
 		return true;
 	}
+	// <Name>-<bin>-<Configuration> for DebugGame, Test and Shipping; a Development build carries no suffix.
+	Job.Configuration = TEXT("Development");
+	FPaths::GetBaseFilename(Exe).Split(FString::Printf(TEXT("-%s-"), HostLayout.Bin), nullptr, &Job.Configuration);
+	const bool bShipping = Job.Configuration == TEXT("Shipping");
+	if (bShipping && !Job.Look.IsEmpty())
+	{
+		Self->SendAutomationError(RequestingSocket, RequestId, FString::Printf(
+			TEXT("This is a Shipping build, which takes no picture of itself, so it cannot be held against look '%s'. Package with configuration Development. Nothing was started."), *Job.Look),
+			TEXT("NOT_SUPPORTED"));
+		return true;
+	}
 
 	double Seconds = GetJsonNumberField(Payload, TEXT("seconds"), 20.0);
 	Seconds = FMath::Clamp(Seconds, 5.0, 120.0);
@@ -193,24 +211,23 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 	const TCHAR* LogPso = PLATFORM_WINDOWS
 		? TEXT(" -logPSO -dpcvars=r.ShaderPipelineCache.Enabled=1,r.Vulkan.EnablePSOFileCacheWhenPrecachingActive=1,r.ShaderPipelineCache.AutoSaveTimeBoundPSO=10")
 		: TEXT(" -logPSO -dpcvars=r.ShaderPipelineCache.Enabled=1,r.Vulkan.EnablePSOFileCacheWhenPrecachingActive=1");
-	const FString Args = FString::Printf(TEXT("%s%s -unattended -nosplash -abslog=\"%s\"%s%s"), *MapArg,
-		bWindowed ? TEXT("-windowed -ResX=1280 -ResY=720") : TEXT("-RenderOffscreen"), *GameLog,
+	const FString Args = FString::Printf(TEXT("%s%s-windowed -ForceRes -ResX=%d -ResY=%d -unattended -nosplash -abslog=\"%s\"%s%s"), *MapArg,
+		bWindowed ? TEXT("") : TEXT("-RenderOffscreen "), Job.PictureSize.X, Job.PictureSize.Y, *GameLog,
 		bLogPso ? LogPso : TEXT(""), *Device);
+	// Two thousand characters that take the pictures: not in the command line package_status answers with.
+	const FString Pictures = bShipping ? FString() : McpBuildRun::PictureSwitches(JobId);
 
-	McpPackageJobs::FJob Job;
 	Job.bLaunch = true;
 	Job.CommandLine = FString::Printf(TEXT("\"%s\" %s"), *Exe, *Args);
 	Job.ArchiveDirectory = ArchiveDir;
 	Job.Platform = HostLayout.Bin;
-	// <Name>-<bin>-<Configuration> for DebugGame, Test and Shipping; a Development build carries no suffix.
-	Job.Configuration = TEXT("Development");
-	FPaths::GetBaseFilename(Exe).Split(FString::Printf(TEXT("-%s-"), HostLayout.Bin), nullptr, &Job.Configuration);
 	Job.bLogPso = bLogPso;
-	Job.Map = Map;
 	Job.GameLogPath = GameLog;
+	// A packaged game that is not Shipping keeps its Saved folder beside its Binaries.
+	Job.GameSaved = FPaths::Combine(ArchiveDir, HostLayout.Folder, FApp::GetProjectName(), TEXT("Saved"));
 	Job.RunSeconds = Seconds;
 	Job.StartedAtSeconds = FPlatformTime::Seconds();
-	Job.Proc = FPlatformProcess::CreateProc(*Exe, *Args, true, false, false, nullptr, 0, nullptr, nullptr);
+	Job.Proc = FPlatformProcess::CreateProc(*Exe, *(Args + Pictures), true, false, false, nullptr, 0, nullptr, nullptr);
 	if (!Job.Proc.IsValid())
 	{
 		Self->SendAutomationError(RequestingSocket, RequestId,
@@ -251,6 +268,7 @@ void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonO
 	if (!Job.Map.IsEmpty()) { Result->SetStringField(TEXT("map"), Job.Map); }
 	if (Job.Result == TEXT("ExitedEarly")) { Result->SetNumberField(TEXT("exitCode"), Job.ExitCode); }
 	if (Job.bKilled) { Result->SetBoolField(TEXT("killed"), true); }
+	if (!Job.Result.IsEmpty()) { McpBuildRun::AppendPictures(Job, Result); }
 	// The game may still hold its log open for writing.
 	FString Text;
 	FFileHelper::LoadFileToString(Text, *Job.GameLogPath, FFileHelper::EHashOptions::None, FILEREAD_AllowWrite);
@@ -260,16 +278,17 @@ void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonO
 	{
 		if (!Job.Result.IsEmpty())
 		{
-			const bool bShipping = Job.Configuration == TEXT("Shipping");
-			Result->SetArrayField(TEXT("warnings"), TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueString>(FString::Printf(
-				TEXT("The game wrote no log%s, so this run shows only whether it started and stayed up, not which maps it ")
-				TEXT("loaded or what errors it hit.%s"), bShipping ? TEXT(" (a Shipping build logs nothing)") : TEXT(""),
-				bShipping ? TEXT(" Package with configuration Development for a run whose log can be read.") : TEXT("")))});
+			const bool bLogless = Job.Configuration == TEXT("Shipping") || Job.Configuration == TEXT("Test");
+			McpHandlerUtils::AppendWarning(Result, FString::Printf(
+				TEXT("The game wrote no log%s, so this run does not show which maps it loaded or what errors it hit.%s"),
+				bLogless ? TEXT(" (a Shipping or Test build logs nothing)") : TEXT(""),
+				bLogless ? TEXT(" Package with configuration Development for a run whose log can be read.") : TEXT("")));
 		}
 		return;
 	}
 	TArray<FString> Lines;
 	Text.ParseIntoArrayLines(Lines);
+	Lines.RemoveAll([](const FString& Line) { return Line.Contains(McpBuildRun::PicturePrefix); });
 	int32 Errors = 0;
 	// "LogLoad: Took 0.12 seconds to LoadMap(/Game/Maps/L_Main)" is the proof the
 	// game reached a level rather than just initialising the engine.
@@ -292,9 +311,9 @@ void AppendLaunchStatus(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonO
 			return Path.Equals(Job.Map, ESearchCase::IgnoreCase) || Path.EndsWith(TEXT("/") + Job.Map, ESearchCase::IgnoreCase);
 		}))
 	{
-		Result->SetArrayField(TEXT("warnings"), TArray<TSharedPtr<FJsonValue>>{MakeShared<FJsonValueString>(FString::Printf(
+		McpHandlerUtils::AppendWarning(Result, FString::Printf(
 			TEXT("The game never logged loading %s, so this run did not test it: check the name, and that the level "
-			     "is in the packaged maps (package_project maps)."), *Job.Map))});
+			     "is in the packaged maps (package_project maps)."), *Job.Map));
 	}
 	TArray<TSharedPtr<FJsonValue>> Tail;
 	for (int32 Index = FMath::Max(0, Lines.Num() - 30); Index < Lines.Num(); ++Index)

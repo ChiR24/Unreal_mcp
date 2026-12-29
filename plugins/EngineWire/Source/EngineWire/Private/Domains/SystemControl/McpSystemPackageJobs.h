@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Domains/SystemControl/Launch/McpBuildRunPictures.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/DateTime.h"
 
@@ -35,6 +36,11 @@ struct FJob
 	FProcHandle Proc;
 	FString Map;
 	FString GameLogPath;
+	FString GameSaved; // the packaged game's own Saved folder
+	TArray<McpBuildRun::FMoment> Moments; // what the run looked like: its first and its last moment
+	FIntPoint PictureSize = FIntPoint(1280, 720);
+	FString Look; // the kept look the run's end is held against, empty for none
+	double LookThreshold = 0.0;
 	double RunSeconds = 0.0;
 	int32 ExitCode = 0;
 	bool bLogPso = false; // the run records the pipeline states it creates (launch_build logPso)
