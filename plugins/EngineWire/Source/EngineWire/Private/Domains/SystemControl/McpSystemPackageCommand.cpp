@@ -3,6 +3,7 @@
 #include "Algo/AllOf.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "UnrealEdMisc.h"
 
 namespace McpPackageCommand
 {
@@ -54,6 +55,9 @@ FString BuildCommandLine(const FString& ProjectPath, const FString& Platform, co
 		TEXT("-ScriptsForProject=\"%s\" BuildCookRun -project=\"%s\" -noP4 -utf8output -nocompileeditor -unattended "
 		     "-cook -targetplatform=%s -clientconfig=%s"),
 		*ProjectPath, *ProjectPath, *Platform, *Configuration);
+	// The editor that cooks, as the editor's own menu names it. Left to itself UAT looks for <Project>Editor.target as soon as
+	// a plugin puts code into the game, and a project without code of its own never has one: the package failed at the cook.
+	Line += FString::Printf(TEXT(" -unrealexe=\"%s\""), *FUnrealEdMisc::Get().GetExecutableForCommandlets());
 	if (bCookOnly) { Line += TEXT(" -skipstage"); }
 	else { Line += FString::Printf(TEXT(" -stage -archive -archivedirectory=\"%s\" -package"), *ArchiveDir); }
 	if (!Target.IsEmpty()) { Line += FString::Printf(TEXT(" -target=%s"), *Target); }

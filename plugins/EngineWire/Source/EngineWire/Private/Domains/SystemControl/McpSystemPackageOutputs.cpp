@@ -32,6 +32,7 @@ void AppendOutputs(const FJob& Job, const FString& Status, const TSharedPtr<FJso
 	{
 		const FString* Why = Lines.FindByPredicate([](const FString& Line) { return Line.Contains(TEXT("AutomationException")) || Line.Contains(TEXT("CommandletException")); });
 		Why = Why ? Why : Lines.FindByPredicate([](const FString& Line) { return Line.Contains(TEXT("Error:")) && !Line.Contains(TEXT("CDO Constructor")); });
+		Why = Why ? Why : Lines.FindByPredicate([](const FString& Line) { return Line.Contains(TEXT("Exception: ")); }); // one of .NET's own, such as a file UAT did not find
 		if (Why)
 		{
 			Result->SetStringField(TEXT("failure"), Why->TrimStartAndEnd().Left(600));

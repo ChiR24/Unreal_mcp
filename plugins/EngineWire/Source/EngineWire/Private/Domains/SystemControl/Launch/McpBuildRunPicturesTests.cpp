@@ -192,7 +192,8 @@ bool FMcpBuildRunPicturesTest::RunTest(const FString& Parameters)
 	{
 		FString Arg;
 		FFileHelper::SaveStringToFile(TEXT("x"), *(Job.GameSaved / TEXT("Archive") / McpBuildRun::HostLayout.Folder / Folder / TEXT("Binaries") / Bin / Program + McpBuildRun::HostLayout.Ext));
-		return FPaths::GetBaseFilename(McpBuildRun::FindGame(Job.GameSaved / TEXT("Archive"), Arg)) + (Arg.Contains(Project + TEXT(".uproject")) ? TEXT(" with its project") : TEXT(""));
+		const FString Game = McpBuildRun::FindGame(Job.GameSaved / TEXT("Archive"), Arg);
+		return FPaths::GetBaseFilename(Game) + (Arg.Contains(Project + TEXT(".uproject")) ? TEXT(" with its project") : TEXT(""));
 	};
 	TestEqual(TEXT("a project without code runs on the engine's program"), Found(TEXT("Engine"), TEXT("UnrealGame-") + Bin + TEXT("-Shipping")), TEXT("UnrealGame-") + Bin + TEXT("-Shipping with its project"));
 	TestEqual(TEXT("one packaged under another name is found"), Found(Project, TEXT("Other")), FString(TEXT("Other")));
