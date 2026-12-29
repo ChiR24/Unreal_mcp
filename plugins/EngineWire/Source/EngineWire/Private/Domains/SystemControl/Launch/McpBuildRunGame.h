@@ -3,8 +3,14 @@
 
 #include "CoreMinimal.h"
 
+class FJsonObject;
+
 namespace McpBuildRun
 {
+/** The launch_build call for what package_project left in ArchiveDir, ready to send: that it packaged does not say that it
+ *  runs. Null for a Platform this editor cannot start a game of. */
+TSharedPtr<FJsonObject> LaunchCall(const FString& Platform, const FString& ArchiveDir);
+
 #if PLATFORM_WINDOWS || PLATFORM_LINUX
 /** The packaged game of the editor's own platform: package_project archives it under <archive>/<Folder>, its binaries in
  *  <Folder>/<Project>/Binaries/<Bin>, named <Project><Ext> (Development) or <Project>-<Bin>-<Configuration><Ext>. */

@@ -2,13 +2,28 @@
 
 #include "Domains/SystemControl/Launch/McpBuildRunGame.h"
 
-#if PLATFORM_WINDOWS || PLATFORM_LINUX
+#include "Dom/JsonObject.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
 #include "Misc/Paths.h"
 
 namespace McpBuildRun
 {
+TSharedPtr<FJsonObject> LaunchCall(const FString& Platform, const FString& ArchiveDir)
+{
+#if PLATFORM_WINDOWS || PLATFORM_LINUX
+	if (Platform == HostLayout.Bin)
+	{
+		const TSharedPtr<FJsonObject> Params = MakeShared<FJsonObject>();
+		Params->SetStringField(TEXT("archiveDirectory"), ArchiveDir);
+		return McpHandlerUtils::MakeExecuteCall(TEXT("system_control"), TEXT("launch_build"), Params);
+	}
+#endif
+	return nullptr;
+}
+
+#if PLATFORM_WINDOWS || PLATFORM_LINUX
 namespace
 {
 // Name's program in BinDir, of any configuration; empty when none is there.
@@ -47,5 +62,5 @@ FString FindGame(const FString& ArchiveDir, FString& OutProjectArg)
 	OutProjectArg = FString::Printf(TEXT("\"../../../%s/%s.uproject\" "), *Project, *Project);
 	return FindProgram(FPaths::Combine(ArchiveDir, HostLayout.Folder, TEXT("Engine/Binaries"), HostLayout.Bin), TEXT("UnrealGame"));
 }
-}
 #endif
+}

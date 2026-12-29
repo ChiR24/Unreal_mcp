@@ -1,5 +1,6 @@
 #include "Domains/SystemControl/McpSystemPrivate.h"
 #include "Domains/Performance/ShipReadiness/McpShipReadiness.h"
+#include "Domains/SystemControl/Launch/McpBuildRunGame.h"
 #include "Domains/SystemControl/McpSystemPackageJobs.h"
 #include "Domains/SystemControl/McpSystemPackageCommand.h"
 
@@ -187,6 +188,8 @@ bool HandlePackageProject(UEngineWireSubsystem* Self, const FString& RequestId,
 				const TCHAR* What = bCookOnly ? TEXT("Cook") : TEXT("Packaging");
 				if (Ended.Result == TEXT("Completed"))
 				{
+					const TSharedPtr<FJsonObject> Next = Job && !bCookOnly ? McpBuildRun::LaunchCall(Job->Platform, Job->ArchiveDirectory) : nullptr;
+					if (Next.IsValid()) { Result->SetObjectField(TEXT("nextCall"), Next); }
 					Subsystem->SendAutomationResponse(RequestingSocket, RequestId, true,
 						FString::Printf(TEXT("%s completed in %.0f s."), What, Ended.Seconds), Result);
 					return;

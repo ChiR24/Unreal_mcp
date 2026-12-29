@@ -197,7 +197,7 @@ void AppendPictures(const McpPackageJobs::FJob& Job, const TSharedPtr<FJsonObjec
 	{
 		McpHandlerUtils::AppendWarning(Result, FString(TEXT("Nobody saw this run, so it may have been black from end to end: ")) + (Job.Configuration == TEXT("Shipping")
 			? FString(TEXT("a Shipping build takes no picture of itself. Package with configuration Development for a run that is looked at."))
-			: FString::Printf(TEXT("the game left no picture under %s. It ended, or drew nothing, before its thirtieth frame."), *Job.GameSaved)));
+			: FString::Printf(TEXT("the game left no picture under %s, as it drew fewer than thirty frames. One that loads for long needs more seconds."), *Job.GameSaved)));
 		return;
 	}
 	FString Message, Code;

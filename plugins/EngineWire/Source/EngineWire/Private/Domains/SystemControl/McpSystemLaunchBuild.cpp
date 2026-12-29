@@ -211,8 +211,11 @@ bool HandleLaunchBuild(UEngineWireSubsystem* Self, const FString& RequestId,
 	if (!Map.IsEmpty()) { Result->SetStringField(TEXT("map"), Map); }
 	Result->SetNumberField(TEXT("seconds"), Seconds);
 	Result->SetBoolField(TEXT("logPso"), bLogPso);
+	const TSharedPtr<FJsonObject> Ask = MakeShared<FJsonObject>();
+	Ask->SetStringField(TEXT("jobId"), JobId);
+	Result->SetObjectField(TEXT("nextCall"), McpHandlerUtils::MakeExecuteCall(TEXT("system_control"), TEXT("package_status"), Ask));
 	Self->SendAutomationResponse(RequestingSocket, RequestId, true,
-		FString::Printf(TEXT("Packaged game started for a %.0f s smoke run; poll package_status with this jobId."), Seconds),
+		FString::Printf(TEXT("Packaged game started for a %.0f s smoke run; ask package_status with this jobId once it is over."), Seconds),
 		Result);
 	return true;
 #else
