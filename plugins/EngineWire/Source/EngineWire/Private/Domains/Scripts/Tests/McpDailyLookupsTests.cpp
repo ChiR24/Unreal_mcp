@@ -139,7 +139,7 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 )ew")), FString(TEXT("1 10 20 500300 45 2")));
         // What to look for by another word than the action's, a mesh for its path, the fields of an object counted, and more rows
         // than a page holds. A list keeps one class by the name a search has for it, and by another.
-        TestEqual(TEXT("five by their name with a property each, one of the mesh by its label, one function, a place of three, three meshes alone, one looked over by its asset path, and one function asked for by the action's old name"), Daily.Run(TEXT(R"ew(
+        TestEqual(TEXT("five by their name with a property each, one of the mesh by its label, one function, a place of three, three meshes alone, one looked over by its asset path, one function asked for by the action's old name, and the one light among lights and notes"), Daily.Run(TEXT(R"ew(
 (let named (control_actor.list :query "DAILY_" :propertyNames (list "bHidden")))
 (let shaped (control_actor.find_by_mesh :mesh "/Engine/BasicShapes/Cube.Cube" :limit 200))
 (let found (blueprint.inspect_graph :info "functions" :search "print string" :limit 1))
@@ -151,8 +151,9 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (let meshes (asset.list :path "/Engine/BasicShapes" :classFilter "StaticMesh" :limit 3))
 (let whole (inspect.check_mesh :assetPath "/Engine/BasicShapes/Cube.Cube"))
 (return (list (len (filter a named.actors (> (len a.properties) 0))) (len (filter a shaped.actors (== a.label "DAILY_B"))) (len found.functions) (len first.location) (> (len page.assets) 4)
-    (len (filter a meshes.assets (contains a.class "StaticMesh"))) (< meshes.totalCount page.totalCount) whole.success (len old.functions)))
-)ew")), FString(TEXT("5 1 1 3 1 3 1 1 1")));
+    (len (filter a meshes.assets (contains a.class "StaticMesh"))) (< meshes.totalCount page.totalCount) whole.success (len old.functions)
+    (len (control_actor.list :query "DAILY_" :classNames (list "Light" "Note")).actors)))
+)ew")), FString(TEXT("5 1 1 3 1 3 1 1 1 1")));
         // Past the cubes on the floor a line and a bead go free; a wider ball, and a rod that reaches down beside them, are stopped.
         // A bead that goes nowhere tells whether there is room where it is.
         TestEqual(TEXT("a body moved along a line is stopped where it does not fit"), Daily.Run(TEXT(R"ew(

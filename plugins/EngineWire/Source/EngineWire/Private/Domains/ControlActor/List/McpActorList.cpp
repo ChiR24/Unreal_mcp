@@ -34,6 +34,10 @@ bool UEngineWireSubsystem::HandleControlActorList(
   Payload->TryGetStringField(TEXT("tag"), TagFilter);
   Payload->TryGetStringField(TEXT("className"), ClassFilter);
   Payload->TryGetStringField(TEXT("folder"), FolderFilter);
+  // Several classes in one list, as asset.list takes them.
+  TArray<FString> Classes = McpHandlerUtils::GetStringArrayField(Payload, TEXT("classNames"));
+  if (!ClassFilter.IsEmpty() || Classes.Num() == 0)
+    Classes.Add(ClassFilter);
 
   double LimitValue = GetJsonNumberField(Payload, TEXT("limit"), 0.0);
   // Default page size: a bare list of a big level used to return every actor.
@@ -147,7 +151,7 @@ bool UEngineWireSubsystem::HandleControlActorList(
       continue;
     if (!McpActorNameContains(Actor, Filter))
       continue;
-    if (!McpActorMatchesListFilters(Actor, TagFilter, ClassFilter, FolderFilter))
+    if (!Classes.ContainsByPredicate([&](const FString &Class) { return McpActorMatchesListFilters(Actor, TagFilter, Class, FolderFilter); }))
       continue;
     double BoundsSize = 0.0;
     const double Distance = bNear ? McpDistanceToActorBounds(Actor, Near, BoundsSize) : 0.0;
