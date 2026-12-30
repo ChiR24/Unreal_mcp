@@ -362,6 +362,67 @@ export const OBJECT_PROPERTY_RECORDS: readonly CapabilityRecordSource[] = [
     },
     outputRequired: ['size', 'views', 'width', 'height'],
   }),
+  // A level is judged along the way a player takes, and the user's own viewport is not the camera for that.
+  buildCoreRecord({
+    parentTool: 'inspect', action: 'capture_views', domain: D, family: 'object',
+    editorStates: ['edit', 'simulate'],
+    summary: 'Pictures of the open level from several places in one call, on one numbered sheet handed back as an image: each of views (a location with lookAt or rotation, or a camera actor), or count places spread along a route, looking ahead, back or both ways as a player walks it. Each is drawn off to the side as the game draws it there (its own exposure, no editor icons), so the level viewport is not moved. Each is also kept as a PNG under Saved/Captures, its path, place, turn and brightness standing beside its number: one of them can be looked at alone (system_control read_output_file) or taken again larger (control_editor screenshot).',
+    topics: ['pictures of the level from several places', 'several screenshots in one call', 'screenshots from many viewpoints', 'walk through the level in pictures', 'pictures along the player route', 'look back along the way', 'what the player sees along a path', 'sheet of all camera views', 'compare rooms side by side', 'check how the level looks'],
+    whenToUse: [
+      'Seeing a level as a player meets it, along the way and looking back, after building, dressing or lighting it.',
+      'Comparing several places or all shot cameras side by side, without moving the level viewport.',
+    ],
+    whenNotToUse: [
+      'One picture of what the level viewport shows is wanted (use control_editor screenshot).',
+      'One actor is to be seen from every side (use contact_sheet), or one asset that stands in no level (use asset preview_asset).',
+      'The game is running: this draws the level being edited.',
+    ],
+    inputProps: {
+      views: {
+        type: 'array', minItems: 1, maxItems: 36,
+        items: {
+          type: 'object', additionalProperties: false,
+          properties: {
+            location: { 'x-unreal-reflection-boundary': true, description: 'A point {x, y, z} in cm, or an actor by name: where it stands.' },
+            lookAt: { 'x-unreal-reflection-boundary': true, description: 'A point {x, y, z}, or an actor by name: the middle of what it draws.' },
+            rotation: { type: 'object', properties: { pitch: { type: 'number' }, yaw: { type: 'number' }, roll: { type: 'number' } }, additionalProperties: false },
+            fov: { type: 'number', minimum: 5, maximum: 170 },
+            camera: { type: 'string', description: 'A camera actor to look through, with its own angle and post process.' },
+            name: { type: 'string', maxLength: 64 },
+          },
+        },
+        description: 'The pictures one by one: from location toward lookAt or as rotation says, or through camera (not with location, rotation or fov). A location or turn left out is the level viewport\'s. name stands on the sheet.',
+      },
+      route: { type: 'array', minItems: 2, maxItems: 64, items: { 'x-unreal-reflection-boundary': true }, description: 'A way through the level, as places in the order they are passed: points {x, y, z} in cm, or actors by name (a player start, a door, a trigger).' },
+      count: { type: 'number', minimum: 2, maximum: 36, description: 'Places spread evenly along route, its two ends among them (default 12).' },
+      look: { type: 'string', enum: ['ahead', 'back', 'both'], description: 'Which way route is looked along at each place: ahead (default), back, or both, which makes two pictures.' },
+      eyeHeightCm: { type: 'number', minimum: -10000, maximum: 10000, description: 'Added to the height of every place of route (default 0): 160 for points on the floor, 60 for player starts and characters, whose place is their middle.' },
+      fov: { type: 'number', minimum: 5, maximum: 170, description: 'Horizontal field of view in degrees of every picture that says none of its own and looks through no camera (default 90).' },
+      width: { type: 'number', minimum: 64, maximum: 2048, description: 'Width of each picture in pixels (default 960), in the shape of the level viewport or of its camera.' },
+      resolution: { type: 'string', description: 'The box the sheet is fitted inside, WxH (default 1600x1200).' },
+    },
+    requiredOneOf: ['views', 'route'],
+    effect: 'read',
+    costLatency: 'interactive', costResources: 'medium',
+    exampleInput: { action: 'capture_views', route: ['PlayerStart', { x: 2400, y: 600, z: 100 }, 'ExitDoor'], count: 6, look: 'both', eyeHeightCm: 60 },
+    exampleOutput: {
+      success: true, message: '12 pictures on one sheet, 3 across, each 529 x 300.',
+      pictures: [{ number: 1, path: 'Saved/Captures/Views_20261230_161500_120/01.png', brightness: { p10: 0.04, median: 0.21, p90: 0.55, clipped: 0, dark: 11.5 }, name: '0.0 m', location: { x: 0, y: 0, z: 152 }, rotation: { pitch: 0, yaw: 14, roll: 0 } }],
+      width: 1587, height: 1296, mimeType: 'image/png',
+    },
+    outputProps: {
+      pictures: {
+        type: 'array',
+        items: { type: 'object', properties: { number: { type: 'number' }, name: { type: 'string' }, location: { type: 'object', additionalProperties: { type: 'number' } }, rotation: { type: 'object', additionalProperties: { type: 'number' } }, path: { type: 'string' }, brightness: { type: 'object', additionalProperties: { type: 'number' } } }, additionalProperties: false },
+        description: 'Each picture by its number on the sheet: its name (along a route how far in it was taken, "12.5 m back" looking back), where it was taken from and how the camera stood, its file, and its brightness (p10, median and p90 from 0 to 1 as drawn, and the percent clipped or dark).',
+      },
+      width: { type: 'number', description: 'Sheet width in pixels.' },
+      height: { type: 'number', description: 'Sheet height in pixels.' },
+      imageBase64: { type: 'string', description: 'The sheet, base64, returned as an image.' },
+      mimeType: { type: 'string', description: 'image/png, or image/jpeg for a sheet past 3 MB as PNG.' },
+    },
+    outputRequired: ['pictures', 'width', 'height'],
+  }),
   // Materials look wrong for reasons a picture hides: a base colour no real surface has, a half-metal, a texture
   // stretched over ten times the area of its neighbours.
   buildCoreRecord({

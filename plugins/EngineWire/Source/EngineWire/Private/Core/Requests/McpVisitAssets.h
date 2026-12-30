@@ -16,10 +16,10 @@ class UEngineWireSubsystem;
  * the editor for over a minute. A batch step, whose caller reads its reply at once, visits them all here. Each and Then
  * only read, and a cancel answers that nothing was changed; where Each changes assets, Changes is the object Then answers
  * with: what each turn changed is kept in it (McpKeepForLaterReply), a turn takes a second, none is taken while a game
- * plays, and a cancel answers with it.
+ * plays, and a cancel answers with it. What names what is counted; other work than assets goes through as empty paths.
  * Game thread.
  */
 void McpVisitAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Action,
                     TSharedPtr<FMcpBridgeWebSocket> Socket, TArray<FSoftObjectPath> Assets,
                     TFunction<void(int32, UObject*)> Each, TFunction<void(UEngineWireSubsystem&)> Then, double FirstSeconds = 1.0,
-                    TSharedPtr<FJsonObject> Changes = nullptr);
+                    TSharedPtr<FJsonObject> Changes = nullptr, const TCHAR* What = TEXT("assets"));

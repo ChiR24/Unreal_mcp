@@ -96,6 +96,7 @@ TArray<FMcpWorkflowPrompt> McpPlaybookPrompts()
 			  {TEXT("Add boxes, stairs, arches or a hip roof over a simple outline of 3 to 64 corners."), TEXT("manage_geometry.create_primitive"), TEXT("manage_geometry"), TEXT("create_primitive"), TEXT(""), TEXT("One undo step each.")},
 			  {TEXT("Lay a modular kit out over a grid with every joint matching."), TEXT("build_environment.assemble_modules"), TEXT("build_environment"), TEXT("assemble_modules"), TEXT(""), TEXT("One undo step; dryRun lays it out without spawning.")},
 			  {TEXT("Settle sunk, floating or overlapping actors."), TEXT("control_actor.fix_placement"), TEXT("control_actor"), TEXT("fix_placement"), TEXT(""), TEXT("One undo step; dryRun reports the moves.")},
+			  {TEXT("Look at it along the way a player takes, ahead and back (route, look both)."), TEXT("inspect.capture_views"), TEXT("inspect"), TEXT("capture_views"), TEXT(""), TEXT("Read-only; one sheet of pictures, and the viewport stays where it is.")},
 			  {TEXT("Save the level."), TEXT("manage_level.save"), TEXT("manage_level"), TEXT("save"), TEXT(""), TEXT("Writes the level to disk.")} },
 			{ TEXT("create_primitive uses the mesh triangles for collision by default. Verify the intended surface with raycast_world. Use configure_mesh_collision if you need simple shapes."),
 			  TEXT("Read each reply's warnings: sunk, floating, intersecting and z-fighting actors are named on the call that caused them; tag a deliberate placement mcp.placement.ok."),

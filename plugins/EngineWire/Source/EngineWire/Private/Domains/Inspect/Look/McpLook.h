@@ -94,8 +94,8 @@ bool FrameSkyCaptured();
  *  else the sky is asked of the next frame (RequestFrameSky), and the runner draws the look then. */
 bool LookFrameReady();
 
-/** Whether a call of Tool with Payload draws a look (inspect capture_look, diff_look and compile_store_shots), or is given one to draw as it
- *  runs (a string anywhere in Payload naming looksLike, capture_look or diff_look). */
+/** Whether a call of Tool with Payload draws a look (inspect capture_look, diff_look, capture_views and compile_store_shots), or is given one
+ *  to draw as it runs (a string anywhere in Payload naming looksLike, capture_look, diff_look or capture_views). */
 bool DrawsLook(const FString& Tool, const TSharedPtr<FJsonObject>& Payload);
 
 /** Default frames drawn before the one read. */

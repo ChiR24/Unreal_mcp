@@ -150,7 +150,7 @@ bool DrawsLook(const FString& Tool, const TSharedPtr<FJsonObject>& Payload)
     const auto IsLook = [](const FString& Action)
     {
         return Action.Equals(TEXT("capture_look"), ESearchCase::IgnoreCase) || Action.Equals(TEXT("diff_look"), ESearchCase::IgnoreCase) ||
-               Action.Equals(TEXT("compile_store_shots"), ESearchCase::IgnoreCase);
+               Action.Equals(TEXT("compile_store_shots"), ESearchCase::IgnoreCase) || Action.Equals(TEXT("capture_views"), ESearchCase::IgnoreCase);
     };
     // Anything the call is given that names a look: a looksLike its runner judges (a playtest's checks, explore's
     // track, a script's expectations) or a look a script's step draws. Named but not drawn costs the call one frame.
@@ -163,7 +163,7 @@ bool DrawsLook(const FString& Tool, const TSharedPtr<FJsonObject>& Payload)
         if (Value->Type == EJson::String)
         {
             const FString& Text = Value->AsString();
-            return Text.Contains(TEXT("looksLike")) || Text.Contains(TEXT("capture_look")) || Text.Contains(TEXT("diff_look"));
+            return Text.Contains(TEXT("looksLike")) || Text.Contains(TEXT("capture_look")) || Text.Contains(TEXT("diff_look")) || Text.Contains(TEXT("capture_views"));
         }
         if (Value->Type == EJson::Array)
         {

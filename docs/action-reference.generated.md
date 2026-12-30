@@ -4,9 +4,9 @@
 
 # Action reference
 
-Catalog revision: `1e32732da84198a0`
+Catalog revision: `cd39f42af01f18be`
 
-The built-in catalog has 799 capabilities, 23 internal parent tools and 1988 declared tool/action pairs.
+The built-in catalog has 800 capabilities, 23 internal parent tools and 1989 declared tool/action pairs.
 Local clients use `unreal` for `search`, `describe`, `execute` and `configure`.
 Remote access also lists `unreal_look` for discovery and actions classified as `read`. Some reads change the editor view.
 Check `describe` for availability in your editor. Trusted extension plugins can add capabilities not listed here.
@@ -28,7 +28,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `build_environment` | 84 | 25 | 56 | 3 | environment |
 | `control_actor` | 38 | 10 | 25 | 3 | actor |
 | `control_editor` | 38 | 14 | 21 | 3 | editor |
-| `inspect` | 39 | 31 | 7 | 1 | inspect |
+| `inspect` | 40 | 32 | 7 | 1 | inspect |
 | `manage_ai` | 41 | 17 | 24 | 0 | manage ai |
 | `manage_asset` | 78 | 25 | 48 | 5 | asset, datatable, enum, material, struct, texture |
 | `manage_audio` | 36 | 12 | 24 | 0 | audio |
@@ -508,6 +508,7 @@ Check `describe` for availability in your editor. Trusted extension plugins can 
 | `inspect.audit_style` | `inspect` | `audit_style` | read | read | none | `inspect.audit_style` |
 | `inspect.capture_look` | `inspect` | `capture_look` | write | write | none | `inspect.capture_look` |
 | `inspect.capture_passes` | `inspect` | `capture_passes` | read | read | none | `inspect.capture_passes` |
+| `inspect.capture_views` | `inspect` | `capture_views` | read | read | none | `inspect.capture_views` |
 | `inspect.changes_since` | `inspect` | `changes_since` | read | read | none | `inspect.changes_since` |
 | `inspect.check_mesh` | `inspect` | `check_mesh` | read | read | none | `inspect.check_mesh` |
 | `inspect.compare_images` | `inspect` | `compare_images` | read | read | none | `inspect.compare_images` |

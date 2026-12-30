@@ -4,6 +4,7 @@
 #include "Domains/Inspect/Look/McpLookHandlers.h"
 #include "Domains/Inspect/Store/McpStoreShots.h"
 #include "Domains/Inspect/Style/McpStyleOutliers.h"
+#include "Domains/Inspect/View/McpInspectViewSheet.h"
 #include "Domains/Inspect/World/McpWorldGraph.h"
 #include "Core/Journal/McpChangeJournal.h"
 #include "Domains/ConsoleCommand/McpConsolePrivate.h"
@@ -104,6 +105,10 @@ bool UEngineWireSubsystem::HandleInspectAction(
     if (LowerSubAction.Equals(TEXT("describe_view")))
     {
         return McpInspectHandlers::HandleInspectViewContentsAction(*this, RequestId, Payload, RequestingSocket);
+    }
+    if (LowerSubAction.Equals(TEXT("capture_views")))
+    {
+        return McpInspectHandlers::HandleInspectCaptureViewsAction(*this, RequestId, Payload, RequestingSocket);
     }
     if (LowerSubAction.Equals(TEXT("analyze_view")))
     {

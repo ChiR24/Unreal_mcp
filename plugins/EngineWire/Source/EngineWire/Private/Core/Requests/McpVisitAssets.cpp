@@ -20,6 +20,7 @@ struct FVisit
     TFunction<void(int32, UObject*)> Each;
     TFunction<void(UEngineWireSubsystem&)> Then;
     TSharedPtr<FJsonObject> Changes; // set where Each changes the assets
+    const TCHAR* What = nullptr;     // what is counted: a literal
     int32 Next = 0;
     double SaidAt = 0.0;
     bool bCancelled = false;
@@ -60,8 +61,8 @@ bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedP
     const bool bDone = !Visit.bCancelled && Visit.Turn(Seconds);
     if (Visit.bCancelled || (bDone && !Bridge.CommitAutomationRequest(RequestId)))
     {
-        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Cancelled after %d of %d assets; %s."), Visit.Next, Visit.Assets.Num(),
-            Visit.Changes ? TEXT("what was done to those stays") : TEXT("nothing was changed")), Visit.Changes, TEXT("CANCELLED"));
+        Bridge.SendAutomationResponse(Socket, RequestId, false, FString::Printf(TEXT("Cancelled after %d of %d %s; %s."), Visit.Next, Visit.Assets.Num(),
+            Visit.What, Visit.Changes ? TEXT("what was done to those stays") : TEXT("nothing was changed")), Visit.Changes, TEXT("CANCELLED"));
         return false;
     }
     if (bDone)
@@ -74,7 +75,7 @@ bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedP
     {
         Visit.SaidAt = FPlatformTime::Seconds();
         Bridge.SendProgressUpdate(RequestId, 100.0f * Visit.Next / Visit.Assets.Num(),
-                                  FString::Printf(TEXT("%d of %d assets %s"), Visit.Next, Visit.Assets.Num(), Visit.Changes ? TEXT("done") : TEXT("read")));
+                                  FString::Printf(TEXT("%d of %d %s"), Visit.Next, Visit.Assets.Num(), Visit.What));
     }
     return true;
 }
@@ -83,7 +84,7 @@ bool GoOn(UEngineWireSubsystem& Bridge, const FString& RequestId, const TSharedP
 void McpVisitAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, const FString& Action,
                     TSharedPtr<FMcpBridgeWebSocket> Socket, TArray<FSoftObjectPath> Assets,
                     TFunction<void(int32, UObject*)> Each, TFunction<void(UEngineWireSubsystem&)> Then, double FirstSeconds,
-                    TSharedPtr<FJsonObject> Changes)
+                    TSharedPtr<FJsonObject> Changes, const TCHAR* What)
 {
     using namespace VisitAssetsParts;
     const TSharedRef<FVisit> Visit = MakeShared<FVisit>();
@@ -91,6 +92,7 @@ void McpVisitAssets(UEngineWireSubsystem& Bridge, const FString& RequestId, cons
     Visit->Each = MoveTemp(Each);
     Visit->Then = MoveTemp(Then);
     Visit->Changes = MoveTemp(Changes);
+    Visit->What = What;
     if (Visit->Turn(FMcpResponseCaptureRegistry::Get().IsBatchStep(RequestId) ? TNumericLimits<double>::Max()
                     : McpHandlerUtils::IsPlaySessionRunning()                 ? SecondsInPlay : FirstSeconds))
     {

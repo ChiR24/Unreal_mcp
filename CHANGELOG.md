@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **How bright a picture is**: `read_output_file` says it of saved pictures, or of a `region` of each, and `describe_view` of each of its `points`, with the colour.
 - **What no light reaches**: `audit_materials` with `checks` `unlit` lists what in the open level still draws with unlit materials, the largest first.
 - **Look at one asset**: `preview_asset` shows a mesh, material or Blueprint actor from any side without placing it, a material on a mesh of your choice.
+- **The level from several places**: `capture_views` puts up to 36 pictures on one numbered sheet, taken from places or cameras you name, or along a route, ahead and looking back. Your viewport stays where it is.
 - **Several classes at once**: `classNames` in `control_actor` `list` and in the asset list.
 - **Curves of a particle effect**: `set_parameter_value` writes the keys of the curve behind an input, `get_niagara_info` lists them (UE 5.3 on). A plain number for such an input is refused: nothing read it.
 - **Shorter ways to say it**: a `componentName` beside a property, `start` and `end` of one line, a full `materialPath`, several parameters in one `describe`, old action names as choices, a collision preset by its bare name.
