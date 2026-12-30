@@ -24,6 +24,9 @@ FOver Over(const McpGraphCode::FSExpr& Form);
 inline const TCHAR* const FileBlock = TEXT("include");
 /** (let name value form ...) whose forms use the name, which holds for them. Two values for one name, (let n (list 1) (list 2)), are none. */
 bool IsScoped(const McpGraphCode::FSExpr& Let);
+/** In (if cond step ... a step ... b) as a value: where a ends and what belongs to b begins; with an (else ...), where that stands. 0 when
+ *  it cannot be told: (if c (one) (two) 0) may mean (two) for either side. A let gives no value there, so it is a step of what follows it. */
+int32 FirstSideEnds(const McpGraphCode::FSExpr& If);
 /** The field a script means by Name where Object has it under a neighbouring one: component_name, or path of a row with an assetPath. */
 TSharedPtr<FJsonValue> FieldAlike(const FJsonObject& Object, const FString& Name);
 } // namespace McpScript

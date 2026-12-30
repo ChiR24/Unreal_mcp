@@ -67,6 +67,32 @@ bool IsScoped(const McpGraphCode::FSExpr& Let)
     return false;
 }
 
+int32 FirstSideEnds(const McpGraphCode::FSExpr& If)
+{
+    using McpGraphCode::FSExpr;
+    const TArray<FSExpr>& Items = If.Items;
+    const int32 Last = Items.Num() - 1;
+    if (HeadIs(Items.Last(), TEXT("else")))
+    {
+        return Last;
+    }
+    const auto PastLets = [&Items](int32 From, int32 To)
+    {
+        while (From < To && HeadIs(Items[From], TEXT("let")))
+        {
+            ++From;
+        }
+        return From;
+    };
+    const int32 First = PastLets(2, Last - 1), Ends = First + 1;
+    if (Ends > Last || (First > 2 && HeadIs(Items[First], TEXT("let"))))
+    {
+        return 0;
+    }
+    // Steps between a and b are b's where they are lets, and where a is plain: that can be no step.
+    return PastLets(Ends, Last) == Last || (Items[First].Type != FSExpr::EType::List && Items[Ends].Type == FSExpr::EType::List) ? Ends : 0;
+}
+
 TSharedPtr<FJsonValue> FieldAlike(const FJsonObject& Object, const FString& Name)
 {
     const auto Bare = [](const FString& Each) { return Each.Replace(TEXT("_"), TEXT("")).ToLower(); };

@@ -180,7 +180,8 @@ bool Tokenize(const FString& Text, TArray<FToken>& Out, TMap<int32, FString>& Ta
                 continue;
             }
             const bool bBool = Atom.Equals(TEXT("true"), ESearchCase::IgnoreCase) || Atom.Equals(TEXT("false"), ESearchCase::IgnoreCase);
-            Token.Atom.Type = bBool ? FSExpr::EType::Bool : NumberType(Atom);
+            const bool bOff = Ch == TEXT('.') && At > 0 && Text[At - 1] == TEXT(')'); // (nth rows 1).2 reads off the value, as row.2 does
+            Token.Atom.Type = bBool ? FSExpr::EType::Bool : bOff ? FSExpr::EType::Symbol : NumberType(Atom);
             Token.Atom.bTrue = Atom.Equals(TEXT("true"), ESearchCase::IgnoreCase);
             Token.Atom.Text = Atom;
             Advance(End);

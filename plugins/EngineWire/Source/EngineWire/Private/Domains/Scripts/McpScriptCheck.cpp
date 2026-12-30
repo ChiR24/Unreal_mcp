@@ -186,18 +186,17 @@ bool FChecker::Expr(const McpGraphCode::FSExpr& Form, const TSet<FString>& Bound
     if (HeadIs(Form, TEXT("map")) || HeadIs(Form, TEXT("filter")) || HeadIs(Form, TEXT("for"))) return Goes(Form, Bound, true);
     const int32 Args = Form.Items.Num() - 1;
     // Stmt takes the statement (if ...); in a value's place it is (if cond a b), both values checked though one is evaluated. Steps go
-    // before a and, in (else step ... b), before b; without (else ...) those after a are b's, where a is plain and can be no
-    // step itself: (if c (one) (two) 0) may mean (two) for either side.
+    // before a and, in (else step ... b), before b.
     if (HeadIs(Form, TEXT("if")))
     {
         const bool bElse = HeadIs(Form.Items.Last(), TEXT("else"));
         const TArray<FSExpr>& Other = bElse ? Form.Items.Last().Items : Form.Items;
-        const bool bTold = bElse || Args == 3 || (Args > 3 && Form.Items[2].Type != FSExpr::EType::List && Form.Items[3].Type == FSExpr::EType::List);
-        if (Args < 3 || Other.Num() < 2 || !bTold)
+        const int32 Ends = FirstSideEnds(Form);
+        if (Args < 3 || Other.Num() < 2 || Ends == 0)
         {
             return Fail(Form.Line, TEXT("SCRIPT_INVALID"), TEXT("(if cond a b) used as a value needs both values: a when cond is true, b when it is not. With steps before them it is (if cond step ... a (else step ... b))."));
         }
-        return Expr(Form.Items[1], Bound) && Stmts(Form.Items, 2, bElse ? Args : 3, Bound, true) && Stmts(Other, bElse ? 1 : 3, Other.Num(), Bound, true);
+        return Expr(Form.Items[1], Bound) && Stmts(Form.Items, 2, Ends, Bound, true) && Stmts(Other, bElse ? 1 : Ends, Other.Num(), Bound, true);
     }
     const bool bObj = HeadIs(Form, TEXT("obj"));
     const FIntPoint Figure = FigureArgs(Form);

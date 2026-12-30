@@ -175,8 +175,8 @@ bool FRunner::Work(const McpGraphCode::FSExpr& Expr, const FNames& Names, TShare
     {
         const bool bElse = HeadIs(Expr.Items.Last(), TEXT("else"));
         const TArray<FSExpr>& Other = bElse ? Expr.Items.Last().Items : Expr.Items;
-        return Eval(Expr.Items[1], Names, Out) && (IsTrue(Out) ? Block(Expr.Items, 2, bElse ? Expr.Items.Num() - 1 : 3, Names, Out)
-                                                               : Block(Other, bElse ? 1 : 3, Other.Num(), Names, Out));
+        const int32 Ends = FirstSideEnds(Expr);
+        return Eval(Expr.Items[1], Names, Out) && (IsTrue(Out) ? Block(Expr.Items, 2, Ends, Names, Out) : Block(Other, bElse ? 1 : Ends, Other.Num(), Names, Out));
     }
     if (HeadIs(Expr, TEXT("map")) || HeadIs(Expr, TEXT("filter")) || HeadIs(Expr, TEXT("for")))
     {
