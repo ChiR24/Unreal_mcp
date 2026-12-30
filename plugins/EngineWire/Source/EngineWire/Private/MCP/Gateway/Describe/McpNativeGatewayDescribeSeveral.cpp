@@ -28,6 +28,7 @@ TSharedPtr<FJsonObject> McpDescribeSeveralParameters(const FMcpDiscoveryQuery& I
 			Row->SetStringField(TEXT("param"), One.Param);
 			Row->SetStringField(TEXT("error"), Told->GetStringField(TEXT("error")));
 			Row->SetArrayField(TEXT("suggestions"), McpHandlerUtils::ToJsonStringArray(McpHandlerUtils::GetStringArrayField(Told, TEXT("suggestions"))));
+			if (const TSharedPtr<FJsonValue> Near = Told->TryGetField(TEXT("nearest"))) Row->SetField(TEXT("nearest"), Near);
 			Rows.Add(MakeShared<FJsonValueObject>(Row));
 			continue;
 		}
