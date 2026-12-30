@@ -5,12 +5,56 @@
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/TextRenderActor.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
+#include "PreviewScene.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPerceptionAuditTest, "EngineWire.Perception.AuditMaterials",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPerceptionComparedTest, "EngineWire.Perception.FramesCompared",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpPerceptionUnlitTest, "EngineWire.Perception.UnlitInLevel",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// What in a level no light shades: its meshes, the largest first, but nothing hidden, no lit one and no text, which is unlit by nature.
+bool FMcpPerceptionUnlitTest::RunTest(const FString& Parameters)
+{
+    (void)Parameters;
+    FPreviewScene Preview;
+    UWorld& World = *Preview.GetWorld();
+    UMaterialInterface* const Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
+    const auto Cube = [&World](double Scale, UMaterialInterface* Material)
+    {
+        AStaticMeshActor* const Actor = World.SpawnActor<AStaticMeshActor>();
+        Actor->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+        Actor->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+        Actor->GetStaticMeshComponent()->SetMaterial(0, Material);
+        Actor->SetActorScale3D(FVector(Scale));
+        Actor->SetActorEnableCollision(false); // as scenery is imported: what collides alone would measure it as nothing
+        Actor->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        return Actor;
+    };
+    Cube(1.0, Glow);
+    Cube(5.0, nullptr);
+    Cube(3.0, Glow);
+    Cube(9.0, Glow)->SetActorHiddenInGame(true);
+    World.SpawnActor<ATextRenderActor>()->GetTextRender()->SetTextMaterial(Glow);
+    const TSharedPtr<FJsonObject> Said = McpPerception::UnlitInLevel(World);
+    FString Sizes;
+    for (const TSharedPtr<FJsonValue>& Row : Said->GetArrayField(TEXT("actors")))
+    {
+        Sizes += FString::Printf(TEXT("%g of %g, %g cm, %s;"), Row->AsObject()->GetNumberField(TEXT("unlitMaterials")), Row->AsObject()->GetNumberField(TEXT("materials")),
+                                 Row->AsObject()->GetNumberField(TEXT("sizeCm")), *FPaths::GetExtension(Row->AsObject()->GetStringField(TEXT("first"))));
+    }
+    TestEqual(TEXT("the two cubes that glow"), Sizes, FString(TEXT("1 of 1, 300 cm, EmissiveMeshMaterial;1 of 1, 100 cm, EmissiveMeshMaterial;")));
+    return TestEqual(TEXT("and how many there are"), Said->GetIntegerField(TEXT("actorCount")), 2);
+}
 
 // A picture that went from red to green has not settled, grain has; and frames of two sizes are refused, not told alike.
 bool FMcpPerceptionComparedTest::RunTest(const FString& Parameters)

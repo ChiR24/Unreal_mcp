@@ -7,6 +7,14 @@
 #include "Domains/Perception/McpPerception.h"
 
 #include "Components/PrimitiveComponent.h"
+#include "Components/SkinnedMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Domains/ControlActor/Placement/McpPlacementMount.h"
+#include "Domains/Inspect/View/McpInspectViewIds.h"
+#include "EngineUtils.h"
+#include "Foundation/BridgeHelpers/Responses/McpResponseVerify.h"
+#include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/McpCapabilityPrincipal.h"
 #include "Materials/MaterialInterface.h"
 
 namespace McpPerception
@@ -16,6 +24,7 @@ namespace
 constexpr int32 Bins = 8;
 constexpr float Facing = 0.2f; // a normal this far toward (or away from) the sun counts as lit (or shadowed)
 constexpr int32 SideCells = 3;  // fewer cells than this on a side cannot say how bright it is
+constexpr int32 UnlitMostRows = 40;
 
 double Luminance(const FLinearColor& Srgb)
 {
@@ -29,22 +38,74 @@ double Percent(double Part, double Whole)
 }
 } // namespace
 
-FIntPoint UnlitMaterials(const AActor& Actor)
+FIntPoint UnlitMaterials(const AActor& Actor, const UMaterialInterface** OutOfMeshes)
 {
     TInlineComponentArray<UPrimitiveComponent*> Primitives(&Actor);
     FIntPoint Found = FIntPoint::ZeroValue;
     for (const UPrimitiveComponent* Primitive : Primitives)
     {
+        // An effect, a text, a widget and the sky are unlit by their nature.
+        if (OutOfMeshes && ((!Primitive->IsA<UStaticMeshComponent>() && !Primitive->IsA<USkinnedMeshComponent>()) ||
+                            !McpPlacement::IsDrawnPart(Primitive) || McpInspectHandlers::McpDrawsSky(*Primitive)))
+        {
+            continue;
+        }
         for (int32 Slot = 0; Slot < Primitive->GetNumMaterials(); ++Slot)
         {
             if (const UMaterialInterface* Material = Primitive->GetMaterial(Slot))
             {
-                ++Found.Y;
-                Found.X += Material->GetShadingModels().HasOnlyShadingModel(MSM_Unlit) ? 1 : 0;
+                const bool bUnlit = Material->GetShadingModels().HasOnlyShadingModel(MSM_Unlit);
+                Found += FIntPoint(bUnlit ? 1 : 0, 1);
+                if (bUnlit && OutOfMeshes && !*OutOfMeshes)
+                {
+                    *OutOfMeshes = Material;
+                }
             }
         }
     }
     return Found;
+}
+
+TSharedPtr<FJsonObject> UnlitInLevel(UWorld& World)
+{
+    struct FFound
+    {
+        const AActor* Actor;
+        FIntPoint Unlit;
+        const UMaterialInterface* First;
+        double Size;
+    };
+    TArray<FFound> Found;
+    for (TActorIterator<AActor> It(&World); It; ++It)
+    {
+        const UMaterialInterface* First = nullptr;
+        const FIntPoint Unlit = It->IsHidden() || !McpCapabilityPrincipal::ActiveRequestPermitsObject(*It) ? FIntPoint::ZeroValue : UnlitMaterials(**It, &First);
+        if (Unlit.X > 0)
+        {
+            Found.Add({*It, Unlit, First, McpPlacement::DrawnBounds(**It).GetSize().GetMax()});
+        }
+    }
+    Found.StableSort([](const FFound& A, const FFound& B) { return A.Size > B.Size; });
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    for (int32 At = 0; At < Found.Num() && At < UnlitMostRows; ++At)
+    {
+        const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
+        Row->SetStringField(TEXT("actorName"), McpActorRef(Found[At].Actor));
+        Row->SetNumberField(TEXT("unlitMaterials"), Found[At].Unlit.X);
+        Row->SetNumberField(TEXT("materials"), Found[At].Unlit.Y);
+        Row->SetNumberField(TEXT("sizeCm"), FMath::RoundToDouble(Found[At].Size));
+        Row->SetStringField(TEXT("first"), Found[At].First->GetPathName());
+        Rows.Add(MakeShared<FJsonValueObject>(Row));
+    }
+    const TSharedPtr<FJsonObject> Out = MakeShared<FJsonObject>();
+    Out->SetArrayField(TEXT("actors"), Rows);
+    Out->SetNumberField(TEXT("actorCount"), Found.Num());
+    Out->SetBoolField(TEXT("truncated"), Rows.Num() < Found.Num());
+    if (World.IsPartitionedWorld())
+    {
+        Out->SetStringField(TEXT("note"), TEXT("Loaded actors only: a World Partition level counts the cells it has loaded."));
+    }
+    return Out;
 }
 
 TSharedPtr<FJsonObject> Light(const FFrame& Frame, const AActor* Subject, const TArray<FVector3f>& Normals, const FVector3f& ToSun)

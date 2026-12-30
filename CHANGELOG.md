@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Play with another game mode**: `play` with `gameMode`; the level is not changed.
 - **Does it fit through?** `raycast_world` moves a sphere (`radius`) or a character's capsule (`halfHeight`) along each line.
 - **Which material is that?** `describe_view` `points` names the material drawn at a spot of the picture and says when no light shades it. `get_material_info` says how an instance is drawn.
+- **What no light reaches**: `audit_materials` with `checks` `unlit` lists what in the open level still draws with unlit materials, the largest first.
 - **Look at one asset**: `preview_asset` shows a mesh, material or Blueprint actor from any side without placing it, a material on a mesh of your choice.
 - **Several classes at once**: `classNames` in `control_actor` `list` and in the asset list.
 - **Curves of a particle effect**: `set_parameter_value` writes the keys of the curve behind an input, `get_niagara_info` lists them (UE 5.3 on). A plain number for such an input is refused: nothing read it.

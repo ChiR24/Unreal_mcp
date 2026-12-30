@@ -35,7 +35,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **The view before a picture** (`McpViewBefore`): noted by the first call that asks, put back with the reply of the last.
 - **Game mode of a Play** (`UseGameMode`): the session's `GameModeOverride`.
 - **Bodies along a line** (`McpInspectRaycastWorld.cpp`): a sweep of a sphere or an upright capsule.
-- **Materials in a view** (`McpInspectViewPoints.cpp`): `McpFlicker::Along` for one actor, `McpPerception::UnlitMaterials` for its row.
+- **Materials in a view** (`McpInspectViewPoints.cpp`): `McpFlicker::Along` for one actor, `McpPerception::UnlitMaterials` for its row, `UnlitInLevel` for the whole level.
 - **One asset's picture** (`McpAssetPreview.cpp`): the editor's thumbnail scene, the asset's own settings lent another side and mesh meanwhile.
 
 ### Changed

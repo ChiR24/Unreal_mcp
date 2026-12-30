@@ -3,8 +3,9 @@
 // inspect audit_materials (McpPerception.h): the level viewport read as analyze_view reads it, then the checks asked:
 // pbr (McpPerceptionPbr: base colour, metallic and roughness as the G-buffer holds them, per actor in view),
 // texel_density (against the project's budget manifest, else the view's median), instancing (McpPerceptionTexel) and
-// asset_ranges (the materials under path judged from the assets, McpPerceptionAssetRanges) and looks (the looks kept
-// for the level judged again, McpLookRegressions). The camera moves only when location or rotation is given.
+// asset_ranges (the materials under path judged from the assets, McpPerceptionAssetRanges), looks (the looks kept
+// for the level judged again, McpLookRegressions) and unlit (what in the whole level no light shades, McpPerceptionLight).
+// The camera moves only when location or rotation is given.
 
 #include "Domains/Perception/McpPerception.h"
 
@@ -25,7 +26,7 @@ namespace McpPerception
 {
 namespace
 {
-const TCHAR* const AuditChecks[] = {TEXT("pbr"), TEXT("texel_density"), TEXT("instancing"), TEXT("asset_ranges"), TEXT("looks")};
+const TCHAR* const AuditChecks[] = {TEXT("pbr"), TEXT("texel_density"), TEXT("instancing"), TEXT("asset_ranges"), TEXT("looks"), TEXT("unlit")};
 
 int32 AuditCount(const TSharedPtr<FJsonObject>& Part, const TCHAR* Field)
 {
@@ -43,7 +44,7 @@ bool HandleAuditMaterials(UEngineWireSubsystem& Bridge, const FString& RequestId
         const TCHAR* const* Known = Algo::FindByPredicate(AuditChecks, [&Asked](const TCHAR* Name) { return Asked.Equals(Name, ESearchCase::IgnoreCase); });
         if (!Known)
         {
-            Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("checks takes pbr, texel_density, instancing, asset_ranges and looks; '%s' is "
+            Bridge.SendAutomationError(Socket, RequestId, FString::Printf(TEXT("checks takes pbr, texel_density, instancing, asset_ranges, looks and unlit; '%s' is "
                 "none of them."), *Asked), TEXT("INVALID_ARGUMENT"));
             return true;
         }
@@ -136,14 +137,20 @@ bool HandleAuditMaterials(UEngineWireSubsystem& Bridge, const FString& RequestId
         Result->SetObjectField(TEXT("assetRanges"), Ranges);
         Said.Add(FString::Printf(TEXT("%d of %d material asset(s) off physically based ranges"), AuditCount(Ranges, TEXT("flagged")), AuditCount(Ranges, TEXT("judged"))));
     }
+    UWorld* const World = McpHandlerUtils::GetEditorWorld();
+    if (!World && (Checks.Contains(TEXT("instancing")) || Checks.Contains(TEXT("unlit"))))
+    {
+        Bridge.SendAutomationError(Socket, RequestId, TEXT("No editor world available"), TEXT("NO_WORLD"));
+        return true;
+    }
+    if (Checks.Contains(TEXT("unlit")))
+    {
+        const TSharedPtr<FJsonObject> Unlit = UnlitInLevel(*World);
+        Result->SetObjectField(TEXT("unlit"), Unlit);
+        Said.Add(FString::Printf(TEXT("%d actor(s) of the level with unlit materials"), AuditCount(Unlit, TEXT("actorCount"))));
+    }
     if (Checks.Contains(TEXT("instancing")))
     {
-        UWorld* World = McpHandlerUtils::GetEditorWorld();
-        if (!World)
-        {
-            Bridge.SendAutomationError(Socket, RequestId, TEXT("No editor world available"), TEXT("NO_WORLD"));
-            return true;
-        }
         const TSharedPtr<FJsonObject> Instancing = InstancingGroups(World);
         Result->SetObjectField(TEXT("instancing"), Instancing);
         const TArray<TSharedPtr<FJsonValue>>* Groups = nullptr;

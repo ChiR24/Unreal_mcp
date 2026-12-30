@@ -73,8 +73,12 @@ TSharedPtr<FJsonObject> Composition(const FFrame& Frame, const TArray<double>& S
  *  far the hues sit outside it, and the colour cast of near-neutral surfaces (McpPerceptionColor). A score only. */
 TSharedPtr<FJsonObject> Palette(const FFrame& Frame);
 
-/** Of the materials Actor draws with, how many no light shades (X), of how many (Y). */
-FIntPoint UnlitMaterials(const AActor& Actor);
+/** Of the materials Actor draws with, how many no light shades (X), of how many (Y). With OutOfMeshes those of its static and
+ *  skeletal meshes alone, the sky left out, and the first unlit one. */
+FIntPoint UnlitMaterials(const AActor& Actor, const UMaterialInterface** OutOfMeshes = nullptr);
+
+/** The level's actors whose meshes draw with unlit materials, the largest first: what is still old after a level got new ones. */
+TSharedPtr<FJsonObject> UnlitInLevel(UWorld& World);
 
 /** Exposure (a lightness histogram, clipped and crushed shares, contrast, flat lighting) and, for a subject lit by the
  *  scene's sun, its key to fill ratio in stops from the lit and shadowed sides (McpPerceptionLight). Normals are world
