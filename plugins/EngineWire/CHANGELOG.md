@@ -9,105 +9,103 @@ All notable changes to the EngineWire plugin (formerly McpAutomationBridge) will
 Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in the root `CHANGELOG.md`.
 
 ### Added
-- **Saved levels** (`Domains/Level/World/McpLevelFile.cpp`): a level read from its file, never made a world; `control_actor list` and `get_level_details` share it.
-- **Figures out of a glTF** (`McpImportRig.h`): what an import asks of skeleton, takes, physics asset and morph targets goes into the switches of the file's own Interchange pipelines (`McpImportSwitches::Ask`); the FBX factory is for an FBX alone.
-- **Nanite on a moving mesh** (`McpAssetNanite`): static and skeletal meshes go one way (`SettingsOf`, null where the engine has none), and `HasData` is asked after each build. An import's `KeepingArea` sets what keeps the area of leaves before its one build.
-- **State machines in one call** (`McpAnimBPStateMachines.cpp`): `PutState` and `PutTransition` do for each row what `add_state` and `add_transition` do for one; `create_state_machine` is `add_state_machine` under another name. `WireToOutputPose` puts a node in under the slots there are, and a slot on top.
-- **Bodies in their capsule** (`StandMeshInCapsule`): the lowest point of the imported bounds goes on the capsule's bottom; the front is told by the bones that have a twin on the other side (`McpSkinSource::MirroredBoneName`).
-- **One build an import** (`McpImportBuildOnce`): Interchange builds a static mesh again as its last step calls `PostEditChange`, after a wait for the distance field that build throws away. Between the two the mesh is a template, which the engine does not build.
-- **Materials of the project on an import** (`McpImportIntoFolder.cpp`): with `materialPrefix` the file's are not made, nor a texture only they read.
-- **Unload and reload** (`McpAssetUnload.cpp`): assets with a class, a level, unsaved changes or an open editor stay without being tried; `WhoHolds` names what holds the others. A reload of more than three closes the saved level (`FClosedLevel`), for `UPackageTools::ReloadPackages` goes over every object for each package. `McpLowMemory::NoteSaved` counts what each saved mesh keeps in memory, and `WayOut` names the folder that keeps the most.
-- **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value, also from `Saved/Imports`.
-- **Sheets of pictures** (`Domains/SystemControl/Pictures`): `Sheet::Compose` takes tiles of any shape and any number side by side; `PutReturned` puts a script's picture where the reply limit makes room for one; `McpOpenFilm` reads the list a recording leaves.
-- **Forms of other Lisps** (`Domains/Scripts/Values/McpScriptForms`): `Over` and `IsScoped` give `Check` and `FRunner` one reading of a `(map ...)` with a lambda and of a `(let ...)` with a body; `FieldAlike` finds a field by a neighbouring name.
-- **Files of statements** (`McpScriptFiles.cpp`): `SpliceFiles` puts an included file's forms in place before `Check`; a form's line tells its file too (`LineOf`). `TakesFile`: bound to a name or returned, a file gives what its last statement returns; for a name its statements go into the `let`, whose block keeps their names.
-- **Mesh masks and finish** (`Domains/AssetWorkflow/Finish`): `McpMeshMasks::Bake` is the measuring part of `bake_vertex_colors`; `SplitToMasks` halves only the edges along which a mask changes, `BakeInto` writes an asset's source back with its slots. `BakeMeshes` takes a step that dresses each mesh before that: the Rendering pack's `McpFinish`, whose material `McpBuiltMaterial` builds (it waits for the shaders of that one alone now). Each mesh is one undo step (`FMcpMeshHandOver`), its source geometry with it.
-- **Swept shapes** (`HardSurface/Shapes`): `FOutline` rounds a polygon's corners and draws it in for a rim. Plates with either, lathes and tubes are proved against their own surface, as cages are.
-- **A player who does not know the game** (`Domains/Play/Through`): `FProgress` calls it getting on as long as new ground is reached; `MakePictureSheet` is the picture sheet without its call. `McpTextWatch` times what comes up as a widget's text or a text render, by the player's own clock, and is shown the running game five times a second there and by a video capture.
-- **The user's own Plays** (`Domains/Play/Trail`): one look a frame at where the player and the camera are; a put-back is `FProgress`'s, which now also knows a player set down beside their way, and takes neither a mount nor a fast car's own way for one. In memory only.
-- **What a compile tells** (`McpTellCompiled`): one place for `compiled`, `compileErrors` and the warning of an effect that reads the G-buffer after TSR or TAA. `McpErrorFirst` puts the compiler's sentence before its paths, and cuts a long line of code to the part it points at.
-- **Curves behind Niagara inputs** (`McpNiagaraCurves.cpp`): the data interface of an input node, behind the input itself or the dynamic input that feeds it; one at its script's own gets a node of its own when it is written.
-- **Flicker** (`Domains/Inspect/Flicker`): `FMap` counts how often a pixel turns back over the drawings of one tick; `Along` reads what a line meets off the drawn triangles, so scenery without collision is named too.
-- **Pictures of a packaged game** (`Domains/SystemControl/Launch`): a boot capture of the CSV profiler runs `Shot` at frames that lie ever further apart, the world alone and the screen with its widgets; the first and the last whole moment are kept.
-- **GPU passes** (`Domains/Performance/Gpu`): `FMcpGpuPasses` asks the engine for one `ProfileGPU` and reads its lines out of the log, in the form of UE 5.6 and later and in the one before.
-- **Several parameters** (`McpNativeGatewayDescribeSeveral.cpp`): each is described as if asked for alone, what they share is said once, and the strictest grant covers them all.
-- **Own tasks** (`FMcpNativeTransport::DescribeTask`): without an id it lists the principal's, as `tasks/list` does.
-- **The editor in assertions** (`McpContractsEditor.cpp`): `editor.level`, `editor.project`, `editor.playing` and the counts of unsaved packages; a generated play test leaves them out.
-- **The view before a picture** (`McpViewBefore` in `McpViewPin.cpp`): noted by the first call that asks, put back with the reply of the last.
-- **Game mode of a Play** (`UseGameMode`): goes into the session's `GameModeOverride` in `RequestSession`.
-- **Bodies along a line** (`McpInspectRaycastWorld.cpp`): with `radius` a line is a sweep of a sphere or an upright capsule.
-- **Materials in a view** (`McpInspectViewPoints.cpp`): `McpFlicker::Along` can keep to one actor and gives the slot of each surface; `McpPerception::UnlitMaterials` counts for `describe_view` and `analyze_view`.
-- **One asset's picture** (`McpAssetPreview.cpp`): the editor's thumbnail scene, the asset's own thumbnail settings lent another side and mesh for the time of the drawing.
+- **Saved levels** (`McpLevelFile.cpp`): a level read from its file, never made a world.
+- **Figures out of a glTF** (`McpImportRig.h`): skeleton, takes, physics asset and morph targets go into the switches of the file's own Interchange pipelines.
+- **Nanite on a moving mesh** (`McpAssetNanite`): static and skeletal meshes go one way; `HasData` is asked after each build.
+- **State machines in one call** (`McpAnimBPStateMachines.cpp`): `PutState`, `PutTransition` and `WireToOutputPose`, shared with the single steps.
+- **Bodies in their capsule** (`StandMeshInCapsule`): by the imported bounds and the bones that have a twin on the other side.
+- **One build an import** (`McpImportBuildOnce`): between Interchange's two builds the mesh is a template, which the engine does not build.
+- **Materials of the project on an import** (`McpImportIntoFolder.cpp`): the file's own are not made, nor a texture only they read.
+- **Unload and reload** (`McpAssetUnload.cpp`): `WhoHolds` names what keeps an asset; a reload of more than three closes the saved level (`FClosedLevel`). `McpLowMemory` counts what each saved mesh keeps.
+- **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value.
+- **Sheets of pictures** (`SystemControl/Pictures`): `Sheet::Compose` takes tiles of any shape and number; `McpOpenFilm` reads a recording.
+- **Forms of other Lisps** (`McpScriptForms`) and **files of statements** (`McpScriptFiles.cpp`): both are resolved before `Check`.
+- **Mesh masks and finish** (`AssetWorkflow/Finish`): `McpMeshMasks::Bake` measures, `SplitToMasks` halves only the edges a mask changes along, `McpFinish` dresses.
+- **Swept shapes** (`HardSurface/Shapes`): rounded plates, lathes and tubes, proved against their own surface.
+- **A player who does not know the game** (`Play/Through`): `FProgress` counts new ground as getting on; `McpTextWatch` times texts by the player's clock.
+- **The user's own Plays** (`Play/Trail`): one look a frame at the player and the camera, in memory only.
+- **What a compile tells** (`McpTellCompiled`): one place for `compiled`, `compileErrors` and the warning of an effect that reads the G-buffer after TSR or TAA.
+- **Curves behind Niagara inputs** (`McpNiagaraCurves.cpp`): the data interface behind an input or its dynamic input.
+- **Flicker** (`Inspect/Flicker`): `FMap` counts how often a pixel turns back; `Along` reads what a line meets off the drawn triangles.
+- **Pictures of a packaged game** (`SystemControl/Launch`): taken by a boot capture of the CSV profiler; nothing of the plugin goes into the game.
+- **GPU passes** (`Performance/Gpu`): one `ProfileGPU`, read out of the log.
+- **Several parameters** (`McpNativeGatewayDescribeSeveral.cpp`): the strictest grant covers them all.
+- **Own tasks** (`DescribeTask`): without an id it lists the principal's.
+- **The editor in assertions** (`McpContractsEditor.cpp`): `editor.level`, `editor.project`, `editor.playing` and the counts of unsaved packages.
+- **The view before a picture** (`McpViewBefore`): noted by the first call that asks, put back with the reply of the last.
+- **Game mode of a Play** (`UseGameMode`): the session's `GameModeOverride`.
+- **Bodies along a line** (`McpInspectRaycastWorld.cpp`): a sweep of a sphere or an upright capsule.
+- **Materials in a view** (`McpInspectViewPoints.cpp`): `McpFlicker::Along` for one actor, `McpPerception::UnlitMaterials` for its row.
+- **One asset's picture** (`McpAssetPreview.cpp`): the editor's thumbnail scene, the asset's own settings lent another side and mesh meanwhile.
 
 ### Changed
-- **Optional modules**: Groom and PlanarCut move inside EngineWire without adding engine plugin references. A registered handler takes priority over its fallback; search and describe name the missing adapter when only the fallback is present. Groom and fracture check referenced meshes before creating assets. Groom verification uses Unreal’s face normals and built guide counts, including during Play.
-- **One settings page** (`UI/McpSettingsPage`) shows all three settings objects. `UEngineWireRemoteAccessSettings` and `UEngineWireWriteContractsSettings` have no page of their own any more and keep their config sections; Import and Export at the top of the page take all three along. The Connect AI Apps window is gone; its menu entry opens the page.
+- **Optional modules**: Groom and PlanarCut move inside EngineWire without new engine plugin references. A registered handler goes before its fallback, and search names the missing adapter.
+- **One settings page** (`UI/McpSettingsPage`) shows all three settings objects, which keep their config sections. The Connect AI Apps window is gone.
 - **Restarts**: settings read only as the editor starts carry `ConfigRestartRequired`.
-- **Save as** (`HandleSaveLevelAsAction`) ends in the new level, as `SaveCurrentAs` does. `McpRefuseLoadOverUnsavedLevels` passes over the level whose changes go into the new file; a sublevel's still refuse it.
-- **Remote access settings** can be set while remote access is off, so your own Public URL is in place before it is switched on.
-- **Unclosed forms** (`WhereUnclosed`): a script or graph code is told how many `)` are missing and before which line.
-- **Usage flags** (`McpMaterialUsage::FlagOwner`): a flag goes to the material whose shaders an instance draws with, unless many others with sets of their own would compile again. Materials put on a mesh with Nanite on get it before the editor draws them, and an import gives its meshes' own (`McpMeshMaterials::GiveUsages`) before they are built.
-- **Modular rigs** (`RestScore`): the instance a setting is tried on is marked as garbage once it is measured; a recompile constructs the modules of every instance left.
-- **Names**: Server Instructions is called Notes for your AI (`NativeMCPInstructions`), and the setting categories are new.
+- **Save as** (`HandleSaveLevelAsAction`) ends in the new level, as `SaveCurrentAs` does.
+- **Remote access settings** can be set while remote access is off.
+- **Unclosed forms** (`WhereUnclosed`): a text is told how many `)` are missing and before which line.
+- **Usage flags** (`McpMaterialUsage::FlagOwner`): a flag goes to the material whose shaders an instance draws with, before the mesh is built or drawn.
+- **Modular rigs** (`RestScore`): a trial instance is garbage once it is measured, so no recompile constructs it again.
+- **Names**: Server Instructions is called Notes for your AI (`NativeMCPInstructions`).
 
 ### Fixed
-- **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay` refuses `play` in a Play that is not the caller's; `PlayHolds` (`McpPlayAfter`) keeps `options.afterPlay` waiting for 15 s after one no call started; `FRunner::IntoTheirs` keeps a script to the game it began in or started, and one that reads in another gives that its frames (`FrameShare`).
-- **Borrowed levels** (`McpEditorCheckpoint::ScriptIsAway`): a script's restore point notes the level it found open; while another one is, the queue serves nobody.
-- **Plugin references** in `EngineWire.uplugin`: all carry `TargetAllowList` `Editor`, the optional ones too. What a plugin that is on by default asks for in games counts as default, though the engine's own game program has none of it. `McpShipPlugins.cpp` finds content whose plugin nothing but EngineWire turns on, by the script packages the asset registry says the game needs.
-- **The player's angle** (`McpPlayerAngleAcross`) comes from the engine's own projection for a picture of that size, by the project's `AspectRatioAxisConstraint` or the camera's own.
-- **Log history** (`FLine::bInCall`): `WarningsSince`, what a game said while a call ran it, leaves out what was logged inside a call.
-- **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import or reimport over its asset, where the engine follows a null pointer.
-- **Change journal** (`FMcpMeshBuild`): the mark a mesh built again leaves on the Blueprints that wear it is taken back in `OnMarkedDirty`, but for one with LOD data of its own.
-- **Class defaults** (`ListWrittenDefaults`): as a Blueprint's package is saved, its class lists the changed native defaults anew, which are all a new copy takes. Nine handlers write some after the last compile.
-- **Transition rules** (`BuildTransitionRule`) are wired through the schema: a whole number is converted, a bool asked itself, and a variable that holds no number is told.
-- **Scripts** (`McpScriptAwait.cpp`): a pass past `StretchSeconds` rests before its next call and shorter ones follow; `FRunner::Warn` folds warnings that differ only in the asset they name.
-- **Script check**: `Lacking` asks for what the contract and the chosen variant require; a plain value is held to its parameter's choices by the validator of a direct call (`WrongChoice`), and a write's code to what its text and the loaded Blueprint show (`RefusedAsWritten`). Two calls after an `(if cond ...)` need an `(else ...)`.
-- **Restore points** (`McpEditorCheckpointPoints.cpp`): `OnAssetAdded` comes for an import over an asset as well; `WasThere` tells one that had a file before the point opened.
-- **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back whole; a step that answers later joins `NotUndone` when it left no undo step. The Blueprints it took back are compiled (`StepBlueprints`), and after a plain undo they are `BS_Dirty`: undo puts back their status and not their class.
-- **Deleted assets** (`McpMoveDeletedAside`): one the undo history still holds makes room for a new or imported asset of its name.
-- **Undone assets** (`McpMoveUndoneAside`): undoing the step an asset was made in marks its object as garbage while its file stays and the undo history holds it; a delete moves its package aside and reads the file anew. Making an effect is no undo step any more, as with every other creator.
-- **Sources of Niagara scripts** (`McpNiagaraSources.cpp`): every edit of a system looks for the source graph of each script it calls first, for Niagara casts to it without a check; adding a module is an undo step.
-- **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name, so one of a loop's counter stands in the loop's body.
-- **Progress of an answered call** (`SendSSEProgressUpdate`): a heartbeat that fails because the call was just answered "still running" no longer marks it for removal, after which its progress was dropped.
+- **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay`, `PlayHolds` and `FRunner::IntoTheirs` keep a call out of a Play it did not start.
+- **Borrowed levels** (`ScriptIsAway`): while a script has another level open, the queue serves nobody else.
+- **Plugin references** in `EngineWire.uplugin` all carry `TargetAllowList` `Editor`; `McpShipPlugins.cpp` finds content whose plugin only EngineWire turns on.
+- **The player's angle** (`McpPlayerAngleAcross`) comes from the engine's own projection.
+- **Log history** (`FLine::bInCall`): what was logged inside a call is not the game's.
+- **Import notes** (`McpMendImportNotes`): an empty `UInterchangeAssetImportData` gets a node container before an import over its asset.
+- **Change journal** (`FMcpMeshBuild`): the mark a mesh built again leaves on the Blueprints that wear it is taken back.
+- **Class defaults** (`ListWrittenDefaults`): a saved Blueprint's class lists its changed native defaults anew.
+- **Transition rules** (`BuildTransitionRule`) are wired through the schema, which converts whole numbers.
+- **Scripts** (`McpScriptAwait.cpp`) rest past `StretchSeconds`; `FRunner::Warn` folds warnings that differ only in the asset.
+- **Script check** (`Lacking`, `WrongChoice`, `RefusedAsWritten`): what a direct call would refuse is refused before the first step.
+- **Restore points** (`WasThere`) tell an asset imported over from a new one.
+- **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back, and the Blueprints are compiled.
+- **Deleted and undone assets** (`McpMoveDeletedAside`, `McpMoveUndoneAside`) step aside for a new one or a delete. Making an effect is no undo step any more.
+- **Sources of Niagara scripts** (`McpNiagaraSources.cpp`) are looked for before every edit of a system; adding a module is an undo step.
+- **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name.
+- **Progress of an answered call** (`SendSSEProgressUpdate`) goes on after "still running".
 - **Loop guard** (`McpLoopGuardNote`): a streak is of one message, not of one code.
-- **Loose names in graph code** (`FTranspiler::Bound`, `Menu/McpGraphCodeOffered.cpp`): a bare name that is a member of the class is its getter; an id the menu lacks fits the one entry of its title, else the one member of that title the given object's class has (`GivenClass`, the Blueprint's own for `self`), which also picks among functions that share an id. `PlanGraph` knows an event by its title.
-- **Operators in graph code** (`BesideNumber`): a struct beside a number takes the library's own function (`Multiply_VectorFloat`), two operands at a time; `OperandType` knows the type of an own variable.
-- **Graph code edits** (`McpGraphCodeKeepIds.cpp`): a line's id is its first statement's, so `KeepLine` puts the statement an edit found on a line of its own and the id behind it, whatever comes after.
-- **Inputs by position** (`McpBlueprintMathExpression::PinsInOrder`): the graph code's snapshot and `DataPins` list the inputs of a formula and of a Format Text in the order of their text, not of the node's pins.
-- **Large graph writes**: `FMcpHoldMarks` gives a Blueprint the status of one being made while `BuildForms` wires it and the old body goes, so `MarkBlueprintAsModified` runs once and no removed formula makes the skeleton anew. `McpGraphCodeReuse.cpp` keeps a formula whose text the code still has, compared to the letter.
-- **Steps of a batch** (`McpTakeStepFields`): the Blueprint and the material batch share the check of what a step's own handler reads, and take a neighbour of a name as a direct call does.
-- **Property Access nodes** (`McpWriteNodeField`): every write of a graph node's own field ends there (`set_node_property`, `inspect.set_property`, `configure_anim_graph_node`). A `Path` makes the node anew, as the engine's own `SetPath` does: without it the node went on with the thread safety of its empty path, got no cached variable, and `ExpandNode` failed its check. One that leads nowhere is put back, which a second node without a wire tells (`DescribeLostPath`). `DescribeGraphMismatch` refuses the node outside a `UAnimBlueprint`, which `ExpandNode` casts to, and `connect_pins` a wire of one that is there already.
-- **Graph checks** (`McpBPDiag.h`): `McpNewFindings` holds back what the last compile found as well; it stays in `diagnostics`. `MapCheckActors` asks it for each actor. `McpCastsTheSame` passes over a cast of one object in every run.
-- **What a call leaves** (`McpValidateDelta`): unsaved, not compiling or invalid assets are judged when it answers, over the turns before too; those past its time are a number, `assetsNotValidated`.
-- **Coplanar planner** (`McpCoplanarPlan.cpp`): each move is checked against a piece's neighbours and the faces that reach into each other, not every face of every piece; `SettleCoplanar` takes a `FMcpCoplanarLimit`.
-- **Part placement** (`McpPartPlacement::TellParts`): one place for what an edit's reply tells of a part audit; `FPartIssue::IsSlight` leaves out how things are built.
-- **Instanced parts** (`McpPlacementShapes.cpp`): `McpApartFromInstances` asks the engine for each instance (UE 5.2 on), and `McpShellDepth` measures against the instance deepest in.
-- **Ground under an actor** (`McpGroundUnder`): a finding is traced again on the triangles, and the nearer surface counts.
-- **Opening a sublevel** (`McpSafeLoadMap`): a blank map takes the open level's place first when that one streams the target in.
-- **A copied map** (`FindLevelAssetData`): its package is asked for its world where none has the file's name.
-- **Mobility** (`McpApplyComponentProperties`): a part is made `Static` only under a static parent, the engine attaches it to no other; a bare root made on the instance follows it.
-- **An actor by name** (`McpUniqueActor`): compared as the engine keeps names. Each lookup wrote out the path and the name of every actor in the level.
-- **Users of an asset** (`McpGatherReferencers`): the engine turns `Editor.UseLegacyGetReferencersForDeletion` on by itself for the rest of a session; each lookup turns it off again, as the old search knows no user of a Blueprint's class.
-- **What a write is told to** (`HandleSetObjectProperty`): the element walk finds the object that holds the value for plain paths too. It is recorded for undo, told and drawn anew before the root is. Both walks name a component by `McpFindComponentExactly`.
-- **Soft references** (`McpSoftPath`): a path without the object's name gets it, a Blueprint for a class its `_C`; a text that is no path is refused. `ActorNamesToPaths` goes into lists and structures.
-- **Near names** (`McpAssetNotFoundGuidance::NearNames`): one ranking for missing assets, missing actors and `control_actor find`, a number's leading zeros aside.
-- **Collision on an import** (`McpMeshCollision::FBeforeImport`): a mesh written over has no shapes while the importer runs, which adds to them.
-- **Missing values** (`McpMaskSecretsDeep`): an empty pointer in a reply, or a number without end, becomes null before the JSON writer gets it.
-- **Reimport** (`McpAssetReimport.cpp`): what `OnPostReimport` tells of is reimported; `FReimportManager::Reimport` is true for an import that made nothing.
-- **Skin audit** (`McpAutoRigAuditActions.cpp`): the proof runs on a worker (`McpCharWork::Then`). `CrossingTriangles` takes the two sides a joint parts a mesh into (`SidesOf`) and leaves out the pairs within one, which no pose makes cross anew.
-- **Instances of an edited material** (`McpHoldInstances`): a property written on a material, and the undo of one, recompile the instances that have shaders of their own, as Apply does. The engine tells the material alone, and draws the others with a set that lacks what it asks for.
-- **Undone Blueprints** (`Safety/Undo`): after each undo every loaded Blueprint is put back on the list of those it uses (`CachedDependents`), which the engine undoes with the Blueprint; a compile repairs the code of those on it alone.
-- **Bones of a mesh** (`get_skeleton_info`): its own, not those its skeleton keeps from meshes merged into it before.
-- **Bones nobody draws** (`FMcpMotionBones`): while a run has `points`, the actor's meshes tick with `AlwaysTickPoseAndRefreshBones`; each takes its own setting back before the reply.
-- **Recording for undo** (`FMcpOwnTransaction::Record`) in place of `Modify(false)`: the package is recorded with the object, which the engine does only once it was marked inside a step.
-- **Unloading** (`McpHandlerUtilsUnload.cpp`): `UnloadUnused` keeps the undo history, which `UPackageTools::UnloadPackages` clears. `UnloadIdleMeshes` releases unused saved meshes after import preflight without clearing undo history. Reading a level leaves dirty packages alone.
-- **Bridges in finished copies** (`EngineWireZoneGraph.Build.cs`): the Mass modules load late on Windows, as their plugins are optional to it.
-- **EngineWireRuntime** is a `Runtime` module its descriptor denies to Shipping. Test games are built without `DeveloperTool` modules, which it was.
-- **UE 5.9**: `McpAddBlendSample` widens an axis itself, as the new controller refuses a sample beyond it, and `McpBlendSamplePlace` puts one on the grid of an axis that snaps. The toon look's shader works out its places before each lookup: the engine looks among the words of the call for the picture it reads. `EDITOR_SHUTDOWN_PIE` is recognised, where the event has become a reference.
-- **Textures edited in place** (`LoadSourceTexture`): a build still running is finished before the pixels change.
-- **Bridge switch** (`McpSwitchPluginBridges`): a bridge's project reference is limited to the Editor target, and an enable reads the plugin list again first.
-- **Plugin state** (`McpDescribePluginState`): the running editor's switch and the project file's reference are two fields, written in one place for both reads.
-- **Compiling** on every engine version, one file at a time: the headers some files left to their neighbours (hit result, material domain, channel proxy, the constants UE 5.0 lacks), a constant read in a lambda (`McpTextEdits.cpp`), code clang never reaches (`McpFileAccess.cpp`).
+- **Loose names in graph code** (`FTranspiler::Bound`, `McpGraphCodeOffered.cpp`): the one member or menu entry of that title, by the given object's class.
+- **Operators in graph code** (`BesideNumber`): a struct beside a number takes the library's own function.
+- **Graph code edits** (`McpGraphCodeKeepIds.cpp`): `KeepLine` leaves an id with the statement it was found on.
+- **Inputs by position** (`PinsInOrder`): those of a formula and a Format Text in the order of their text.
+- **Large graph writes** (`FMcpHoldMarks`): `MarkBlueprintAsModified` runs once; an unchanged formula keeps its node.
+- **Steps of a batch** (`McpTakeStepFields`): the Blueprint and the material batch share one check of their fields.
+- **Property Access nodes** (`McpWriteNodeField`): a `Path` makes the node anew, as `SetPath` does; a lost path is put back, and the node is refused outside a `UAnimBlueprint`.
+- **Graph checks** (`McpNewFindings`): what the last compile found is not told again.
+- **What a call leaves** (`McpValidateDelta`) is judged when it answers.
+- **Coplanar planner** (`McpCoplanarPlan.cpp`): a move is checked against a piece's neighbours only, within a `FMcpCoplanarLimit`.
+- **Part placement** (`McpPartPlacement::TellParts`): one place for what an edit tells; `IsSlight` leaves out how things are built.
+- **Instanced parts** (`McpApartFromInstances`) are asked instance by instance (UE 5.2 on).
+- **Ground under an actor** (`McpGroundUnder`) is traced on the triangles as well.
+- **Opening a sublevel** (`McpSafeLoadMap`): a blank map takes the place of the level that streams it in first.
+- **A copied map** (`FindLevelAssetData`): its package is asked for its world.
+- **Mobility** (`McpApplyComponentProperties`): a part is `Static` only under a static parent.
+- **An actor by name** (`McpUniqueActor`) is compared as the engine keeps names, not as text.
+- **Users of an asset** (`McpGatherReferencers`): each lookup turns `Editor.UseLegacyGetReferencersForDeletion` off again.
+- **What a write is told to** (`HandleSetObjectProperty`): the object that holds the value, before the root.
+- **Soft references** (`McpSoftPath`, `ActorNamesToPaths`) are completed, also in lists and structures; a text that is no path is refused.
+- **Near names** (`NearNames`): one ranking for missing assets and actors.
+- **Collision on an import** (`FBeforeImport`): a mesh written over has no shapes while the importer adds its own.
+- **Missing values** (`McpMaskSecretsDeep`): an empty pointer or an endless number becomes null.
+- **Reimport** (`McpAssetReimport.cpp`): only what `OnPostReimport` tells of counts.
+- **Skin audit** (`McpAutoRigAuditActions.cpp`) runs on a worker and leaves out the pairs no pose makes cross.
+- **Instances of an edited material** (`McpHoldInstances`) with shaders of their own are recompiled with it.
+- **Undone Blueprints** (`Safety/Undo`): after each undo every loaded one is listed again with those it uses.
+- **Bones of a mesh** (`get_skeleton_info`): its own, not those its skeleton keeps.
+- **Bones nobody draws** (`FMcpMotionBones`) are refreshed while a run follows them.
+- **Recording for undo** (`FMcpOwnTransaction::Record`): the package is recorded with the object.
+- **Unloading** (`UnloadUnused`, `UnloadIdleMeshes`) keeps the undo history and leaves dirty packages alone.
+- **Bridges in finished copies** (`EngineWireZoneGraph.Build.cs`): the Mass modules load late on Windows.
+- **EngineWireRuntime** is a `Runtime` module denied to Shipping, so Test games have it.
+- **UE 5.9**: `McpAddBlendSample` widens an axis itself, the toon look works out its places before each lookup, and `EDITOR_SHUTDOWN_PIE` is recognised.
+- **Textures edited in place** (`LoadSourceTexture`): a running build is finished first.
+- **Bridge switch** (`McpSwitchPluginBridges`): the project reference is for the Editor target, and the plugin list is read again first.
+- **Plugin state** (`McpDescribePluginState`): the running editor's switch and the project file's reference are two fields.
+- **Compiling** one file at a time and with older compilers, on every engine version.
 
 ## [0.6.1-beta-d] - 2026-12-25
 

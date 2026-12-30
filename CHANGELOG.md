@@ -12,134 +12,129 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <details>
 <summary><b>✨ Added</b></summary>
 
-- **Saved levels**: `control_actor` `list` takes `levelPath` and reads a level that is not open from its file, with every filter and `propertyNames`.
-- **Imports**: `materialPrefix` puts the project's own materials on a model in place of the file's (a slot somebody gave another one keeps it over a new version), `collisionType` sets its collision (`none` for scenery), `compressionSettings` says what a picture is for (`Masks`), `preserveArea` keeps leaves and grass from thinning out under Nanite without a second build, and the answer says what mesh it is now, a skeletal one too (triangles, size, Nanite, collision, each slot's material).
-- **Movements out of a GLB**: `import` with `skeletonPath` brings the animation takes of a glTF or GLB onto a skeleton that is there, all of them at once and each under its own name (`takes` counts them; UE 5.7 on). Only an FBX could, one name for the first of its takes.
-- **Nanite for characters**: `nanite_rebuild_mesh`, and `nanite` on an import, take skeletal meshes too (UE 5.5 on). Both say when a mesh's morph targets or cloth will stand still under it, and when a build gave no Nanite data.
-- **Characters that move**: `edit_anim_graph` `create_state_machine` makes a whole state machine in one call, each state with its animation or blend space and each transition with its rule, puts it on the Output Pose and says whether it compiles. A Slot node for montages goes between the Output Pose and what it shows by itself, and `create_blend_tree` takes the variable that chooses the animation (`indexVariable`).
-- **Material instances** take static switches in `parameters`, and a value tells its own kind (a number, a colour, a texture path, true or false). A colour property takes `[r, g, b]`.
-- **Unload and reload**: `process_asset` `unload` gives back the memory of saved assets nothing uses, without a restart, and says of each that stays who uses it. `reload` reads assets again from their files, such as a mesh a stopped script left half undone. It also gives back what the editor keeps of every model imported since it started, for models the level uses too (`freedMegabytes`): in seconds where the open level is saved, which is closed for it and opened again. The warning of little memory names the folder whose models hold the most.
-- **Scripts** read their rows from a JSON file (`read_output_file` `asJson`, also from `Saved/Imports`) and a field whose name holds dots or blanks (`(nth row "Scale Alpha")`). With `keep` a long batch that stops early keeps what its finished steps did, and names those assets. They work with `round`, `abs`, `floor`, `ceil`, `sqrt`, `min`, `max`, `sum` and `join`, `(range a b step)` counts in steps, `(nth list -1)` is the last item, `(wait 2)` lets the game run on for two seconds, and `(include "opening.txt")` takes statements from a file in `Saved/Imports`, and `(let seen (include "look.txt"))` what that file returns. What other Lisps write is taken too: `(map (lambda (x) ...) list)`, `(let name value ...)` around what uses the name, a `for` whose values are kept, `(nth list i instead)`, `(try a b instead)` and `(str a b)`. A script may make 5,000 calls.
-- **Sheets of pictures**: `read_output_file` takes `paths` and shows up to 36 screenshots on one numbered sheet. A script that takes pictures while the game runs can return them so, in the same call. A recorded film (`start_video_capture`) is shown so as well, spread evenly over it or at the seconds asked for, and `region` shows one part of each picture alone.
-- **Models that look like clay**: `process_asset` `finish` gives static meshes in plain colours worn rims, dirt in the cracks, a grain and something to reflect, with one shared material and an instance for each colour. `mesh_masks` bakes only what it reads (edges, cracks, openness, height) into the vertex colours, for a material of your own. Undo takes a mesh back.
-- **Shapes for props**: `compile_hard_surface` makes plates of any outline with rounded corners and rims, profiles turned on a lathe, and tubes along a curve with a radius at each point. A cylinder takes a `bevel` too. `compile_sculpt` joins eggs and rounded boxes as well as chains, takes `materials`, and its colours meet along a smooth edge instead of from triangle to triangle, and the playbook `prop-modelling` says how a prop stops looking like clay.
-- **`play_through`**: plays the running game with nothing but held and tapped keys (hold D, tap Space), as somebody does who does not know it, and says where that stops getting anywhere: what the player stood against, the texts on the screen and those that came up meanwhile, how often the game put them back, with a picture of each place.
-- **What happened in your own Play**: `get_last_play` tells a session where the game put you back and how often, where you got no further, and what the camera saw last, so "I died there three times" is enough. Your last 8 Plays are remembered until the editor closes, places only: no key or button is ever recorded.
-- **Texts nobody can read in time**: `play_through` and a finished film (`start_video_capture`) name each popup, line or bubble that was gone before a player could have read it, with the seconds it stood and those it needs (`textsTooShort`).
-- **Quality for a picture**: `screenshot` and `play` take `quality`, 0 (low) to 4 (cinematic). The editor's own setting comes back by itself, also after a script that stops.
-- **Pictures that leave your view alone**: `screenshot` with `restoreView` takes its picture from another place and puts the viewport's camera back.
-- **A Play with another game mode**: `play` takes `gameMode`; the level is neither changed nor opened a second time.
-- **Does it fit through?** `raycast_world` moves a sphere (`radius`) or a character's capsule (`halfHeight`) along each line, not only a line without width.
-- **Which material is that?** `describe_view` `points` names the component, slot and material drawn at a spot of the picture, and says when no light shades it; the row of an actor in view counts its unlit materials. `get_material_info` gives a material instance's domain, blend mode, shading model and two-sidedness, which it left out.
-- **Look at one asset**: `preview_asset` hands back the picture of a mesh, material or Blueprint actor from any side (`yaw`, `pitch`), a material on a mesh of your choice (`onMesh`), without a level, a viewport or a trial that must be undone.
-- **Actors of several classes**: `control_actor` `list` takes `classNames`, as `asset.list` does.
-- **Curves of a particle effect**: `set_parameter_value` takes the keys of the curve an input follows (`ScaleColor.Scale Alpha`: `[[0, 1], [1, 0]]`), and `get_niagara_info` lists them (UE 5.3 on). A number for an input that reads a curve or a parameter is refused: it was stored where nothing reads it. A search for particles that fade out finds the way.
-- **Shorter ways to say it**: `get_property` and `set_property` take a `componentName` beside the property, `raycast_world` the `start` and `end` of one line, `create_material` a full `materialPath`. The asset list takes `classNames`, as a search does. An edit of a Custom node's code (`edits`) finds its node by the text it looks for. `describe` takes several parameters at once (`param` "inputs, judge"), and of one asked for by a wrong name (`type`) it gives the nearest (`variableType`). A choice may go by its old action (`info` "find_functions"), and a collision preset behind a part by its bare name (`StaticMeshComponent.CollisionProfileName`).
-- **Screen effects that shake**: compiling a post process material that reads depth, normals or stencil after the anti-aliasing warns of it, and names the place where it does not.
-- **What flickers**: `inspect` `find_flicker` draws one moment of the running game, or of the level viewport, again and again and says what does not stand still, which no screenshot shows: where, what stands there, and what helps (two surfaces in one plane, a screen effect after the anti-aliasing, an anti-aliasing without its flicker protection).
-- **What a packaged game shows**: `launch_build` has the game take pictures of its own run. `package_status` shows how it began and how it ended, how much of each shows anything, what errors its log holds, and warns when the world ended black: such a run passed as good. `look` holds the end against a kept look, drawn at the quality it was kept at. A Shipping build takes no pictures, and the answer says so. A finished `package_project` hands over the call that starts its game.
-- **What costs the graphics card**: a benchmark of it alone (`profile_performance` `benchmark`, `type` `gpu`) lists what each pass of a frame takes: shadows, Lumen, translucency, post processing. That stood in the editor's log only, as a table hundreds of lines long.
-- **Your running calls**: `get_task_result` without `taskId` lists them, for a session that has lost an id. `cancel_task` says that what a stopped script had read by then is kept.
-- **Where a call may run**: `options.require` reads the editor too: the open level, the project, whether Play runs, how much is unsaved (`editor.level == L_Main`, `editor.unsavedAssets == 0`). In an editor several sessions share, a script then runs only where it was meant to.
+- **Saved levels**: `control_actor` `list` with `levelPath` reads a level that is not open from its file.
+- **Imports** take `materialPrefix` (the project's own materials), `collisionType`, `compressionSettings` and `preserveArea` (leaves under Nanite), and say what mesh came of it.
+- **Movements out of a GLB**: `import` with `skeletonPath` brings every take of a glTF or GLB onto a skeleton that is there (UE 5.7 on).
+- **Nanite for characters**: `nanite_rebuild_mesh`, and `nanite` on an import, take skeletal meshes (UE 5.5 on).
+- **Characters that move**: `edit_anim_graph` `create_state_machine` makes a whole state machine in one call, on the Output Pose. A montage Slot wires itself in, and `create_blend_tree` takes an `indexVariable`.
+- **Material instances** take static switches in `parameters`; a value tells its own kind, and a colour may be `[r, g, b]`.
+- **Unload and reload**: `process_asset` `unload` gives back the memory of unused assets, `reload` what the editor keeps of imported models, in seconds where the open level is saved. The warning of little memory names the folder to reload.
+- **Scripts** read JSON files (`asJson`), include files of statements, wait for the game (`(wait 2)`), keep what finished (`keep`), know `round`, `min`, `max`, `sum`, `join` and more, take the forms of other Lisps, and may make 5,000 calls.
+- **Sheets of pictures**: `read_output_file` `paths` puts up to 36 screenshots, or moments of a recorded film, on one numbered sheet; `region` shows one part of each.
+- **Models that look like clay**: `process_asset` `finish` gives plain-coloured meshes worn rims, dirt, a grain and something to reflect. `mesh_masks` bakes only the masks.
+- **Shapes for props**: `compile_hard_surface` makes rounded plates, lathed profiles and tubes, `compile_sculpt` eggs, rounded boxes and several `materials`. The playbook `prop-modelling` says how to use them.
+- **`play_through`** plays the running game with held and tapped keys alone, as a newcomer does, and says where that stops getting anywhere, with pictures.
+- **Your own Play**: `get_last_play` tells a session where the game put you back and what the camera saw last. Your last 8 Plays until the editor closes, places only, never a key.
+- **Texts nobody can read in time**: `play_through` and a finished film name them (`textsTooShort`).
+- **Quality for a picture**: `screenshot` and `play` take `quality`, 0 to 4; the editor's own setting comes back by itself.
+- **Pictures that leave your view alone**: `screenshot` with `restoreView`.
+- **A Play with another game mode**: `play` with `gameMode`; the level is not changed.
+- **Does it fit through?** `raycast_world` moves a sphere (`radius`) or a character's capsule (`halfHeight`) along each line.
+- **Which material is that?** `describe_view` `points` names the material drawn at a spot of the picture and says when no light shades it. `get_material_info` says how an instance is drawn.
+- **Look at one asset**: `preview_asset` shows a mesh, material or Blueprint actor from any side without placing it, a material on a mesh of your choice.
+- **Several classes at once**: `classNames` in `control_actor` `list` and in the asset list.
+- **Curves of a particle effect**: `set_parameter_value` writes the keys of the curve behind an input, `get_niagara_info` lists them (UE 5.3 on). A plain number for such an input is refused: nothing read it.
+- **Shorter ways to say it**: a `componentName` beside a property, `start` and `end` of one line, a full `materialPath`, several parameters in one `describe`, old action names as choices, a collision preset by its bare name.
+- **Screen effects that shake**: compiling a post process material that reads depth, normals or stencil after the anti-aliasing warns of it.
+- **What flickers**: `inspect` `find_flicker` draws one moment again and again and says what does not stand still, and why.
+- **What a packaged game shows**: `launch_build` takes pictures of the run, `package_status` warns when it ended black, and `look` holds it against a kept look. A Shipping build takes none.
+- **What costs the graphics card**: `benchmark` with `type` `gpu` lists what each pass of a frame takes.
+- **Your running calls**: `get_task_result` without `taskId` lists them.
+- **Where a call may run**: `options.require` reads the editor too: the open level, the project, Play and what is unsaved (`editor.level == L_Main`).
 
 </details>
 
 <details>
 <summary><b>🔄 Changed</b></summary>
 
-- **Groom and PlanarCut** now ship inside EngineWire on supported builds. Before upgrading a source install, remove the two old EngineWire bridge references and folders as described in the README. Search and describe flag pack actions that have only a fallback. Groom binding requires an exact actor match. Fracture refuses instanced meshes and meshes without editable triangles before replacing any actors.
-- **One settings page**: Project Settings lists EngineWire once, not three times. It opens with an on/off switch and two cards: **On this computer** copies the setup for Claude Code, Cursor and others, **In the cloud** lets ChatGPT and claude.ai in. Every other setting is under **Advanced**, and the editor says when one needs a restart. What a project has saved stays as it is; **Tools › Connect AI Apps** opens this page.
-- **Colours of one material** on Nanite, skeletal or instanced meshes go on sharing its shaders (UE 5.8 on). Nineteen instances put on two meshes compiled nineteen sets, and were left unsaved. An imported figure's materials are flagged before the engine draws it, for its morph targets too, and saved with it.
-- **Imports of models** (`import`, UE 5.7 on) hold the editor for a shorter time: each mesh is built once, where the engine's importer builds it twice.
-- **Modular rigs** (`assemble_modular_rig`) take 15 seconds for a whole mannequin with its fingers, where they took 39.
-- **Saving a level under another name** (`manage_level` `save` with `savePath`) opens the new one, as the editor's Save As does. The old one stayed open, and what was meant for the new level went into it. `export_level` makes a copy beside the level you go on working in.
-- **A script that returns a value** lists only the calls that failed (`steps`). The list of all of them came with every answer, and could push the value out of a small `maxReplyChars`. One that stops tells the finished calls before it in one line; 240 of them came first, and the reason last.
+- **Groom and PlanarCut** ship inside EngineWire. Before upgrading a source install, remove the two old bridge folders and references (see the README). Groom binding needs an exact actor match, and Fracture refuses instanced meshes and meshes without editable triangles.
+- **One settings page**: an on/off switch, the setup for Claude Code, Cursor and others, remote access, and the rest under **Advanced**. What a project has saved stays. **Tools › Connect AI Apps** opens it.
+- **Colours of one material** share its shaders on Nanite, skeletal and instanced meshes (UE 5.8 on).
+- **Imports of models** build each mesh once, where the engine's importer builds it twice (UE 5.7 on).
+- **Modular rigs** (`assemble_modular_rig`) take 15 seconds for a whole mannequin, not 39.
+- **Saving a level under another name** opens the new one, as the editor's Save As does. `export_level` makes a copy beside the open one.
+- **A script that returns a value** lists only the calls that failed.
 
 </details>
 
 <details>
 <summary><b>🔧 Fixed</b></summary>
 
-- **A game you play yourself** is left to you. `control_editor play` is refused in it, or in another session's (`PIE_ACTIVE`, with whose it is), where it answered "already active" and a script went on in your game; `stop` ends it only with `userAsked`. A script whose own Play you ended changes nothing in the one you start next, and one that reads in yours does so over many frames, where it held a single one. `options.afterPlay` waits 15 seconds after your Play, since you may start again at once.
-- **A particle effect whose module lost its source** is refused with `NIAGARA_GRAPH_MISSING` before anything changes; compiling it ended the editor. A stopped script takes an added module out of the effect again.
-- **Two sessions in one editor**: while a script has another level open than it found, the calls of everybody else wait. One served between two of its steps would have acted on the wrong level. `get_sessions_info` says whose Play runs. What another call logs no longer counts as a warning of a measurement that goes on beside it. A call that waits is told for what (an import, another script); it was told of a Play that was not there.
-- **Editor crash**: an import over an asset whose import notes are empty, as old kits have them (UE 5.7 on), a new asset under the name of one of another kind deleted in the same session, `inspect_struct` on a struct with a member of a rarer kind (the field path in `GameplayAttribute`), a landscape after `set_property` had given its material another blend mode, whose holes its own copies of the material did not know, the delete of an effect whose making had been undone, as after a script that failed, and a reload or a Play after an undo: the code of a Blueprint loaded since the undone step began pointed at variables that were gone. That holds for your own undo too.
-- **Undo**: an edit of a material, mesh, widget or component that was saved and then undone stood there as saved while its file still held the edit. The asset counts as changed now, and a failed script's files go back with it. `get_level_details` no longer clears the undo history when it reads a level that is not open.
-- **Long scripts** (`run_script`) are no longer stopped and undone once they have held the editor for 25 seconds in all: they let it go for a second between two calls and go on until `deadlineMs`. One may make 1000 calls by default (`maxSteps`), where it stopped at 200. What a loop's steps warn of alike is one line.
-- **Packaged games of a Blueprint project** start. With nothing but EngineWire turned on the game ended at its start, and with a plugin it asked for as well (UE 5.8's First and Third Person templates have one) the editor's Package menu failed ("Missing receipt"). EngineWire asks for engine plugins in the editor alone now: a game that uses gameplay abilities, smart objects, vehicles or Geometry Script turns the plugin on in its own project, as the call that saves such an asset and `package_project` say.
-- **`launch_build`** starts the program of the last package, not one an earlier package left beside it.
-- **Looks from the player's view** (`capture_look` with camera `player`) are as wide as what the player sees. A project keeps the height's angle by default, so in a wide picture everything stood too close. Keep such looks again. The picture `get_last_play` points to is as wide too.
-- **Reads while a game runs** find what they are asked about: `validate_assets` called a folder missing, the metadata of a sequence came back empty, and the checks of faces, vertex animations, volumes and customizable objects did not find their assets.
-- **A search with a small `maxBytes`** has its first row, by its first sentence. The page was empty where that row's whole summary, or the planners it names, did not fit.
-- **`(if cond a b)` in scripts** is refused as a statement of two calls, before anything runs. It ran both or neither, where every other Lisp, and a script's own values, pick one: write `(if cond a (else b))`, or `(if cond a b (else))` for both.
-- **A wrong choice in a script** (`:report "summary"`) is refused before anything runs, and so is a missing parameter, one its choice needs among them (`edit_component` `set_properties` without `componentName`), and Blueprint code in it that cannot be read, or that writes a new function with an input of no type. Each stopped at its own line, and what came before it was undone or stayed.
-- **A repaired script is run**: a script that includes a file was refused as `REPEATED_FAILURE` after three different errors, though its file had been mended each time. Only the same message three times counts.
-- **`get_task_result`** names the step a long script is at. It could stay at the one the script had when its call was answered "still running".
-- **Consent**: a call refused before it changed anything says that the grant sent with it still holds.
-- **Long calls** (stdio proxy): a client that starts before the editor kept the older protocol for as long as it ran, and had to fetch each result with `get_task_result`. It gets the newer one now, in which Claude Code follows them by itself.
-- **Add-ons**: a finished copy of `EngineWireZoneGraph` in a project that had been built without it stopped the editor's start with a message box, because it needed Mass. Its lanes work without Mass now. A copy made by `scripts/package-plugin.mjs` names the engine plugins its files need on Windows and Linux too, as on the Mac.
-- **EngineWireRuntime** is part of Test games too, as its README said; only Development games had it. The README says where a packaged game keeps its token, and the game's log names the file.
-- **`package_project`** of a project without C++ failed at the cook (`<Project>Editor.target` not found) once a plugin puts code into its game, as EngineWireRuntime does. It names the editor that cooks now, as the editor's own menu does, and `failure` holds the packager's reason in more cases.
-- **`launch_build`** finds the game of a project without C++ whose plugins stay in the editor: it runs on the engine's own program. A relative `archiveDirectory` is a folder of the project, as in `package_project`; it was refused.
-- **`enable_plugin`** finds a plugin folder put into the project while the editor runs. An add-on it turns on is for the editor only: it pulled its engine plugin into the packaged game even where `targets` left that out.
-- **`list_plugins`** finds a plugin by the name the Plugins browser shows (Motion Design for `Avalanche`) and by its description. Both reads say what the project file asks for (`projectEnabled`, `projectTargets`) beside what the running editor has, and `enable_plugin` says a restart is due until there was one.
-- **Game features**: `create_plugin` gives the project the Asset Manager entry they need, whose absence the engine logs as an error at every start.
-- **Lost assets**: an asset a script imported over counted as one the script had made. The clean-up offered after a failure would have deleted it, and a recipe's test run did.
-- **Deletes** find an open level that uses a Blueprint also once the editor has gone back to its older search for users, as it does after some deletes. That one missed a level never saved, and the Blueprint went.
-- **A formula's inputs crossed** (`write_graph_from_code`): a Math Expression or Format Text whose text had once been changed got its values at other inputs when its code was written again, and nothing said so. Reading and writing count them as the text names them. A formula changed before its last `||`, on a line that names its node, kept its old text; it takes the new one.
-- **Writing code into a large event** made the engine go through the whole Blueprint at every wire, and made each formula again. That is done once now, and a formula that stays as it is keeps its node: the editor stands still for less time.
-- **Keys on a title screen** that slows the game's clock almost to a stop: a tapped key came up after 100 seconds, so its button was never pressed (`simulate_input`, `play_through`). It comes up on the real clock.
-- **An input action held** as its level changes (`simulate_input`) ends there, as a key does. It went on in the next one, for as long as the first had run.
-- **`resume`** also lifts the game's own pause (a title screen, a pause menu) in a Play a call started, where it failed with `GAME_PAUSED`. In a Play of your own it still asks for `unpauseGame`.
-- **A level the open one streams in** can be opened by itself; `open_level` answered `LOAD_FAILED`. That refusal gives the reason now.
-- **A copied level** is found by `get_summary` before it has been opened and saved once; until then its file holds the name of the level it was copied from.
-- **Moves in a running game** (`set_transform`) that the game answers at once (a checkpoint, a push) are a success that says where the actor is, not `TRANSFORM_MISMATCH`.
-- **A value of an actor's part** set through the actor (`MoodFog`, `HeightFogComponent0.FogDensity`) shows in Play, and undo takes it back for every part. Only the actor was told, which passes nothing on while a game runs.
-- **References to actors by name** may be soft ones (a camera's `ActorToTrack`), also inside a structure. They were written as nothing, and the call said success; a name no actor has is refused now.
-- **Material nodes** (`add_material_node`) take lists and objects in `properties`, such as the grass types of a landscape's grass node. A shader error begins with what the compiler said, which stood behind the paths of its files, where an answer was cut off.
-- **Holes in a landscape** (layer `__LANDSCAPE_VISIBILITY__`) open its collision too where the landscape was made in the same session, and are refused over a material that cuts none. `raycast_world` goes through them in the editor too, where a body of the editor's own, there to paint on, stopped it. A search for a landscape hole or a cave entrance finds them.
-- **A post process in a box without collision** shows in the editor's viewport and never in Play (UE 5.8 on): `edit_scs` and `audit_placement` say so.
-- **Texts in scripts**: a list or an object joined to a text (`(+ "" row)`) was empty, and a filter that looked in it kept the wrong rows; it is its JSON.
-- **`(try ...)` in scripts** also takes a value that cannot be counted or gone over, such as `(len row.code)` of a row without code.
-- **Failed scripts** put back the files they had saved too, and name what stays (`notUndone`, `filesNotUndone`): an import over a model was called undone, and an asset the script had made stayed without its values, unsaid. Undone components leave their names free: the next `A` became `A_1`. `edit_scs` warns when it gives another name.
-- **Imports** to `/Game/Art/Farm.SM_Stump` put `SM_Stump` into the folder `Farm`. They made an asset `Farm` beside it.
-- **The path of an imported picture or sound**: `/Game/Textures/T_Sand` for `T_Sand.png` is the texture. It was taken for a folder, and the texture was `T_Sand/T_Sand`.
-- **Imports after a delete**: a model whose materials had been deleted from the folder in the same session failed with `IMPORT_INCOMPLETE`.
-- **Imports over a model** leave it the file's collision, or what it had where the file has none: the old shape stayed around the new model, unseen, and a model without collision got one back.
-- **`reimport`** of an asset its file holds nothing for is refused with the reason (`REIMPORT_FAILED`). The rows called it reimported and saved.
-- **Blueprint code** of an event whose loop counter, or a call's answer, feeds a value two nodes read can be edited again: the text showed the loop or the call twice, and `write_graph_from_code` refused it. So can one that binds another event (a `Bind Event to ...`, a timer by event), which was read with a word the writer did not know.
-- **Names in Blueprint code** (`write_graph_from_code`): a variable or component of the Blueprint is read by its bare name (`EngineOn`), and a node whose category is left out or guessed (`|ApplyMove`, `Class|CharacterMovementComponent|StopMovementImmediately`) is found when one alone has that title, or the object it is called on. A setter takes its target first, as every call does, an event is known without its category (`EventTick`), a bare enum word works in a `(select ...)` too, and an output is known with other underscores (`_as_bp_door` for `_asbp_door`). Each was refused with the right name in the refusal.
-- **Values in Blueprint code**: `null` is nothing, a vector an operator made can stand beside a number (`(* (* Speed Flat) Left)`), and a hit's `bInitialOverlap` reads as `.InitialOverlap`; each was refused. An object told by its bare name gets its own class's function where two share a title (a sound was given the synthesizer's `FadeOut`), and `(!= Seat "")` asks whether there is one, where it compared texts. A value that does not fit its input is refused with the inputs in their order.
-- **An edit of Blueprint code** (`edits`) that puts statements before or behind the one it found keeps that one's node. It was refused with `REMOVES_NODES`. `entry` names the event or function to look in, and `graphName` takes an event's name too, as `read_graph_as_code` does.
-- **Material batches** (`add_material_node` with `operations`): a parameter named by `parameterName` was called `Param`, and a `collection` was dropped, both unsaid. They reach the node, as a parameter's `defaultValue` does, and a field no step reads is refused before anything runs.
-- **The lines of a Blueprint's code with a word in them**: `read_graph_as_code` with `words` lists them over all its graphs, each with its graph and event.
-- **A child Blueprint's own event** in code can run its parent's too: `(|Parent:Tick DeltaSeconds)`, which the engine's node menu does not offer. A write that cuts the parent's off says so, and the greyed-out nodes of a new child no longer refuse one.
-- **Property Access nodes** in an Animation Blueprint take their `Path` as a list (`["TryGetPawnOwner", "BaseEyeHeight"]`), in `set_node_property` and in a batch's `properties`, and their type from it. Written with `set_property`, the `Path` left the output without a type, and the next compile closed the editor. A path that leads nowhere is refused, and so is the node in another kind of Blueprint.
-- **`spawn` `properties`** take the actor's own as well, such as a camera's `AutoActivateForPlayer`, and those of another component by its name (`CameraComponent.FieldOfView`), as the contract says.
-- **Blueprints whose name ends in `_C`** (a third beside `_A` and `_B`) are found. The ending was taken for that of a class.
-- **A wrong actor name** is answered with the nearest labels, by `inspect_object` too, where it named a search to send or nothing. `spawn_batch` names the meshes nearest a path that has none.
-- **Warnings**: a graph check's finding is told once, not at every edit of the Blueprint, a Map Check's not with every call that touches the actor, a model's faces that point inward, as a cave's should, not at each new import of it, and a script's unsaved assets once, at its end. What several actors share is one line (`'Shop3', 'Shop6': ...`). A cast of the game mode read after a Delay, scenery that stands on scenery without collision, and materials an import finds in its folder (`reusedMaterials`) are none.
-- **Blueprints stay saved** when a mesh they hold is imported or built again. The editor marks each of them as changed, so a call that saved them followed.
-- **Class defaults** reach a Blueprint's copies in the same session: what `blueprint.create` sets by `properties`, a vehicle's wheels, `add_chase` and `add_patrol`, companions, squad tactics, a projectile's lifespan. The defaults read back right, but a copy had the parent class's until the Blueprint was compiled again or the editor restarted.
-- **Parts of a Blueprint inside each other** are told of only when at least half of one is hidden, or it goes in deeper than a tenth of the thinner one's size, and all in one sentence. Every wheel in its arch was told of at each edit. `audit_placement` with `blueprintPath` still lists all.
-- **`fix_coplanar`** no longer holds the editor for minutes on actors with many instances. It plans for 20 seconds at most and says which pairs are left. A dry run counts the pairs its plan would leave, not all there are.
-- **`audit_skin_weights`** of a dense character held the editor for minutes. It is proved in the background now, in seconds, can be stopped, and counts no crossing of overlapping plates as new that was there at rest.
-- **State machines** said success while the character stood in its reference pose: the machine was not on the Output Pose, states named with an animation nobody has stayed empty, transitions to unknown states were left out, and a rule on a whole number did not compile. Each is refused with nothing changed now, or a warning says what is missing.
-- **A character's body** stands on the ground and faces forward when a mesh is given (`create_character_blueprint`, `configure_character` `mesh_component`). It hung at the middle of the capsule and looked to its left until `meshOffset` and `meshRotation` were sent.
-- **Watched feet and hands** (`sample_motion` `points`) of a character no camera sees stood still where they were last drawn. They are followed wherever it is now, and a minimized editor stays minimized for it.
-- **Placement check**: what stands in a shop window read as "sunk" by its own height, and what stands on a floor that collides by its triangles alone as "floating". What is drawn is asked before either is said. An instanced mesh is compared instance by instance: by the box round all of them, everything among scattered stones or far tiles of land "intersected" it.
-- **LODs of skeletal meshes** (`process_asset` `lods`) keep the morph targets, and the contract says that skeletal meshes are taken.
-- **Screenshots** taken right after a camera jump wait for the meshes and textures of the new view; they came out coarse and blurred.
-- **Pictures of one second** no longer overwrite each other: the names screenshots and sheets are given count milliseconds.
-- **Widget trees** (`add_panel_widget`): the `padding` in the slot of a Border's child reaches the Border, which draws by its own.
-- **Static parts**: a component added as `Static` to an empty actor stood at the level's origin, attached to nothing. The actor's root is made static with it; on a part that moves it is refused with the reason.
-- **Widgets of the running game by their class** (`WBP_Menu`): the one on the screen is read and changed, not one that was closed before it.
-- **Displacement**: a wire to a material's `Displacement` input also turns the material's tessellation on. Without it the surface did not move, and nothing said so.
-- **Exported models** (`export_mesh`): a material whose refraction bakes to zero made the glTF file unreadable (`"ior":inf`).
-- **Memory**: a long set of imports lets go of the finished models nothing uses, and the warning of little memory names `reload` before a restart.
-- **Nanite meshes**: `inspect_object` gives their own triangle count (`naniteTriangleCount`) beside the fallback's, and a translucent material given to one is warned of.
-- **UE 5.9**: a blend space sample beyond its axis (a sprint at 900 where the axis ends at 600) widens the axis again. It was refused, and `add_aim_offset_sample` said a pose was added that was not. `compile_toon_look` works there too, and a Custom node that reads the picture in a loop is told what UE 5.9 takes it for, and the way round.
-- **Compiling the plugin** one file at a time (without unity files), or with the older compilers UE 5.0 to 5.2 come with, stopped with errors.
+- **A game you play yourself** is left alone: `play` is refused in it (`PIE_ACTIVE`), `stop` needs `userAsked`, and `options.afterPlay` waits 15 seconds after it.
+- **Two sessions in one editor**: while a script has another level open, everybody else's calls wait, and each is told for what.
+- **Editor crashes**: an import over an asset without import notes (UE 5.7 on), a new asset under a name just deleted, `inspect_struct` on rarer members, a landscape after its material's blend mode changed, the delete of an effect whose making was undone, an effect whose module lost its source (`NIAGARA_GRAPH_MISSING`), and a reload or a Play after an undo.
+- **Packaged games of a Blueprint project** start. EngineWire asks for engine plugins in the editor alone now: a game that uses gameplay abilities, smart objects, vehicles or Geometry Script turns the plugin on in its own project.
+- **Undo** of an edit that was saved marks the asset as changed. Reading a level that is not open no longer clears the undo history.
+- **Long scripts** are no longer stopped after 25 seconds; they run until `deadlineMs`, with 1,000 calls by default.
+- **`launch_build`** starts the program of the last package, also of a project without C++, and takes a relative `archiveDirectory`.
+- **`package_project`** works for a project without C++ whose plugins put code into its game, and says why it failed in more cases.
+- **Looks from the player's view** (`capture_look`) are as wide as what the player sees. Keep such looks again.
+- **Reads while a game runs** find their assets (`validate_assets`, sequences, meshes, customizable objects).
+- **A search with a small `maxBytes`** is no longer empty.
+- **`(if cond a b)`** as a statement of two calls is refused, for it ran both or neither: write `(if cond a (else b))`.
+- **Mistakes in a script** (a wrong choice, a missing parameter, Blueprint code that cannot be read) are refused before anything runs.
+- **A repaired script** is no longer refused as `REPEATED_FAILURE`.
+- **`get_task_result`** names the step a long script is at.
+- **Consent**: a call refused before it changed anything says that its grant still holds.
+- **Long calls** (stdio proxy): a client started before the editor follows them by itself too.
+- **Add-ons**: `EngineWireZoneGraph` loads without Mass, and packaged copies name their engine plugins on Windows and Linux.
+- **EngineWireRuntime** is part of Test games too.
+- **`enable_plugin`** finds a folder put in while the editor runs, and turns an add-on on for the editor only.
+- **`list_plugins`** finds a plugin by the name the Plugins browser shows, and says what the project file asks for.
+- **Game features**: `create_plugin` adds the Asset Manager entry they need.
+- **Lost assets**: the clean-up after a failed script no longer names assets that were there before it.
+- **Deletes** always find an open level that uses the Blueprint.
+- **A formula's inputs crossed** when its code was written again (`write_graph_from_code`).
+- **Writing code into a large event** holds the editor for less time.
+- **Keys on a title screen** that slows the clock come up in real time (`simulate_input`, `play_through`).
+- **An input action held** ends when its level changes.
+- **`resume`** also lifts the game's own pause in a Play a call started.
+- **Levels**: one the open level streams in can be opened by itself, and a copied one is found before its first save.
+- **Moves in a running game** that the game answers at once are no `TRANSFORM_MISMATCH`.
+- **A value of an actor's part** set through the actor shows in Play and can be undone.
+- **References to actors by name** may be soft ones; an unknown name is refused.
+- **Material nodes** take lists and objects in `properties`, and a shader error begins with the error.
+- **Holes in a landscape** open its collision too, and `raycast_world` goes through them.
+- **A post process in a box without collision** never shows in Play (UE 5.8 on): `edit_scs` and `audit_placement` say so.
+- **Values in scripts**: a list or an object joined to a text is its JSON, and `(try ...)` takes what cannot be counted.
+- **Failed scripts** put back the files they had saved, and name what stays (`notUndone`, `filesNotUndone`).
+- **Import paths** mean what they say: `/Game/Art/Farm.SM_Stump`, or `/Game/Textures/T_Sand` for `T_Sand.png`.
+- **Imports after a delete** of the folder's materials no longer fail.
+- **Imports over a model** take the file's collision, or keep what was there where the file has none.
+- **`reimport`** of an asset its file holds nothing for is refused.
+- **Blueprint code** of loops, of a call's answer read twice and of bound events can be edited again.
+- **Names in Blueprint code** may be bare (`EngineOn`), without their category or with other underscores.
+- **Values in Blueprint code**: `null`, a vector beside a number, `.InitialOverlap`, `(!= Seat "")`, and the functions of an object's own class.
+- **An edit of Blueprint code** may put statements around the one it found. `entry` names the event to look in.
+- **Material batches** keep `parameterName`, `collection` and `defaultValue`, and refuse a field no step reads.
+- **The lines of a Blueprint's code with a word in them**: `read_graph_as_code` with `words`, over all its graphs.
+- **A child Blueprint's event** can run its parent's, `(|Parent:Tick DeltaSeconds)`, and a write that cuts it off says so.
+- **Property Access nodes** take their `Path` as a list. A wrong one is refused, where the next compile closed the editor.
+- **`spawn` `properties`** take the actor's own and those of its components.
+- **Blueprints whose name ends in `_C`** are found.
+- **A wrong actor or mesh name** is answered with the nearest ones.
+- **Warnings** are told once, in one line for several actors, and no longer for what is right.
+- **Blueprints stay saved** when a mesh they hold is imported or built again.
+- **Class defaults** reach a Blueprint's copies in the same session.
+- **Parts of a Blueprint inside each other** are told of only when much of one is hidden.
+- **`fix_coplanar`** plans for 20 seconds at most and says which pairs are left.
+- **`audit_skin_weights`** of a dense character runs in the background, in seconds.
+- **State machines** no longer say success while the character stands in its reference pose.
+- **A character's body** stands on the ground and faces forward when a mesh is given.
+- **Watched feet and hands** (`sample_motion` `points`) are followed where no camera sees them.
+- **Placement check**: fewer false "sunk", "floating" and "intersects".
+- **LODs of skeletal meshes** keep the morph targets.
+- **Screenshots** right after a camera jump wait for the new view's textures.
+- **Pictures of one second** no longer overwrite each other: their names count milliseconds.
+- **Widget trees**: the `padding` of a Border's child reaches the Border.
+- **Static parts** added to an empty actor stay attached to it.
+- **Widgets of the running game by their class**: the one on the screen is meant.
+- **Displacement**: a wire to it turns the material's tessellation on.
+- **Exported models** with a refraction that bakes to zero can be read.
+- **Memory**: a long set of imports lets go of finished models.
+- **Nanite meshes**: `inspect_object` gives their own triangle count, and a translucent material on one is warned of.
+- **UE 5.9**: blend space samples beyond an axis, `add_aim_offset_sample` and `compile_toon_look` work, and a Custom node that reads the picture in a loop is warned of.
+- **Compiling the plugin** without unity files, or with the older compilers of UE 5.0 to 5.2, works.
 
 </details>
 
