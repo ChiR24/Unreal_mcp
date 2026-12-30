@@ -14,7 +14,7 @@ FString MakeSafeScreenshotFilenameForMcp(
   if (Filename.IsEmpty()) {
     Filename = FString::Printf(
         TEXT("Screenshot_%s"),
-        *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
+        *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S_%s"))); // two of one second are two files
   }
 
   Filename = FPaths::GetCleanFilename(Filename);
@@ -22,7 +22,7 @@ FString MakeSafeScreenshotFilenameForMcp(
       Filename.Contains(TEXT("\\"))) {
     Filename = FString::Printf(
         TEXT("Screenshot_%s"),
-        *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
+        *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S_%s")));
   }
 
   if (!Filename.EndsWith(TEXT(".png"))) {

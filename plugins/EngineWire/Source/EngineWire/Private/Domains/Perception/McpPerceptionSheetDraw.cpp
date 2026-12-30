@@ -172,7 +172,7 @@ bool Deliver(const TArray<FColor>& Pixels, int32 Width, int32 Height, const FStr
     if (bKeepFile || !bInReply)
     {
         const FString File = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Captures") /
-            FString::Printf(TEXT("%s_%s.png"), *Stem, *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S"))));
+            FString::Printf(TEXT("%s_%s.png"), *Stem, *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S_%s")))); // to the millisecond: a script takes several a second
         if (FFileHelper::SaveArrayToFile(Png, *File))
         {
             Result->SetStringField(TEXT("file"), File);
