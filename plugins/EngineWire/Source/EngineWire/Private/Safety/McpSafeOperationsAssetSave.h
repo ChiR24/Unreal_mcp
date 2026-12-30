@@ -2,6 +2,7 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Core/Security/McpReplyJudge.h"
+#include "Foundation/BridgeHelpers/Assets/McpTextureBuilds.h"
 #include "Foundation/Diagnostics/McpSlowPhase.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsMeshSource.h"
 #include "Foundation/McpCapabilityPrincipal.h"
@@ -153,32 +154,40 @@ inline void McpAnnounceIfNew(UObject* Asset)
     }
 }
 
-// Whether Package holds a texture asset.
-inline bool McpPackageHoldsTexture(const UPackage* Package)
+// The texture assets Package holds.
+inline TArray<const UTexture*> McpTexturesOf(const UPackage* Package)
 {
-    bool bHoldsTexture = false;
-    ForEachObjectWithPackage(Package, [&bHoldsTexture](UObject* Object) -> bool
+    TArray<const UTexture*> Textures;
+    ForEachObjectWithPackage(Package, [&Textures](UObject* Object) -> bool
     {
-        bHoldsTexture = Object && Object->IsA<UTexture>();
-        return !bHoldsTexture;
+        if (const UTexture* Texture = Cast<UTexture>(Object))
+        {
+            Textures.Add(Texture);
+        }
+        return true;
     }, MCP_GET_OBJECTS_NO_NESTED);
-    return bHoldsTexture;
+    return Textures;
 }
 
+// What the engine's save of a texture needs done first: its build, and its streaming.
+// From UE 5.8 on the save cancels a build no worker has begun (UTexture::PreSave), and nothing begins it again: on a
+// busy machine a picture just imported or edited kept its stand-in, and got no thumbnail, until it was touched again.
 // Saving a texture draws its thumbnail, and the thumbnail waits for the texture to stream. That wait applies the
 // removals the texture streamer has queued (a level change or a garbage collection queues them) partway through the
 // streamer's update, which runs over several frames; the update's last frame then reads its list of loading textures
 // by their old places. On UE 5.8.3 a texture saved right after create_level stopped the editor with "Array index out
 // of bounds: 47 into an array of size 47" in FRenderAssetStreamingManager::UpdateResourceStreaming. A full update
 // applies the queued removals first and leaves the streamer at the start of its next update, where the wait is safe.
-inline void McpSettleTextureStreamingBeforeSave(const UPackage* Package)
+inline void McpSettleTexturesBeforeSave(const UPackage* Package)
 {
-    if (!Package || IStreamingManager::HasShutdown())
+    const TArray<const UTexture*> Textures = Package ? McpTexturesOf(Package) : TArray<const UTexture*>();
+    McpFinishTextureBuilds(Textures);
+    if (Textures.Num() == 0 || IStreamingManager::HasShutdown())
     {
         return;
     }
     FStreamingManagerCollection& Streaming = IStreamingManager::Get();
-    if (Streaming.IsStreamingEnabled() && Streaming.IsTextureStreamingEnabled() && McpPackageHoldsTexture(Package))
+    if (Streaming.IsStreamingEnabled() && Streaming.IsTextureStreamingEnabled())
     {
         Streaming.GetRenderAssetStreamingManager().UpdateResourceStreaming(0.0f, true);
     }
@@ -253,7 +262,7 @@ inline bool McpSafeAssetSave(UObject* Asset)
     // process was killed (seen in a build_graph batch).
     // Unattended, PromptForCheckoutAndSave saves directly and a dialog only logs.
     TGuardValue<bool> UnattendedSave(GIsRunningUnattendedScript, true);
-    McpSettleTextureStreamingBeforeSave(Package);
+    McpSettleTexturesBeforeSave(Package);
     McpHandlerUtils::NoteMeshSource(AssetToSave); // the build this save waits for leaves a mesh's source loaded
     if (AssetToSave && AssetToSave != Package)
     {

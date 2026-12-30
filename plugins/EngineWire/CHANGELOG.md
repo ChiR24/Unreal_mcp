@@ -106,6 +106,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Bridge switch** (`McpSwitchPluginBridges`): the project reference is for the Editor target, and the plugin list is read again first.
 - **Plugin state** (`McpDescribePluginState`): the running editor's switch and the project file's reference are two fields.
 - **Compiling** one file at a time and with older compilers, on every engine version.
+- **Saves of a texture** (`McpSettleTexturesBeforeSave`) finish its build first: from UE 5.8 on `UTexture::PreSave` cancels one no worker has begun, and nothing begins it again.
 
 ## [0.6.1-beta-d] - 2026-12-25
 

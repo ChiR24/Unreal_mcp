@@ -127,6 +127,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **LODs of skeletal meshes** keep the morph targets.
 - **Screenshots** right after a camera jump wait for the new view's textures.
 - **Pictures of one second** no longer overwrite each other: their names count milliseconds.
+- **A texture imported or changed on a busy machine** no longer stays a grey stand-in (UE 5.8 and later): its build is finished before it is saved.
 - **Widget trees**: the `padding` of a Border's child reaches the Border.
 - **Static parts** added to an empty actor stay attached to it.
 - **Widgets of the running game by their class**: the one on the screen is meant.
