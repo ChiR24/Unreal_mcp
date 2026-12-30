@@ -1,6 +1,7 @@
 #include "Domains/Inspect/McpInspectShared.h"
 #include "Domains/Inspect/View/McpInspectViewIds.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
+#include "Foundation/Viewport/McpPictureBrightness.h"
 #include "Domains/Perception/McpPerception.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
 
@@ -69,20 +70,14 @@ bool HandleInspectViewContentsAction(
 
     TMap<uint32, FMcpViewProxy> Proxies;
     TMap<AActor *, FMcpViewActor> Seen;
-    TArray<int64> Histogram;
-    Histogram.SetNumZeroed(256);
-    int64 Samples = 0, Background = 0, Other = 0, Clipped = 0, Dark = 0;
+    FMcpPictureBrightness Frame;
+    int64 Background = 0, Other = 0;
     for (int32 Y = 0; Y < Size.Y; Y += McpViewStride)
     {
         for (int32 X = 0; X < Size.X; X += McpViewStride)
         {
             const int32 Index = Y * Size.X + X;
-            const FColor &Pixel = Colors[Index];
-            const double Luma = (0.2126 * Pixel.R + 0.7152 * Pixel.G + 0.0722 * Pixel.B) / 255.0;
-            ++Samples;
-            ++Histogram[FMath::Clamp(FMath::RoundToInt(Luma * 255.0), 0, 255)];
-            Clipped += FMath::Max3(Pixel.R, Pixel.G, Pixel.B) >= 250 ? 1 : 0;
-            Dark += Luma < 0.05 ? 1 : 0;
+            Frame.Add(Colors[Index]);
             const FMcpViewProxy Proxy = McpViewProxyAt(Proxies, Ids[Index]);
             if (Proxy.Kind != EMcpViewKind::Actor)
             {
@@ -92,7 +87,7 @@ bool HandleInspectViewContentsAction(
             FMcpViewActor &Entry = Seen.FindOrAdd(Proxy.Actor);
             Entry.Actor = Proxy.Actor;
             ++Entry.Pixels;
-            Entry.Luma += Luma;
+            Entry.Luma += FMcpPictureBrightness::Of(Colors[Index]);
             Entry.MinX = FMath::Min(Entry.MinX, X);
             Entry.MinY = FMath::Min(Entry.MinY, Y);
             Entry.MaxX = FMath::Max(Entry.MaxX, X);
@@ -125,7 +120,7 @@ bool HandleInspectViewContentsAction(
     }
     const int32 Limit = FMath::Clamp(GetJsonIntField(Payload, TEXT("limit"), 20), 1, 100);
     const FVector Camera = Client->GetViewLocation();
-    const auto Percent = [Samples](int64 Count) { return McpRoundTo(100.0 * Count / Samples, 100.0); };
+    const auto Percent = [&Frame](int64 Count) { return McpRoundTo(100.0 * Count / Frame.Samples, 100.0); };
     TArray<TSharedPtr<FJsonValue>> Listed;
     TArray<FIntRect> ListedBoxes;
     for (const FMcpViewActor &Row : Rows)
@@ -175,25 +170,15 @@ bool HandleInspectViewContentsAction(
         Bridge.SendAutomationError(RequestingSocket, RequestId, PointError, TEXT("INVALID_ARGUMENT"));
         return true;
     }
-
-    const auto Percentile = [&Histogram, Samples](double Fraction) {
-        int64 Below = 0;
-        for (int32 Bin = 0; Bin < Histogram.Num(); ++Bin)
-        {
-            Below += Histogram[Bin];
-            if (Below >= Fraction * Samples)
-            {
-                return McpRoundTo(Bin / 255.0, 100.0);
-            }
-        }
-        return 1.0;
-    };
-    const TSharedPtr<FJsonObject> Brightness = MakeShared<FJsonObject>();
-    Brightness->SetNumberField(TEXT("p10"), Percentile(0.1));
-    Brightness->SetNumberField(TEXT("median"), Percentile(0.5));
-    Brightness->SetNumberField(TEXT("p90"), Percentile(0.9));
-    Brightness->SetNumberField(TEXT("clipped"), Percent(Clipped));
-    Brightness->SetNumberField(TEXT("dark"), Percent(Dark));
+    for (const TSharedPtr<FJsonValue> &Row : PointRows) // and how bright each spot is drawn, in what colour
+    {
+        const TSharedPtr<FJsonObject> Spot = Row->AsObject();
+        const TSharedPtr<FJsonObject> *Snapped = nullptr;
+        const FJsonObject &At = Spot->TryGetObjectField(TEXT("snappedTo"), Snapped) ? **Snapped : *Spot;
+        const FColor Mean = FMcpPictureBrightness::Around(Colors, Size, FVector2D(At.GetNumberField(TEXT("x")), At.GetNumberField(TEXT("y"))));
+        Spot->SetNumberField(TEXT("brightness"), McpRoundTo(FMcpPictureBrightness::Of(Mean), 100.0));
+        Spot->SetStringField(TEXT("color"), FString::Printf(TEXT("#%02x%02x%02x"), Mean.R, Mean.G, Mean.B));
+    }
 
     TSharedPtr<FJsonObject> Result = McpHandlerUtils::CreateResultObject();
     Result->SetObjectField(TEXT("cameraLocation"), McpHandlerUtils::VectorToJson(Camera));
@@ -203,7 +188,7 @@ bool HandleInspectViewContentsAction(
     Result->SetBoolField(TEXT("truncated"), !Requested && Listed.Num() < Rows.Num());
     Result->SetNumberField(TEXT("background"), Percent(Background));
     Result->SetNumberField(TEXT("other"), Percent(Other));
-    Result->SetObjectField(TEXT("brightness"), Brightness);
+    Result->SetObjectField(TEXT("brightness"), Frame.Say());
     if (Requested)
     {
         Result->SetArrayField(TEXT("notVisible"), NotVisible);

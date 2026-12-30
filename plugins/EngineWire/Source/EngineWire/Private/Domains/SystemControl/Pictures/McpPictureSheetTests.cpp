@@ -11,6 +11,7 @@
 #include "Editor.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
+#include "Foundation/Viewport/McpPictureBrightness.h"
 #include "HAL/FileManager.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
@@ -156,7 +157,21 @@ bool FMcpFilmSheetTest::RunTest(const FString& Parameters) {
   TestEqual(TEXT("and says that one lies past its end"), McpHandlerUtils::GetStringArrayField(Asked.Result, TEXT("warnings")).Num(), 1);
   TestEqual(TEXT("seconds of a picture are refused"), Read(TEXT(R"({"path": "FILM/frame_000000.png", "atSeconds": [1]})")).ErrorCode, FString(TEXT("NOT_A_FILM")));
 
+  // How bright: the whole picture half black and half white, its right half white alone, and a spot of either side.
+  const auto Bright = [](const TSharedPtr<FJsonObject>& Of) {
+    const TSharedPtr<FJsonObject>* Said = nullptr;
+    return Of.IsValid() && Of->TryGetObjectField(TEXT("brightness"), Said) ? FString::Printf(TEXT("%g to %g, dark %g%%, clipped %g%%"), (*Said)->GetNumberField(TEXT("p10")),
+        (*Said)->GetNumberField(TEXT("p90")), (*Said)->GetNumberField(TEXT("dark")), (*Said)->GetNumberField(TEXT("clipped"))) : FString(TEXT("not said"));
+  };
+  TestEqual(TEXT("a picture says how bright it is"), Bright(Read(TEXT(R"({"path": "FILM/frame_000000.png"})")).Result), FString(TEXT("0 to 1, dark 50%, clipped 50%")));
+  TArray<FColor> Halves;
+  for (int32 At = 0; At < Size.X * Size.Y; ++At) Halves.Add(At % Size.X < Size.X / 2 ? FColor::Black : FColor::White);
+  TestTrue(TEXT("and a spot its colour, at the edge too"), FMcpPictureBrightness::Around(Halves, Size, FVector2D(0.25, 0.5)) == FColor::Black &&
+           FMcpPictureBrightness::Around(Halves, Size, FVector2D(1.0, 1.0)) == FColor::White);
   const FMcpCapturedResponse Right = Read(TEXT(R"({"path": "FILM/frame_000000.png", "region": [0.5, 0, 0.5, 1]})"));
+  const TArray<TSharedPtr<FJsonValue>>* RightRows = nullptr;
+  TestEqual(TEXT("and a part of one how bright that part is"), Right.Result.IsValid() && Right.Result->TryGetArrayField(TEXT("pictures"), RightRows) ? Bright((*RightRows)[0]->AsObject()) : FString(),
+            FString(TEXT("1 to 1, dark 0%, clipped 100%")));
   TArray<uint8> Bytes;
   const TSharedPtr<IImageWrapper> Image = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper")).CreateImageWrapper(EImageFormat::PNG);
   TArray<FColor> Pixels;

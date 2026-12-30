@@ -37,6 +37,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Bodies along a line** (`McpInspectRaycastWorld.cpp`): a sweep of a sphere or an upright capsule.
 - **Materials in a view** (`McpInspectViewPoints.cpp`): `McpFlicker::Along` for one actor, `McpPerception::UnlitMaterials` for its row, `UnlitInLevel` for the whole level.
 - **One asset's picture** (`McpAssetPreview.cpp`): the editor's thumbnail scene, the asset's own settings lent another side and mesh meanwhile.
+- **Brightness of a picture** (`McpPictureBrightness.h`): `describe_view`, the picture sheet and a single saved picture count it in one place.
 
 ### Changed
 - **Optional modules**: Groom and PlanarCut move inside EngineWire without new engine plugin references. A registered handler goes before its fallback, and search names the missing adapter.

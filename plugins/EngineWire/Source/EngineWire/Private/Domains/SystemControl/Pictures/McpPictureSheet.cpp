@@ -10,6 +10,7 @@
 #include "Domains/Perception/McpPerceptionSheet.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
+#include "Foundation/Viewport/McpPictureBrightness.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
 #include "HAL/FileManager.h"
 #include "IImageWrapper.h"
@@ -105,9 +106,7 @@ TArray<FColor> FitInTile(const TArray<FColor>& Pixels, FIntPoint Size, FIntPoint
   const FIntPoint Fitted(FMath::Clamp(static_cast<int32>(Size.X * Scale + 0.5), 1, Tile.X), FMath::Clamp(static_cast<int32>(Size.Y * Scale + 0.5), 1, Tile.Y));
   TArray<FColor> Drawn;
   ResampleBitmapForMcp(Pixels, Size, Drawn, Fitted);
-  if (Fitted == Tile) {
-    return Drawn;
-  }
+  if (Fitted == Tile) return Drawn;
   TArray<FColor> Out;
   Out.Init(SheetEmpty, Tile.X * Tile.Y);
   const FIntPoint At((Tile.X - Fitted.X) / 2, (Tile.Y - Fitted.Y) / 2);
@@ -186,6 +185,7 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
   for (FSheetPicture& Picture : Pictures) {
     McpPerception::Sheet::FTile Tile;
     TArray<FColor> Pixels;
+    const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
     if (DecodePicture(*Picture.Image, Picture.Format == EImageFormat::EXR, Picture.Size, Pixels)) {
       if (Picture.Part.Size() != Picture.Size) {
         TArray<FColor> Shown;
@@ -195,6 +195,7 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
         Pixels = MoveTemp(Shown);
       }
       Tile.Pixels = FitInTile(Pixels, Picture.Part.Size(), TileSize);
+      Row->SetObjectField(TEXT("brightness"), FMcpPictureBrightness::OfAll(Pixels).Say());
     } else {
       Tile.Pixels.Init(SheetEmpty, TileSize.X * TileSize.Y);
       Left.Add(FString::Printf(TEXT("%d is empty: the pixels of %s could not be decoded."), Picture.Number, *Picture.Path));
@@ -204,7 +205,6 @@ bool MakePictureSheet(const TArray<FString>& Paths, const FString& Box, const TS
     const FString Name = Labels.IsValidIndex(Picture.Number - 1) ? Labels[Picture.Number - 1] : FPaths::GetBaseFilename(Picture.Path);
     Tile.Label = FString::Printf(TEXT("%d  %s"), Picture.Number, *Name).Left(FMath::Max(4, TileSize.X / 8));
     Tiles.Add(MoveTemp(Tile));
-    const TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
     Row->SetNumberField(TEXT("number"), Picture.Number);
     Row->SetStringField(TEXT("path"), Picture.Path);
     Row->SetNumberField(TEXT("width"), Picture.Size.X);

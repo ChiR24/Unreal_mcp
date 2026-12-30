@@ -5,6 +5,7 @@
 #include "Foundation/BridgeHelpers/Security/McpSecretMask.h"
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/Viewport/McpPictureBrightness.h"
 #include "Foundation/Viewport/McpScreenshotResample.h"
 #include "HAL/FileManager.h"
 #include "IImageWrapper.h"
@@ -105,12 +106,16 @@ bool SendPicture(const FReadReply& Reply, const TSharedPtr<FJsonObject>& Payload
     return Reply.Fail(Error, TEXT("INVALID_ARGUMENT"));
   }
   const bool bAsSaved = Format == EImageFormat::PNG && Size == Source && Bytes.Num() <= MaxInlinePngBytes;
+  TArray<FColor> Pixels;
+  const bool bDecoded = DecodePicture(*Wrapper, Format == EImageFormat::EXR, Source, Pixels);
+  if (bDecoded) {
+    Resp->SetObjectField(TEXT("brightness"), FMcpPictureBrightness::OfAll(Pixels).Say());
+  }
   TArray64<uint8> Png;
   if (bAsSaved) {
     Png.Append(Bytes.GetData(), Bytes.Num());
   } else {
-    TArray<FColor> Pixels;
-    if (!DecodePicture(*Wrapper, Format == EImageFormat::EXR, Source, Pixels)) {
+    if (!bDecoded) {
       return Reply.Fail(FString::Printf(TEXT("The pixels of %s could not be decoded."), *Path), TEXT("IMAGE_DECODE_FAILED"));
     }
     if (Size != Source) {
