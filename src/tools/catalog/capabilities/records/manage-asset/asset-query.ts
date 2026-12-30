@@ -104,7 +104,7 @@ export const ASSET_QUERY_RECORDS: readonly CapabilityRecordSource[] = [
     OK, WRITE, { ...WRITE_POLICY, consentRaisedBy: { overwrite: 'explicit' } }, LOW,
     { dispatchAction: 'generate_thumbnail',
       whenToUse: ['An asset needs a preview image, optionally written as a PNG file inside the project.'],
-      whenNotToUse: ['The image should show the editor viewport or a level camera view (use control_editor.screenshot).'],
+      whenNotToUse: ['The image should show the editor viewport or a level camera view (use control_editor.screenshot).', 'The asset is only to be looked at (use asset.preview_asset, which hands the picture back).'],
       examples: [ex('Render a 256x256 thumbnail', { assetPath: '/Game/Meshes/SM_Crate', width: 256, height: 256 }, { success: true })] }
   ),
 

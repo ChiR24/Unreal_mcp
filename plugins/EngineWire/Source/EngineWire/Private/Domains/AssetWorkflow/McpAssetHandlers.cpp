@@ -210,6 +210,8 @@ bool UEngineWireSubsystem::HandleAssetAction(
     return McpAssetQueryHandlers::HandleFindText(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("thumbnail_sheet"))
     return McpAssetQueryHandlers::HandleThumbnailSheet(this, RequestId, Payload, RequestingSocket);
+  if (Lower == TEXT("preview_asset"))
+    return McpAssetQueryHandlers::HandlePreviewAsset(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("caption_assets"))
     return McpAssetQueryHandlers::HandleCaptionAssets(this, RequestId, Payload, RequestingSocket);
   if (Lower == TEXT("find_assets_like"))

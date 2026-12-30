@@ -46,11 +46,47 @@ export const ASSET_RETRIEVAL_RECORDS: readonly CapabilityRecordSource[] = [
         'Captioning a library: show a page, caption it with caption_assets, show the next.',
       ],
       whenNotToUse: [
+        'One asset must be looked at, large or from another side: use asset.preview_asset.',
         'One asset\'s thumbnail must be made or refreshed: use asset.process_asset process=thumbnail.',
         'Assets must be found by a description: use find_assets_like.',
       ],
       examples: [ex('Show the first uncaptioned rocks', { folder: '/Game/Rocks', class: 'StaticMesh', limit: 9 },
         { success: true, assets: [{ number: 1, assetPath: '/Game/Rocks/SM_Rock_01', class: 'StaticMesh', thumbnail: true }], total: 40, nextOffset: 9 })] }
+  ),
+
+  r('preview_asset', 'asset', 'Look at one asset without placing it: a mesh, a material, a Blueprint actor or a texture, drawn in the scene the editor draws thumbnails in, which is no level, and returned as a picture. yaw and pitch look at it from any side, and onMesh shows a material on a mesh of your choice. No level, viewport or asset is changed.',
+    schema({
+      assetPath: str('The asset, by its path (/Game/Props/SM_Crate, /Game/Materials/M_Rock).'),
+      onMesh: str('For a material: the static mesh to show it on (its first material slot), by its path. Left out, a material is shown on the shape its thumbnail has.'),
+      yaw: { type: 'number', minimum: -360, maximum: 360, description: 'The side it is seen from, in degrees round it: 0 from +X, the front of a prop, 90 from +Y, where the mesh of a character looks (as the mannequins do), 180 and 270 from behind those. Left out, as its thumbnail is set.' },
+      pitch: { type: 'number', minimum: -89, maximum: 89, description: 'How high the camera stands, in degrees: 0 level with it, 60 from well above, below 0 from beneath. Left out, as its thumbnail is set.' },
+      size: { type: 'number', minimum: 64, maximum: 2048, description: 'Width and height of the picture in pixels (default 768); a texture comes in its own shape, no larger than it is.' },
+      waitForShaders: bool('Wait up to 25 s for shaders and assets still being built, so a material just made is not drawn as the default grey (default true).'),
+      keepFile: bool('false: hand the picture back without leaving a file under Saved/Captures (default true); one too large to hand back, past 3 MB, is written anyway.'),
+    }, ['assetPath']),
+    schema({
+      success: bool('Operation succeeded.'),
+      assetPath: str('The asset drawn.'),
+      file: str('The picture\'s file under Saved/Captures; absent with keepFile false.'),
+      width: num('Picture width in pixels.'),
+      height: num('Picture height in pixels.'),
+      imageBase64: str('The picture as a PNG, base64, returned as an image; left out past 3 MB (the file has it: system_control read_output_file shows it at a smaller resolution).'),
+      mimeType: str('image/png, with imageBase64.'),
+    }, ['success']),
+    READ, READ_POLICY, MEDIUM,
+    { topics: ['preview an asset', 'look at a mesh', 'preview a material on a mesh', 'render asset thumbnail', 'studio render of a mesh', 'preview blueprint actor', 'picture of an asset'],
+      whenToUse: [
+        'A mesh, a material or a Blueprint actor must be looked at, from a given side, before it is placed or after an edit.',
+        'A new material must be seen on the mesh it is for, without putting it on an actor of the open level.',
+      ],
+      whenNotToUse: [
+        'Many assets must be seen at once: use asset.thumbnail_sheet.',
+        'A widget must be seen: use blueprint.preview_widget.',
+        'It must be judged in the level\'s own light: use control_editor.screenshot.',
+        'Refusals: a class the editor draws no picture of, such as a data table (NOT_SUPPORTED); an editor that does not render (NO_RENDERER).',
+      ],
+      examples: [ex('A rock material on the cliff it is for, seen from the left', { assetPath: '/Game/Materials/M_Rock', onMesh: '/Game/Cliffs/SM_Cliff_A', yaw: 60, pitch: 15 },
+        { success: true, assetPath: '/Game/Materials/M_Rock.M_Rock', width: 768, height: 768 })] }
   ),
 
   r('caption_assets', 'asset', 'Keep captions and tags for assets, as the calling agent writes them after looking at thumbnail_sheet: each {assetPath, caption (what it shows, up to 300 characters), tags (up to 12 words or short phrases)} replaces that asset\'s caption; an entry with an empty caption and no tags takes the caption away (also for an asset since deleted). They are kept in the project\'s caption file (Saved/EngineWire/AssetCaptions.json), never in the assets, which stay untouched; find_assets_like searches them. All or nothing: ASSET_NOT_FOUND (missing lists the paths), INVALID_PATH or WRITE_FAILED (the file could not be written) keeps none.',

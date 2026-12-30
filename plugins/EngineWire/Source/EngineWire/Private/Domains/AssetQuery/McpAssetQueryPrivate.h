@@ -4,6 +4,7 @@
 #include "EngineWireSubsystem.h"
 #include "Foundation/BridgeHelpers/McpHelpers.h"
 class FMcpBridgeWebSocket;
+class UStaticMesh;
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 
@@ -39,6 +40,11 @@ bool HandleFindText(
 // Retrieval by content (Retrieval/): a page of thumbnails to look at, captions written after looking, and the search.
 bool HandleThumbnailSheet(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                           TSharedPtr<FMcpBridgeWebSocket> Socket);
+/** Asset as its thumbnail's scene draws it, at most Size by Size: from Payload's yaw and pitch, a material on OnMesh. What the
+ *  picture measures; zero when nothing was drawn. */
+FIntPoint DrawAssetPreview(UObject& Asset, const FJsonObject& Payload, UStaticMesh* OnMesh, int32 Size, TArray<FColor>& OutPixels);
+bool HandlePreviewAsset(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
+                        TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleCaptionAssets(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
                          TSharedPtr<FMcpBridgeWebSocket> Socket);
 bool HandleFindAssetsLike(UEngineWireSubsystem* Bridge, const FString& RequestId, const TSharedPtr<FJsonObject>& Payload,
