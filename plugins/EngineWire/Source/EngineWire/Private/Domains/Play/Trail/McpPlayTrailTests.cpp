@@ -8,6 +8,7 @@
 #include "Core/Requests/McpResponseCaptureRegistry.h"
 #include "Domains/Play/McpPlaySession.h"
 #include "Editor.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineWireSubsystem.h"
 #include "Foundation/HandlerUtils/McpHandlerUtilsJson.h"
