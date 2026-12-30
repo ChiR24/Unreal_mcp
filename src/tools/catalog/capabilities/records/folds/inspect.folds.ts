@@ -34,13 +34,13 @@ export const INSPECT_FOLDS: readonly FoldSpec[] = [
   {
     primary: 'get_editor_state', selector: 'editorState', selectorDefault: 'world_settings',
     summary: 'Read editor state: selected actors, viewport, world settings (with whether the game is playing or paused), project settings, editor settings, or focus: what the user is working on (open editors, a Blueprint\'s selected nodes, recent errors).',
-    topics: ['selected actors', 'what is selected', 'viewport info', 'world settings', 'project settings', 'editor settings', 'is the game paused', 'is the game running', 'is playing', 'play state', 'what is open', 'selected nodes', 'this node', 'editor focus', 'what is this actor or this asset', 'what am i looking at'],
+    topics: ['selected actors', 'what is selected', 'viewport info', 'world settings', 'project settings', 'editor settings', 'is the game paused', 'is the game running', 'is playing', 'play state', 'what is open', 'selected nodes', 'this node', 'editor focus', 'what is this actor or this asset', 'what am i looking at', 'shader compile status', 'are shaders still compiling', 'assets still being built', 'is the editor busy'],
     members: { selected_actors: 'get_selected_actors', viewport: 'get_viewport_info', world_settings: 'get_world_settings', project_settings: 'get_project_settings', editor_settings: 'get_editor_settings', focus: 'get_editor_focus' },
   },
   {
     primary: 'get_stats', selector: 'statsKind',
     summary: 'Read performance (FPS, frame rate and time, thread and GPU ms), memory usage (used, available, peak), scene statistics (actors by category, components, hidden actors), or frame cost: the thread that bounds the frame and what in view weighs on it (movable shadow-casting lights, heavy meshes, translucency, ticking actors).',
-    topics: ['performance stats', 'memory stats', 'scene stats', 'fps', 'game fps', 'measure fps', 'frame rate', 'frame time', 'how fast the game runs', 'gpu time', 'stat unit', 'frame cost', 'why is the game slow', 'performance bottleneck', 'gpu bound', 'check performance', 'profile the level'],
+    topics: ['performance stats', 'memory stats', 'editor memory', 'how much memory is left', 'scene stats', 'fps', 'game fps', 'measure fps', 'frame rate', 'frame time', 'how fast the game runs', 'gpu time', 'stat unit', 'frame cost', 'why is the game slow', 'performance bottleneck', 'gpu bound', 'check performance', 'profile the level'],
     members: { performance: 'get_performance_stats', memory: 'get_memory_stats', scene: 'get_scene_stats', frame: 'get_frame_cost' },
   },
   {
