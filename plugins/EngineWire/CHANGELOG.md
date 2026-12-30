@@ -16,7 +16,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Bodies in their capsule** (`StandMeshInCapsule`): by the imported bounds and the bones that have a twin on the other side.
 - **One build an import** (`McpImportBuildOnce`): between Interchange's two builds the mesh is a template, which the engine does not build.
 - **Materials of the project on an import** (`McpImportIntoFolder.cpp`): the file's own are not made, nor a texture only they read.
-- **Unload and reload** (`McpAssetUnload.cpp`): `WhoHolds` names what keeps an asset; a reload of more than three closes the saved level (`FClosedLevel`). `McpLowMemory` counts what each saved mesh keeps.
+- **Unload and reload** (`McpAssetUnload.cpp`): `WhoHolds` names what keeps an asset; a reload of more than three closes the saved level (`FClosedLevel`). `McpLowMemory` counts what each saved mesh keeps, and what is unsaved when other programs take the last memory.
 - **Data files** (`McpSystemOutputFileRead.cpp`): `asJson` answers a JSON file's value.
 - **Sheets of pictures** (`SystemControl/Pictures`): `Sheet::Compose` takes tiles of any shape and number; `McpOpenFilm` reads a recording.
 - **Forms of other Lisps** (`McpScriptForms`) and **files of statements** (`McpScriptFiles.cpp`): both are resolved before `Check`.

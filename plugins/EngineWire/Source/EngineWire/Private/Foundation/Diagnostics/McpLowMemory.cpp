@@ -3,9 +3,11 @@
 
 #include "Core/Compatibility/McpVersionCompatibility.h"
 #include "Engine/StaticMesh.h"
+#include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "MeshDescription.h"
 #include "Misc/PackageName.h"
+#include "Safety/McpSafeOperationsAssetSave.h"
 #include "UObject/Package.h"
 #include "UObject/WeakObjectPtr.h"
 
@@ -33,6 +35,12 @@ void NoteSaved(const UPackage& Package)
     if (Mesh) Count(Mesh->GetHiResSourceModel());
 #endif
     if (Bytes > 0) NoteKept(*Mesh, Bytes);
+}
+
+int32 Unsaved()
+{
+    int32 Levels = 0;
+    return McpHandlerUtils::IsPlaySessionRunning() ? 0 : McpSafeOperations::McpToldBlockingDirtyPackages(Levels).Num();
 }
 
 void NoteKept(const UObject& Mesh, int64 Bytes)

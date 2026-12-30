@@ -131,7 +131,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Widgets of the running game by their class**: the one on the screen is meant.
 - **Displacement**: a wire to it turns the material's tessellation on.
 - **Exported models** with a refraction that bakes to zero can be read.
-- **Memory**: a long set of imports lets go of finished models.
+- **Memory**: a long set of imports lets go of finished models, and where other programs take the machine's last memory a call is told to save what is unsaved.
 - **Nanite meshes**: `inspect_object` gives their own triangle count, and a translucent material on one is warned of.
 - **UE 5.9**: blend space samples beyond an axis, `add_aim_offset_sample` and `compile_toon_look` work, and a Custom node that reads the picture in a loop is warned of.
 - **Compiling the plugin** without unity files, or with the older compilers of UE 5.0 to 5.2, works.

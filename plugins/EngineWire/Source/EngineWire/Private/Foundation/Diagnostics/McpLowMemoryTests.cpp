@@ -19,7 +19,12 @@ bool FMcpLowMemoryTest::RunTest(const FString& Parameters)
     using namespace McpLowMemory;
     uint64 Told = MAX_uint64;
     TestEqual(TEXT("room left"), Text(20 * GB, 44 * GB, 32 * GB, Told), FString());
-    TestEqual(TEXT("another program's memory"), Text(5 * GB, 10 * GB, 32 * GB, Told), FString());
+    const auto Two = [] { return 2; };
+    TestEqual(TEXT("another program's memory"), Text(5 * GB, 10 * GB, 32 * GB, Told, Two), FString());
+    TestTrue(TEXT("with hardly any left it is told to save"), Text(2 * GB, 10 * GB, 32 * GB, Told, Two).Contains(TEXT("2 unsaved level(s) and asset(s) are lost. Save now: control_editor save_all")));
+    TestEqual(TEXT("once"), Text(2 * GB, 10 * GB, 32 * GB, Told, Two), FString());
+    TestEqual(TEXT("and not with everything saved"), Text(GB, 10 * GB, 32 * GB, Told, [] { return 0; }), FString());
+    Told = MAX_uint64;
     const FString Said = Text(5 * GB, 42 * GB, 32 * GB, Told);
     TestTrue(TEXT("both numbers are told"), Said.Contains(TEXT("42.0 GB")) && Said.Contains(TEXT("5.0 GB")));
     TestTrue(TEXT("and what to do"), Said.Contains(TEXT("save_all")) && Said.Contains(TEXT("restart_editor")));

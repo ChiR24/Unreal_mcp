@@ -45,21 +45,31 @@ inline FString Refusal(const FString& What, const FPlatformMemoryStats& Memory =
         *What, double(Free) / GB, double(EditorHolds(Memory)) / GB, *WayOut());
 }
 
+// How many levels and assets are unsaved, 0 while a game runs, which lets nothing be saved.
+int32 Unsaved();
+
 // What a caller is told while Free bytes are left and this editor holds Held of the machine's Physical memory. Empty while
-// there is room, while most of what is gone is another program's (a restart gives that back to nobody), and until another
-// gigabyte is gone since it was told last, with Told left.
-inline FString Text(uint64 Free, uint64 Held, uint64 Physical, uint64& Told)
+// there is room, and until another gigabyte is gone since it was told last, with Told left. Where most of what is gone is another
+// program's, a restart gives nothing back: with hardly any left the caller is told to save, if anything (NotSaved) is to be saved.
+inline FString Text(uint64 Free, uint64 Held, uint64 Physical, uint64& Told, TFunctionRef<int32()> NotSaved = [] { return Unsaved(); })
 {
     if (Free >= 8 * GB)
     {
         Told = MAX_uint64;
     }
-    if (Free >= 6 * GB || Held <= Physical / 2 || (Told != MAX_uint64 && Free + GB > Told))
+    const bool bOthers = Held <= Physical / 2;
+    if (Free >= (bOthers ? 3 : 6) * GB || (Told != MAX_uint64 && Free + GB > Told))
+    {
+        return FString();
+    }
+    const int32 Losing = bOthers ? NotSaved() : 0;
+    if (bOthers && Losing == 0)
     {
         return FString();
     }
     Told = Free;
-    return FString::Printf(TEXT("The editor holds %.1f GB of memory and %.1f GB are left: out of memory it closes at once, with what is unsaved. %s"),
+    return bOthers ? FString::Printf(TEXT("%.1f GB of memory are left on this machine; other programs hold most of it. With none left this editor closes at once, and %d unsaved level(s) and asset(s) are lost. Save now: control_editor save_all."), double(Free) / GB, Losing)
+                   : FString::Printf(TEXT("The editor holds %.1f GB of memory and %.1f GB are left: out of memory it closes at once, with what is unsaved. %s"),
         double(Held) / GB, double(Free) / GB, *WayOut());
 }
 
