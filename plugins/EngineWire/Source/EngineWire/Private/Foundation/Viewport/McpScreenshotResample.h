@@ -85,8 +85,9 @@ constexpr double McpShaderWaitMaxSeconds = 25.0;
 /**
  * Puts shadersCompiling (the outstanding shader jobs) on a capture or editor-state reply and, while some are, a
  * warning: surfaces they cover are drawn with the engine's default material (black foliage, grey ground), which
- * nothing in the picture says. A wait McpDeferForShaderCompile ran is reported as shaderWait. Payload may be null.
- * While meshes or textures are still building it also puts assetsBuilding (their count) and a warning of its own.
+ * nothing in the picture says. A wait McpDeferForShaderCompile ran is reported as shaderWait. While meshes or textures
+ * are still building it also puts assetsBuilding (their count) and a warning of its own. Payload is the capture's; null
+ * for an editor-state reply, which gets the counts and no warning: no picture is taken there.
  */
 void McpAddShaderCompileState(const TSharedPtr<FJsonObject> &Resp,
                               const TSharedPtr<FJsonObject> &Payload);

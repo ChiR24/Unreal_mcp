@@ -225,7 +225,8 @@ void McpAddShaderCompileState(const TSharedPtr<FJsonObject> &Resp,
   if (Payload.IsValid() && Payload->TryGetObjectField(TEXT("shaderWait"), Waited) && Waited) {
     Resp->SetObjectField(TEXT("shaderWait"), *Waited);
   }
-  if (Jobs > 0) {
+  const bool bPicture = Payload.IsValid(); // a question about the editor gets the numbers alone
+  if (Jobs > 0 && bPicture) {
     // Added to whatever warnings the capture already carries (the game view's scene-only note).
     McpHandlerUtils::AppendWarning(Resp, FString::Printf(
         TEXT("%d shader job(s) were still compiling: until they finish, surfaces they cover draw with the engine's ")
@@ -238,6 +239,8 @@ void McpAddShaderCompileState(const TSharedPtr<FJsonObject> &Resp,
   const int32 Assets = McpAssetBuildsRemaining();
   if (Assets > 0) {
     Resp->SetNumberField(TEXT("assetsBuilding"), Assets);
+  }
+  if (Assets > 0 && bPicture) {
     McpHandlerUtils::AppendWarning(Resp, FString::Printf(
         TEXT("%d asset build(s) (meshes, textures) were still running: a mesh still building draws missing or coarse ")
         TEXT("and a texture as a stand-in, so a picture taken now may not show the final look. A capture takes ")
