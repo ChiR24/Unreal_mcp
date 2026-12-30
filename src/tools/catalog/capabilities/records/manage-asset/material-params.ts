@@ -52,7 +52,7 @@ const MATERIAL_INFO_OK = schema({
   domain: str('Material domain, e.g. Surface, PostProcess, UI.'),
   blendMode: str('Blend mode, e.g. Opaque, Masked, Translucent.'),
   twoSided: bool('Whether the material renders two-sided.'),
-  shadingModel: str('Material: its shading model, or FromMaterialExpression when a graph node picks it.'),
+  shadingModel: str('Its shading model (DefaultLit, Unlit, ...), or FromMaterialExpression when a graph node picks it. domain, blendMode, twoSided and shadingModel of a MaterialInstance are as its parent and its own overrides leave them. No light shades an Unlit one.'),
   propertyOverrides: refObj('MaterialInstance: the base properties it overrides (blendMode, shadingModel, twoSided), each only when overridden.'),
   usages: arr('Material or MaterialInstance: the usage flags it draws with, by the names set_material_usage takes (SkeletalMesh, Nanite, MorphTargets, InstancedStaticMeshes, ...). A kind of mesh not listed draws the default material in Play and in a cooked game. An instance lists what it holds: its own flags from UE 5.8, its base material\'s before.'),
   description: str('Material function description.'),

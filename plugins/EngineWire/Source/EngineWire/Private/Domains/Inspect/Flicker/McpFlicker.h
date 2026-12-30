@@ -56,11 +56,12 @@ struct FSurface
     double Distance = 0.0;
     FVector At = FVector::ZeroVector;
     FVector Normal = FVector::ZeroVector;
+    int32 Slot = 0; // of Part's materials
 };
 
 /** Every surface drawn along Line from From, nearest first: read off the triangles, since scenery often collides with nothing. It
- *  ends at the first in a level the active caller may not see. */
-TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line);
+ *  ends at the first in a level the active caller may not see. Of: that actor's meshes alone. */
+TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line, const AActor* Of = nullptr);
 
 /** Whether the two lie in one plane, so that the renderer cannot tell which is in front. */
 bool InOnePlane(const FSurface& A, const FSurface& B);

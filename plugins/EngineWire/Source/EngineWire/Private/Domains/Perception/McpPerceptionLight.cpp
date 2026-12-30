@@ -27,28 +27,25 @@ double Percent(double Part, double Whole)
 {
     return Whole > 0.0 ? FMath::RoundToDouble(1000.0 * Part / Whole) / 10.0 : 0.0;
 }
+} // namespace
 
-// Every material the actor draws with is unlit: no light shades it, and the normal pass holds no faces of it (an unlit
-// cube read 78% "toward the sun" while the camera saw its shadowed face).
-bool DrawsUnlit(const AActor& Actor)
+FIntPoint UnlitMaterials(const AActor& Actor)
 {
     TInlineComponentArray<UPrimitiveComponent*> Primitives(&Actor);
-    bool bAny = false;
+    FIntPoint Found = FIntPoint::ZeroValue;
     for (const UPrimitiveComponent* Primitive : Primitives)
     {
         for (int32 Slot = 0; Slot < Primitive->GetNumMaterials(); ++Slot)
         {
-            const UMaterialInterface* Material = Primitive->GetMaterial(Slot);
-            if (Material && !Material->GetShadingModels().HasOnlyShadingModel(MSM_Unlit))
+            if (const UMaterialInterface* Material = Primitive->GetMaterial(Slot))
             {
-                return false;
+                ++Found.Y;
+                Found.X += Material->GetShadingModels().HasOnlyShadingModel(MSM_Unlit) ? 1 : 0;
             }
-            bAny |= Material != nullptr;
         }
     }
-    return bAny;
+    return Found;
 }
-} // namespace
 
 TSharedPtr<FJsonObject> Light(const FFrame& Frame, const AActor* Subject, const TArray<FVector3f>& Normals, const FVector3f& ToSun)
 {
@@ -89,7 +86,9 @@ TSharedPtr<FJsonObject> Light(const FFrame& Frame, const AActor* Subject, const 
     }
     TSharedPtr<FJsonObject> Row = MakeShared<FJsonObject>();
     Out->SetObjectField(TEXT("subject"), Row);
-    if (DrawsUnlit(*Subject))
+    // No light shades it, and the normal pass holds no faces of it (an unlit cube read 78% "toward the sun" while the camera saw
+    // its shadowed face).
+    if (const FIntPoint Unlit = UnlitMaterials(*Subject); Unlit.Y > 0 && Unlit.X == Unlit.Y)
     {
         Row->SetStringField(TEXT("keyFillNote"), TEXT("the subject's materials are unlit, so no light shades it"));
         return Out;

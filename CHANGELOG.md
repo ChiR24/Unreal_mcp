@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pictures that leave your view alone**: `screenshot` with `restoreView` takes its picture from another place and puts the viewport's camera back.
 - **A Play with another game mode**: `play` takes `gameMode`; the level is neither changed nor opened a second time.
 - **Does it fit through?** `raycast_world` moves a sphere (`radius`) or a character's capsule (`halfHeight`) along each line, not only a line without width.
+- **Which material is that?** `describe_view` `points` names the component, slot and material drawn at a spot of the picture, and says when no light shades it; the row of an actor in view counts its unlit materials. `get_material_info` gives a material instance's domain, blend mode, shading model and two-sidedness, which it left out.
 - **Look at one asset**: `preview_asset` hands back the picture of a mesh, material or Blueprint actor from any side (`yaw`, `pitch`), a material on a mesh of your choice (`onMesh`), without a level, a viewport or a trial that must be undone.
 - **Actors of several classes**: `control_actor` `list` takes `classNames`, as `asset.list` does.
 - **Curves of a particle effect**: `set_parameter_value` takes the keys of the curve an input follows (`ScaleColor.Scale Alpha`: `[[0, 1], [1, 0]]`), and `get_niagara_info` lists them (UE 5.3 on). A number for an input that reads a curve or a parameter is refused: it was stored where nothing reads it. A search for particles that fade out finds the way.

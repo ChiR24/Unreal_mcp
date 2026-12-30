@@ -1,4 +1,5 @@
 #include "Domains/Inspect/View/McpInspectViewIds.h"
+#include "Domains/Inspect/Flicker/McpFlicker.h"
 #include "Foundation/Viewport/McpEditorScreenshotSupport.h"
 #include "Domains/Inspect/McpInspectShared.h"
 
@@ -103,6 +104,22 @@ bool McpDescribeViewPoints(const FEditorViewportClient &Client, const FIntPoint 
         // Where that is in the world: the line from the camera through it, against Visibility collision.
         const FVector Direction = (Axes.GetScaledAxis(EAxis::X) + Axes.GetScaledAxis(EAxis::Y) * ((2.0 * X - 1.0) * TanX) +
                                    Axes.GetScaledAxis(EAxis::Z) * ((1.0 - 2.0 * Y) * TanY)).GetSafeNormal();
+        // Of the actor drawn there, which of its materials: the shell of a level is one mesh with dozens of them.
+        const TArray<McpFlicker::FSurface> Met = World && Proxy.Kind == EMcpViewKind::Actor
+            ? McpFlicker::Along(*World, Camera, Direction * McpViewTraceLength, Proxy.Actor) : TArray<McpFlicker::FSurface>();
+        if (Met.Num() > 0)
+        {
+            Row->SetStringField(TEXT("componentName"), Met[0].Part->GetName());
+        }
+        if (Met.Num() > 0 && Met[0].Material)
+        {
+            Row->SetNumberField(TEXT("slot"), Met[0].Slot);
+            Row->SetStringField(TEXT("material"), Met[0].Material->GetPathName());
+            if (Met[0].Material->GetShadingModels().HasOnlyShadingModel(MSM_Unlit))
+            {
+                Row->SetBoolField(TEXT("unlit"), true);
+            }
+        }
         FHitResult Hit;
         if (World && World->LineTraceSingleByChannel(Hit, Camera, Camera + Direction * McpViewTraceLength, ECC_Visibility, Params))
         {

@@ -73,6 +73,9 @@ TSharedPtr<FJsonObject> Composition(const FFrame& Frame, const TArray<double>& S
  *  far the hues sit outside it, and the colour cast of near-neutral surfaces (McpPerceptionColor). A score only. */
 TSharedPtr<FJsonObject> Palette(const FFrame& Frame);
 
+/** Of the materials Actor draws with, how many no light shades (X), of how many (Y). */
+FIntPoint UnlitMaterials(const AActor& Actor);
+
 /** Exposure (a lightness histogram, clipped and crushed shares, contrast, flat lighting) and, for a subject lit by the
  *  scene's sun, its key to fill ratio in stops from the lit and shadowed sides (McpPerceptionLight). Normals are world
  *  normals, one per cell (empty when there is no subject or no sun); ToSun points at the sun. */

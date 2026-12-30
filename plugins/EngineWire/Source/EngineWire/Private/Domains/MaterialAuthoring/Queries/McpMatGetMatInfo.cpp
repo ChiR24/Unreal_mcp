@@ -40,6 +40,22 @@ void AddTextureParameterFields(UMaterialExpression* Expr, const TSharedPtr<FJson
   }
 }
 
+// How it is drawn, an instance as its parent and its own overrides leave it. An instance said nothing of it, and that a wall was
+// unlit had to be guessed from its parent's name.
+void AddDrawnAs(const TSharedPtr<FJsonObject>& Result, UMaterialInterface& Material)
+{
+  if (const UMaterial* Base = Material.GetMaterial())
+  {
+    Result->SetStringField(TEXT("domain"), MaterialEnumShortName(StaticEnum<EMaterialDomain>(), Base->MaterialDomain));
+  }
+  Result->SetStringField(TEXT("blendMode"), MaterialEnumShortName(StaticEnum<EBlendMode>(), Material.GetBlendMode()));
+  Result->SetBoolField(TEXT("twoSided"), Material.IsTwoSided());
+  // What set_shading_model writes: the one model, or FromMaterialExpression when a graph node picks it.
+  Result->SetStringField(TEXT("shadingModel"), Material.IsShadingModelFromMaterialExpression()
+      ? FString(TEXT("FromMaterialExpression"))
+      : MaterialEnumShortName(StaticEnum<EMaterialShadingModel>(), Material.GetShadingModels().GetFirstShadingModel()));
+}
+
 // An instance has no node graph of its own, so get_material_info on one used to
 // answer ASSET_NOT_FOUND. It reports the parent it overrides and each override.
 void SendMaterialInstanceInfo(UEngineWireSubsystem* Bridge, const FString& RequestId,
@@ -50,6 +66,7 @@ void SendMaterialInstanceInfo(UEngineWireSubsystem* Bridge, const FString& Reque
   Result->SetStringField(TEXT("parent"), Instance->Parent ? Instance->Parent->GetPathName() : FString());
   UMaterial* Base = Instance->GetMaterial();
   Result->SetStringField(TEXT("baseMaterial"), Base ? Base->GetPathName() : FString());
+  AddDrawnAs(Result, *Instance);
   TArray<TSharedPtr<FJsonValue>> Overrides;
   auto AddOverride = [&Overrides](const FName& Name, const TCHAR* Type, const TSharedPtr<FJsonValue>& Value) {
     TSharedPtr<FJsonObject> Row = McpHandlerUtils::CreateResultObject();
@@ -150,16 +167,7 @@ bool HandleGetMaterialInfo(UEngineWireSubsystem* Bridge, const FString& RequestI
     Result->SetNumberField(TEXT("nodeCount"), AllExpressions.Num());
 
     if (Material) {
-      Result->SetStringField(TEXT("domain"),
-                             MaterialEnumShortName(StaticEnum<EMaterialDomain>(), Material->MaterialDomain));
-      Result->SetStringField(TEXT("blendMode"),
-                             MaterialEnumShortName(StaticEnum<EBlendMode>(), Material->BlendMode));
-
-      Result->SetBoolField(TEXT("twoSided"), Material->TwoSided);
-      // What set_shading_model writes: the one model, or FromMaterialExpression when a graph node picks it.
-      Result->SetStringField(TEXT("shadingModel"), Material->IsShadingModelFromMaterialExpression()
-          ? FString(TEXT("FromMaterialExpression"))
-          : MaterialEnumShortName(StaticEnum<EMaterialShadingModel>(), Material->GetShadingModels().GetFirstShadingModel()));
+      AddDrawnAs(Result, *Material);
       Result->SetArrayField(TEXT("usages"), McpHandlerUtils::ToJsonStringArray(McpMaterialUsage::UsageNames(Material)));
     } else {
       Result->SetStringField(TEXT("description"), Function->Description);

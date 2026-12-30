@@ -58,14 +58,14 @@ void Meet(const UStaticMeshComponent& Part, const FStaticMeshLODResources& Lod, 
             {
                 const FVector Corner = Place.TransformPosition(A);
                 Out.Add({&Part, Material, Share * Line.Size(), From + Share * Line,
-                         ((Place.TransformPosition(C) - Corner) ^ (Place.TransformPosition(B) - Corner)).GetSafeNormal()});
+                         ((Place.TransformPosition(C) - Corner) ^ (Place.TransformPosition(B) - Corner)).GetSafeNormal(), Section.MaterialIndex});
             }
         }
     }
 }
 } // namespace SeenParts
 
-TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line)
+TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line, const AActor* Of)
 {
     using namespace SeenParts;
     TArray<FSurface> Out;
@@ -75,7 +75,7 @@ TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line)
     FHitResult Hit;
     for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
     {
-        if (It->GetWorld() != &World || !McpPlacement::IsDrawnPart(*It) || (It->GetOwner() && It->GetOwner()->IsHidden()) || !Crosses(It->Bounds.GetBox()))
+        if ((Of && It->GetOwner() != Of) || It->GetWorld() != &World || !McpPlacement::IsDrawnPart(*It) || (It->GetOwner() && It->GetOwner()->IsHidden()) || !Crosses(It->Bounds.GetBox()))
         {
             continue;
         }
@@ -86,7 +86,7 @@ TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line)
         {
             if (It->LineTraceComponent(Hit, From, To, Params))
             {
-                Out.Add({*It, It->GetMaterial(0), Hit.Distance, Hit.ImpactPoint, Hit.ImpactNormal});
+                Out.Add({*It, It->GetNumMaterials() == 1 ? It->GetMaterial(0) : nullptr, Hit.Distance, Hit.ImpactPoint, Hit.ImpactNormal}); // which of several is not told
             }
         }
         else if (Lod && Lod->VertexBuffers.PositionVertexBuffer.GetVertexData())
@@ -103,7 +103,7 @@ TArray<FSurface> Along(UWorld& World, const FVector& From, const FVector& Line)
         }
     }
     // A landscape has no triangles to read here; it collides as it is drawn.
-    if (World.LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params) && Hit.GetComponent() && !Hit.GetComponent()->IsA<UMeshComponent>() &&
+    if (!Of && World.LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params) && Hit.GetComponent() && !Hit.GetComponent()->IsA<UMeshComponent>() &&
         !McpPlacement::DrawsNothing(*Hit.GetComponent(), Hit.ImpactPoint))
     {
         Out.Add({Hit.GetComponent(), nullptr, Hit.Distance, Hit.ImpactPoint, Hit.ImpactNormal});

@@ -153,6 +153,11 @@ bool HandleInspectViewContentsAction(
         const double Distance = Bounds.IsValid ? FMath::Sqrt(Bounds.ComputeSquaredDistanceToPoint(Camera))
                                                : FVector::Dist(Row.Actor->GetActorLocation(), Camera);
         Item->SetNumberField(TEXT("distance"), FMath::RoundToDouble(Distance));
+        if (const FIntPoint Unlit = McpPerception::UnlitMaterials(*Row.Actor); Unlit.X > 0) // it glows in the dark, whatever the lights are set to
+        {
+            Item->SetNumberField(TEXT("unlitMaterials"), Unlit.X);
+            Item->SetNumberField(TEXT("materials"), Unlit.Y);
+        }
         const TArray<TSharedPtr<FJsonValue>> CoveredBy = Requested ? McpCoveringActors(Row.Actor, *Client, Size, Ids, Proxies) : TArray<TSharedPtr<FJsonValue>>();
         if (CoveredBy.Num() > 0) Item->SetArrayField(TEXT("coveredBy"), CoveredBy);
         Listed.Add(MakeShared<FJsonValueObject>(Item));

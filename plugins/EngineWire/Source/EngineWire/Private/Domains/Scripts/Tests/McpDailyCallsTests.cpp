@@ -125,7 +125,8 @@ bool FMcpDailyMaterialsTest::RunTest(const FString& Parameters)
   (obj :name "MI_DAILY" :parameters (list (obj :parameterName "Tint" :value (list 0 1 0 1)) (obj :parameterName "Shine" :parameterType "staticSwitch" :value true))))))
 (material.set_material_parameter :parameterKind "scalar" :assetPath "/Game/DAILY/MI_DAILY" :parameterName "Glow" :value 5)
 (let info (material.get_material_info :info "material" :assetPath made.assetPath))
-(return (list graph.compiled info.nodeCount copies.created))
+(let copy (material.get_material_info :info "material" :assetPath "/Game/DAILY/MI_DAILY"))
+(return (list graph.compiled info.nodeCount copies.created copy.shadingModel copy.blendMode copy.domain))
 )"));
     UMaterial* Base = Daily.Asset<UMaterial>(TEXT("M_"));
     const UMaterialInstanceConstant* Copy = Daily.Asset<UMaterialInstanceConstant>(TEXT("MI_"));
@@ -133,7 +134,7 @@ bool FMcpDailyMaterialsTest::RunTest(const FString& Parameters)
     {
         return Daily.bOff;
     }
-    TestEqual(TEXT("it compiles, with four nodes and one instance"), Read, FString(TEXT("1 4 1")));
+    TestEqual(TEXT("it compiles, with four nodes and one instance, which says how it is drawn"), Read, FString(TEXT("1 4 1 Unlit Opaque Surface")));
     const FExpressionInput* Emissive = Base->GetExpressionInputForProperty(MP_EmissiveColor);
     const UMaterialExpressionStaticSwitchParameter* Shine = Emissive ? Cast<UMaterialExpressionStaticSwitchParameter>(Emissive->Expression) : nullptr;
     const UMaterialExpressionMultiply* Lit = Shine ? Cast<UMaterialExpressionMultiply>(Shine->A.Expression) : nullptr;
