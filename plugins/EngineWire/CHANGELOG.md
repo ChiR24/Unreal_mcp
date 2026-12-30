@@ -31,7 +31,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **GPU passes** (`Performance/Gpu`): one `ProfileGPU`, read out of the log.
 - **Several parameters** (`McpNativeGatewayDescribeSeveral.cpp`): the strictest grant covers them all.
 - **Own tasks** (`DescribeTask`): without an id it lists the principal's.
-- **The editor in assertions** (`McpContractsEditor.cpp`): `editor.level`, `editor.project`, `editor.playing` and the counts of unsaved packages.
+- **The editor in assertions** (`McpContractsEditor.cpp`): `editor.level`, `editor.project`, `editor.engine`, `editor.playing`, `editor.building`, `editor.freeMemoryGB` and the counts of unsaved packages.
 - **The view before a picture** (`McpViewBefore`): noted by the first call that asks, put back with the reply of the last.
 - **Game mode of a Play** (`UseGameMode`): the session's `GameModeOverride`.
 - **Bodies along a line** (`McpInspectRaycastWorld.cpp`): a sweep of a sphere or an upright capsule.

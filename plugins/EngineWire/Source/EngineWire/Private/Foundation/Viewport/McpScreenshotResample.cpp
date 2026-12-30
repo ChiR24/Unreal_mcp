@@ -204,7 +204,7 @@ int32 McpShaderJobsRemaining() {
 
 // Meshes, textures and the other assets still building. The shader compiler registers itself beside their compilers and
 // counts its jobs there, so the manager's own total read as many meshes building as shaders while only shaders were.
-static int32 McpAssetBuildsRemaining() {
+int32 McpAssetBuildsRemaining() {
   int32 Builds = 0;
   for (const IAssetCompilingManager *Manager : FAssetCompilingManager::Get().GetRegisteredManagers()) {
     if (Manager && Manager->GetAssetTypeName() != FShaderCompilingManager::GetStaticAssetTypeName()) {

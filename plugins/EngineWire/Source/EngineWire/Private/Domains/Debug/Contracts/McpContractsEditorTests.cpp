@@ -7,8 +7,10 @@
 #include "Foundation/HandlerUtils/McpHandlerUtilsWorlds.h"
 #include "Foundation/McpCapabilityPrincipal.h"
 #include "Foundation/Solvers/Pratt/McpPratt.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "Misc/App.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/EngineVersion.h"
 #include "Misc/Guid.h"
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
@@ -16,8 +18,8 @@
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpContractsEditorTest, "EngineWire.Debug.Contracts.Editor",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-// A requirement on the editor: the open level by its path or its name, the project, whether Play runs, and what is unsaved,
-// an asset apart from the levels and by its name. A caller held to other paths is not told which level is open.
+// A requirement on the editor: the open level by its path or its name, the project, the engine, whether Play runs, what is still
+// being built, the memory left, and what is unsaved, an asset apart from the levels and by its name. A caller held to other paths is not told which level is open.
 bool FMcpContractsEditorTest::RunTest(const FString& Parameters)
 {
     (void)Parameters;
@@ -45,6 +47,11 @@ bool FMcpContractsEditorTest::RunTest(const FString& Parameters)
     Says(FString::Printf(TEXT("editor.project == \"%s\" and editor.playing == false"), FApp::GetProjectName()), TEXT("ok"));
     Says(TEXT("editor.project == McpAnotherProject"), TEXT("failed"));
     Says(TEXT("editor.saved == true"), TEXT("unknown"));
+    Says(FString::Printf(TEXT("editor.engine == %d.%d and editor.engine > 4.27"), FEngineVersion::Current().GetMajor(), FEngineVersion::Current().GetMinor()), TEXT("ok"));
+    Says(TEXT("editor.engine == 4.27"), TEXT("failed"));
+    Says(FString::Printf(TEXT("editor.building == %d"), McpShaderJobsRemaining() + McpAssetBuildsRemaining()), TEXT("ok"));
+    Says(TEXT("editor.building < 0"), TEXT("failed"));
+    Says(TEXT("editor.freeMemoryGB > 0.01 and editor.freeMemoryGB < 100000"), TEXT("ok"));
 
     UPackage* const Package = CreatePackage(*(TEXT("/Game/McpEditorRead_") + FGuid::NewGuid().ToString(EGuidFormats::Digits)));
     UStaticMesh* const Asset = NewObject<UStaticMesh>(Package, *FPackageName::GetShortName(Package), RF_Public | RF_Standalone);

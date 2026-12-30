@@ -1,14 +1,19 @@
 // Copyright (c) 2025 EngineWire Contributors
 //
 // What an assertion reads of the editor itself: editor.level (the open level, compared by its path or by its name alone),
-// editor.project, editor.playing, and how many packages hold unsaved changes: editor.unsaved, and editor.unsavedAssets,
-// which leaves the levels out. Required of a call, they keep it from running in another project or level than it was
-// written for, or over somebody's unsaved work, in an editor several sessions share.
+// editor.project, editor.engine, editor.playing, how many packages hold unsaved changes: editor.unsaved, and
+// editor.unsavedAssets, which leaves the levels out, how much is still being built (editor.building) and what memory the
+// machine has left (editor.freeMemoryGB). Required of a call, they keep it from running in another project or level than it
+// was written for, over somebody's unsaved work, or in an editor that is busy, where several sessions share one: each of
+// their scripts began with hundreds of characters that asked for these one by one.
 
 #include "Domains/Debug/Contracts/McpContractsVerdict.h"
 
+#include "Foundation/Diagnostics/McpLowMemory.h"
 #include "Foundation/McpCapabilityPrincipal.h"
+#include "Foundation/Viewport/McpScreenshotResample.h"
 #include "Misc/App.h"
+#include "Misc/EngineVersion.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperationsAssetSave.h"
 
@@ -38,6 +43,26 @@ bool ReadEditor(const FString& Name, FValue& Out, TArray<FString>& Shown, FVerdi
     {
         Out.Text = FApp::GetProjectName();
     }
+    else if (Name == TEXT("engine"))
+    {
+        Out.Text = FEngineVersion::Current().ToString(EVersionComponent::Minor);
+        Out.bNumber = true;
+        Out.Number = FCString::Atod(*Out.Text);
+    }
+    else if (Name == TEXT("building"))
+    {
+        const int32 Shaders = McpShaderJobsRemaining(), Assets = McpAssetBuildsRemaining();
+        Out.bNumber = true;
+        Out.Number = Shaders + Assets;
+        Out.Text = FString::FromInt(Shaders + Assets);
+        Which = Shaders + Assets == 0 ? FString() : FString::Printf(TEXT(": %d shader job(s), %d mesh(es) and texture(s)"), Shaders, Assets);
+    }
+    else if (Name == TEXT("freeMemoryGB"))
+    {
+        Out.bNumber = true;
+        Out.Number = double(McpLowMemory::Left()) / McpLowMemory::GB;
+        Out.Text = FString::Printf(TEXT("%.1f"), Out.Number);
+    }
     else if (Name == TEXT("playing"))
     {
         Out.bNumber = true;
@@ -60,7 +85,7 @@ bool ReadEditor(const FString& Name, FValue& Out, TArray<FString>& Shown, FVerdi
     }
     else
     {
-        OutVerdict = Unknown(TEXT("of the editor, an assertion reads editor.level, editor.project, editor.playing, editor.unsaved and editor.unsavedAssets"));
+        OutVerdict = Unknown(TEXT("of the editor, an assertion reads editor.level, editor.project, editor.engine, editor.playing, editor.unsaved, editor.unsavedAssets, editor.building and editor.freeMemoryGB"));
         return false;
     }
     Shown.Add(FString::Printf(TEXT("editor.%s is %s%s"), *Name, *Out.Text, *Which));

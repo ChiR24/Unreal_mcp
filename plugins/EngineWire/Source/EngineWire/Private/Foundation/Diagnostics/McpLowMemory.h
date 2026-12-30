@@ -29,6 +29,17 @@ inline uint64 EditorHolds(const FPlatformMemoryStats& Memory = FPlatformMemory::
 #endif
 }
 
+// What a program could still take without the machine turning to its disk: what is free of its memory, and on Windows no more than it
+// still lets programs commit.
+inline uint64 Left(const FPlatformMemoryStats& Memory = FPlatformMemory::GetStats())
+{
+#if PLATFORM_WINDOWS
+    return FMath::Min<uint64>(Memory.AvailablePhysical, Memory.AvailableVirtual);
+#else
+    return Memory.AvailablePhysical;
+#endif
+}
+
 // Why What (it takes much memory) is not started: hardly any is left. Empty otherwise.
 inline FString Refusal(const FString& What, const FPlatformMemoryStats& Memory = FPlatformMemory::GetStats())
 {

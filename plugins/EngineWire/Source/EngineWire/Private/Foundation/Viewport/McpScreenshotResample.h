@@ -71,6 +71,9 @@ bool ResolveScreenshotDirectoryForMcp(const TSharedPtr<FJsonObject> &Payload,
 /** Shader compile jobs still outstanding (GShaderCompilingManager); 0 when none, or when there is no manager. */
 int32 McpShaderJobsRemaining();
 
+/** Meshes, textures and the other assets still building, shaders aside. */
+int32 McpAssetBuildsRemaining();
+
 /**
  * A reply that read a frame of the level viewport (describe_view, analyze_view, audit_materials) gets a warning while
  * shader jobs or asset builds (meshes, textures: FAssetCompilingManager) are still running: until they finish a

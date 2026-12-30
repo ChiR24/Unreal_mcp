@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **What a packaged game shows**: `launch_build` takes pictures of the run, `package_status` warns when it ended black, and `look` holds it against a kept look. A Shipping build takes none.
 - **What costs the graphics card**: `benchmark` with `type` `gpu` lists what each pass of a frame takes.
 - **Your running calls**: `get_task_result` without `taskId` lists them.
-- **Where a call may run**: `options.require` reads the editor too: the open level, the project, Play and what is unsaved (`editor.level == L_Main`).
+- **Where a call may run**: `options.require` reads the editor too: the open level, the project, the engine, Play, what is unsaved or still being built, and the memory left (`editor.level == L_Main`).
 
 </details>
 

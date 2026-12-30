@@ -418,7 +418,7 @@ A list counts only when its own description says that it takes several in one ca
 | Predicates | `A exists`, `A hidden`, `A visible`, `/Game/BP_Door compiles` |
 | The log | `logged "text"`: lines holding the text logged during the call, or since Play began in the running game. `logged "Ready" == 1` compares the count |
 | Warnings | `noWarnings` |
-| The editor itself | `editor.level == L_Main` (its name or its path), `editor.project == MyGame`, `editor.playing == false`, `editor.unsaved == 0`, `editor.unsavedAssets == 0` (levels left out) |
+| The editor itself | `editor.level == L_Main` (its name or its path), `editor.project == MyGame`, `editor.engine == 5.8`, `editor.playing == false`, `editor.unsaved == 0`, `editor.unsavedAssets == 0` (levels left out), `editor.building == 0` (shader jobs, meshes and textures still being built), `editor.freeMemoryGB > 4` (what is free of the machine's memory) |
 | The running game alone | `inPlay A`: the editor leaves it `deferred`, and the Play test the call keeps judges it at every sample (`inPlay logged "Door opened"`) |
 | Combined | with `not`, `and`, `or` and parentheses |
 
