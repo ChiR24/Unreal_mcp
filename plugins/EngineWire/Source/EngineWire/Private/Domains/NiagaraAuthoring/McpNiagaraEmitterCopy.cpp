@@ -123,7 +123,7 @@ bool CopyEmitterFromSystem(FActionContext& Context)
         Context.SendError(FString::Printf(TEXT("sourceSystemPath '%s' is not a Niagara system."), *SourcePath), TEXT("ASSET_NOT_FOUND"));
         return true;
     }
-    const FNiagaraEmitterHandle* SourceHandle = FindEmitterHandle(Source, SourceName);
+    FNiagaraEmitterHandle* SourceHandle = FindEmitterHandle(Source, SourceName);
     if (!SourceHandle)
     {
         Context.SendError(FString::Printf(TEXT("No emitter '%s' in %s. Its emitters: %s."), *SourceName, *SourcePath,
@@ -142,6 +142,11 @@ bool CopyEmitterFromSystem(FActionContext& Context)
     if (!SourceEmitter)
     {
         Context.SendError(FString::Printf(TEXT("'%s' is a lightweight (stateless) emitter, which cannot be copied."), *SourceName), TEXT("UNSUPPORTED_EMITTER"));
+        return true;
+    }
+    if (!HasEmitterSources(MCP_GET_EMITTER_DATA(*SourceHandle)))
+    {
+        Context.SendError(TEXT("The source emitter has a missing script source, version or graph. Nothing was copied."), TEXT("NIAGARA_GRAPH_MISSING"));
         return true;
     }
     // A copy would lose its link to the parent emitter asset, so the parent is added instead (emitterPath).

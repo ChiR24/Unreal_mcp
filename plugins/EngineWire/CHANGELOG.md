@@ -65,6 +65,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Rollback** (`McpScriptRollback.cpp`): `FilesLeftByRollback` saves again what undo took back whole; a step that answers later joins `NotUndone` when it left no undo step. The Blueprints it took back are compiled (`StepBlueprints`), and after a plain undo they are `BS_Dirty`: undo puts back their status and not their class.
 - **Deleted assets** (`McpMoveDeletedAside`): one the undo history still holds makes room for a new or imported asset of its name.
 - **Undone assets** (`McpMoveUndoneAside`): undoing the step an asset was made in marks its object as garbage while its file stays and the undo history holds it; a delete moves its package aside and reads the file anew. Making an effect is no undo step any more, as with every other creator.
+- **Sources of Niagara scripts** (`McpNiagaraSources.cpp`): every edit of a system looks for the source graph of each script it calls first, for Niagara casts to it without a check; adding a module is an undo step.
 - **Graph code reader** (`FDecompiler::Hoist`): a shared value is bound where all it reads has a name, so one of a loop's counter stands in the loop's body.
 - **Progress of an answered call** (`SendSSEProgressUpdate`): a heartbeat that fails because the call was just answered "still running" no longer marks it for removal, after which its progress was dropped.
 - **Loop guard** (`McpLoopGuardNote`): a streak is of one message, not of one code.

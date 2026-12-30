@@ -115,6 +115,18 @@ bool UEngineWireSubsystem::HandleNiagaraGraphAction(
             return true;
         }
 
+        if (!McpNiagaraAuthoringHandlers::HasScriptSource(ModuleScript))
+        {
+            Context.SendError(FString::Printf(TEXT("Niagara module '%s' or a script it calls has no usable source graph. "
+                "Restore the missing source before adding the module. Nothing was changed."), *ModulePath), TEXT("NIAGARA_GRAPH_MISSING"));
+            return true;
+        }
+        if (ModuleScript->GetUsage() != ENiagaraScriptUsage::Module)
+        {
+            Context.SendError(TEXT("'modulePath' must name a Niagara module script. Nothing was changed."), TEXT("INVALID_SCRIPT_USAGE"));
+            return true;
+        }
+
         UNiagaraNodeOutput* OutputNode = nullptr;
         for (UEdGraphNode* Node : TargetGraph->Nodes)
         {
@@ -136,24 +148,24 @@ bool UEngineWireSubsystem::HandleNiagaraGraphAction(
             return true;
         }
 
-        const int32 StackIndex = McpNiagaraModuleOrder::DependencyInsertIndex(*ModuleScript, *OutputNode);
 #if MCP_HAS_NIAGARA_STACK_GRAPH_UTILITIES
-        UNiagaraNodeFunctionCall* FuncNode =
-            FNiagaraStackGraphUtilities::AddScriptModuleToStack(
-                ModuleScript, *OutputNode, StackIndex);
-        const TCHAR* FailMessage = TEXT("Failed to add module to the Niagara stack.");
-        const TCHAR* FailCode = TEXT("CREATE_FAILED");
-#else
-        // UE 5.0 declares AddScriptModuleToStack without exporting it, so a plugin cannot call it there.
-        UNiagaraNodeFunctionCall* FuncNode = nullptr;
-        const TCHAR* FailMessage = TEXT("Adding a module to a Niagara stack needs UE 5.1 or later; this editor is UE 5.0.");
-        const TCHAR* FailCode = TEXT("NOT_SUPPORTED");
-#endif
+        const int32 StackIndex = McpNiagaraModuleOrder::DependencyInsertIndex(*ModuleScript, *OutputNode);
+        // The stack utility modifies the graph and its pins but opens no undo step. A failed script must
+        // detach the call again, not leave it pointing at a module whose creation the caller undid.
+        FMcpOwnTransaction Step(FText::FromString(TEXT("Add Niagara Module")));
+        FMcpOwnTransaction::Record(TargetGraph);
+        for (UNiagaraScript* Script : McpNiagaraAuthoringHandlers::GatherModuleInputScripts(System))
+        {
+            FMcpOwnTransaction::Record(Script);
+        }
+        UNiagaraNodeFunctionCall* FuncNode = FNiagaraStackGraphUtilities::AddScriptModuleToStack(ModuleScript, *OutputNode, StackIndex);
         if (!FuncNode || !FuncNode->NodeGuid.IsValid())
         {
-            SendAutomationError(RequestingSocket, RequestId, FailMessage, FailCode);
+            Step.Undo();
+            Context.SendError(TEXT("Failed to add module to the Niagara stack."), TEXT("CREATE_FAILED"));
             return true;
         }
+        Step.Keep(); // end before compilation and save
         const TSharedPtr<FJsonObject>& Result = Context.Result;
         McpNiagaraAuthoringHandlers::MarkDirtyAndVerify(Context, System);
         Result->SetStringField(TEXT("modulePath"), ModulePath);
@@ -166,6 +178,10 @@ bool UEngineWireSubsystem::HandleNiagaraGraphAction(
         // report it: the context's send adds it for an add_*_module sub-action.
         Context.SubAction = SubAction;
         Context.SendSuccess(true, TEXT("Module node added."));
+#else
+        // UE 5.0 declares AddScriptModuleToStack without exporting it.
+        Context.SendError(TEXT("Adding a module to a Niagara stack needs UE 5.1 or later; this editor is UE 5.0."), TEXT("NOT_SUPPORTED"));
+#endif
         return true;
     }
 

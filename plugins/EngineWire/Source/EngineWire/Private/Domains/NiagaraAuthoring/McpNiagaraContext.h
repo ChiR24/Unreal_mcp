@@ -106,6 +106,10 @@ bool ValidateCommonFields(FActionContext& Context);
 bool ValidateAndSanitizePath(FActionContext& Context, FString& PathToCheck, const FString& ParamName);
 bool ValidateNiagaraIdentifier(FActionContext& Context, const FString& Value, const FString& ParamName, bool bAllowDot);
 
+// Before a graph edit: the script being attached, and the scripts the system already calls, must have source graphs.
+bool HasScriptSource(UNiagaraScript* Script);
+bool HasEmitterSources(MCP_NIAGARA_EMITTER_DATA_TYPE* Data);
+bool HasSystemSources(UNiagaraSystem* System);
 UNiagaraSystem* LoadSystemOrError(FActionContext& Context);
 FNiagaraEmitterHandle* FindEmitterHandle(UNiagaraSystem* System, const FString& TargetEmitter);
 // Context.EmitterName in System; an omitted name takes the sole emitter (emitterResolvedBy). On success names the system

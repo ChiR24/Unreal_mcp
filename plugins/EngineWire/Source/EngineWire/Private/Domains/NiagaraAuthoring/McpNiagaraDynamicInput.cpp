@@ -54,6 +54,11 @@ static bool SetNiagaraDynamicInput(FActionContext& Context)
         Context.SendError(FString::Printf(TEXT("Dynamic Input script '%s' not found."), *DynamicInputScriptPath), TEXT("SCRIPT_NOT_FOUND"));
         return true;
     }
+    if (!HasScriptSource(DynamicInputScript))
+    {
+        Context.SendError(TEXT("The dynamic input or a script it calls has no usable source graph. Nothing was changed."), TEXT("NIAGARA_GRAPH_MISSING"));
+        return true;
+    }
     if (!DynamicInputScript->IsDynamicInputScript())
     {
         Context.SendError(FString::Printf(TEXT("Script '%s' is not a Dynamic Input script."), *DynamicInputScriptPath), TEXT("INVALID_SCRIPT_USAGE"));

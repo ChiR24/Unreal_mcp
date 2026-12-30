@@ -34,7 +34,7 @@ UNiagaraNodeFunctionCall* AddModuleToEmitterStack(
     }
     FSoftObjectPath AssetRef(ModuleScriptPath);
     UNiagaraScript* ModuleScript = Cast<UNiagaraScript>(AssetRef.TryLoad());
-    if (!ModuleScript)
+    if (!HasScriptSource(ModuleScript) || ModuleScript->GetUsage() != ENiagaraScriptUsage::Module)
     {
         return nullptr;
     }

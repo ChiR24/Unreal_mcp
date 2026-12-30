@@ -174,6 +174,12 @@ UNiagaraSystem* LoadSystemOrError(FActionContext& Context)
         Context.SendError(FString::Printf(TEXT("Niagara system not found: %s"), *Context.SystemPath), TEXT("ASSET_NOT_FOUND"));
         return nullptr;
     }
+    if (!HasSystemSources(System))
+    {
+        Context.SendError(FString::Printf(TEXT("Niagara system '%s' has a missing script source, version or graph. "
+            "Restore the missing source before editing the system. Nothing was changed."), *Context.SystemPath), TEXT("NIAGARA_GRAPH_MISSING"));
+        return nullptr;
+    }
     // A system this tool made before it created them transactional lacks the flag, so undo skipped it and every
     // edit's stack check warned "Object is not transctional"; setting it is the stack's own fix for that issue.
     System->SetFlags(RF_Transactional);

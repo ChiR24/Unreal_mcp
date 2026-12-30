@@ -130,25 +130,30 @@ static bool AddEmitterToSystem(FActionContext& Context)
             TEXT("INVALID_ARGUMENT"));
         return true;
     }
-    UNiagaraSystem* System = LoadObject<UNiagaraSystem>(nullptr, *Context.SystemPath);
+    UNiagaraSystem* System = LoadSystemOrError(Context);
+    if (!System) return true;
     UNiagaraEmitter* Emitter = LoadObject<UNiagaraEmitter>(nullptr, *Context.EmitterPath);
-    if (!System || !Emitter)
+    if (!IsValid(Emitter))
     {
-        Context.SendError(!System ? TEXT("Could not load Niagara System.") : TEXT("Could not load Niagara Emitter."), TEXT("ASSET_NOT_FOUND"));
+        Context.SendError(TEXT("Could not load Niagara Emitter."), TEXT("ASSET_NOT_FOUND"));
         return true;
     }
     FString AddedEmitterName;
 #if MCP_HAS_NIAGARA_VERSIONED_EMITTER
     FModuleManager::Get().LoadModule(TEXT("NiagaraEditor"));
-    System->Modify();
     Emitter->CheckVersionDataAvailable();
     const FGuid EmitterVersion = Emitter->GetExposedVersion().VersionGuid;
     FVersionedNiagaraEmitterData* EmitterData = Emitter->GetEmitterData(EmitterVersion);
-    if (!EmitterData || !EmitterData->GraphSource)
+#else
+    UNiagaraEmitter* EmitterData = Emitter;
+#endif
+    if (!HasEmitterSources(EmitterData))
     {
-        Context.SendError(TEXT("Emitter graph source is not initialized."), TEXT("NIAGARA_EMITTER_INIT_FAILED"));
+        Context.SendError(TEXT("Emitter graph source is not initialized or a script it calls has no source."), TEXT("NIAGARA_EMITTER_INIT_FAILED"));
         return true;
     }
+    System->Modify();
+#if MCP_HAS_NIAGARA_VERSIONED_EMITTER
     const FGuid NewEmitterHandleId = FNiagaraEditorUtilities::AddEmitterToSystem(*System, *Emitter, EmitterVersion, false);
     FNiagaraEmitterHandle* AddedHandle = nullptr;
     for (const FNiagaraEmitterHandle& Handle : System->GetEmitterHandles())
