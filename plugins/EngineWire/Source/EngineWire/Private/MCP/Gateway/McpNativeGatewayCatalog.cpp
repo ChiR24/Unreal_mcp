@@ -230,15 +230,13 @@ TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord
 	return View;
 }
 
-FString McpOneLineSummary(const FString& Summary)
+FString McpOneLineSummary(const FString& Summary, int32 Most)
 {
-	// The first sentence: a ". " that ends one, not one inside an abbreviation (e.g., i.e., etc.).
-	for (int32 At = Summary.Find(TEXT(". ")); At != INDEX_NONE; At = Summary.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 2))
-	{
-		const FString Before = Summary.Left(At).Right(4);
-		if (!Before.EndsWith(TEXT("e.g")) && !Before.EndsWith(TEXT("i.e")) && !Before.EndsWith(TEXT("etc")) && !Before.EndsWith(TEXT(" vs"))) return Summary.Left(At + 1);
-	}
-	return Summary;
+	int32 End = INDEX_NONE; // of a sentence: a ". " that ends one, not one inside an abbreviation (e.g., i.e., etc.)
+	const auto Abbreviates = [](const FString& Word) { return Word.EndsWith(TEXT("e.g")) || Word.EndsWith(TEXT("i.e")) || Word.EndsWith(TEXT("etc")) || Word.EndsWith(TEXT(" vs")); };
+	for (int32 At = Summary.Find(TEXT(". ")); At != INDEX_NONE && (End == INDEX_NONE || At < Most); At = Summary.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 2))
+		if (!Abbreviates(Summary.Left(At).Right(4))) End = At;
+	return End == INDEX_NONE || Summary.Len() <= Most ? Summary : Summary.Left(End + 1);
 }
 
 // A search row says what a model needs to choose: the capability, a one-line summary, its effect and how to go on.

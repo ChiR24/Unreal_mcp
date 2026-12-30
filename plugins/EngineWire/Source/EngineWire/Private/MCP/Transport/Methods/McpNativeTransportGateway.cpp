@@ -138,7 +138,8 @@ void FMcpNativeTransport::HandleGatewayCall(
 			DiscoveryQuery.bHasLimit = Params->TryGetNumberField(TEXT("limit"), L);
 			if (DiscoveryQuery.bHasLimit) DiscoveryQuery.Limit = FMath::Clamp(L, 1, McpDescribeMaxLimit);
 		}
-		if (!Params->TryGetNumberField(TEXT("maxBytes"), DiscoveryQuery.MaxBytes)) DiscoveryQuery.MaxBytes = McpFamilyContractChars;
+		const bool bLimited = Params->TryGetNumberField(TEXT("maxBytes"), DiscoveryQuery.MaxBytes);
+		if (!bLimited) DiscoveryQuery.MaxBytes = McpFamilyContractChars;
 		// Accept `actionOffset` as an alias of `offset`: the tool summary response
 		// echoes its own paging state as actionOffset/actionLimit/actionHasMore,
 		// so a client paging through a parent's action list naturally replays that
@@ -212,6 +213,7 @@ void FMcpNativeTransport::HandleGatewayCall(
 			Described->SetStringField(TEXT("resolvedFromNamespace"), AskedTool);
 		}
 		if (bDescribed && !ResolvedFromAlias.IsEmpty()) Described->SetStringField(TEXT("resolvedFromAlias"), ResolvedFromAlias);
+		if (bDescribed && bLimited) McpFitContract(Described, DiscoveryQuery.MaxBytes);
 		SendDiscoveryResult(Described);
 		return;
 	}

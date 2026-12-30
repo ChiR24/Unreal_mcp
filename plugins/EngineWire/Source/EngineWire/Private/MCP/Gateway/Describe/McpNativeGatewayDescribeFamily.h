@@ -19,3 +19,8 @@ inline constexpr int32 McpFamilyContractChars = 12000;
  *  that is no family, and a contract that fits, stay as they are. Nothing the record holds is changed. False where the
  *  index came out no shorter (a family of few, one of them long): the caller makes the whole contract again. */
 bool McpIndexLongFamily(const TSharedPtr<FJsonObject>& Contract, const FMcpCapabilityRecord& Record, int32 MaxChars);
+
+/** A describe whose caller gave maxBytes: shortens Contract (a fresh object: a contract, an index, or some of its parameters) until it
+ *  takes no more than MaxChars or nothing more can be left out, and says by what in leftOut (McpNativeGatewayDescribeFit.cpp). Every
+ *  parameter keeps its name, its type and whether it is required; the consent grant and the next call stay. */
+void McpFitContract(const TSharedPtr<FJsonObject>& Contract, int32 MaxChars);

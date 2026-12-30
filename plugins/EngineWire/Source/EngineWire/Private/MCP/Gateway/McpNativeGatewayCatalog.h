@@ -40,8 +40,9 @@ TSharedPtr<FJsonObject> McpCapabilityAvailabilityView(const FMcpCapabilityRecord
  */
 TSharedPtr<FJsonObject> McpSearchRow(const FMcpCapabilityRecord& Record, bool bEnabled);
 
-/** A record's summary to its first sentence, as a search row shows it (a row with a signature keeps it whole). */
-FString McpOneLineSummary(const FString& Summary);
+/** A record's summary to its first sentence, as a search row shows it (a row with a signature keeps it whole). With Most, a
+ *  text to as many whole sentences as that many characters hold, one at the least. */
+FString McpOneLineSummary(const FString& Summary, int32 Most = 0);
 
 /** The message and nextCall of a search that matched nothing. */
 void McpSearchEmptyAdvice(FJsonObject& Out, const FString& Query);

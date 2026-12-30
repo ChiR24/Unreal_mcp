@@ -50,6 +50,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **Usage flags** (`McpMaterialUsage::FlagOwner`): a flag goes to the material whose shaders an instance draws with, before the mesh is built or drawn.
 - **Modular rigs** (`RestScore`): a trial instance is garbage once it is measured, so no recompile constructs it again.
 - **Names**: Server Instructions is called Notes for your AI (`NativeMCPInstructions`).
+- **A limit on `describe`** (`McpNativeGatewayDescribeFit.cpp`): `McpFitContract` shortens copies, step by step, until the reply as sent fits.
 
 ### Fixed
 - **Whose Play it is** (`McpPlayOwner`): `RefuseSecondPlay`, `PlayHolds` and `FRunner::IntoTheirs` keep a call out of a Play it did not start.

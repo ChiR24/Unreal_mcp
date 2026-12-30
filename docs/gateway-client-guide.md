@@ -205,6 +205,10 @@ When the compact contract of a multi-member family exceeds `maxBytes` (default 1
 
 A family named after one of its members (`control_actor.get_transform`) answers that member's contract, with those rows as `member.otherMembers`.
 
+### A limit of your own
+
+A `describe` that carries `maxBytes` comes near it (`Describe/McpNativeGatewayDescribeFit.cpp`). A longer contract loses, in this order and only until it fits: the advice, the costs and where it is filed, the types of its output (`outputs` keeps the names), all but one example, what the other members take, and the ends of its longer texts. `leftOut` names what went. Every parameter keeps its name, type and requirement, and the consent grant and `nextCall` stay.
+
 ### Intent families: 12 verbs first
 
 Every capability carries one of 12 intent families as `intent`, so a caller can choose among 12 verbs before choosing among the actions:

@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Saving a level under another name** opens the new one, as the editor's Save As does. `export_level` makes a copy beside the open one.
 - **A script that returns a value** lists only the calls that failed.
 - **Asking for the editor's state** answers what is still being built as numbers; the warning about it comes with a picture.
+- **`describe` keeps to `maxBytes`**: a long contract is shortened to the size you give, and `leftOut` names what went. Every parameter stays.
 
 </details>
 

@@ -129,7 +129,7 @@ TSharedPtr<FJsonObject> BuildUnrealGatewayToolDefinition()
 			"without a limit it lists up to 50 domains, families or capabilities, or all matching actions for a tool."), 1, McpDescribeMaxLimit)
 		.Integer(TEXT("offset"), TEXT("Zero-based offset into search results or into a describe listing (domains, families, a family's capabilities or a tool's actions). Defaults to 0."), 0)
 		.String(TEXT("cursor"), TEXT("Opaque search cursor from a previous response nextCursor. Supersedes offset."))
-		.Integer(TEXT("maxBytes"), TEXT("search: character budget for the serialized rows, not the whole reply (24576 by default). describe: threshold for indexing a family instead of returning its full contract (12000 by default)."), 512, 262144)
+		.Integer(TEXT("maxBytes"), TEXT("search: character budget for the serialized rows, not the whole reply (24576 by default). describe: what the answer may take. A family past it (12000 by default) comes as an index; a contract past the one you give is shortened, and leftOut says by what."), 512, 262144)
 		.Required({ TEXT("operation") })
 		.Closed()
 		.Build();
