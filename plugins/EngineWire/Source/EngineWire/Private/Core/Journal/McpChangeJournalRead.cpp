@@ -225,6 +225,11 @@ void AssetsChangedBy(const FString& RequestId, TArray<FString>& OutPackages)
 
 void AddChangedPackages(const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
 {
+    bool bTakenBack = false;
+    if (Result.IsValid() && Result->TryGetBoolField(TEXT("rolledBack"), bTakenBack) && bTakenBack)
+    {
+        return; // what the call touched is as it was before (run_script's rollback)
+    }
     TArray<FString> Packages;
     AssetsChangedBy(RequestId, Packages);
     if (Result.IsValid() && Packages.Num() > 0)

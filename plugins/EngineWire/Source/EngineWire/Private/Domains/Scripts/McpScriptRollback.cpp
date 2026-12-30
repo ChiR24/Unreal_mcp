@@ -15,6 +15,7 @@
 #include "Foundation/HandlerUtils/McpHandlerUtils.h"
 #include "Editor.h"
 #include "Editor/TransBuffer.h"
+#include "EngineWireSubsystem.h"
 #include "Misc/PackageName.h"
 #include "Safety/McpSafeOperations.h"
 #include "UObject/Package.h"
@@ -90,7 +91,17 @@ TArray<FString> FilesLeftByRollback(const FRunner& Runner, const McpEditorCheckp
     return Left;
 }
 
-FString SayRollback(const FRunner& Runner, const FMcpCapturedResponse& Undone, const bool bCreated, const bool bLeft, const bool bFiles)
+FMcpCapturedResponse RestorePoint(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TCHAR* Op, McpEditorCheckpoint::FRunFiles* Files)
+{
+    const FString Id = RequestId + TEXT("#restore-") + Op;
+    TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
+    Payload->SetStringField(TEXT("op"), Op);
+    Payload->SetStringField(TEXT("label"), TEXT("run_script"));
+    return McpCaptureResponse(Id, [&] { McpEditorCheckpoint::Handle(&Subsystem, Id, Payload, nullptr, RequestId, Files); });
+}
+
+// What the script's answer says of its rollback: whether assets it created, changes undo does not reach (bLeft) or files (bFiles) stay.
+static FString SayRollback(const FRunner& Runner, const FMcpCapturedResponse& Undone, const bool bCreated, const bool bLeft, const bool bFiles)
 {
     // What the rollback took back, not what ran: a script of reads ran steps and changed nothing.
     const TArray<TSharedPtr<FJsonValue>>* UndoneSteps = nullptr;
@@ -107,5 +118,25 @@ FString SayRollback(const FRunner& Runner, const FMcpCapturedResponse& Undone, c
                         : bAnyStep ? TEXT(" Its steps left nothing to undo.")
                         : TEXT(" Nothing had changed.");
     return FString(After) + (bFiles ? TEXT(" The files of filesNotUndone still hold what the script saved, whole, while the editor holds them half undone: asset.process_asset process reload with those assetPaths and discardUnsaved true reads them again, control_editor.save_all writes what the editor holds now.") : TEXT(""));
+}
+
+FString TakeBack(UEngineWireSubsystem& Subsystem, const FRunner& Runner, const FString& RequestId, const TSharedPtr<FJsonObject>& Result)
+{
+    McpEditorCheckpoint::FRunFiles Saved;
+    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, TEXT("rollback"), &Saved);
+    RestorePoint(Subsystem, RequestId, TEXT("end"));
+    const TSharedPtr<FJsonObject>* Cleanup = nullptr;
+    const bool bCreated = Undone.Result.IsValid() && Undone.Result->TryGetObjectField(TEXT("cleanupCall"), Cleanup) && Cleanup;
+    if (bCreated)
+    {
+        Result->SetObjectField(TEXT("cleanupCall"), *Cleanup);
+    }
+    // Rolled back only when nothing the script did is left: undo deletes no asset, stops no step still running and may not
+    // reach what a step that answered outside any request's brackets made.
+    const bool bLeft = LeftByRollback(Runner, Undone.Result, Result).Num() > 0; // changed with no undo step: named in notUndone
+    const bool bFiles = Undone.bSuccess && FilesLeftByRollback(Runner, Saved, Result).Num() > 0; // saved, then undone: named in filesNotUndone
+    Result->SetBoolField(TEXT("rolledBack"), Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && !bCreated && !bLeft && !bFiles);
+    Result->SetStringField(TEXT("rollback"), Undone.Message);
+    return SayRollback(Runner, Undone, bCreated, bLeft, bFiles);
 }
 } // namespace McpScript

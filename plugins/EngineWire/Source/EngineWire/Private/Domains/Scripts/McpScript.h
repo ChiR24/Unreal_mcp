@@ -264,8 +264,12 @@ TArray<FString> LeftByRollback(const FRunner& Runner, const TSharedPtr<FJsonObje
 /** After a rollback that undid: what undo took back whole is saved again where a step had saved it. The rest, whose file
  *  still holds what the script did and the editor does not: they are put on Result as filesNotUndone. */
 TArray<FString> FilesLeftByRollback(const FRunner& Runner, const McpEditorCheckpoint::FRunFiles& Files, const TSharedPtr<FJsonObject>& Result);
-/** What the script's answer says of its rollback: whether assets it created, changes undo does not reach (bLeft) or files (bFiles) stay. */
-FString SayRollback(const FRunner& Runner, const FMcpCapturedResponse& Undone, bool bCreated, bool bLeft, bool bFiles);
+// The restore point a script runs under, driven in-process: begin, status, rollback or end. It is this request's own: its rollback undoes
+// only the script's steps, and no other call takes it while the script waits on a step.
+FMcpCapturedResponse RestorePoint(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TCHAR* Op, McpEditorCheckpoint::FRunFiles* Files = nullptr);
+// Undoes what the run did and ends its restore point. What is left of it stands on Result (rolledBack, rollback, cleanupCall, notUndone,
+// filesNotUndone); the sentence that says so is returned.
+FString TakeBack(UEngineWireSubsystem& Subsystem, const FRunner& Runner, const FString& RequestId, const TSharedPtr<FJsonObject>& Result);
 
 // A trial run (save_recipe's tests, McpRecipes.cpp): the script runs as run_script runs it, then Expect is judged on the
 // editor it left, and then everything is taken back whatever the outcome: the restore point rolls back and the assets
@@ -308,6 +312,7 @@ struct FScriptRun : TSharedFromThis<FScriptRun>
     bool bCancelled = false;       // cancelled while it waited (McpScriptAwait.cpp)
     bool bStoppingPlayback = false; // await key and clock release before ending this script
     bool bKeep = false;            // stopped early, it leaves what its finished steps did (a long batch of independent items)
+    bool bTakeBack = false;        // finished too, all it did is undone: it was run for what it returns
     double PlayEndsBy = 0.0;       // stopped early, it waits this long at most for the Play it had started to end
 };
 
@@ -326,7 +331,7 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, bool bRan);
 /** Keeps what this bracket's reply would have said of its steps, then awaits the step's reply each tick until the
  *  deadline; the run goes on inside the request's brackets again (UEngineWireSubsystem::RunLatentReply). */
 void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run);
-/** For a run that stops early while the Play it started still runs: that Play is ended, and Finish called again once it has
+/** For a run that stops early, or is to be taken back, while the Play it started still runs: that Play is ended, and Finish called again once it has
  *  (true). False when there is none to end, or it was asked for already. */
 bool EndsItsPlay(UEngineWireSubsystem& Subsystem, FScriptRun& Run);
 } // namespace McpScript

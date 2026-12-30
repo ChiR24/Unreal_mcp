@@ -119,6 +119,18 @@ bool FMcpScriptRollbackTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("and the node stays"), Events->Nodes.Num(), NodesBefore + 1);
     Payload->RemoveField(TEXT("keep"));
 
+    // With rollback one that finished is taken back too, and still says what it returned: something is tried, looked at, and gone.
+    Payload->SetBoolField(TEXT("rollback"), true);
+    Payload->SetStringField(TEXT("script"), FString::Printf(TEXT(R"((let made (blueprint.edit_graph :edit "create_node" :blueprintPath "%s" :graphName "EventGraph" :nodeType "CallFunction" :memberName "PrintString"))
+(return made.nodeId))"), *Path));
+    const FMcpCapturedResponse Trial = Answer();
+    FString Node;
+    TestTrue(FString::Printf(TEXT("a trial returns what it found (%s)"), *Trial.Message), Trial.bSuccess && Trial.Result.IsValid() && Trial.Result->TryGetStringField(TEXT("returned"), Node) && !Node.IsEmpty());
+    TestTrue(FString::Printf(TEXT("says that nothing of it is left, and names no change (%s %s)"), *Trial.Message, *FString::Join(McpHandlerUtils::GetStringArrayField(Trial.Result, TEXT("changedPackages")), TEXT(", "))),
+             Trial.bSuccess && Trial.Result->GetBoolField(TEXT("rolledBack")) && !Trial.Result->HasField(TEXT("changedPackages")));
+    TestTrue(TEXT("and nothing is, nor to be saved"), Events->Nodes.Num() == NodesBefore + 1 && !Package->IsDirty());
+    Payload->RemoveField(TEXT("rollback"));
+
     // A component a failed script had added, compiled and saved leaves its name free: the class kept it, so the next "A" became
     // "A_1" and what was to go under "A" failed. One plain undo compiles nothing, and says so: it puts back "up to date" too.
     const FString Adds = FString(TEXT(R"((blueprint.edit_scs :edit "modify" :blueprintPath "%s" :applyAndSave true :operations (list (obj :type "add_component" :componentName "A" :componentClass "SceneComponent") (obj :type "add_component" :componentName "B" :componentClass "SceneComponent" :attachTo "A"))))")).Replace(TEXT("%s"), *Path);

@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Characters that move**: `edit_anim_graph` `create_state_machine` makes a whole state machine in one call, on the Output Pose. A montage Slot wires itself in, and `create_blend_tree` takes an `indexVariable`.
 - **Material instances** take static switches in `parameters`; a value tells its own kind, and a colour may be `[r, g, b]`.
 - **Unload and reload**: `process_asset` `unload` gives back the memory of unused assets, `reload` what the editor keeps of imported models, in seconds where the open level is saved. The warning of little memory names the folder to reload.
-- **Scripts** read JSON files (`asJson`), include files of statements, wait for the game (`(wait 2)`), keep what finished (`keep`), know `round`, `min`, `max`, `sum`, `join` and more, take the forms of other Lisps, and may make 5,000 calls.
+- **Scripts** read JSON files (`asJson`), include files of statements, wait for the game (`(wait 2)`), keep what finished (`keep`) or take it all back (`rollback`), know `round`, `min`, `max`, `sum`, `join` and more, take the forms of other Lisps, and may make 5,000 calls.
 - **Sheets of pictures**: `read_output_file` `paths` puts up to 36 screenshots, or moments of a recorded film, on one numbered sheet; `region` shows one part of each.
 - **Models that look like clay**: `process_asset` `finish` gives plain-coloured meshes worn rims, dirt, a grain and something to reflect. `mesh_masks` bakes only the masks.
 - **Shapes for props**: `compile_hard_surface` makes rounded plates, lathed profiles and tubes, `compile_sculpt` eggs, rounded boxes and several `materials`. The playbook `prop-modelling` says how to use them.

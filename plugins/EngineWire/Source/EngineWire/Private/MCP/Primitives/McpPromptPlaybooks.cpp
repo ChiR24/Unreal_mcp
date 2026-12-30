@@ -102,6 +102,7 @@ TArray<FMcpWorkflowPrompt> McpPlaybookPrompts()
 			  TEXT("Read each reply's warnings: sunk, floating, intersecting and z-fighting actors are named on the call that caused them; tag a deliberate placement mcp.placement.ok."),
 			  TEXT("A level slab laid across a side slope cuts into the uphill side: shape the terrain to the road (landscapeSplineCall) rather than lifting the slab."),
 			  TEXT("Opening another level over unsaved changes is refused (DIRTY_PACKAGES) until you choose saveDirtyPackages or discardUnsaved."),
+			  TEXT("Compare settings of a light, a fog or a material in one system_control.run_script with rollback true: it returns the pictures, and the level is as it was."),
 			  TEXT("Auto-exposure hides lighting changes: judge them with analyze_view or a fixed exposure, not by eye.") } },
 		FMcpWorkflowPrompt{ TEXT("animation-setup"), TEXT("Make a character animate"),
 			TEXT("Give a character its body and an Anim Blueprint whose state machine follows what it does, with a slot for montages, and see it move in Play."),

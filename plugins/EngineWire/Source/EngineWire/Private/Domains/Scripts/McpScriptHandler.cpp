@@ -23,17 +23,6 @@ constexpr int32 DefaultSteps = 1000;
 constexpr int32 MaxSteps = 5000;
 constexpr double DefaultMs = 20000.0;
 
-// The restore point, driven in-process: begin, rollback or end. It is this request's own (Run): its rollback undoes only
-// the script's steps, and no other call takes it while the script waits on a step.
-FMcpCapturedResponse RestorePoint(UEngineWireSubsystem& Subsystem, const FString& RequestId, const TCHAR* Op, McpEditorCheckpoint::FRunFiles* Files = nullptr)
-{
-    const FString Id = RequestId + TEXT("#restore-") + Op;
-    TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
-    Payload->SetStringField(TEXT("op"), Op);
-    Payload->SetStringField(TEXT("label"), TEXT("run_script"));
-    return McpCaptureResponse(Id, [&] { McpEditorCheckpoint::Handle(&Subsystem, Id, Payload, nullptr, RequestId, Files); });
-}
-
 // Message ended as a sentence, so another can follow it.
 FString Sentence(const FString& Message)
 {
@@ -189,7 +178,8 @@ bool HandleRunScript(UEngineWireSubsystem& Subsystem, const FString& RequestId, 
     Run->Label = TEXT("system_control ") + GetJsonStringField(Payload, TEXT("subAction"), TEXT("run_script"));
     Run->OnDone = MoveTemp(OnDone);
     Run->Trial = MoveTemp(Trial);
-    Run->bKeep = GetJsonBoolField(Payload, TEXT("keep"), false);
+    Run->bTakeBack = GetJsonBoolField(Payload, TEXT("rollback"), false);
+    Run->bKeep = !Run->bTakeBack && GetJsonBoolField(Payload, TEXT("keep"), false);
     Run->LogSince = FMcpLogHistory::Now();
     Pass(Subsystem, Run);
     return true;
@@ -210,7 +200,7 @@ void Pass(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
 void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
 {
     using namespace ScriptHandlerParts;
-    if (!bRan && EndsItsPlay(Subsystem, Run))
+    if ((!bRan || Run.bTakeBack) && EndsItsPlay(Subsystem, Run))
     {
         return;
     }
@@ -228,22 +218,33 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     if (Runner.Warnings.Num() > 0) { Result->SetArrayField(TEXT("warnings"), McpHandlerUtils::ToJsonStringArray(Runner.Warnings)); }
     // Kept as asked, never what lies outside the caller's paths: that goes back whatever was asked.
     const bool bKept = !bRan && Run.bKeep && !McpWriteBarrier::Breached(RequestId);
-    if ((bRan || bKept) && Runner.Changed.Num() > 0) { Result->SetArrayField(TEXT("changedPackages"), McpHandlerUtils::ToJsonStringArray(TSet<FString>(Runner.Changed).Array())); }
+    const auto NameChanged = [&Runner, &Result] { if (Runner.Changed.Num() > 0) { Result->SetArrayField(TEXT("changedPackages"), McpHandlerUtils::ToJsonStringArray(TSet<FString>(Runner.Changed).Array())); } };
     if (bKept) // the reply of a call that failed is not told what it changed: as a rule nothing of it is left
     {
+        NameChanged();
         McpValidateDelta::AddWarnings(RequestId, Result);
         McpChangeJournal::AddChangedPackages(RequestId, Result);
     }
+    const TCHAR* const PlayEnded = Run.PlayEndsBy > 0.0 ? TEXT(" The Play it had started was ended.") : TEXT("");
     if (bRan)
     {
-        RestorePoint(Subsystem, RequestId, TEXT("end"));
+        FString Said = FString::Printf(TEXT("The script ran %d step(s)."), Runner.Steps.Num());
+        if (Run.bTakeBack)
+        {
+            Said += PlayEnded + TakeBack(Subsystem, Runner, RequestId, Result);
+        }
+        else
+        {
+            RestorePoint(Subsystem, RequestId, TEXT("end"));
+        }
+        if (!Run.bTakeBack || !Result->GetBoolField(TEXT("rolledBack"))) { NameChanged(); }
         PutReturned(Runner.Returned, *Result);
         // A capability that stopped asking stays in the lists written before: the user is asked for nothing.
         if (!Run.OnDone && Runner.ListedForNothing(Run.Forms))
         {
             Result->SetStringField(TEXT("hint"), TEXT("No step of this script asks for consent: leave destructive out, and the run needs no grant."));
         }
-        Subsystem.SendAutomationResponse(Run.Socket, RequestId, true, FString::Printf(TEXT("The script ran %d step(s)."), Runner.Steps.Num()), Result);
+        Subsystem.SendAutomationResponse(Run.Socket, RequestId, true, Said, Result);
         if (Run.OnDone)
         {
             Run.OnDone(true);
@@ -262,23 +263,18 @@ void Finish(UEngineWireSubsystem& Subsystem, FScriptRun& Run, const bool bRan)
     {
         Result->SetArrayField(TEXT("gathered"), Runner.Gathered);
     }
-    McpEditorCheckpoint::FRunFiles Saved;
-    const FMcpCapturedResponse Undone = RestorePoint(Subsystem, RequestId, bKept ? TEXT("status") : TEXT("rollback"), &Saved);
-    RestorePoint(Subsystem, RequestId, TEXT("end"));
-    const TSharedPtr<FJsonObject>* Cleanup = nullptr;
-    const bool bCreated = !bKept && Undone.Result.IsValid() && Undone.Result->TryGetObjectField(TEXT("cleanupCall"), Cleanup) && Cleanup;
-    if (bCreated)
+    FString Left = TEXT(" What its finished steps did was kept, as keep asks.");
+    if (bKept)
     {
-        Result->SetObjectField(TEXT("cleanupCall"), *Cleanup);
+        Result->SetBoolField(TEXT("rolledBack"), false);
+        Result->SetStringField(TEXT("rollback"), RestorePoint(Subsystem, RequestId, TEXT("status")).Message);
+        RestorePoint(Subsystem, RequestId, TEXT("end"));
     }
-    // Rolled back only when nothing the script did is left: undo deletes no asset, stops no step still running and may not
-    // reach what a step that answered outside any request's brackets made.
-    const int32 Left = bKept ? 0 : LeftByRollback(Runner, Undone.Result, Result).Num(); // changed with no undo step: named in notUndone
-    const int32 Files = Undone.bSuccess && !bKept ? FilesLeftByRollback(Runner, Saved, Result).Num() : 0; // saved, then undone: named in filesNotUndone
-    Result->SetBoolField(TEXT("rolledBack"), !bKept && Undone.bSuccess && !Runner.bDeferred && !Runner.bOutside && !bCreated && Left == 0 && Files == 0);
-    Result->SetStringField(TEXT("rollback"), Undone.Message);
-    Subsystem.SendAutomationResponse(Run.Socket, RequestId, false, Sentence(Runner.Error) + (Run.PlayEndsBy > 0.0 ? TEXT(" The Play it had started was ended.") : TEXT("")) +
-        (bKept ? FString(TEXT(" What its finished steps did was kept, as keep asks.")) : SayRollback(Runner, Undone, bCreated, Left > 0, Files > 0)), Result, Runner.ErrorCode);
+    else
+    {
+        Left = TakeBack(Subsystem, Runner, RequestId, Result);
+    }
+    Subsystem.SendAutomationResponse(Run.Socket, RequestId, false, Sentence(Runner.Error) + PlayEnded + Left, Result, Runner.ErrorCode);
     if (Run.OnDone)
     {
         Run.OnDone(false);

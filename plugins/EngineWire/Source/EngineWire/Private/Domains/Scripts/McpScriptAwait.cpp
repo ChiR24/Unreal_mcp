@@ -29,7 +29,7 @@
 // somebody else plays it rests for a frame, each time it held that game for FrameShare.
 // The interpreter stays synchronous and on the game thread; the restore point opened before the first pass is rolled
 // back or ended once, at the end.
-// A run that stops early waits here once more, for the Play it had started to end (EndsItsPlay): left running, it held up
+// A run that stops early, or is to be taken back, waits here once more, for the Play it had started to end (EndsItsPlay): left running, it held up
 // every call that waits for the end of Play, and undo reaches what was changed before it only after it.
 namespace McpScript
 {
@@ -160,7 +160,8 @@ void Wait(UEngineWireSubsystem& Subsystem, const TSharedRef<FScriptRun>& Run)
         Self->RunLatentReply(Run->RequestId, Run->Label, [Self, Run, bCame, bFrame, bEnding]() {
             if (bEnding)
             {
-                Finish(*Self, *Run, false); // with what stopped it, a cancel meanwhile or not
+                const FRunner& Runner = Run->Runner; // as it ended, a cancel meanwhile or not: with what stopped it, or well, to be taken back
+                Finish(*Self, *Run, Runner.Error.IsEmpty() && Runner.ErrorCode.IsEmpty());
                 return;
             }
             // The next pass writes: from here a cancel is answered as one that cannot stop it, until the run waits again.
