@@ -3,6 +3,7 @@
 #include "Domains/Inspect/McpInspectShared.h"
 
 #include "CollisionQueryParams.h"
+#include "CollisionShape.h"
 #include "Engine/EngineTypes.h"
 #include "Engine/World.h"
 #include MCP_HIT_RESULT_HEADER
@@ -30,8 +31,8 @@ bool McpResolveTraceChannel(const FString &Name, ECollisionChannel &OutChannel)
 }
 } // namespace
 
-// Lines through the level against collision, in the running game's world while PIE plays: what each one hits
-// first. The ground under a point, a line of sight, or whether a placed wall or volume blocks at all (a mesh
+// Lines through the level against collision, or a sphere or capsule moved along them, in the running game's world while PIE plays:
+// what each one hits first. The ground under a point, a line of sight, or whether a placed wall or volume blocks at all (a mesh
 // with no collision is traced straight through, which nothing else showed).
 bool HandleInspectRaycastWorldAction(
     UEngineWireSubsystem &Bridge, const FString &RequestId,
@@ -67,6 +68,17 @@ bool HandleInspectRaycastWorldAction(
         Bridge.SendAutomationError(RequestingSocket, RequestId, TEXT("No world to trace in."), TEXT("NO_WORLD"));
         return true;
     }
+    // A body in the line's place: whether a character gets through a gap was sampled with two hundred lines side by side.
+    const double Radius = GetJsonNumberField(Payload, TEXT("radius"), 0.0);
+    const double HalfHeight = GetJsonNumberField(Payload, TEXT("halfHeight"), 0.0);
+    const bool bBody = Radius > 0.0;
+    if (Radius < 0.0 || HalfHeight < 0.0 || (HalfHeight > 0.0 && HalfHeight < Radius) || (HalfHeight > 0.0 && !bBody))
+    {
+        Bridge.SendAutomationError(RequestingSocket, RequestId,
+            TEXT("radius (above 0) moves a sphere along each line; halfHeight with it, at least as large, an upright capsule, its round ends included."), TEXT("INVALID_ARGUMENT"));
+        return true;
+    }
+    const FCollisionShape Body = HalfHeight > Radius ? FCollisionShape::MakeCapsule(float(Radius), float(HalfHeight)) : FCollisionShape::MakeSphere(float(Radius));
     bool bComplex = false;
     Payload->TryGetBoolField(TEXT("traceComplex"), bComplex);
     FCollisionQueryParams Params(FName(TEXT("McpRaycastWorld")), bComplex);
@@ -113,7 +125,8 @@ bool HandleInspectRaycastWorldAction(
         const FVector Start = bRay ? ExtractVectorField(*Ray, TEXT("start"), FVector::ZeroVector) : FVector::ZeroVector;
         const FVector End = bRay ? ExtractVectorField(*Ray, TEXT("end"), FVector::ZeroVector) : FVector::ZeroVector;
         FHitResult Result;
-        const bool bHit = !Start.Equals(End) && World->LineTraceSingleByChannel(Result, Start, End, Channel, Params, Meets);
+        const bool bHit = bBody ? World->SweepSingleByChannel(Result, Start, End, FQuat::Identity, Channel, Body, Params, Meets)
+                                : !Start.Equals(End) && World->LineTraceSingleByChannel(Result, Start, End, Channel, Params, Meets);
         const TSharedPtr<FJsonObject> Hit = MakeShared<FJsonObject>();
         Hit->SetBoolField(TEXT("hit"), bHit);
         if (bHit)
@@ -122,6 +135,10 @@ bool HandleInspectRaycastWorldAction(
             Hit->SetObjectField(TEXT("location"), McpHandlerUtils::VectorToJson(Result.ImpactPoint));
             Hit->SetObjectField(TEXT("normal"), McpHandlerUtils::VectorToJson(Result.ImpactNormal));
             Hit->SetNumberField(TEXT("distance"), Result.Distance);
+            if (bBody)
+            {
+                Hit->SetObjectField(TEXT("center"), McpHandlerUtils::VectorToJson(Result.Location));
+            }
             if (const AActor *Actor = Result.GetActor())
             {
                 Hit->SetStringField(TEXT("actorName"), McpActorRef(Actor));
@@ -147,7 +164,7 @@ bool HandleInspectRaycastWorldAction(
     Resp->SetNumberField(TEXT("hitCount"), HitCount);
     Resp->SetArrayField(TEXT("hits"), Hits);
     Bridge.SendAutomationResponse(RequestingSocket, RequestId, true,
-        FString::Printf(TEXT("%d of %d lines hit something"), HitCount, Hits.Num()), Resp, FString());
+        FString::Printf(TEXT("%d of %d %s hit something"), HitCount, Hits.Num(), bBody ? TEXT("sweeps") : TEXT("lines")), Resp, FString());
     return true;
 }
 

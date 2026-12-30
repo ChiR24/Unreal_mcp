@@ -153,6 +153,18 @@ bool FMcpDailyAcceptedTest::RunTest(const FString& Parameters)
 (return (list (len (filter a named.actors (> (len a.properties) 0))) (len (filter a shaped.actors (== a.label "DAILY_B"))) (len found.functions) (len first.location) (> (len page.assets) 4)
     (len (filter a meshes.assets (contains a.class "StaticMesh"))) (< meshes.totalCount page.totalCount) whole.success (len old.functions)))
 )ew")), FString(TEXT("5 1 1 3 1 3 1 1 1")));
+        // Past the cubes on the floor a line and a bead go free; a wider ball, and a rod that reaches down beside them, are stopped.
+        // A bead that goes nowhere tells whether there is room where it is.
+        TestEqual(TEXT("a body moved along a line is stopped where it does not fit"), Daily.Run(TEXT(R"ew(
+(let beside (list (obj :start (list -300 60 499985) :end (list 500 60 499985))))
+(let above (list (obj :start (list -300 0 500050) :end (list 500 0 500050))))
+(let rod (inspect.raycast_world :rays above :radius 5 :halfHeight 100))
+(let within (inspect.raycast_world :start (list 0 0 499980) :end (list 0 0 499980) :radius 5))
+(return (list (inspect.raycast_world :rays beside).hitCount (inspect.raycast_world :rays beside :radius 20).hitCount
+    (inspect.raycast_world :rays above :radius 5).hitCount rod.hitCount (round (nth rod.hits 0).center.x)
+    (try (inspect.raycast_world :rays above :halfHeight 100).hitCount "no radius")
+    (nth within.hits 0).startedInside (inspect.raycast_world :start (list 0 0 500050) :end (list 0 0 500050) :radius 5).hitCount))
+)ew")), FString(TEXT("0 1 0 1 -55 no radius 1 0")));
         TestEqual(TEXT("a material and a mesh by their full path, a component named beside its property, one line without a list and its ends as lists, a camera's own property and its lens's at its spawn"), Daily.Run(TEXT(R"ew(
 (control_actor.spawn :spawnKind "class" :classPath "/Script/Engine.CameraActor" :actorName "DAILY_E" :location (list 0 3000 500000) :properties (obj :AutoActivateForPlayer "Player0" :bVisible false :CameraComponent.FieldOfView 50))
 (let wide (inspect.get_property :actorName "DAILY_E" :componentName "CameraComponent" :propertyName "FieldOfView").value)

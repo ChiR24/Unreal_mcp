@@ -35,6 +35,7 @@ Plugin-side changes since the `v0.6.1-beta-d` tag. The server-side view is in th
 - **The editor in assertions** (`McpContractsEditor.cpp`): `editor.level`, `editor.project`, `editor.playing` and the counts of unsaved packages; a generated play test leaves them out.
 - **The view before a picture** (`McpViewBefore` in `McpViewPin.cpp`): noted by the first call that asks, put back with the reply of the last.
 - **Game mode of a Play** (`UseGameMode`): goes into the session's `GameModeOverride` in `RequestSession`.
+- **Bodies along a line** (`McpInspectRaycastWorld.cpp`): with `radius` a line is a sweep of a sphere or an upright capsule.
 
 ### Changed
 - **Optional modules**: Groom and PlanarCut move inside EngineWire without adding engine plugin references. A registered handler takes priority over its fallback; search and describe name the missing adapter when only the fallback is present. Groom and fracture check referenced meshes before creating assets. Groom verification uses Unreal’s face normals and built guide counts, including during Play.
